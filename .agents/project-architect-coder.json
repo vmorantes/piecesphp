@@ -1,0 +1,44 @@
+{
+    "format": 1,
+    "project": "PiecesPHP",
+    "sessions": {
+        "architect": "PiecesPHP-Arquitecto-Main",
+        "coder": "PiecesPHP-Coder-Main"
+    },
+    "guard": {
+        "sibling_repositories": [],
+        "banned_scripts": [
+            "push-all",
+            "permissions-and-property.sh"
+        ],
+        "extra_banned_commands": [],
+        "forbidden_reads": [
+            "secure-keys/*"
+        ],
+        "allowed_dependencies": [],
+        "writable_paths": []
+    },
+    "deliverables": {
+        "prefixes": [
+            "src/",
+            "bin/",
+            "databases/",
+            "source-docs/",
+            "files/"
+        ],
+        "files": [
+            "README.md",
+            "CHANGELOG.md",
+            "LICENSE",
+            ".gitignore",
+            ".gitattributes",
+            ".editorconfig"
+        ],
+        "excluded": [
+            "src/vendor/",
+            "src/statics/plugins/",
+            "src/composer.lock",
+            "bin/tools/vendor/"
+        ]
+    }
+}
