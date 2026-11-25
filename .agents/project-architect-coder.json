@@ -38,7 +38,8 @@
             "src/vendor/",
             "src/statics/plugins/",
             "src/composer.lock",
-            "bin/tools/vendor/"
+            "bin/tools/vendor/",
+            "files/design/"
         ]
     }
 }
