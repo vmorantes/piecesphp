@@ -15,6 +15,11 @@
   position: relative;
   display: inline-flex;
   vertical-align: middle;
+  
+/* Las cifras de un código se leen de izquierda a derecha también en una página de derecha a izquierda, como en un campo
+       nativo («1234» no pasa a «4321»); la directiva impide que rtl-tema.mjs (rtlcss) la voltee */
+  /*rtl:ignore*/
+  direction: ltr;
 }
 .ui.pin.input > .cells {
   display: flex;

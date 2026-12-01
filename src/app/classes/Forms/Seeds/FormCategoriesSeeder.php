@@ -6,6 +6,7 @@
 
 namespace Forms\Seeds;
 
+use Forms\Categories\CategoriesRoutes;
 use Forms\Categories\Mappers\CategoriesMapper;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use Terminal\Seeding\ModuleSeeder;
@@ -42,6 +43,16 @@ class FormCategoriesSeeder extends ModuleSeeder
     public function defaultCount(): int
     {
         return 3;
+    }
+
+    /**
+     * Con las categorías de formularios apagadas (o Formularios) no siembra: su tabla no se toca (H381).
+     *
+     * @return bool
+     */
+    public function enabled(): bool
+    {
+        return CategoriesRoutes::enabled();
     }
 
     /**

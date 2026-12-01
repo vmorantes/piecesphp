@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - Flyout
+ * # Fomantic-UI 3.0.0 - Flyout
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

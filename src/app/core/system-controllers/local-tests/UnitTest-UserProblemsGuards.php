@@ -257,15 +257,15 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         $leidasBlanco = OTPRateLimiter::windowRows(' ', $ip1, $ahoraBD);
         $deOtraBlanco = array_filter($leidasBlanco, fn (array $f): bool => ($f['ip'] ?? null) === $ip2);
         $check(count($deOtraBlanco) === 0, 'r6b con un usuario en blanco (\' \'), tampoco: en MySQL \' \' casa con \'\'', 'leídas ' . count($leidasBlanco) . ', de la otra IP ' . count($deOtraBlanco));
-        //Los fallos de la vía de una IP: con su userID y el nombre vacío (H7).
+        //Los fallos de la vía de una IP: sin cuenta y con el nombre vacío (H7; la recuperación cuenta por cuenta).
         $fallosDe = function (string $ip) use ($database, $tablaIntentos): array {
             $statement = $database->prepare("SELECT userID, usernameAttempt FROM `{$tablaIntentos}` WHERE ip = ? AND success = ? AND extraData LIKE ? ORDER BY id");
             $statement->execute([$ip, LoginAttemptsModel::FAIL_ATTEMPT, '%' . OTPRateLimiter::VIA_USER_PROBLEM_CODE . '%']);
             return $statement->fetchAll(\PDO::FETCH_ASSOC);
         };
-        $sinNombreDe = fn (array $filas, int $id): bool => count($filas) > 0 && count(array_filter($filas, fn (array $f): bool => (int) $f['userID'] === $id && (string) $f['usernameAttempt'] === '')) === count($filas);
+        $sinNombreDe = fn (array $filas, int $id): bool => count($filas) > 0 && count(array_filter($filas, fn (array $f): bool => $f['userID'] === null && (string) $f['usernameAttempt'] === '')) === count($filas);
 
-        //r7: el fallo de un código caducado lleva el userID del dueño y el nombre vacío.
+        //r7: el fallo de un código caducado no lleva ni el nombre ni la cuenta del dueño, y no lo frena en otra vía.
         $idCaducado = $crearUsuario('caducado');
         $codigoCaducado = $plantarCodigo("{$prefijo}-caducado@example.invalid", $olvido, '+1 hour', '-2 hour');
         $caducado = $llamar($ip3, 'resolveProblem', ['code' => $codigoCaducado, 'type' => $olvido]);
@@ -273,8 +273,15 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         $filaFallo->execute([$ip3, '%' . OTPRateLimiter::VIA_USER_PROBLEM_CODE . '%']);
         $filasFallo = $filaFallo->fetchAll(\PDO::FETCH_ASSOC);
         $check(($caducado[2]['error'] ?? null) === UsersController::EXPIRED_OR_NOT_EXIST_CODE && count($filasFallo) === 1
-            && (int) $filasFallo[0]['userID'] === $idCaducado && (string) $filasFallo[0]['usernameAttempt'] === '' && (int) $filasFallo[0]['success'] === LoginAttemptsModel::FAIL_ATTEMPT,
-            'r7 H7: el fallo con un código caducado deja la fila con su userID y usernameAttempt vacío: no gasta el presupuesto del dueño', $describir([$caducado[2]['error'] ?? null, $filasFallo]));
+            && $filasFallo[0]['userID'] === null && (string) $filasFallo[0]['usernameAttempt'] === '' && (int) $filasFallo[0]['success'] === LoginAttemptsModel::FAIL_ATTEMPT,
+            'r7 H7: el fallo con un código caducado deja la fila sin cuenta y con usernameAttempt vacío', $describir([$caducado[2]['error'] ?? null, $filasFallo]));
+        $tope = OTPRateLimiter::config()['maxFailuresPerUser'];
+        for ($i = 1; $i < $tope; $i++) {
+            $llamar($ip3, 'resolveProblem', ['code' => $codigoCaducado, 'type' => $olvido]);
+        }
+        $dueno = UsersModel::getBy($idCaducado, 'id');
+        $frenado = is_object($dueno) ? OTPRateLimiter::secondsToUnlock((string) $dueno->username, '203.0.113.78', null, $idCaducado) : -1;
+        $check($frenado === 0, "r7b DISCRIMINANTE: {$tope} fallos con un código caducado no frenan al dueño en la recuperación (que cuenta por su cuenta)", "segundos {$frenado}");
 
         //r8: un código de olvido mandado como desbloqueo es un fallo y no se gasta.
         $idCambiado = $crearUsuario('cambiado');
@@ -283,7 +290,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         $fallosIP4 = $contar("SELECT COUNT(*) FROM `{$tablaIntentos}` WHERE ip = ? AND success = ? AND extraData LIKE ?", [$ip4, LoginAttemptsModel::FAIL_ATTEMPT, '%' . OTPRateLimiter::VIA_USER_PROBLEM_CODE . '%']);
         $sigueCambiado = $contar("SELECT COUNT(*) FROM `{$tablaProblemas}` WHERE code = ?", [$codigoCambiado]);
         $check(($cambiado[2]['error'] ?? null) === UsersController::EXPIRED_OR_NOT_EXIST_CODE && $fallosIP4 === 1 && $sigueCambiado === 1 && $sinNombreDe($fallosDe($ip4), $idCambiado),
-            'r8 un código de olvido mandado como desbloqueo da EXPIRED_OR_NOT_EXIST_CODE, cuenta como fallo (con su userID y sin nombre) y no se gasta', $describir([$cambiado[2]['error'] ?? null, 'fallos' => $fallosDe($ip4), 'codigo' => $sigueCambiado]));
+            'r8 un código de olvido mandado como desbloqueo da EXPIRED_OR_NOT_EXIST_CODE, cuenta como fallo (sin cuenta y sin nombre) y no se gasta', $describir([$cambiado[2]['error'] ?? null, 'fallos' => $fallosDe($ip4), 'codigo' => $sigueCambiado]));
 
         //r9: dos códigos del mismo tipo dejan dos filas; solo vale el último, y uno de otro tipo sigue valiendo.
         if ($check(MailDelivery::goesToSink(), 'p3 PRE: el correo va al sumidero local: los dos códigos pedidos no salen de la máquina')) {
@@ -304,7 +311,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
                 && ($otroTipo[2]['error'] ?? null) !== UsersController::EXPIRED_OR_NOT_EXIST_CODE
                 && ($segundo[2]['success'] ?? null) === true && ($segundo[2]['username'] ?? null) === "{$prefijo}-dos-codigos"
                 && $sinNombreDe($fallosDe($ip5), $idDos),
-                'r9 H1: dos códigos del mismo tipo dejan dos filas; el primero da EXPIRED_OR_NOT_EXIST_CODE (fallo con su userID y sin nombre), el segundo resuelve, y uno de desbloqueo del mismo correo sigue valiendo',
+                'r9 H1: dos códigos del mismo tipo dejan dos filas; el primero da EXPIRED_OR_NOT_EXIST_CODE (fallo sin cuenta y sin nombre), el segundo resuelve, y uno de desbloqueo del mismo correo sigue valiendo',
                 $describir(['filas' => count($codigos), 'primero' => $primero[2]['error'] ?? null, 'otroTipo' => $otroTipo[2], 'segundo' => $segundo[2], 'fallos' => $fallosDe($ip5)]));
 
             //r9b: consumido el último, el anterior no revive: quedó caducado al pedir el nuevo.

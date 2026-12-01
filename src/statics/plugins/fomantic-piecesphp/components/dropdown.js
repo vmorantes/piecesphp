@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - Dropdown
+ * # Fomantic-UI 3.0.0 - Dropdown
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -1528,6 +1528,10 @@
                                 pressedKey    = event.which,
                                 isShortcutKey = module.is.inObject(pressedKey, keys)
                             ;
+                            // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: la flecha sigue el sentido de la lectura (etiquetas)
+                            if ((pressedKey === keys.leftArrow || pressedKey === keys.rightArrow) && $module.css('direction') === 'rtl') {
+                                pressedKey = keys.leftArrow + keys.rightArrow - pressedKey;
+                            }
                             if (isShortcutKey) {
                                 var
                                     $label            = $module.find(selector.label),
@@ -1647,6 +1651,10 @@
                             pressedKey    = event.which,
                             isShortcutKey = module.is.inObject(pressedKey, keys) || event.key === settings.delimiter
                         ;
+                        // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: la flecha sigue el sentido de la lectura (submenús)
+                        if ((pressedKey === keys.leftArrow || pressedKey === keys.rightArrow) && $module.css('direction') === 'rtl') {
+                            pressedKey = keys.leftArrow + keys.rightArrow - pressedKey;
+                        }
                         if (isShortcutKey) {
                             var
                                 $currentlySelected = $item.not(selector.unselectable).filter('.' + className.selected).eq(0),

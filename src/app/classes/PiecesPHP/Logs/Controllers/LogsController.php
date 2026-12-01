@@ -228,8 +228,12 @@ class LogsController extends AdminPanelController
         if ($type === UsersModel::TYPE_USER_ROOT) {
             return '';
         }
-        if ($type !== UsersModel::TYPE_USER_ADMIN_ORG || !\Organizations\OrganizationsRoutes::enabled()) {
+        if ($type !== UsersModel::TYPE_USER_ADMIN_ORG) {
             return __(self::LANG_GROUP, 'Solo sus registros y los de los usuarios de menor rango.');
+        }
+        //UserHierarchy recorta al 12 por su organización también con el módulo apagado; sin leer su tabla, se nombra así.
+        if (!\Organizations\OrganizationsRoutes::enabled()) {
+            return __(self::LANG_GROUP, 'Solo sus registros y los de los usuarios de menor rango de su organización.');
         }
         //`??` y no isset(): `organization` es mágica y la clase no implementa __isset().
         $organizationID = $user->organization ?? null;

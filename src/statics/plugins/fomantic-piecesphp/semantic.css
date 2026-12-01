@@ -1,5 +1,5 @@
 /*
- * # Fomantic UI - 2.0.2
+ * # Fomantic UI - 3.0.0
  * https://github.com/fomantic/Fomantic-UI
  * https://fomantic-ui.com/
  *
@@ -9,7 +9,7 @@
  *
  */
 /*!
- * # Fomantic-UI 2.0.2 - Reset
+ * # Fomantic-UI 3.0.0 - Reset
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -426,7 +426,7 @@ template {
   display: none;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Site
+ * # Fomantic-UI 3.0.0 - Site
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -5269,7 +5269,7 @@ strong {
   accent-color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
 }
 /*!
- * # Fomantic-UI 2.0.2 - Button
+ * # Fomantic-UI 3.0.0 - Button
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -12742,7 +12742,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
   aspect-ratio: 1;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Container
+ * # Fomantic-UI 3.0.0 - Container
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -13119,7 +13119,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Divider
+ * # Fomantic-UI 3.0.0 - Divider
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -13462,7 +13462,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
   }
 }
 /*!
- * # Fomantic-UI 2.0.2 - Emoji
+ * # Fomantic-UI 3.0.0 - Emoji
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -32582,7 +32582,7 @@ em[data-emoji="regional_indicator_a"]::before {
              Emojis
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Flag
+ * # Fomantic-UI 3.0.0 - Flag
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -34221,7 +34221,7 @@ i.flag.united.nations::before {
          Flex Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Header
+ * # Fomantic-UI 3.0.0 - Header
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -35464,7 +35464,7 @@ h1.ui.header:not(:last-child) {
   color: light-dark(oklch(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) min(l, var(--ink-light-max, 0.42)) c h), oklch(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) max(l, var(--ink-dark-min, 0.78)) min(c, 0.14) h));
 }
 /*!
- * # Fomantic-UI 2.0.2 - Icon
+ * # Fomantic-UI 3.0.0 - Icon
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -44744,6 +44744,17 @@ i.svg.icon.icon::before {
   mask-repeat: no-repeat;
 }
 
+/* Fork: de derecha a izquierda, los íconos de dirección (flechas, chevrones, ángulos y carets a izquierda o derecha) en
+   espejo: el separador de unas migas, la flecha de «siguiente» o la de un enlace apuntan en el sentido de la lectura (el
+   2026-11-30, en RTL las migas apuntaban hacia atrás). `scale` y no `transform`, para no pisar `rotated` ni `flipped`.
+   Solo en la hoja .rtl.css (rtl-tema.mjs: rtlcss inserta el contenido de esta directiva) */
+
+/*rtl:raw:
+i.icon:is(.angle, .chevron, .arrow, .caret):is(.left, .right) {
+    scale: -1 1;
+}
+*/
+
 /*******************************
          Theme Overrides
 *******************************/
@@ -44810,7 +44821,7 @@ i.huge.bordered.primary.icon.icon.icon.icon.icon.icon:not(.inverted) {
   box-shadow: inset 0 0 0 1px var(--accent-200);
 }
 /*!
- * # Fomantic-UI 2.0.2 - Image
+ * # Fomantic-UI 3.0.0 - Image
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -45231,7 +45242,7 @@ svg.ui.avatar.image,
   box-shadow: 0 0 0 1px var(--theme-border);
 }
 /*!
- * # Fomantic-UI 2.0.2 - Input
+ * # Fomantic-UI 3.0.0 - Input
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -47631,7 +47642,7 @@ input:not([size]):is(:not([type]),
   contain-intrinsic-inline-size: 15.57em;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Label
+ * # Fomantic-UI 3.0.0 - Label
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -51213,7 +51224,7 @@ a.ui.ui.ui.basic.teal.label:hover {
   box-shadow: inset 0 0 0 1px var(--accent-200);
 }
 /*!
- * # Fomantic-UI 2.0.2 - List
+ * # Fomantic-UI 3.0.0 - List
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -52391,7 +52402,7 @@ ol.ui.suffixed.list li::before,
   padding: 0;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Loader
+ * # Fomantic-UI 3.0.0 - Loader
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -53730,7 +53741,7 @@ ol.ui.suffixed.list li::before,
   border-color: rgba(255, 255, 255, 0.15);
 }
 /*!
- * # Fomantic-UI 2.0.2 - Placeholder
+ * # Fomantic-UI 3.0.0 - Placeholder
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -54036,7 +54047,7 @@ body {
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /*!
- * # Fomantic-UI 2.0.2 - Rail
+ * # Fomantic-UI 3.0.0 - Rail
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -54194,7 +54205,7 @@ body {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Reveal
+ * # Fomantic-UI 3.0.0 - Reveal
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -54501,7 +54512,7 @@ body {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Segment
+ * # Fomantic-UI 3.0.0 - Segment
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -56272,7 +56283,7 @@ body {
   color-scheme: inherit;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Step
+ * # Fomantic-UI 3.0.0 - Step
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -59925,7 +59936,7 @@ body {
         Swatch Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Text
+ * # Fomantic-UI 3.0.0 - Text
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -60339,7 +60350,7 @@ span.ui.info.text {
   color: light-dark(oklch(from #0e7090 min(l, var(--ink-light-max, 1)) c h), oklch(from #67e3f9 max(l, var(--ink-dark-min, 0)) c h));
 }
 /*!
- * # Fomantic-UI 2.0.2 - Breadcrumb
+ * # Fomantic-UI 3.0.0 - Breadcrumb
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -61573,7 +61584,7 @@ table.dataTable td.dt-type-date {
   }
 }
 /*!
- * # Fomantic-UI 2.0.2 - Form
+ * # Fomantic-UI 3.0.0 - Form
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -64255,7 +64266,7 @@ input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
   padding-left: 0.85714286em;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Grid
+ * # Fomantic-UI 3.0.0 - Grid
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -66846,7 +66857,7 @@ input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
   }
 }
 /*!
- * # Fomantic-UI 2.0.2 - Menu
+ * # Fomantic-UI 3.0.0 - Menu
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -70367,7 +70378,7 @@ Floated Menu / Item
   }
 }
 /*!
- * # Fomantic-UI 2.0.2 - Message
+ * # Fomantic-UI 3.0.0 - Message
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -71547,7 +71558,7 @@ Floated Menu / Item
   box-shadow: none;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Table
+ * # Fomantic-UI 3.0.0 - Table
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -77137,7 +77148,7 @@ Floated Menu / Item
   color: var(--_color-black-light, #4b5363);
 }
 /*!
- * # Fomantic-UI 2.0.2 - Ad
+ * # Fomantic-UI 3.0.0 - Ad
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -77442,7 +77453,7 @@ Floated Menu / Item
   line-height: 1.33333333;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Card
+ * # Fomantic-UI 3.0.0 - Card
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -80829,6 +80840,25 @@ a.inverted.ui.card:hover,
   margin: auto 0;
 }
 
+/* La cifra sigue también la alineación del contenido (`center aligned content`, `right aligned`, `left aligned`), como el
+       título: con solo la del tema, el título quedaba centrado y la cifra a la izquierda (censo de PiecesPHP, 2026-11-30).
+       En la tarjeta misma Fomantic no alinea el texto, así que tampoco la cifra */
+
+.ui.cards > .statistic.card > [class*="center aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)),
+.ui.statistic.card > [class*="center aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)) {
+  align-self: center;
+}
+
+.ui.cards > .statistic.card > [class*="right aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)),
+.ui.statistic.card > [class*="right aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)) {
+  align-self: flex-end;
+}
+
+.ui.cards > .statistic.card > [class*="left aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)),
+.ui.statistic.card > [class*="left aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)) {
+  align-self: flex-start;
+}
+
 /* Lo flotado (ayuda, chevron de acceso) va a la esquina: en una columna flex no flota */
 
 .ui.cards > .statistic.card > .content,
@@ -81300,7 +81330,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   align-self: flex-start;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Comment
+ * # Fomantic-UI 3.0.0 - Comment
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -81646,7 +81676,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   object-fit: cover;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Feed
+ * # Fomantic-UI 3.0.0 - Feed
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -82893,7 +82923,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   min-width: 2.28571429rem;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Item
+ * # Fomantic-UI 3.0.0 - Item
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -83519,7 +83549,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   line-height: 1.5;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Statistic
+ * # Fomantic-UI 3.0.0 - Statistic
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -84373,7 +84403,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   letter-spacing: -0.02em;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Accordion
+ * # Fomantic-UI 3.0.0 - Accordion
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -85118,7 +85148,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   }
 }
 /*!
- * # Fomantic-UI 2.0.2 - Calendar
+ * # Fomantic-UI 3.0.0 - Calendar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -85867,7 +85897,7 @@ a.ui.link.card > .content > i.right.floated.icon {
          Chat Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Checkbox
+ * # Fomantic-UI 3.0.0 - Checkbox
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -87426,7 +87456,7 @@ a.ui.link.card > .content > i.right.floated.icon {
          Colorpicker Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Dimmer
+ * # Fomantic-UI 3.0.0 - Dimmer
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -87901,7 +87931,7 @@ body.dimmable > .dimmer {
   padding: 1.71428571rem;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Dropdown
+ * # Fomantic-UI 3.0.0 - Dropdown
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -90727,7 +90757,7 @@ select.ui.dropdown:focus {
   margin-left: 0.28571429rem;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Embed
+ * # Fomantic-UI 3.0.0 - Embed
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -90895,7 +90925,7 @@ select.ui.dropdown:focus {
   text-shadow: none;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Flyout
+ * # Fomantic-UI 3.0.0 - Flyout
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -91743,7 +91773,7 @@ body.pushable > .pusher {
   border-bottom-color: rgba(255, 255, 255, 0.1);
 }
 /*!
- * # Fomantic-UI 2.0.2 - Modal
+ * # Fomantic-UI 3.0.0 - Modal
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -92719,7 +92749,7 @@ body.pushable > .pusher {
   padding-right: calc(1.14285714rem + 2rem);
 }
 /*!
- * # Fomantic-UI 2.0.2 - Nag
+ * # Fomantic-UI 3.0.0 - Nag
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -93459,6 +93489,10 @@ a.ui.nag {
   position: relative;
   display: inline-flex;
   vertical-align: middle;
+  /* Las cifras de un código se leen de izquierda a derecha también en una página de derecha a izquierda, como en un campo
+       nativo («1234» no pasa a «4321»); la directiva impide que rtl-tema.mjs (rtlcss) la voltee */
+  /*rtl:ignore*/
+  direction: ltr;
 }
 
 .ui.pin.input > .cells {
@@ -93617,7 +93651,7 @@ a.ui.nag {
          Pin Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Popup
+ * # Fomantic-UI 3.0.0 - Popup
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -95336,7 +95370,7 @@ span[data-tooltip] {
   }
 }
 /*!
- * # Fomantic-UI 2.0.2 - Progress
+ * # Fomantic-UI 3.0.0 - Progress
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -97055,7 +97089,7 @@ span[data-tooltip] {
   text-shadow: 0 0 0.14285714rem rgba(0, 0, 0, 0.7), 0 0 0.28571429rem rgba(0, 0, 0, 0.5);
 }
 /*!
- * # Fomantic-UI 2.0.2 - Slider
+ * # Fomantic-UI 3.0.0 - Slider
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -98548,7 +98582,7 @@ span[data-tooltip] {
   height: calc(1.28571429em + 1.6em);
 }
 /*!
- * # Fomantic-UI 2.0.2 - Rating
+ * # Fomantic-UI 3.0.0 - Rating
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -99121,7 +99155,7 @@ span[data-tooltip] {
   background-origin: content-box;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Search
+ * # Fomantic-UI 3.0.0 - Search
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -99856,7 +99890,7 @@ span[data-tooltip] {
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
 }
 /*!
- * # Fomantic-UI 2.0.2 - Shape
+ * # Fomantic-UI 3.0.0 - Shape
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -100001,7 +100035,7 @@ span[data-tooltip] {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Sidebar
+ * # Fomantic-UI 3.0.0 - Sidebar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -102636,7 +102670,7 @@ body.pushable > .pusher {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Sticky
+ * # Fomantic-UI 3.0.0 - Sticky
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -102701,7 +102735,7 @@ body.pushable > .pusher {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 2.0.2 - Tab
+ * # Fomantic-UI 3.0.0 - Tab
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -102790,7 +102824,7 @@ body.pushable > .pusher {
   padding-top: 1.14285714rem;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Toast
+ * # Fomantic-UI 3.0.0 - Toast
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -104013,7 +104047,7 @@ body.pushable > .pusher {
   background: transparent;
 }
 /*!
- * # Fomantic-UI 2.0.2 - Transition
+ * # Fomantic-UI 3.0.0 - Transition
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - State
+ * # Fomantic-UI 3.0.0 - State
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

@@ -1141,15 +1141,8 @@ class UsersController extends AdminPanelController
                     return OTPRateLimiter::lockedLoginResponse($response, OTPRateLimiter::VIA_LOGIN_PASSWORD, (string) $username, $secondsToUnlockIP);
                 }
 
-                $user = $this->model->select()->where([
-                    'username' => [
-                        '=' => $username,
-                        'and_or' => 'OR',
-                    ],
-                    'email' => [
-                        '=' => $username,
-                    ],
-                ])->row();
+                //Una sola cuenta aunque el texto nombre a dos (la más antigua): la contraseña y el segundo factor se miran en ELLA.
+                $user = UserIdentity::resolveByIdentifier((string) $username);
                 //El usuario de sistema no entra nunca: se responde como a uno que no existe, antes de mirar contraseña u OTP.
                 if ($user instanceof \stdClass && UsersModel::isSystemUser((int) $user->id)) {
                     $user = null;
@@ -1170,7 +1163,7 @@ class UsersController extends AdminPanelController
                     $organizationOk = OrganizationMapper::statusAllowsSession($organizationMapper);
 
                     //LA CONTRASEÑA ANTES QUE EL ESTADO: sin ella buena, ningún mensaje dice si la cuenta existe ni cómo está (P201).
-                    $otpIsValid = OTPHandler::checkValidityOTP($password, $username);
+                    $otpIsValid = OTPHandler::checkValidityOTPForUser((string) $password, (int) $user->id);
                     $passwordIsValid = password_verify($password, $user->password);
                     //En toda cuenta que no puede entrar, con la contraseña buena o la mala: las dos pagan la misma consulta.
                     $underAttack = (!$statusOk || !$organizationOk) && OTPRateLimiter::loginAccountUnderAttack($user->username, self::MAX_ATTEMPTS);
@@ -1236,7 +1229,7 @@ class UsersController extends AdminPanelController
                             }
                             $twoFactorCodeValue = $twoFactorCode->getValue();
                             $twoFactorCodeValue = is_string($twoFactorCodeValue) ? $twoFactorCodeValue : '';
-                            $twoFactorIsValid = OTPHandler::checkValidityTOTP($twoFactorCodeValue, $username);
+                            $twoFactorIsValid = OTPHandler::checkValidityTOTPForUser($twoFactorCodeValue, (int) $user->id);
 
                             //UNA SESIÓN DE APP solo con acceso externo, clave enviada, la renovación registrada, el llavero legible y la
                             //migración de las sesiones de app: sin una de las cinco, la clave se ignora y el acceso es el de siempre.
@@ -1288,7 +1281,7 @@ class UsersController extends AdminPanelController
                                 }
                                 $resultOperation->setValue('token', $token);
                                 //El código de un uso se gasta con la sesión ya abierta: si abrirla falla, el código sigue valiendo.
-                                OTPHandler::toExpireOTP($username);
+                                OTPHandler::toExpireOTPForUser((int) $user->id);
                                 if ($otpIsValid && !$passwordIsValid) {
                                     TokenEvents::log(LogsMapper::MSG_TOKEN_USED, TokenEvents::KIND_ONE_USE_CODE, (int) $user->id, (string) $user->username);
                                 }
@@ -1789,7 +1782,7 @@ class UsersController extends AdminPanelController
 
             //Solo caracteres válidos al crearse (P427 d): se pintan en avisos, listados y correos.
             if (!UserIdentity::usernameIsValid((string) $username)) {
-                $result->setMessage(__(self::LANG_GROUP, 'El nombre de usuario solo admite letras sin tildes, números y los signos . _ @ + -, con al menos 3 caracteres.'));
+                $result->setMessage(__(self::LANG_GROUP, 'El nombre de usuario solo admite letras sin tildes, números y los signos . _ @ + -, de 3 a 255 caracteres.'));
                 return $response->withJson($result);
             }
             if (!UserIdentity::emailIsValid((string) $email)) {
@@ -1797,8 +1790,9 @@ class UsersController extends AdminPanelController
                 return $response->withJson($result);
             }
 
-            $username_duplicate = UsersModel::isDuplicateUsername($username);
-            $email_duplicate = UsersModel::isDuplicateEmail($email);
+            //Ni el usuario ni el correo pueden nombrar ya a otra cuenta, en ninguna de las dos columnas ni con otras mayúsculas.
+            $username_duplicate = UserIdentity::identifierTaken((string) $username);
+            $email_duplicate = UserIdentity::identifierTaken((string) $email);
 
             $password_match = $password === $password2;
 
@@ -2254,15 +2248,17 @@ class UsersController extends AdminPanelController
             }
             //Solo si cambian (P427 d): uno de antes de la regla sigue guardándose mientras conserve su nombre y su correo.
             if (mb_strtolower((string) $username) !== mb_strtolower((string) $userMapper->username) && !UserIdentity::usernameIsValid((string) $username)) {
-                $result->setMessage(__(self::LANG_GROUP, 'El nombre de usuario solo admite letras sin tildes, números y los signos . _ @ + -, con al menos 3 caracteres.'));
+                $result->setMessage(__(self::LANG_GROUP, 'El nombre de usuario solo admite letras sin tildes, números y los signos . _ @ + -, de 3 a 255 caracteres.'));
                 return $response->withJson($result);
             }
             if (mb_strtolower((string) $email) !== mb_strtolower((string) $userMapper->email) && !UserIdentity::emailIsValid((string) $email)) {
                 $result->setMessage(__(self::LANG_GROUP, 'El correo no es válido: sin comillas, espacios ni los signos < y >.'));
                 return $response->withJson($result);
             }
-            $username_duplicate = UsersModel::isDuplicateUsername($username, $id);
-            $email_duplicate = UsersModel::isDuplicateEmail($email, $id);
+            //Idéntico al guardado: una pareja de antes sigue editándose (P442). Si solo cambian mayúsculas, el cruce exacto; si cambia, el completo.
+            $crossDuplicate = fn(string $new, string $stored): bool => $new !== $stored && (mb_strtolower($new) === mb_strtolower($stored) ? UserIdentity::identifierTakenExactly($new, $id) : UserIdentity::identifierTaken($new, $id));
+            $username_duplicate = UsersModel::isDuplicateUsername($username, $id) || $crossDuplicate((string) $username, (string) $userMapper->username);
+            $email_duplicate = UsersModel::isDuplicateEmail($email, $id) || $crossDuplicate((string) $email, (string) $userMapper->email);
 
             $change_password = !is_null($password);
             $password_match = $change_password ? $password === $password2 : true;

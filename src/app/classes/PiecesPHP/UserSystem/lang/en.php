@@ -129,4 +129,6 @@ return [
     'Faltan datos o no tienen la forma esperada.' => 'Some data is missing or does not have the expected form.',
     '1 usuario tiene un nombre de usuario o un correo con caracteres que ya no se admiten' => '1 user has a username or an email with characters that are no longer allowed',
     '%d usuarios tienen un nombre de usuario o un correo con caracteres que ya no se admiten' => '%d users have a username or an email with characters that are no longer allowed',
+    '1 coincidencia: dos cuentas comparten un nombre de usuario o un correo, sin distinguir mayúsculas' => '1 match: two accounts share a username or an email, ignoring case',
+    '%d coincidencias: hay cuentas que comparten un nombre de usuario o un correo, sin distinguir mayúsculas' => '%d matches: some accounts share a username or an email, ignoring case',
 ];

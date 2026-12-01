@@ -17,7 +17,9 @@ use PiecesPHP\UserSystem\UserSystemFeaturesLang;
  * Cuenta los fallos que login_attempts guarda con su vía en extraData (clave `otpVia`). La configuración es
  * `otp_security` (config.php).
  *  - Un bloqueo empieza en el fallo que completa el tope dentro de la ventana y dura `lockMinutes` desde él.
- *  - Las respuestas bloqueadas se registran marcadas (`otpLocked`) y no cuentan: el bloqueo no se alarga solo.
+ *  - Las respuestas bloqueadas se registran marcadas (`otpLocked`) y no cuentan: el bloqueo no se alarga solo. La
+ *    excepción es la recuperación en ráfaga: su fallo provisional (recordProvisionalFailure()) ya se anotó y cuenta
+ *    aunque exceedsAfterProvisional() la rechace después.
  *  - Sin la columna extraData, que no está en el esquema declarado (el modelo la detecta al vuelo), no se sabe la vía
  *    de un fallo y cuenta: falla cerrado.
  *
@@ -134,9 +136,10 @@ class OTPRateLimiter
      * @param string $username
      * @param string $ip
      * @param \DateTimeInterface|null $now Null: la hora de la base, la misma con la que se guardan los intentos
+     * @param int|null $userID La cuenta ya resuelta: sus fallos cuentan juntos aunque se tecleara su nombre o su correo
      * @return int
      */
-    public static function secondsToUnlock(string $username, string $ip, ?\DateTimeInterface $now = null): int
+    public static function secondsToUnlock(string $username, string $ip, ?\DateTimeInterface $now = null, ?int $userID = null): int
     {
         $config = self::config();
         $database = (new BaseModel())->getDatabase();
@@ -151,7 +154,19 @@ class OTPRateLimiter
             $parsed = is_string($databaseNow) ? \DateTime::createFromFormat('Y-m-d H:i:s', $databaseNow) : false;
             $now = $parsed !== false ? $parsed : new \DateTime();
         }
-        return self::secondsToUnlockFromRows(self::windowRows($username, $ip, $now), $username, $ip, $now, $config);
+        return self::secondsToUnlockFromRows(self::windowRows($username, $ip, $now, $userID), $username, $ip, $now, $config, $userID);
+    }
+
+    /**
+     * Un nombre tal como se guarda y se compara en los frenos: sin espacios alrededor y en minúsculas. Sin esto, « bob»,
+     * «\tbob» y «bob\n» serían contadores distintos de la misma cuenta.
+     *
+     * @param string $username
+     * @return string
+     */
+    public static function normalizeUsername(string $username): string
+    {
+        return mb_strtolower(trim($username));
     }
 
     /**
@@ -160,21 +175,25 @@ class OTPRateLimiter
      * @param string $username
      * @param string $ip
      * @param \DateTimeInterface $now
+     * @param int|null $userID La cuenta ya resuelta: también sus filas, las tecleara con su nombre o con su correo
      * @return array<int,array<string,mixed>>
      */
-    public static function windowRows(string $username, string $ip, \DateTimeInterface $now): array
+    public static function windowRows(string $username, string $ip, \DateTimeInterface $now, ?int $userID = null): array
     {
         $config = self::config();
         $since = date('Y-m-d H:i:s', $now->getTimestamp() - ($config['windowMinutes'] + $config['lockMinutes']) * 60);
         //Una fila sin grupo es de antes de la columna: se compara por la dirección exacta.
         //Sin usuario (recortado: en MySQL ' ' casa con '') no se filtra por él: leería los fallos sin usuario de todas las IP.
+        $byAccount = $userID !== null ? ' OR userID = ?' : '';
+        $accountParameters = $userID !== null ? [$userID] : [];
         if (trim($username) === '') {
-            $statement = self::databaseOrFail()->prepare('SELECT * FROM ' . LoginAttemptsModel::TABLE . ' WHERE success = ? AND date >= ? AND (ipGroup = ? OR (ipGroup IS NULL AND ip = ?))');
-            $statement->execute([LoginAttemptsModel::FAIL_ATTEMPT, $since, self::ipGroup($ip), $ip]);
+            $statement = self::databaseOrFail()->prepare('SELECT * FROM ' . LoginAttemptsModel::TABLE . ' WHERE success = ? AND date >= ? AND (ipGroup = ? OR (ipGroup IS NULL AND ip = ?)' . $byAccount . ')');
+            $statement->execute(array_merge([LoginAttemptsModel::FAIL_ATTEMPT, $since, self::ipGroup($ip), $ip], $accountParameters));
             return $statement->fetchAll(\PDO::FETCH_ASSOC);
         }
-        $statement = self::databaseOrFail()->prepare('SELECT * FROM ' . LoginAttemptsModel::TABLE . ' WHERE success = ? AND date >= ? AND (usernameAttempt = ? OR ipGroup = ? OR (ipGroup IS NULL AND ip = ?))');
-        $statement->execute([LoginAttemptsModel::FAIL_ATTEMPT, $since, $username, self::ipGroup($ip), $ip]);
+        //Tal cual y normalizado: lo guardado antes de normalizar sigue contando dentro de su ventana.
+        $statement = self::databaseOrFail()->prepare('SELECT * FROM ' . LoginAttemptsModel::TABLE . ' WHERE success = ? AND date >= ? AND (usernameAttempt IN (?, ?) OR ipGroup = ? OR (ipGroup IS NULL AND ip = ?)' . $byAccount . ')');
+        $statement->execute(array_merge([LoginAttemptsModel::FAIL_ATTEMPT, $since, $username, self::normalizeUsername($username), self::ipGroup($ip), $ip], $accountParameters));
         return $statement->fetchAll(\PDO::FETCH_ASSOC);
     }
 
@@ -186,9 +205,10 @@ class OTPRateLimiter
      * @param string $ip
      * @param \DateTimeInterface $now
      * @param array{maxFailuresPerUser: int, maxFailuresPerIP: int, windowMinutes: int, lockMinutes: int, uniformResponse: bool, oneUseCodeMinutes: int} $config
+     * @param int|null $userID Las filas de esa cuenta cuentan para el usuario aunque se tecleara otro de sus identificadores
      * @return int
      */
-    public static function secondsToUnlockFromRows(array $rows, string $username, string $ip, \DateTimeInterface $now, array $config): int
+    public static function secondsToUnlockFromRows(array $rows, string $username, string $ip, \DateTimeInterface $now, array $config, ?int $userID = null): int
     {
         $username = mb_strtolower(trim($username));
         $ipGroup = self::ipGroup($ip);
@@ -202,7 +222,9 @@ class OTPRateLimiter
             if ($date === false) {
                 continue;
             }
-            if ($username !== '' && mb_strtolower(trim((string) ($row['usernameAttempt'] ?? ''))) === $username) {
+            $sameName = $username !== '' && mb_strtolower(trim((string) ($row['usernameAttempt'] ?? ''))) === $username;
+            $sameAccount = $userID !== null && isset($row['userID']) && (int) $row['userID'] === $userID;
+            if ($sameName || $sameAccount) {
                 $byUser[] = $date->getTimestamp();
             }
             if ($ip !== '' && self::ipGroup((string) ($row['ip'] ?? '')) === $ipGroup) {
@@ -290,8 +312,8 @@ class OTPRateLimiter
         $database = self::databaseOrFail();
         $now = $now ?? self::databaseNow($database);
         $since = date('Y-m-d H:i:s', $now->getTimestamp() - $config['loginAccountWindowMinutes'] * 60);
-        $statement = $database->prepare('SELECT * FROM ' . LoginAttemptsModel::TABLE . ' WHERE success = ? AND date >= ? AND usernameAttempt = ?');
-        $statement->execute([LoginAttemptsModel::FAIL_ATTEMPT, $since, $username]);
+        $statement = $database->prepare('SELECT * FROM ' . LoginAttemptsModel::TABLE . ' WHERE success = ? AND date >= ? AND usernameAttempt IN (?, ?)');
+        $statement->execute([LoginAttemptsModel::FAIL_ATTEMPT, $since, $username, self::normalizeUsername($username)]);
         return self::loginDistinctIPsFromRows($statement->fetchAll(\PDO::FETCH_ASSOC), $username, $now, $config) >= $config['loginAccountDistinctIPs'];
     }
 
@@ -310,8 +332,8 @@ class OTPRateLimiter
         $database = self::databaseOrFail();
         $now = $now ?? self::databaseNow($database);
         $since = date('Y-m-d H:i:s', $now->getTimestamp() - $config['loginAccountWindowMinutes'] * 60);
-        $statement = $database->prepare('SELECT * FROM ' . LoginAttemptsModel::TABLE . ' WHERE success = ? AND date >= ? AND usernameAttempt = ?');
-        $statement->execute([LoginAttemptsModel::FAIL_ATTEMPT, $since, $username]);
+        $statement = $database->prepare('SELECT * FROM ' . LoginAttemptsModel::TABLE . ' WHERE success = ? AND date >= ? AND usernameAttempt IN (?, ?)');
+        $statement->execute([LoginAttemptsModel::FAIL_ATTEMPT, $since, $username, self::normalizeUsername($username)]);
         return self::loginAccountUnderAttackFromRows($statement->fetchAll(\PDO::FETCH_ASSOC), $username, $minFailures, $now, $config);
     }
 
@@ -392,10 +414,10 @@ class OTPRateLimiter
         $now = $now ?? self::databaseNow($database);
         $since = date('Y-m-d H:i:s', $now->getTimestamp() - 3600);
         //Una consulta por nombre, POR MARCADOR: el nombre se escribió sin sesión.
-        $statement = $database->prepare('SELECT * FROM ' . LoginAttemptsModel::TABLE . ' WHERE success = ? AND date >= ? AND usernameAttempt = ?');
+        $statement = $database->prepare('SELECT * FROM ' . LoginAttemptsModel::TABLE . ' WHERE success = ? AND date >= ? AND usernameAttempt IN (?, ?)');
         $rows = [];
         foreach (array_unique($names) as $name) {
-            $statement->execute([LoginAttemptsModel::SUCCESS_ATTEMPT, $since, $name]);
+            $statement->execute([LoginAttemptsModel::SUCCESS_ATTEMPT, $since, $name, self::normalizeUsername($name)]);
             foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
                 $rows[(string) ($row['id'] ?? count($rows))] = $row;
             }
@@ -414,14 +436,14 @@ class OTPRateLimiter
      */
     public static function sendLimitReachedFromRows(array $rows, array $names, \DateTimeInterface $now): bool
     {
-        $wanted = array_map(fn ($name): string => mb_strtolower((string) $name), $names);
+        $wanted = array_map(fn ($name): string => self::normalizeUsername((string) $name), $names);
         $nowTime = $now->getTimestamp();
         $times = [];
         foreach ($rows as $row) {
             if (!is_array($row) || (int) ($row['success'] ?? LoginAttemptsModel::FAIL_ATTEMPT) !== LoginAttemptsModel::SUCCESS_ATTEMPT) {
                 continue;
             }
-            if (!in_array(mb_strtolower((string) ($row['usernameAttempt'] ?? '')), $wanted, true)) {
+            if (!in_array(self::normalizeUsername((string) ($row['usernameAttempt'] ?? '')), $wanted, true)) {
                 continue;
             }
             //SIN LA COLUMNA extraData no se sabe la vía: cuenta. Falla cerrado, como countsAsFailure().
@@ -509,15 +531,83 @@ class OTPRateLimiter
      * @param bool $success
      * @param string $message
      * @param bool $locked Si fue una respuesta bloqueada: se registra, pero no cuenta para el límite
-     * @return void
+     * @return int El id de la fila registrada (0 si no se guardó)
      */
-    public static function record(string $via, ?int $userID, string $username, bool $success, string $message, bool $locked = false): void
+    public static function record(string $via, ?int $userID, string $username, bool $success, string $message, bool $locked = false): int
     {
         $extraData = [self::EXTRA_DATA_VIA => $via];
         if ($locked) {
             $extraData[self::EXTRA_DATA_LOCKED] = true;
         }
-        LoginAttemptsModel::addLogin($userID, $username, $success, $message, $extraData);
+        return LoginAttemptsModel::addLogin($userID, $username, $success, $message, $extraData);
+    }
+
+    /**
+     * Anota el intento como FALLO antes de comparar el código, y devuelve su id: así una ráfaga paralela ya cuenta antes de
+     * que ninguna comparación ocurra. Si el código acierta, settleAttempt() lo pasa a éxito.
+     *
+     * @param string $via
+     * @param int|null $userID
+     * @param string $username
+     * @param string $message
+     * @return int El id de la fila registrada (0 si no se guardó: settleAttempt() no hace nada con él)
+     */
+    public static function recordProvisionalFailure(string $via, ?int $userID, string $username, string $message): int
+    {
+        //El id sale de la entidad, no de lastInsertId(): addLogin() recorta el registro después y eso lo pone a 0.
+        return self::record($via, $userID, $username, false, $message);
+    }
+
+    /**
+     * Si, contado ya el intento provisional, el usuario o el grupo de su IP SUPERAN su tope en la ventana: entonces se
+     * rechaza sin comparar el código.
+     *
+     * @param string $username
+     * @param string $ip
+     * @param int|null $userID
+     * @return bool
+     */
+    public static function exceedsAfterProvisional(string $username, string $ip, ?int $userID): bool
+    {
+        $config = self::config();
+        $now = self::databaseNow(self::databaseOrFail());
+        $since = $now->getTimestamp() - $config['windowMinutes'] * 60;
+        $name = self::normalizeUsername($username);
+        $ipGroup = self::ipGroup($ip);
+        $byUser = 0;
+        $byIP = 0;
+        foreach (self::windowRows($username, $ip, $now, $userID) as $row) {
+            $date = \DateTime::createFromFormat('Y-m-d H:i:s', (string) ($row['date'] ?? ''));
+            if (!self::countsAsFailure($row) || $date === false || $date->getTimestamp() < $since) {
+                continue;
+            }
+            $sameName = $name !== '' && self::normalizeUsername((string) ($row['usernameAttempt'] ?? '')) === $name;
+            $sameAccount = $userID !== null && isset($row['userID']) && (int) $row['userID'] === $userID;
+            if ($sameName || $sameAccount) {
+                $byUser++;
+            }
+            if ($ip !== '' && self::ipGroup((string) ($row['ip'] ?? '')) === $ipGroup) {
+                $byIP++;
+            }
+        }
+        return $byUser > $config['maxFailuresPerUser'] || $byIP > $config['maxFailuresPerIP'];
+    }
+
+    /**
+     * Cierra un intento provisional: éxito si el código acertó.
+     *
+     * @param int $attemptID
+     * @param bool $success
+     * @param string $message
+     * @return void
+     */
+    public static function settleAttempt(int $attemptID, bool $success, string $message): void
+    {
+        if ($attemptID <= 0) {
+            return;
+        }
+        $statement = self::databaseOrFail()->prepare('UPDATE ' . LoginAttemptsModel::TABLE . ' SET success = ?, message = ? WHERE id = ?');
+        $statement->execute([$success ? LoginAttemptsModel::SUCCESS_ATTEMPT : LoginAttemptsModel::FAIL_ATTEMPT, $message, $attemptID]);
     }
 
     /**

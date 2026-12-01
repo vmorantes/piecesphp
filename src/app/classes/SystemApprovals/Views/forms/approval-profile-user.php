@@ -2,6 +2,7 @@
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
 
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\App\Locations\LocationsLang;
 use PiecesPHP\App\Locations\Mappers\CityMapper;
 use PiecesPHP\App\Locations\Mappers\CountryMapper;
@@ -25,11 +26,11 @@ $escape = fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES | 
 $organizationText = $organizationMapper !== null ? $organizationMapper->currentLangData('name') : __($langGroup, 'N/A');
 $userTypeText = UsersModel::getTypeUserName($userPackage->type);
 $isBaseOrganization = $organizationMapper !== null && $organizationMapper->id == OrganizationMapper::INITIAL_ID_GLOBAL;
-if ($isBaseOrganization && ORGANIZATIONS_MODULE) {
+if ($isBaseOrganization && OrganizationsRoutes::enabled()) {
     $organizationText = __($langGroup, 'N/A');
 }
 if ($userPackage->type == UsersModel::TYPE_USER_GENERAL) {
-    if ($isBaseOrganization && ORGANIZATIONS_MODULE) {
+    if ($isBaseOrganization && OrganizationsRoutes::enabled()) {
         $userTypeText = __($langGroup, 'Usuario independiente');
     }
 }

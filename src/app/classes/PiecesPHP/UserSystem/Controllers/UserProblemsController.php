@@ -18,6 +18,7 @@ use PiecesPHP\UserSystem\Authentication\TokenEvents;
 use PiecesPHP\UserSystem\ORM\TicketsLogModel;
 use PiecesPHP\UserSystem\ORM\UserProblemsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\UserIdentity;
 use PiecesPHP\UserSystem\UserSystemFeaturesRoutes;
 use PiecesPHP\UserSystem\UserTypes;
 use SystemApprovals\Mappers\SystemApprovalsMapper;
@@ -287,15 +288,8 @@ class UserProblemsController extends UsersController
      */
     private function generateCodeAfterResponse($username, $type): void
     {
-        $usuario = $this->userMapper->getWhere([
-            'username' => [
-                '=' => $username,
-                'and_or' => 'OR',
-            ],
-            'email' => [
-                '=' => $username,
-            ],
-        ]);
+        //Un solo dueño aunque el texto nombre a dos cuentas (la más antigua), con el mismo criterio exacto que la recuperación.
+        $usuario = UserIdentity::resolveByIdentifier((string) $username);
         //El usuario de sistema no pide códigos, y un eliminado tampoco (P380): para quien pide, no existen.
         if ($usuario !== null && (UsersModel::isSystemUser((int) $usuario->id) || (int) $usuario->status === UsersModel::STATUS_USER_DELETED)) {
             $usuario = null;
@@ -481,10 +475,10 @@ class UserProblemsController extends UsersController
 
             //Un código bueno de alguien que no está bloqueado no es un fallo: solo cuenta el que no vale.
             $failedCode = $json_response['error'] === self::EXPIRED_OR_NOT_EXIST_CODE;
-            //El fallo va sin nombre: con el del dueño gastaría su presupuesto por usuario en las demás vías.
+            //El fallo va sin nombre ni cuenta: con los del dueño gastaría su presupuesto en las demás vías (la recuperación cuenta por cuenta).
             OTPRateLimiter::record(
                 OTPRateLimiter::VIA_USER_PROBLEM_CODE,
-                $resolvedUser !== null ? (int) $resolvedUser->id : null,
+                $resolvedUser !== null && !$failedCode ? (int) $resolvedUser->id : null,
                 $resolvedUser !== null && !$failedCode ? (string) $resolvedUser->username : '',
                 !$failedCode,
                 $failedCode ? $this->getMessage(self::EXPIRED_OR_NOT_EXIST_CODE) : ''

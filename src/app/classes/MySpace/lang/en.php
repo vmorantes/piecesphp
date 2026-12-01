@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'Su tipo de usuario no tiene perfil que guardar.' => 'Your user type has no profile to save.',
     "QR" => "QR",
     "Eliminar" => "Delete",
     "Cerrar" => "Close",

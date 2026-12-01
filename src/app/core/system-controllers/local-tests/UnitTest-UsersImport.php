@@ -11,6 +11,9 @@ use PiecesPHP\Core\DataTransfer\Import\ImportReport;
 use PiecesPHP\Core\DataTransfer\Import\ImportRunner;
 use PiecesPHP\Core\DataTransfer\Source\ArrayRowSource;
 use PiecesPHP\Terminal\CliActions;
+use PiecesPHP\UserSystem\Authentication\UserSessions;
+use PiecesPHP\UserSystem\Controllers\UsersController;
+use PiecesPHP\UserSystem\ORM\LoginAttemptsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use PiecesPHP\UserSystem\UserTypes;
@@ -43,18 +46,22 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
         $modelo->select()->where(new WhereSegment([WhereItem::like('username', "{$patron}%")]))->execute();
         return array_values((array) $modelo->result());
     };
-    $borrarPrefijo = function () use ($prefijo, $usuariosDelPrefijo): void {
+    //Sin distinguir mayúsculas (la columna sí distingue): un usuario guardado con mayúsculas también es de la prueba.
+    $idsDelPrefijo = fn(string $patron): array => array_map('intval', UsersModel::model()->getDatabase()->query('SELECT id FROM `' . UsersModel::TABLE . '` WHERE LOWER(username) LIKE ' . UsersModel::model()->getDatabase()->quote(mb_strtolower($patron) . '%'))->fetchAll(\PDO::FETCH_COLUMN));
+    $borrarPrefijo = function (?string $patron = null) use ($prefijo, $idsDelPrefijo): void {
         //Los perfiles PRIMERO: su `createdBy` apunta a quien importó, que también es un usuario de la prueba.
-        $ids = array_map(fn($u) => (int) $u->id, $usuariosDelPrefijo($prefijo));
+        $ids = $idsDelPrefijo($patron ?? $prefijo);
         if (count($ids) === 0) {
             return;
         }
         $perfiles = UserProfileMapper::model();
         $perfiles->resetAll();
         $perfiles->delete(new WhereSegment([new WhereItem('belongsTo', WhereItem::IN_OPERATOR, '(' . implode(',', $ids) . ')')]))->execute();
-        $usuarios = UsersModel::model();
-        $usuarios->resetAll();
-        $usuarios->delete(new WhereSegment([WhereItem::like('username', "{$prefijo}%")]))->execute();
+        //El acceso de p9 deja su sesión y su intento, que apuntan al usuario.
+        $database = UsersModel::model()->getDatabase();
+        $database->exec('DELETE FROM `' . UserSessions::TABLE . '` WHERE userID IN (' . implode(',', $ids) . ')');
+        $database->exec('DELETE FROM `' . LoginAttemptsModel::TABLE . '` WHERE userID IN (' . implode(',', $ids) . ')');
+        $database->exec('DELETE FROM `' . UsersModel::TABLE . '` WHERE id IN (' . implode(',', $ids) . ')');
     };
     $como = function (?int $id): void {
         set_config('current_user', $id === null ? null : (object) ['id' => $id]);
@@ -175,6 +182,9 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
             $base('5', [4 => (string) UsersModel::TYPE_USER_ADMIN_GRAL]),
             $base('6', [5 => '987654321']),
             $base('7', [4 => 'usuario general']),
+            $base('9', [0 => "{$prefijo}-v9 con espacio"]),
+            $base('10', [1 => '"zz-v10"@example.com']),
+            $base('11', [0 => mb_strtoupper("{$prefijo}-a")]),
         ]);
         $errores = [];
         foreach ($informe->rowResults() as $r) {
@@ -187,7 +197,12 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
         } else {
             $check(($errores[1] ?? '') === '' && ($errores[7] ?? '') === '', 'p4 las filas 1 y 7 (tipo por nombre) son válidas');
         }
-        $check(str_contains($errores[2] ?? '', 'no es un correo válido'), 'p4 fila 2: correo mal formado');
+        $mensajeUsuario = fn(string $valor): string => sprintf(__(UsersImportDefinition::LANG_GROUP, 'Usuario: «%s» solo admite letras sin tildes, números y los signos . _ @ + -, de 3 a 255 caracteres.'), $valor);
+        $mensajeCorreo = fn(string $valor): string => sprintf(__(UsersImportDefinition::LANG_GROUP, 'Correo: «%s» no es válido: sin comillas, espacios ni los signos < y >.'), $valor);
+        $check(str_contains($errores[2] ?? '', $mensajeCorreo('no-es-correo')), 'p4 fila 2: correo mal formado, con su etiqueta y su valor', $errores[2] ?? '');
+        $check(str_contains($errores[8] ?? '', $mensajeUsuario("{$prefijo}-v9 con espacio")), 'p4 fila 8: un nombre de usuario con espacio se rechaza, con su etiqueta y su valor (H542)', $errores[8] ?? '');
+        $check(str_contains($errores[9] ?? '', $mensajeCorreo('"zz-v10"@example.com')), 'p4 fila 9: un correo con comillas dobles, que FILTER_VALIDATE_EMAIL acepta, se rechaza (H542)', $errores[9] ?? '');
+        $check(str_contains($errores[10] ?? '', 'ya existe') && str_contains($errores[10] ?? '', 'se repite en la fila 4'), 'p4 fila 10: un usuario que solo difiere en mayúsculas es duplicado, de la base y de la fila 3 del archivo (H542)', $errores[10] ?? '');
         $check(str_contains($errores[3] ?? '', 'ya existe'), 'p4 fila 3: usuario duplicado en la base');
         $check(str_contains($errores[4] ?? '', 'se repite en la fila 2'), 'p4 fila 4: correo duplicado dentro del archivo, citando la fila del ARCHIVO (la 1 son los títulos)');
         $check(str_contains($errores[5] ?? '', 'no se puede importar'), 'p4 fila 5: tipo administrador, fuera de IMPORTABLE_TYPES');
@@ -218,6 +233,44 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
         $informe = $correr($cabecerasClave, [["{$prefijo}-n3", "{$prefijo}-n3@example.com", 'josé ñúñez', 'MCDONALD', str_repeat('a', 72), $codigoOrganizacion]]);
         $importado = $usuariosDelPrefijo("{$prefijo}-n3");
         $check($informe->persisted() && count($importado) === 1 && $importado[0]->firstname === 'José Ñúñez' && $importado[0]->firstLastname === 'MCDONALD', 'p8 DISCRIMINANTE: «josé ñúñez» se importa «José Ñúñez» y «MCDONALD» se queda; 72 bytes sí caben', count($importado) === 1 ? "{$importado[0]->firstname} · {$importado[0]->firstLastname}" : 'creados ' . count($importado));
+
+        //p10: un usuario de antes guardado con mayúsculas tampoco admite un gemelo en minúsculas.
+        $deAntes = new UsersModel();
+        $deAntes->username = mb_strtoupper("{$prefijo}-antes");
+        $deAntes->email = mb_strtoupper("{$prefijo}-antes@example.com");
+        $deAntes->password = password_hash('zz-Clave-Antes-1', \PASSWORD_DEFAULT);
+        $deAntes->firstname = 'Zz';
+        $deAntes->firstLastname = 'Antes';
+        $deAntes->type = UsersModel::TYPE_USER_GENERAL;
+        $deAntes->status = UsersModel::STATUS_USER_ACTIVE;
+        $deAntes->failedAttempts = 0;
+        $deAntes->organization = $idOrganizacion;
+        $deAntes->createdAt = new \DateTime();
+        $deAntes->modifiedAt = $deAntes->createdAt;
+        $deAntes->save();
+        $informe = $correr($cabecerasClave, [["{$prefijo}-antes", "{$prefijo}-antes@example.com", 'Zz', 'Prueba', null, $codigoOrganizacion]]);
+        $erroresAntes = implode(' | ', ($informe->rowResults()[0] ?? null)?->errors() ?? []);
+        $check(!$informe->persisted() && str_contains($erroresAntes, 'Usuario: «') && str_contains($erroresAntes, 'Correo: «'), 'p10 un usuario y un correo guardados con mayúsculas antes de la regla son duplicados de su versión en minúsculas', $erroresAntes);
+
+        //p9 (H542): con mayúsculas en el archivo se guarda en minúsculas, y entra escribiéndolo como venía (el acceso baja la entrada).
+        $comoMayusculas = mb_strtoupper("{$prefijo}-may");
+        $informe = $correr($cabecerasClave, [[$comoMayusculas, mb_strtoupper("{$prefijo}-may@example.com"), 'Zz', 'Prueba', 'zz-Clave-May-1', $codigoOrganizacion]]);
+        $importado = $usuariosDelPrefijo("{$prefijo}-may");
+        $check($informe->persisted() && count($importado) === 1 && $importado[0]->username === "{$prefijo}-may" && $importado[0]->email === "{$prefijo}-may@example.com", 'p9 un usuario y un correo con mayúsculas se guardan en minúsculas', count($importado) === 1 ? "{$importado[0]->username} · {$importado[0]->email}" : 'creados ' . count($importado));
+        $ipPrevia = $_SERVER['REMOTE_ADDR'] ?? null;
+        $_SERVER['REMOTE_ADDR'] = '198.51.100.231';
+        try {
+            $peticion = (new \PiecesPHP\Core\Routing\RequestRoute('POST', (new \Slim\Psr7\Factory\UriFactory())->createUri('http://localhost/zz-prueba-imp'), new \Slim\Psr7\Headers(), [], [], (new \Slim\Psr7\Factory\StreamFactory())->createStream('')))->withParsedBody(['username' => $comoMayusculas, 'password' => 'zz-Clave-May-1', 'overwriteSession' => true]);
+            $acceso = (array) json_decode((string) (new UsersController())->login($peticion, new \PiecesPHP\Core\Routing\ResponseRoute())->getBody(), true);
+        } finally {
+            if ($ipPrevia === null) {
+                unset($_SERVER['REMOTE_ADDR']);
+            } else {
+                $_SERVER['REMOTE_ADDR'] = $ipPrevia;
+            }
+            UsersModel::model()->getDatabase()->exec("DELETE FROM `" . LoginAttemptsModel::TABLE . "` WHERE ip = '198.51.100.231'");
+        }
+        $check(($acceso['auth'] ?? null) === true, 'p9 y entra escribiendo el usuario con las mayúsculas del archivo', mb_substr(json_encode($acceso) ?: '', 0, 160));
         $como($idRoot);
         echoTerminal(' ');
 
@@ -339,11 +392,12 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
     } finally {
         set_config('current_user', $previoUsuario);
         set_config('pcsphp_current_user_stored', $previoGuardado);
-        $borrarPrefijo();
+        //Antes que las organizaciones de la prueba, sus usuarios de cualquier corrida: si no, la clave foránea lo impide.
+        $borrarPrefijo('zz-prueba-imp-');
         $organizaciones = \Organizations\Mappers\OrganizationMapper::model();
         $organizaciones->resetAll();
         $organizaciones->delete(new WhereSegment([WhereItem::like('name', 'zz-prueba-imp-%')]))->execute();
-        $restos = count($usuariosDelPrefijo('zz-prueba-imp-'));
+        $restos = count($idsDelPrefijo('zz-prueba-imp-'));
         $organizaciones->resetAll();
         $organizaciones->select()->where(new WhereSegment([WhereItem::like('name', 'zz-prueba-imp-%')]))->execute();
         $restosOrganizaciones = count((array) $organizaciones->result());

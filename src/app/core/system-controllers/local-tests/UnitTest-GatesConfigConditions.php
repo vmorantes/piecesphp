@@ -50,7 +50,8 @@ CliActions::make('unit-tests:core/gates-config-conditions', function ($args) {
         'factory-label:' . UsersModel::TYPE_USER_GENERAL => [fn() => $conGeneral(['label' => 'General']), fn() => UserTypes::reload(), fn() => null],
         'type:' . UsersModel::TYPE_USER_INSTITUCIONAL => [fn() => UserTypes::fromArray(['types' => [], 'retire' => [UsersModel::TYPE_USER_INSTITUCIONAL]]), fn() => UserTypes::reload(), fn() => null],
         'creatable:' . UsersModel::TYPE_USER_ADMIN_ORG => [fn() => UserTypes::fromArray(['types' => [['id' => UsersModel::TYPE_USER_ADMIN_ORG, 'creatable' => false]], 'retire' => []]), fn() => UserTypes::reload(), fn() => null],
-        'factory-home:' . UsersModel::TYPE_USER_ROOT => [fn() => HomeDestinationRegistry::register(UsersModel::TYPE_USER_ROOT, fn($request, $response) => null), fn($antes) => HomeDestinationRegistry::swapForTesting($antes), function () { $copia = HomeDestinationRegistry::swapForTesting(); HomeDestinationRegistry::swapForTesting($copia); return $copia; }],
+        //Un proyecto puede haber registrado ya el inicio del 0: se sustituye (register() lanzaría) y swapForTesting lo repone.
+        'factory-home:' . UsersModel::TYPE_USER_ROOT => [fn() => HomeDestinationRegistry::has(UsersModel::TYPE_USER_ROOT) ? HomeDestinationRegistry::replace(UsersModel::TYPE_USER_ROOT, fn($request, $response) => null) : HomeDestinationRegistry::register(UsersModel::TYPE_USER_ROOT, fn($request, $response) => null), fn($antes) => HomeDestinationRegistry::swapForTesting($antes), function () { $copia = HomeDestinationRegistry::swapForTesting(); HomeDestinationRegistry::swapForTesting($copia); return $copia; }],
     ];
 
     echoTerminal('[1] Cada condición: se cumple de fábrica, no se cumple forzada y vuelve a cumplirse al reponerla');
@@ -113,6 +114,30 @@ CliActions::make('unit-tests:core/gates-config-conditions', function ($args) {
         unlink($temporal);
     }
     $check($temporal === false || !is_file($temporal), 'z1 el temporal de 3b se borra');
+
+    echoTerminal('');
+    echoTerminal('[4] Un proyecto que ya registra el inicio del 0: forzar no lanza y repone el suyo');
+    [$forzar, $reponer, $guardar] = $casos['factory-home:' . UsersModel::TYPE_USER_ROOT];
+    $registroOriginal = HomeDestinationRegistry::swapForTesting();
+    $delProyecto = fn($request, $response) => null;
+    try {
+        HomeDestinationRegistry::swapForTesting([UsersModel::TYPE_USER_ROOT => ['destination' => $delProyecto, 'onlyApproved' => true]]);
+        $antes = $guardar();
+        $forzado = null;
+        try {
+            $forzar();
+        } catch (\Throwable $e) {
+            $forzado = get_class($e) . ': ' . $e->getMessage();
+        } finally {
+            $reponer($antes);
+        }
+        $check($forzado === null, '4a con el inicio del 0 ya registrado, forzar la condición no lanza', (string) $forzado);
+        $repuesto = HomeDestinationRegistry::swapForTesting();
+        HomeDestinationRegistry::swapForTesting($repuesto);
+        $check(($repuesto[UsersModel::TYPE_USER_ROOT]['destination'] ?? null) === $delProyecto, '4b y al reponer vuelve el destino del proyecto, no el de la prueba');
+    } finally {
+        HomeDestinationRegistry::swapForTesting($registroOriginal);
+    }
 
     $total = $passed + $failed;
     echoTerminal(' ');

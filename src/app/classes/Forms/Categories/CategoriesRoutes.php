@@ -7,6 +7,7 @@
 namespace Forms\Categories;
 
 use Forms\Categories\Controllers\CategoriesController;
+use Forms\FormsRoutes;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\RouteGroup;
 use PiecesPHP\Core\Routing\RequestRoute as Request;
@@ -25,6 +26,16 @@ class CategoriesRoutes
 {
 
     const ENABLE = FORMS_MODULE_CATEGORIES_ENABLE && FORMS_MODULE_ENABLE;
+
+    /**
+     * El interruptor para lo que corre fuera del registro de rutas (la siembra, H381): el suyo y el de Formularios.
+     *
+     * @return bool
+     */
+    public static function enabled(): bool
+    {
+        return FORMS_MODULE_CATEGORIES_ENABLE && FormsRoutes::enabled();
+    }
 
     /**
      * @param RouteGroup $groupAdministration

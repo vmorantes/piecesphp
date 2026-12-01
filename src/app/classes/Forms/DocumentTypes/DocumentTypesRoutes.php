@@ -6,7 +6,9 @@
 
 namespace Forms\DocumentTypes;
 
+use Documents\DocumentsRoutes;
 use Forms\DocumentTypes\Controllers\DocumentTypesController;
+use Forms\FormsRoutes;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\RouteGroup;
 use PiecesPHP\Core\Routing\RequestRoute as Request;
@@ -25,6 +27,17 @@ class DocumentTypesRoutes
 {
 
     const ENABLE = FORMS_MODULE_DOCUMENTS_TYPES_ENABLE && DOCUMENTS_MODULE_ENABLE && FORMS_MODULE_ENABLE;
+
+    /**
+     * El interruptor para lo que corre fuera del registro de rutas (la siembra, H381): el suyo, el de Documentos y el de
+     * Formularios.
+     *
+     * @return bool
+     */
+    public static function enabled(): bool
+    {
+        return FORMS_MODULE_DOCUMENTS_TYPES_ENABLE && DocumentsRoutes::switchedOn() && FormsRoutes::enabled();
+    }
 
     /**
      * @param RouteGroup $groupAdministration

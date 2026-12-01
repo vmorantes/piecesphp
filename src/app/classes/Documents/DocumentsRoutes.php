@@ -36,6 +36,45 @@ class DocumentsRoutes
     const ENABLE = DOCUMENTS_MODULE_ENABLE && DocumentTypesRoutes::ENABLE;
 
     /**
+     * @var bool|null Solo las pruebas lo ponen (swapEnabledForTesting); null es el interruptor de verdad.
+     */
+    private static ?bool $enabledForTesting = null;
+
+    /**
+     * El interruptor del módulo para lo que corre fuera del registro de rutas (la siembra, H381). Sin la prueba, el suyo
+     * y el de los tipos de documento, como ENABLE.
+     *
+     * @return bool
+     */
+    public static function enabled(): bool
+    {
+        return self::$enabledForTesting ?? (DOCUMENTS_MODULE_ENABLE && DocumentTypesRoutes::enabled());
+    }
+
+    /**
+     * Solo el interruptor de Documentos, sin la cadena: lo lee DocumentTypesRoutes::enabled() (leer enabled() sería un ciclo).
+     *
+     * @return bool
+     */
+    public static function switchedOn(): bool
+    {
+        return self::$enabledForTesting ?? DOCUMENTS_MODULE_ENABLE;
+    }
+
+    /**
+     * Apaga (false) o devuelve (null); true enciende aunque los tipos de documento estén apagados, imposible en producción.
+     *
+     * @param bool|null $enabled
+     * @return bool|null
+     */
+    public static function swapEnabledForTesting(?bool $enabled): ?bool
+    {
+        $previous = self::$enabledForTesting;
+        self::$enabledForTesting = $enabled;
+        return $previous;
+    }
+
+    /**
      * @param RouteGroup $groupAdministration
      * @param RouteGroup $groupPublic
      * @return RouteGroup[] Con los índices groupAdministration y groupPublic

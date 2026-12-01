@@ -29,9 +29,37 @@ class FormsRoutes
     const ENABLE = FORMS_MODULE_ENABLE;
 
     /**
+     * @var bool|null Solo las pruebas lo ponen (swapEnabledForTesting); null es ENABLE.
+     */
+    private static ?bool $enabledForTesting = null;
+
+    /**
      * @var boolean
      */
     private static $init = false;
+
+    /**
+     * El interruptor del módulo para lo que corre fuera del registro de rutas (la siembra, H381).
+     *
+     * @return bool
+     */
+    public static function enabled(): bool
+    {
+        return self::$enabledForTesting ?? self::ENABLE;
+    }
+
+    /**
+     * Enciende (true), apaga (false) o devuelve a ENABLE (null) el interruptor, y devuelve lo que había.
+     *
+     * @param bool|null $enabled
+     * @return bool|null
+     */
+    public static function swapEnabledForTesting(?bool $enabled): ?bool
+    {
+        $previous = self::$enabledForTesting;
+        self::$enabledForTesting = $enabled;
+        return $previous;
+    }
 
     /**
      * @param RouteGroup $groupAdministration

@@ -124,6 +124,19 @@ CliActions::make('unit-tests:core/profile-coordinates', function ($args) {
         $sinPerfil = \Terminal\ConfigConditions::unmet('general-profile');
         if ($sinPerfil !== null) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m p1 y p2: {$sinPerfil}.");
+            //Sin perfil en su tipo, guardar es un rechazo claro, no un error interno con su referencia.
+            $sinPerfilID = $crearUsuario('sin-perfil', UsersModel::TYPE_USER_GENERAL, OrganizationMapper::INITIAL_ID_GLOBAL);
+            $guardado = $pedir($camino(MyProfileController::routeName('actions-save-profile', [], true)), UserSessions::issueToken($sinPerfilID), [
+                'jobPosition' => "{$prefijo}-cargo",
+                'nationality' => 'Colombiana',
+                'country' => (string) $lugar['country'],
+                'city' => (string) $lugar['city'],
+                'latitude' => (string) $latitud,
+                'longitude' => (string) $longitud,
+            ]);
+            $respuesta = json_decode($guardado['body'], true);
+            $esperado = __(\MySpace\MySpaceLang::LANG_GROUP, 'Su tipo de usuario no tiene perfil que guardar.');
+            $check($guardado['status'] === 200 && is_array($respuesta) && ($respuesta['success'] ?? null) === false && ($respuesta['message'] ?? '') === $esperado && !str_contains($guardado['body'], 'ERR-'), 'p3 con el tipo sin perfil, guardar da un rechazo claro y sin referencia de error', "HTTP {$guardado['status']} · " . mb_substr($guardado['body'], 0, 200));
         } else {
             $persona = $crearUsuario('persona', UsersModel::TYPE_USER_GENERAL, OrganizationMapper::INITIAL_ID_GLOBAL);
             $guardado = $pedir($camino(MyProfileController::routeName('actions-save-profile', [], true)), UserSessions::issueToken($persona), [

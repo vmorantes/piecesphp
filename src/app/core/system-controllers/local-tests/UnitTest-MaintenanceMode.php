@@ -284,9 +284,9 @@ CliActions::make('unit-tests:core/maintenance-mode', function ($args) {
         $login = $inicioLogin !== false && $finLogin !== false ? mb_substr($fuenteUsuarios, $inicioLogin, $finLogin - $inicioLogin) : '';
         $check($login !== '', 'm1 se lee el cuerpo de login()');
         $posContrasena = mb_strpos($login, 'password_verify($password');
-        $posFactor = mb_strpos($login, 'checkValidityTOTP(');
+        $posFactor = mb_strpos($login, 'checkValidityTOTPForUser(');
         $posRechazo = mb_strpos($login, 'MaintenanceMode::stopsRole(');
-        $posGasto = mb_strpos($login, 'OTPHandler::toExpireOTP(');
+        $posGasto = mb_strpos($login, 'OTPHandler::toExpireOTPForUser(');
         $posSesion = mb_strpos($login, 'UserSessions::issueToken(');
         //DISCRIMINANTE: el rechazo antes de la contraseña delataría el tipo de una cuenta; después de la sesión, no frenaría nada.
         $check($posRechazo !== false && $posContrasena !== false && $posFactor !== false && $posRechazo > $posContrasena && $posRechazo > $posFactor, 'm2 login() rechaza al tipo detenido DESPUÉS de la contraseña y del segundo factor');

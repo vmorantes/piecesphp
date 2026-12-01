@@ -1,6 +1,6 @@
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.2 - Colorpicker
+ * # Fomantic-UI 3.0.0 - Colorpicker
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -1015,7 +1015,7 @@
                             if (module.is.disabled()) {
                                 return;
                             }
-                            switch (event.key) {
+                            switch (module.get.key(event)) {
                                 case 'ArrowLeft': {
                                     module.apply.area(state.s - step, state.v);
 
@@ -1238,7 +1238,7 @@
                     pointer: function (event) {
                         var
                             rectangle = drag.target.getBoundingClientRect(),
-                            x = colorEngine.round(Math.max(0, Math.min(1, (event.clientX - rectangle.left) / rectangle.width)), 3),
+                            x = colorEngine.round(Math.max(0, Math.min(1, (module.is.rtl(drag.target) ? rectangle.right - event.clientX : event.clientX - rectangle.left) / rectangle.width)), 3),
                             y = colorEngine.round(Math.max(0, Math.min(1, (event.clientY - rectangle.top) / rectangle.height)), 3)
                         ;
                         if ($(drag.target).is(selector.area)) {
@@ -1554,6 +1554,11 @@
                     disabled: function () {
                         return $root.hasClass(className.disabled);
                     },
+                    // Fork: de derecha a izquierda (dir="rtl") la hoja volteada pinta el área, el tono y la opacidad de derecha
+                    // a izquierda; el clic y las flechas siguen ese sentido
+                    rtl: function (element) {
+                        return $(element || $root).css('direction') === 'rtl';
+                    },
                     visible: function () {
                         return visible;
                     },
@@ -1633,8 +1638,16 @@
 
                         return color;
                     },
+                    // La tecla con las flechas horizontales en el sentido de la lectura: en RTL, la izquierda sube
+                    key: function (event) {
+                        if (module.is.rtl(event.target) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+                            return event.key === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+                        }
+
+                        return event.key;
+                    },
                     stepped: function (event, value, maximum, small, large) {
-                        switch (event.key) {
+                        switch (module.get.key(event)) {
                             case 'ArrowLeft':
                             case 'ArrowDown': {
                                 return value - (event.shiftKey ? small * 10 : small);
@@ -1814,7 +1827,9 @@
                         top = Math.max(margin, Math.min(top, height - size.height - margin));
                         left = Math.max(margin, Math.min(left, width - size.width - margin));
                         $panel[0].style.setProperty(cssVars.top, Math.round(top) + 'px');
-                        $panel[0].style.setProperty(cssVars.left, Math.round(left) + 'px');
+                        // De derecha a izquierda la hoja volteada lo coloca con `right: var(--colorpicker-left)`: la distancia al borde
+                        // derecho de la ventana
+                        $panel[0].style.setProperty(cssVars.left, Math.round(module.is.rtl($panel) ? width - left - size.width : left) + 'px');
                     },
                 },
                 setting: function (name, value) {

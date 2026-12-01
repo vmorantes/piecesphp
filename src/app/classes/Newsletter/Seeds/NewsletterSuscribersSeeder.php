@@ -7,6 +7,7 @@
 namespace Newsletter\Seeds;
 
 use Newsletter\Mappers\NewsletterSuscriberMapper;
+use Newsletter\NewsletterRoutes;
 use Terminal\Seeding\ModuleSeeder;
 use Terminal\Seeding\SeedContext;
 
@@ -36,6 +37,16 @@ class NewsletterSuscribersSeeder extends ModuleSeeder
     public function defaultCount(): int
     {
         return 8;
+    }
+
+    /**
+     * Con el boletín apagado no siembra: su tabla no se toca (H381).
+     *
+     * @return bool
+     */
+    public function enabled(): bool
+    {
+        return NewsletterRoutes::enabled();
     }
 
     /**

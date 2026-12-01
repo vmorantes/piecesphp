@@ -1,9 +1,9 @@
 {
-  "version": "2.0.2",
+  "version": "3.0.0",
   "fomantic": "2.9.4",
-  "commit": "f69e15a4",
+  "commit": "a4bc0c28",
   "sinCommitear": false,
-  "fecha": "2026-11-30",
+  "fecha": "2026-12-01",
   "changelog": "CHANGELOG.md",
   "tema": "piecesphp",
   "soloCSS": false

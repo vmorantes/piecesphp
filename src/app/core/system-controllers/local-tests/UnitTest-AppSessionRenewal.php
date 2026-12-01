@@ -645,7 +645,7 @@ CliActions::make('unit-tests:core/app-session-renewal', function ($args) {
         $fuente = (string) file_get_contents(basepath('app/classes/PiecesPHP/UserSystem/Controllers/UsersController.php'));
         $posApp = strpos($fuente, 'UserSessions::issueAppToken(');
         $posWeb = strpos($fuente, 'UserSessions::issueToken(');
-        $posGasto = strpos($fuente, 'OTPHandler::toExpireOTP($username);');
+        $posGasto = strpos($fuente, 'OTPHandler::toExpireOTPForUser((int) $user->id);');
         $check($posApp !== false && $posWeb !== false && $posGasto !== false && $posGasto > $posApp && $posGasto > $posWeb,
             'i8b el acceso gasta el código DESPUÉS de abrir la sesión (de app o web): si abrirla lanza, el código no se pierde (por posición: no se puede hacer fallar la apertura en proceso)');
 

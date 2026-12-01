@@ -376,6 +376,11 @@ class MyProfileController extends AdminPanelController
 
             try {
 
+                //Un tipo sin perfil no tiene qué guardar: ensureFor() lo da por bueno sin crear la fila.
+                if (!UserTypes::shouldHaveProfile((int) getLoggedFrameworkUserOrFail()->type)) {
+                    throw new SafeException(__(self::LANG_GROUP, 'Su tipo de usuario no tiene perfil que guardar.'));
+                }
+
                 $lang = Config::get_default_lang();
 
                 //Se valida antes de crear el perfil: un rechazo no escribe nada.

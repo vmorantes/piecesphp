@@ -88,7 +88,7 @@ CliActions::make('unit-tests:core/user-identity', function ($args) {
 
     $database = (new BaseModel())->getDatabase();
     $prefijo = 'zz-agente-jpy-' . bin2hex(random_bytes(3));
-    $mensajeNombre = 'El nombre de usuario solo admite letras sin tildes, números y los signos . _ @ + -, con al menos 3 caracteres.';
+    $mensajeNombre = 'El nombre de usuario solo admite letras sin tildes, números y los signos . _ @ + -, de 3 a 255 caracteres.';
     $mensajeCorreo = 'El correo no es válido: sin comillas, espacios ni los signos < y >.';
     $crear = function (string $usuario, string $correo, int $tipo) use ($database): int {
         $database->prepare('INSERT INTO `' . UsersModel::TABLE . '` (username, email, password, firstname, secondname, firstLastname, secondLastname, type, status, failedAttempts, organization, createdAt, modifiedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NOW(), NOW())')
@@ -123,6 +123,12 @@ CliActions::make('unit-tests:core/user-identity', function ($args) {
         //De antes de la regla: se crea por la base, como estaría en una instalación vieja.
         $viejo = $crear("{$prefijo}-viejo<b>", "{$prefijo}-viejo@localhost", UsersModel::TYPE_USER_GENERAL);
         $check(InvalidIdentityUsersAlert::count(true) === $avisoAntes + 1, '3a el aviso de root lo cuenta (uno más)', 'antes ' . $avisoAntes . ', ahora ' . InvalidIdentityUsersAlert::count(true));
+        //H576: la misma lista por la terminal (bin/cli invalid-identity-users list=yes), solo con id y nombre de usuario.
+        $lista = InvalidIdentityUsersAlert::invalidUsers();
+        $check(($lista[$viejo] ?? null) === "{$prefijo}-viejo<b>" && count($lista) === InvalidIdentityUsersAlert::count(true), '3f invalidUsers() lo lista por su id, con su nombre de usuario, y son los que cuenta el aviso', json_encode($lista[$viejo] ?? null) ?: '');
+        $check(array_key_exists('terminal-invalid-identity-users', (array) get_routes()), '3g la tarea invalid-identity-users está registrada en la terminal');
+        $linea = \Terminal\Tasks\InvalidIdentityUsersTask::line(7, "zz\u{1b}[31m\u{202e}\u{9b}b");
+        $check(str_starts_with($linea, '  7 "zz') && preg_match('/[^\x20-\x7E]/', $linea) !== 1, '3h la línea de list=yes solo lleva ASCII imprimible: ni ESC, ni C1, ni bidi', bin2hex($linea));
         $editar = fn (int $id, string $usuario, string $correo, string $nombre): array => ['id' => $id, 'username' => $usuario, 'email' => $correo, 'firstname' => $nombre, 'first_lastname' => 'Identidad', 'status' => UsersModel::STATUS_USER_ACTIVE, 'organization' => OrganizationMapper::INITIAL_ID_GLOBAL];
         $r = $pedir($camino('edit-request'), $jwt, $editar($viejo, "{$prefijo}-viejo<b>", "{$prefijo}-viejo@localhost", 'Zzcambiado'));
         $check($r['status'] === 200 && ($r['datos']['success'] ?? null) === true, '3b DISCRIMINANTE: el de antes guarda sin cambiar su nombre ni su correo', $resumen($r));

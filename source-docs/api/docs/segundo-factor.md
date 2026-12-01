@@ -12,7 +12,7 @@ Ruta interna: `user-system-features-check-totp`.
 
 Autenticación: sin sesión.
 
-Comprueba si un código del doble factor (o de seguridad) es válido para un usuario. No usa sesión. Un usuario que no existe, uno dado de baja (aunque dé su código correcto) y el usuario de sistema reciben el mismo «Código inválido». Está limitada por intentos (otp_security): con el usuario o la IP bloqueados responde 429 con Retry-After antes de comprobar nada. Solo con el módulo UserSystemFeatures activo. La respuesta es HTTP 200 también cuando el código no vale.
+Comprueba si un código del doble factor (o de seguridad) es válido para un usuario. No usa sesión. Un usuario que no existe, uno dado de baja (aunque dé su código correcto) y el usuario de sistema reciben el mismo «Código inválido». Está limitada por intentos (otp_security): con el usuario o la IP bloqueados responde 429 con Retry-After antes de comprobar el código. Solo con el módulo UserSystemFeatures activo. La respuesta es HTTP 200 también cuando el código no vale.
 
 ### Cuerpo
 

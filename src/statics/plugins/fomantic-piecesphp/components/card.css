@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - Card
+ * # Fomantic-UI 3.0.0 - Card
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -3040,6 +3040,22 @@ a.inverted.ui.card:hover,
 .ui.cards > .tall.statistic.card > .content > .ui.statistic,
 .ui.tall.statistic.card > .content > .ui.statistic {
   margin: auto 0;
+}
+
+/* La cifra sigue también la alineación del contenido (`center aligned content`, `right aligned`, `left aligned`), como el
+       título: con solo la del tema, el título quedaba centrado y la cifra a la izquierda (censo de PiecesPHP, 2026-11-30).
+       En la tarjeta misma Fomantic no alinea el texto, así que tampoco la cifra */
+.ui.cards > .statistic.card > [class*="center aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)),
+.ui.statistic.card > [class*="center aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)) {
+  align-self: center;
+}
+.ui.cards > .statistic.card > [class*="right aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)),
+.ui.statistic.card > [class*="right aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)) {
+  align-self: flex-end;
+}
+.ui.cards > .statistic.card > [class*="left aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)),
+.ui.statistic.card > [class*="left aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)) {
+  align-self: flex-start;
 }
 
 /* Lo flotado (ayuda, chevron de acceso) va a la esquina: en una columna flex no flota */

@@ -77,7 +77,8 @@ class UserSystemFeaturesController extends AdminPanelController
     public function generateOTP(Request $request, Response $response)
     {
         $username = $request->getQueryParam('username', null);
-        $username = is_string($username) && mb_strlen($username) > 0 ? $username : '';
+        //Recortado al entrar: con espacios alrededor sería otro contador para los frenos de la misma cuenta.
+        $username = is_string($username) ? trim($username) : '';
 
         $secondsToUnlock = OTPRateLimiter::secondsToUnlock($username, OTPRateLimiter::clientIP());
         if ($secondsToUnlock > 0) {
@@ -166,7 +167,7 @@ class UserSystemFeaturesController extends AdminPanelController
     /**
      * @param Request $request
      * @param Response $response
-     * @return void
+     * @return Response
      */
     public function markQRDataAsViewed(Request $request, Response $response)
     {
@@ -209,7 +210,7 @@ class UserSystemFeaturesController extends AdminPanelController
     /**
      * @param Request $request
      * @param Response $response
-     * @return void
+     * @return Response
      */
     public function getTOTPDataQR(Request $request, Response $response)
     {
@@ -246,7 +247,7 @@ class UserSystemFeaturesController extends AdminPanelController
     /**
      * @param Request $request
      * @param Response $response
-     * @return void
+     * @return Response
      */
     public function getCurrentTOTP(Request $request, Response $response)
     {
@@ -269,12 +270,13 @@ class UserSystemFeaturesController extends AdminPanelController
      *
      * @param Request $request
      * @param Response $response
-     * @return void
+     * @return Response
      */
     public function checkTOTP(Request $request, Response $response)
     {
         $username = $request->getParsedBodyParam('username', null);
-        $username = is_string($username) && mb_strlen($username) > 0 ? $username : '';
+        //Recortado al entrar: con espacios alrededor sería otro contador para los frenos de la misma cuenta.
+        $username = is_string($username) ? trim($username) : '';
         $totp = $request->getParsedBodyParam('totp', null);
         $totp = is_string($totp) && mb_strlen($totp) > 0 ? $totp : '';
         $secondsToUnlock = OTPRateLimiter::secondsToUnlock($username, OTPRateLimiter::clientIP());
@@ -308,12 +310,13 @@ class UserSystemFeaturesController extends AdminPanelController
      *
      * @param Request $request
      * @param Response $response
-     * @return void
+     * @return Response
      */
     public function checkTwoFactorAuthStatus(Request $request, Response $response)
     {
         $username = $request->getParsedBodyParam('username', null);
-        $username = is_string($username) && mb_strlen($username) > 0 ? $username : '';
+        //Recortado al entrar: con espacios alrededor sería otro contador para los frenos de la misma cuenta.
+        $username = is_string($username) ? trim($username) : '';
         $secondsToUnlock = OTPRateLimiter::secondsToUnlock($username, OTPRateLimiter::clientIP());
         if ($secondsToUnlock > 0) {
             return OTPRateLimiter::lockedResponse($response, OTPRateLimiter::VIA_TWO_FACTOR_STATUS, $username, $secondsToUnlock);
@@ -333,7 +336,7 @@ class UserSystemFeaturesController extends AdminPanelController
     /**
      * @param Request $request
      * @param Response $response
-     * @return void
+     * @return Response
      */
     public function configureTOTP(Request $request, Response $response)
     {
@@ -380,7 +383,7 @@ class UserSystemFeaturesController extends AdminPanelController
                     $disabled = false;
                     if ($isCurrentlyEnabled) {
 
-                        if (OTPHandler::checkValidityTOTP($totp, $currentUser->username)) {
+                        if (OTPHandler::checkValidityTOTPForUser((string) $totp, (int) $currentUser->id)) {
                             OTPHandler::toggleCurrentUser2AF($enable, '');
                             $disabled = true;
                         } else {
