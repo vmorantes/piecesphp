@@ -6,6 +6,7 @@
 
 namespace Documents\Seeds;
 
+use Documents\DocumentsRoutes;
 use Documents\Mappers\DocumentsMapper;
 use Forms\DocumentTypes\Mappers\DocumentTypesMapper;
 use PiecesPHP\UserSystem\ORM\UsersModel;
@@ -66,6 +67,16 @@ class DocumentsSeeder extends ModuleSeeder
     public function defaultCount(): int
     {
         return 6;
+    }
+
+    /**
+     * Con Documentos apagado no siembra: su tabla no se toca (H381).
+     *
+     * @return bool
+     */
+    public function enabled(): bool
+    {
+        return DocumentsRoutes::enabled();
     }
 
     /**

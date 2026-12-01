@@ -22,7 +22,7 @@
     ?>
     <?= strReplaceTemplate(__(\PiecesPHP\UserSystem\Controllers\UserProblemsController::LANG_GROUP, 'PROBLEMS_LIST'), [
     '${loginLink}' => \PiecesPHP\UserSystem\Controllers\UsersController::routeName('form-login'),
-    '${valueMailUser}' => \PiecesPHP\Core\ConfigHelpers\MailConfig::getValue('user'),
+    '${valueMailUser}' => escape_html((string) \PiecesPHP\Core\ConfigHelpers\MailConfig::getValue('user')),
     '${otherProblemsFormLink}' => \PiecesPHP\UserSystem\Controllers\UserProblemsController::routeName('other-problems-form'),
     '${owner}' => escape_html(get_config('owner')),
     '${logoURL}' => get_config('logo'),
@@ -30,7 +30,7 @@
     '${logoClass}' => \PiecesPHP\Settings\Controllers\SettingsController::brandImageLooksInvertedOnDark('logo') ? 'invert-on-dark' : '',
     //El logo entero, con lo que enseña en modo oscuro (H340).
     '${logo}' => \PiecesPHP\Settings\Controllers\SettingsController::brandImageTag('logo'),
-    '${mailSystem}' => \PiecesPHP\Core\ConfigHelpers\MailConfig::getValue('user'),
+    '${mailSystem}' => escape_html((string) \PiecesPHP\Core\ConfigHelpers\MailConfig::getValue('user')),
 ]); ?>
     <?php $accessContent = (string) ob_get_clean(); require dirname(__DIR__) . '/inc/access-frame.php'; ?>
     <?php load_js(['base_url' => "", 'custom_url' => ""]); ?>

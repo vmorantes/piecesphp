@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - Icon
+ * # Fomantic-UI 3.0.0 - Icon
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -7257,6 +7257,16 @@ i.svg.icon.icon::before {
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 }
+
+/* Fork: de derecha a izquierda, los íconos de dirección (flechas, chevrones, ángulos y carets a izquierda o derecha) en
+   espejo: el separador de unas migas, la flecha de «siguiente» o la de un enlace apuntan en el sentido de la lectura (el
+   2026-11-30, en RTL las migas apuntaban hacia atrás). `scale` y no `transform`, para no pisar `rotated` ni `flipped`.
+   Solo en la hoja .rtl.css (rtl-tema.mjs: rtlcss inserta el contenido de esta directiva) */
+/*rtl:raw:
+i.icon:is(.angle, .chevron, .arrow, .caret):is(.left, .right) {
+    scale: -1 1;
+}
+*/
 
 
 /*******************************

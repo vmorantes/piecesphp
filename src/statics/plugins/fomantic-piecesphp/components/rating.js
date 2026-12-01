@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - Rating
+ * # Fomantic-UI 3.0.0 - Rating
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -127,6 +127,10 @@
                         ;
                         if (module.is.disabled()) {
                             return;
+                        }
+                        // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: la flecha sigue el sentido de la lectura
+                        if ((key === 37 || key === 39) && $module.css('direction') === 'rtl') {
+                            key = 76 - key;
                         }
                         if (key === 39 || key === 38) {
                             next = Math.min(max, current + 1);

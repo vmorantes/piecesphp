@@ -60,7 +60,8 @@ CliActions::make('unit-tests:core/text-round-trip', function ($args) {
                     continue;
                 }
                 $id = (int) $fila['id'];
-                $check($fila['usernameAttempt'] === $marca . '-' . $i . '-' . $valor, "r{$i}.a el usernameAttempt crudo es el enviado", $ver($fila['usernameAttempt']));
+                //El nombre se guarda normalizado (sin espacios alrededor y en minúsculas) para que los frenos cuenten una sola cuenta.
+                $check($fila['usernameAttempt'] === \PiecesPHP\UserSystem\Authentication\OTPRateLimiter::normalizeUsername($marca . '-' . $i . '-' . $valor), "r{$i}.a el usernameAttempt crudo es el enviado, normalizado", $ver($fila['usernameAttempt']));
                 $check($fila['message'] === $valor, "r{$i}.b el message crudo es el enviado", $ver($fila['message']));
                 $leido = (new LoginAttemptsModel($id))->message;
                 $check($leido === $valor, "r{$i}.c el mapper lee el message enviado", $ver($leido));

@@ -7,14 +7,13 @@ namespace PiecesPHP\UserSystem\Authentication;
 use EventsLog\Mappers\LogsMapper;
 use PiecesPHP\Core\BaseController;
 use PiecesPHP\Core\ConfigHelpers\MailConfig;
-use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
-use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\Mailer;
 use PiecesPHP\MailCatalog\Definitions\OneUseCodeMail;
 use PiecesPHP\UserSystem\Exceptions\SafeException;
 use PiecesPHP\UserSystem\ORM\OTPSecretsUsersMapper;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserDataPackage;
+use PiecesPHP\UserSystem\UserIdentity;
 use PiecesPHP\UserSystem\UserSystemFeaturesLang;
 
 /**
@@ -39,11 +38,23 @@ class OTPHandler
      */
     public static function checkValidityOTP(string $password, string $username)
     {
-        $valid = false;
         $userData = self::getUserDataByUsername($username);
-        $userDataPackage = $userData !== null ? new UserDataPackage($userData->id) : null;
+        return $userData !== null && self::checkValidityOTPForUser($password, (int) $userData->id);
+    }
+
+    /**
+     * El código de un uso de ESA cuenta: el acceso lo comprueba contra la fila ya resuelta, no volviendo a buscar por texto.
+     *
+     * @param string $password
+     * @param int $userID
+     * @return bool
+     */
+    public static function checkValidityOTPForUser(string $password, int $userID): bool
+    {
+        $valid = false;
+        $userDataPackage = UsersModel::getBy($userID, 'id') !== null ? new UserDataPackage($userID) : null;
         if ($userDataPackage !== null) {
-            $otpData = OTPSecretsUsersMapper::getOTPData($userData->id, OTPSecretsUsersMapper::METHOD_ONE_USE_CODE);
+            $otpData = OTPSecretsUsersMapper::getOTPData($userID, OTPSecretsUsersMapper::METHOD_ONE_USE_CODE);
             if ($otpData !== null) {
                 $now = new \DateTime();
                 $expired = $now > $otpData->maxDate;
@@ -66,9 +77,19 @@ class OTPHandler
     public static function toExpireOTP(string $username)
     {
         $userData = self::getUserDataByUsername($username);
-        $userDataPackage = $userData !== null ? new UserDataPackage($userData->id) : null;
-        if ($userDataPackage !== null) {
-            $otpData = OTPSecretsUsersMapper::getOTPData($userData->id, OTPSecretsUsersMapper::METHOD_ONE_USE_CODE);
+        if ($userData !== null) {
+            self::toExpireOTPForUser((int) $userData->id);
+        }
+    }
+
+    /**
+     * @param int $userID
+     * @return void
+     */
+    public static function toExpireOTPForUser(int $userID): void
+    {
+        if (UsersModel::getBy($userID, 'id') !== null) {
+            $otpData = OTPSecretsUsersMapper::getOTPData($userID, OTPSecretsUsersMapper::METHOD_ONE_USE_CODE);
             //Sin registro no hay código que caducar: es lo normal para quien nunca pidió uno. NO crear uno: no autentica.
             if ($otpData === null) {
                 return;
@@ -86,9 +107,21 @@ class OTPHandler
      */
     public static function checkValidityTOTP(string $totp, string $username)
     {
-        $valid = false;
         $userData = self::getUserDataByUsername($username);
-        $userDataPackage = $userData !== null ? new UserDataPackage($userData->id) : null;
+        return $userData !== null && self::checkValidityTOTPForUser($totp, (int) $userData->id);
+    }
+
+    /**
+     * El TOTP o el código de seguridad de ESA cuenta (ver checkValidityOTPForUser()).
+     *
+     * @param string $totp
+     * @param int $userID
+     * @return bool
+     */
+    public static function checkValidityTOTPForUser(string $totp, int $userID): bool
+    {
+        $valid = false;
+        $userDataPackage = UsersModel::getBy($userID, 'id') !== null ? new UserDataPackage($userID) : null;
         //Sin registro TOTP no hay segundo factor configurado: «no válido» es la respuesta.
         if ($userDataPackage !== null && $userDataPackage->TOTPData !== null) {
             $secret = $userDataPackage->TOTPData->plainSecret();
@@ -254,20 +287,14 @@ class OTPHandler
         if (trim($username) === '') {
             return null;
         }
-        $model = UsersModel::model();
-        //POR MARCADOR: el nombre llega sin sesión desde la petición (generate-otp, check-totp, el login) y viaja como dato.
-        $model->select()->where(new WhereSegment([
-            WhereItem::isEqual('username', $username, WhereItem::OR_OPERATOR),
-            WhereItem::isEqual('email', $username),
-        ]))->execute();
-        $result = $model->result();
-        return !empty($result) ? $result[0] : null;
+        //Por marcador y con un solo dueño aunque el texto nombre a dos cuentas (la más antigua).
+        return UserIdentity::resolveByIdentifier($username);
     }
 
     /**
-     * La de getUserDataByUsername(), salvo un eliminado o el usuario de sistema, que dan null: las puertas sin sesión
+     * La de getUserDataByUsername() (que ya no da nunca el usuario de sistema), salvo un eliminado, que da null: las puertas sin sesión
      * (generar el código de un uso, verificar el TOTP, el estado del doble factor) les responden como a uno que no existe
-     * (P380). El acceso (login) sigue con getUserDataByUsername(): ahí el estado lo decide su propia comprobación.
+     * (P380). El acceso (login) resuelve con UserIdentity::resolveByIdentifier(): ahí el estado lo decide su propia comprobación.
      *
      * @param string $username
      * @return \stdClass|null

@@ -1,6 +1,6 @@
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.2 - Shell
+ * # Fomantic-UI 3.0.0 - Shell
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

@@ -458,8 +458,9 @@ CliActions::make('unit-tests:core/deleted-user-access-gates', function ($args) {
             $check($secretosSistema() === $secretosSistemaAntes && $codigosSistema === 0 && $correosSistemaNuevos() === 0,
                 'g6 DISCRIMINANTE: al usuario de sistema no se le guarda ningún código ni se le envía correo',
                 'secretos ' . ($secretosSistema() === $secretosSistemaAntes ? 'iguales' : 'CAMBIADOS') . ", códigos {$codigosSistema}, correos " . $correosSistemaNuevos());
-            $check(OTPHandler::getUserDataByUsernameForAccessGates($nombresSistema[0] ?? '') === null && OTPHandler::getUserDataByUsername($nombresSistema[0] ?? '') !== null,
-                'g7 la búsqueda de las puertas no da con el usuario de sistema; la del acceso sigue igual');
+            //El usuario de sistema no resuelve por ningún camino (UserIdentity::resolveByIdentifier()): ni en las puertas ni en la búsqueda del acceso.
+            $check(OTPHandler::getUserDataByUsernameForAccessGates($nombresSistema[0] ?? '') === null && OTPHandler::getUserDataByUsername($nombresSistema[0] ?? '') === null,
+                'g7 ni la búsqueda de las puertas ni la del acceso dan con el usuario de sistema');
         }
 
         //─── h · check-totp sin nombre ────────────────────────────────────────────────────────────

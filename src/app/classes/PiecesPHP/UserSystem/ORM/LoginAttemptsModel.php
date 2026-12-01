@@ -194,13 +194,13 @@ class LoginAttemptsModel extends BaseEntityMapper
      * @param bool $success
      * @param string $message
      * @param array $extraData
-     * @return void
+     * @return int El id de la fila (0 si no se guardó), leído de la entidad: trim() lanza otras sentencias y lastInsertId() ya no lo daría.
      */
-    public static function addLogin(?int $userId = null, string $username = '', bool $success = false, string $message = '', array $extraData = []): void
+    public static function addLogin(?int $userId = null, string $username = '', bool $success = false, string $message = '', array $extraData = []): int
     {
         $mapper = new LoginAttemptsModel();
         $mapper->userID = $userId;
-        $mapper->usernameAttempt = $username;
+        $mapper->usernameAttempt = OTPRateLimiter::normalizeUsername($username);
         $mapper->success = $success ? self::SUCCESS_ATTEMPT : self::FAIL_ATTEMPT;
         $mapper->message = $message;
         $mapper->ip = \PiecesPHP\Core\VisitorIP::get();
@@ -213,7 +213,9 @@ class LoginAttemptsModel extends BaseEntityMapper
             }
         }
         $mapper->save();
+        $id = (int) $mapper->id;
         self::trim();
+        return $id;
     }
 
     /**

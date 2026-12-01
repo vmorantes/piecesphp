@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - Slider
+ * # Fomantic-UI 3.0.0 - Slider
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -609,8 +609,13 @@
 
                         return isLabeled;
                     },
+                    // Fork: de derecha a izquierda (dir="rtl"), un slider horizontal empieza a la derecha, como uno `reversed`
+                    // en LTR; con `reversed` en RTL, a la izquierda. Coloca, mide y lee las flechas con esto
                     reversed: function () {
-                        return $module.hasClass(className.reversed);
+                        return $module.hasClass(className.reversed) !== (!module.is.vertical() && module.is.rtl());
+                    },
+                    rtl: function () {
+                        return $module.css('direction') === 'rtl';
                     },
                     vertical: function () {
                         return $module.hasClass(className.vertical);

@@ -627,7 +627,7 @@ class UserProfileMapper extends EntityMapperExtensible
      *
      * Lo era, y ese fue el defecto D2 EN SU SEGUNDA LÍNEA: `UserDataPackage` llama a este
      * método en el constructor, y ese constructor se alcanza SIN AUTENTICAR desde
-     * `OTPHandler::checkValidityOTP()`, la ruta del formulario de login. Comprobar
+     * `OTPHandler::checkValidityOTPForUser()`, la ruta del formulario de login. Comprobar
      * credenciales creaba una fila de perfil por cada nombre de usuario válido: escritura no
      * autenticada acotada, y un canal de enumeración de usuarios.
      *

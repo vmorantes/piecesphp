@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - Checkbox
+ * # Fomantic-UI 3.0.0 - Checkbox
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -208,6 +208,11 @@
                                 down: 40,
                             }
                         ;
+                        // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: el navegador pasa al radio
+                        // siguiente con la izquierda (medido en Chrome, 2026-11-30) y el interruptor volteado se marca hacia la izquierda
+                        if ((key === keyCode.left || key === keyCode.right) && $module.css('direction') === 'rtl') {
+                            key = key === keyCode.left ? keyCode.right : keyCode.left;
+                        }
 
                         var
                             r = module.get.radios().not(selector.disabled),

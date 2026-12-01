@@ -82,7 +82,7 @@ CliActions::make('unit-tests:core/error-reference', function ($args) {
         echoTerminal(' ');
 
         //─── c · Un error interno real de un controlador ────────────────────────────────────────────────
-        //Un username más largo que su columna (SQLSTATE 22001), en una transacción que se revierte.
+        //Un nombre de pila más largo que su columna (SQLSTATE 22001), en una transacción que se revierte.
         echoTerminal('[c] Un error interno de un controlador responde con su referencia');
         $pdo = \PiecesPHP\UserSystem\ORM\UsersModel::model()::getDb(\PiecesPHP\Core\Config::app_db('default')['db']);
         $previousUser = get_config('current_user');
@@ -95,13 +95,15 @@ CliActions::make('unit-tests:core/error-reference', function ($args) {
             $rootRows = (array) $root->result();
             set_config('current_user', (object) ['id' => isset($rootRows[0]->id) ? (int) $rootRows[0]->id : 0]);
             set_config('pcsphp_current_user_stored', null);
-            $username = 'zz-p56-' . str_repeat('x', 300);
+            //El nombre de usuario tiene ya un máximo validado (255): lo que llega demasiado largo a la base es el nombre de pila.
+            $username = 'zz-p56';
+            $tooLong = 'Zz' . str_repeat('x', 300);
             $signup = (new RequestRoute('POST', (new UriFactory())->createUri('http://localhost/zz-error-reference'), new Headers(), [], [], (new StreamFactory())->createStream('')))->withParsedBody([
                 'username' => $username,
                 'email' => 'zz-p56@example.com',
                 'password' => 'zz-Clave-1',
                 'password2' => 'zz-Clave-1',
-                'firstname' => 'Zz',
+                'firstname' => $tooLong,
                 'secondname' => '',
                 'first_lastname' => 'Prueba',
                 'second_lastname' => '',
@@ -116,8 +118,8 @@ CliActions::make('unit-tests:core/error-reference', function ($args) {
             }
             $plainLog = (string) file_get_contents("{$logDir}/error.plain.log");
             $check(
-                $found !== null && str_contains($body, 'Ocurri') && !str_contains($body, 'SQLSTATE') && !str_contains($body, 'zz-p56-xxx') && str_contains($plainLog, "[ref {$found}]") && str_contains($plainLog, 'SQLSTATE'),
-                'c1 el alta con un username demasiado largo responde el mensaje genérico con una referencia que está en el log (con el SQLSTATE)',
+                $found !== null && str_contains($body, 'Ocurri') && !str_contains($body, 'SQLSTATE') && !str_contains($body, 'Zzxxx') && str_contains($plainLog, "[ref {$found}]") && str_contains($plainLog, 'SQLSTATE'),
+                'c1 el alta con un nombre demasiado largo responde el mensaje genérico con una referencia que está en el log (con el SQLSTATE)',
                 mb_substr($body, 0, 200)
             );
         } finally {

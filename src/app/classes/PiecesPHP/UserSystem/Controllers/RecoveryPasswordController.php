@@ -17,6 +17,7 @@ use PiecesPHP\UserSystem\Authentication\UserSessions;
 use PiecesPHP\UserSystem\ORM\RecoveryPasswordModel;
 use PiecesPHP\UserSystem\ORM\TicketsLogModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\UserIdentity;
 use PiecesPHP\UserSystem\UserSystemFeaturesRoutes;
 use \PiecesPHP\Core\Routing\RequestRoute as Request;
 use \PiecesPHP\Core\Routing\ResponseRoute as Response;
@@ -197,21 +198,23 @@ class RecoveryPasswordController extends UsersController
                 $json_response['message'] = __(self::LANG_GROUP, 'La contraseña es demasiado larga: como mucho 72 caracteres, menos si lleva tildes o emojis.');
             } elseif ($password === $repassword) {
 
-                //EL LÍMITE VA ANTES DE MIRAR EL CÓDIGO: sin él, un código de 6 cifras se adivina.
-                $secondsToUnlock = OTPRateLimiter::secondsToUnlock($username, OTPRateLimiter::clientIP());
+                //EL LÍMITE VA ANTES DE MIRAR EL CÓDIGO: sin él, un código de 6 cifras se adivina. Cuenta por la cuenta resuelta:
+                //alternar su nombre y su correo no da dos presupuestos.
+                $user = $this->resolveUser($username);
+                $secondsToUnlock = OTPRateLimiter::secondsToUnlock($username, OTPRateLimiter::clientIP(), null, $user !== null ? (int) $user->id : null);
                 if ($secondsToUnlock > 0) {
                     return OTPRateLimiter::lockedResponse($response, OTPRateLimiter::VIA_RECOVERY_CODE, $username, $secondsToUnlock);
                 }
+                //El intento cuenta como fallo ANTES de comparar: una ráfaga paralela no compara más de lo que permite el tope.
+                $attemptID = OTPRateLimiter::recordProvisionalFailure(OTPRateLimiter::VIA_RECOVERY_CODE, $user !== null ? (int) $user->id : null, $username, $this->getMessage(self::EXPIRED_OR_NOT_EXIST_CODE));
+                if (OTPRateLimiter::exceedsAfterProvisional($username, OTPRateLimiter::clientIP(), $user !== null ? (int) $user->id : null)) {
+                    return OTPRateLimiter::lockedResponse($response, OTPRateLimiter::VIA_RECOVERY_CODE, $username, OTPRateLimiter::config()['lockMinutes'] * 60);
+                }
 
-                $user = $this->resolveUser($username);
                 $recoveryPassword = $user !== null ? RecoveryPasswordModel::findValid((string) $user->email, $code) : null;
-                OTPRateLimiter::record(
-                    OTPRateLimiter::VIA_RECOVERY_CODE,
-                    $user !== null ? (int) $user->id : null,
-                    $username,
-                    $recoveryPassword !== null,
-                    $recoveryPassword !== null ? '' : $this->getMessage(self::EXPIRED_OR_NOT_EXIST_CODE)
-                );
+                if ($recoveryPassword !== null) {
+                    OTPRateLimiter::settleAttempt($attemptID, true, '');
+                }
 
                 if ($user !== null && $recoveryPassword !== null) {
 
@@ -288,21 +291,22 @@ class RecoveryPasswordController extends UsersController
             $username = trim((string) $args['username']);
             $code = trim((string) $args['code']);
 
-            //EL LÍMITE VA ANTES DE MIRAR EL CÓDIGO: sin él, un código de 6 cifras se adivina.
-            $secondsToUnlock = OTPRateLimiter::secondsToUnlock($username, OTPRateLimiter::clientIP());
+            //EL LÍMITE VA ANTES DE MIRAR EL CÓDIGO: sin él, un código de 6 cifras se adivina. Cuenta por la cuenta resuelta.
+            $user = $this->resolveUser($username);
+            $secondsToUnlock = OTPRateLimiter::secondsToUnlock($username, OTPRateLimiter::clientIP(), null, $user !== null ? (int) $user->id : null);
             if ($secondsToUnlock > 0) {
                 return OTPRateLimiter::lockedResponse($response, OTPRateLimiter::VIA_RECOVERY_CODE, $username, $secondsToUnlock);
             }
+            //El intento cuenta como fallo ANTES de comparar: una ráfaga paralela no compara más de lo que permite el tope.
+            $attemptID = OTPRateLimiter::recordProvisionalFailure(OTPRateLimiter::VIA_RECOVERY_CODE, $user !== null ? (int) $user->id : null, $username, $this->getMessage(self::EXPIRED_OR_NOT_EXIST_CODE));
+            if (OTPRateLimiter::exceedsAfterProvisional($username, OTPRateLimiter::clientIP(), $user !== null ? (int) $user->id : null)) {
+                return OTPRateLimiter::lockedResponse($response, OTPRateLimiter::VIA_RECOVERY_CODE, $username, OTPRateLimiter::config()['lockMinutes'] * 60);
+            }
 
-            $user = $this->resolveUser($username);
             $recoveryPassword = $user !== null ? RecoveryPasswordModel::findValid((string) $user->email, $code) : null;
-            OTPRateLimiter::record(
-                OTPRateLimiter::VIA_RECOVERY_CODE,
-                $user !== null ? (int) $user->id : null,
-                $username,
-                $recoveryPassword !== null,
-                $recoveryPassword !== null ? '' : $this->getMessage(self::EXPIRED_OR_NOT_EXIST_CODE)
-            );
+            if ($recoveryPassword !== null) {
+                OTPRateLimiter::settleAttempt($attemptID, true, '');
+            }
 
             if ($recoveryPassword !== null) {
                 $json_response['success'] = true;
@@ -345,15 +349,8 @@ class RecoveryPasswordController extends UsersController
      */
     public function resolveUser(string $username): ?stdClass
     {
-        $usuario = $this->userMapper->getWhere([
-            'username' => [
-                '=' => $username,
-                'and_or' => 'OR',
-            ],
-            'email' => [
-                '=' => $username,
-            ],
-        ]);
+        //Un solo dueño aunque el texto nombre a dos cuentas (la más antigua); compara exacto, el acceso baja antes a minúsculas.
+        $usuario = UserIdentity::resolveByIdentifier($username);
         //El usuario de sistema no recupera nada, y un eliminado tampoco (P380): para quien pide, no existen.
         return $usuario instanceof stdClass && !UsersModel::isSystemUser((int) $usuario->id) && (int) $usuario->status !== UsersModel::STATUS_USER_DELETED ? $usuario : null;
     }
@@ -382,6 +379,7 @@ class RecoveryPasswordController extends UsersController
         $recoveryPassword->email = $usuario->email;
         $recoveryPassword->code = generate_code(6);
         $recoveryPassword->save();
+        $newCodeID = (int) $recoveryPassword->id;
         TokenEvents::log(LogsMapper::MSG_TOKEN_ISSUED, TokenEvents::KIND_RECOVERY, (int) $usuario->id, (string) $usuario->username);
 
         try {
@@ -390,6 +388,11 @@ class RecoveryPasswordController extends UsersController
             $sent = false;
         }
         if (!$sent) {
+            //Se caduca y no se borra: uno que no llegó no deja sin efecto el del buzón, y sigue contando para codeLimitReached().
+            if ($newCodeID > 0) {
+                //RETORNO-IGNORADO: si no caduca, el que vale es el nuevo que no llegó; el fallo del envío ya queda anotado.
+                RecoveryPasswordModel::expireByID($newCodeID);
+            }
             log_exception(new \RuntimeException('Falló el envío del correo de recuperación de contraseña para el usuario ' . $usuario->id . '.'));
         }
 

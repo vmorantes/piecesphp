@@ -1,3 +1,69 @@
+# 10.76.0 (01-12-2026)
+
+- **Seguridad: el acceso, la recuperación de contraseña y los códigos de un uso son más firmes.** Recomendamos actualizar
+  pronto. En resumen:
+  - un nombre de usuario ya no puede coincidir con el correo de otra cuenta, ni al revés, sin distinguir mayúsculas (al
+    crear, al editar y al importar), y se rechaza con el mismo mensaje que un duplicado;
+  - cuando datos antiguos tengan una coincidencia así, el acceso y la recuperación eligen siempre la misma cuenta, y el
+    segundo factor se comprueba contra ella;
+  - un código de recuperación nuevo deja sin valor a los anteriores, y uno que no se pudo enviar no se salta los límites
+    de petición;
+  - los límites de intentos cuentan mejor: los espacios alrededor del nombre ya no dan intentos de más, y en la
+    recuperación de contraseña tampoco las peticiones simultáneas.
+
+  **Al actualizar**: corre `bin/cli invalid-identity-users`, que ahora cuenta también las coincidencias entre el nombre de
+  usuario de una cuenta y el correo de otra (con `list=yes`, los pares, hasta 100). Si sale alguna, decide qué cuenta
+  conserva cada identificador.
+
+- **El nombre de usuario admite como máximo 255 caracteres** (el tamaño de su columna), y su mensaje lo dice: «de 3 a
+  255 caracteres». **Al actualizar**: si tu app compara el texto del mensaje, ajústalo.
+
+- **La pantalla de intentos de ingreso muestra el nombre tecleado ya normalizado** (sin espacios alrededor y en
+  minúsculas), porque así se cuentan los intentos. **Al actualizar**: nada.
+
+- **Guardar el perfil con un tipo de usuario que no tiene perfil da un rechazo claro** en lugar de un error interno con
+  su referencia. **Al actualizar**: nada.
+
+- **La importación de usuarios cumple la misma regla que el alta**: un nombre de usuario o un correo con caracteres no
+  válidos se rechaza en su fila con el mensaje del alta, el nombre de usuario se guarda en minúsculas (el correo ya lo
+  hacía), y un usuario o un correo que solo se distingue de otro ya guardado por las mayúsculas se rechaza como
+  duplicado. Antes, un usuario importado con mayúsculas no podía iniciar sesión. **Al actualizar**: nada; los usuarios
+  ya guardados con mayúsculas no cambian.
+
+- **Seguridad: la página pública de problemas de acceso escapa un dato de la configuración que pintaba tal cual.**
+  **Al actualizar**: nada.
+
+- **`bin/cli invalid-identity-users`**: la cifra de usuarios con un nombre de usuario o un correo que ya no cumple la
+  regla de caracteres; con `list=yes`, su id y su nombre de usuario. La misma cifra que el aviso del panel para root.
+
+- **Las pruebas del framework se adaptan mejor a la configuración de un proyecto**: la de las condiciones de `gates` ya
+  no choca con un proyecto que registra su propio inicio para root, y la de Organizaciones apagado omite con su motivo
+  los casos que suponen un usuario general con organización; además ya no deja usuarios de prueba en la base si un caso
+  falla, y al empezar borra los que dejó una corrida anterior. **Al actualizar**: nada; la primera corrida de `gates`
+  limpia los restos que hubiera.
+
+- **Documentos, Formularios (con sus categorías y tipos de documento) y el boletín apagados ya no se siembran**: la
+  siembra de datos de prueba y `gates` dejan de leer y escribir sus tablas cuando el módulo está apagado. Antes, sembrar
+  un proyecto con alguno de ellos apagado escribía en su tabla. Cada uno tiene una prueba que corre con su tabla tapada.
+  **Al actualizar**: nada.
+
+- **Con Organizaciones apagado, el aviso de la pantalla de registros para el administrador de organización dice «de su
+  organización»**, que es lo que de verdad ve; y la vista de aprobación de un perfil mira el interruptor del módulo.
+  **Al actualizar**: nada.
+
+- **El tema del panel, en la 3.0.0**: en pantalla no cambia nada (medido con capturas antes y después a 1440 y 390
+  píxeles, idénticas en el inicio, un listado, un formulario, la hoja de diseño, el asistente y las notificaciones). Trae
+  la escritura de derecha a izquierda (`semantic.rtl.min.css` y un `.rtl` por componente), que solo actúa con
+  `<html dir="rtl">` y que el framework no carga, y `FomanticI18n.extend()` para cambiar textos sueltos del tema. Es una
+  versión mayor del tema solo porque su tema `fomantic` pasa a llamarse `fomantic-ui`, que el framework no usa.
+  **Al actualizar**: nada.
+
+- **La documentación de la API dice qué caracteres admiten el nombre de usuario y el correo** desde la 10.75.0: al
+  editar el perfil (`/core/api/users/edit/`, solo si el valor cambia) y en el alta pública (`/core/api/users/register/`,
+  donde el nombre de usuario es el correo y este tiene que cumplir las dos reglas). El rechazo llega con HTTP 200,
+  `success` false y el mensaje en el idioma activo. La 10.75.0 se publicó con la regla y sin su documentación.
+  **Al actualizar**: si tu app crea o edita usuarios por la API, muestra el `message` del rechazo.
+
 # 10.75.0 (01-12-2026)
 
 - **`bin/cli gates` en un proyecto ya no da por fallidas las suites que no aplican a su configuración**: con la zona

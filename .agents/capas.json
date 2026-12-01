@@ -159,11 +159,13 @@
         ".agents/docs/adr/0092-*",
         ".agents/docs/adr/0093-*",
         ".agents/docs/adr/0094-*",
+        ".agents/docs/adr/0095-*",
         ".agents/scripts/vikunja.py",
         ".agents/docs/auditorias/*",
         ".agents/estado/AHORA.md",
         ".agents/estado/PO.md",
-        ".agents/estado/tramos/*"
+        ".agents/estado/tramos/*",
+        ".agents/estado/propuesta-chat-publico-fondecor.md"
       ]
     }
   }

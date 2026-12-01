@@ -1,0 +1,3474 @@
+/*!
+ * # Fomantic-UI 3.0.0 - Card
+ * https://github.com/fomantic/Fomantic-UI/
+ *
+ *
+ * Released under the MIT license
+ * https://opensource.org/licenses/MIT
+ *
+ */
+
+
+/*******************************
+            Standard
+*******************************/
+
+
+/* --------------
+      Card
+--------------- */
+.ui.cards > .card,
+.ui.card {
+  max-width: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 18.92857143rem;
+  min-height: 0;
+  background: var(--theme-surface);
+  padding: 0;
+  border: none;
+  border-radius: var(--r-lg, 12px);
+  box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3))), 0 0 0 1px var(--theme-border);
+  transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: "";
+  word-wrap: break-word;
+}
+.ui.card {
+  margin: 1em 0;
+}
+.ui.cards > .card a,
+.ui.card a {
+  cursor: pointer;
+}
+.ui.card:first-child {
+  margin-top: 0;
+}
+.ui.card:last-child {
+  margin-bottom: 0;
+}
+
+/* --------------
+      Cards
+--------------- */
+.ui.cards {
+  display: flex;
+  margin: -0.71428571rem -0.71428571rem;
+  flex-wrap: wrap;
+}
+.ui.cards > .card {
+  display: flex;
+  margin: 0.71428571rem 0.71428571rem;
+  float: none;
+}
+
+/* Clearing */
+.ui.cards::after,
+.ui.card::after {
+  display: block;
+  content: " ";
+  height: 0;
+  clear: both;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+/* Consecutive Card Groups Preserve Row Spacing */
+.ui.cards ~ .ui.cards {
+  margin-top: 0.71428571rem;
+}
+
+/* --------------
+  Rounded Edges
+--------------- */
+.ui.cards > .card > :first-child,
+.ui.card > :first-child {
+  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0 !important;
+  border-top: none !important;
+}
+.ui.cards > .card > :last-child,
+.ui.card > :last-child {
+  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px) !important;
+}
+.ui.cards > .card > :only-child,
+.ui.card > :only-child {
+  border-radius: var(--r-lg, 12px) !important;
+}
+
+/* --------------
+         Images
+    --------------- */
+.ui.cards > .card > .image,
+.ui.card > .image {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  padding: 0;
+  background: var(--theme-fill);
+}
+.ui.cards > .card > .image > img,
+.ui.card > .image > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: inherit;
+}
+.ui.cards > .card > .image:not(.ui) > img,
+.ui.card > .image:not(.ui) > img {
+  border: none;
+}
+
+/* Fork: variación propia (vista previa de una imagen con transparencia: fondo de damero) */
+.ui.cards > .card > .checkered.image,
+.ui.card > .checkered.image {
+  background: repeating-conic-gradient(light-dark(#eef1f5, #262b36) 0 25%, light-dark(#fff, #1a1e27) 0 50%) 0 0 / 16px 16px;
+}
+
+/* Fork: el damero es claro en los dos modos; lo que lleve dentro (un texto de marcador) se resuelve en claro */
+.ui.cards > .card > .checkered.image:not(.inverted),
+.ui.card > .checkered.image:not(.inverted) {
+  color-scheme: light;
+  color: var(--theme-text);
+}
+
+/* Fork: la vista previa queda centrada en un hueco de alto mínimo (D52); `inverted`, sobre
+       un damero oscuro (logos claros) */
+.ui.cards > .card > .checkered.image,
+.ui.card > .checkered.image {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-height: 200px;
+  padding: 1.42857143rem;
+}
+
+/* Un hijo `fluid` ocupa el ancho del hueco (un marcador de banda horizontal) */
+.ui.cards > .card > .checkered.image > .fluid,
+.ui.card > .checkered.image > .fluid {
+  justify-self: stretch;
+}
+
+/* La imagen cabe en el hueco sin deformarse (una bandera vertical en `ui small image`) y
+       conserva el ancho de su tamaño */
+.ui.cards > .card > .checkered.image img,
+.ui.card > .checkered.image img {
+  max-height: 168px;
+  object-fit: contain;
+}
+
+/* Fork: la vista previa como botón (pulsarla abre el editor): sin caja de botón del navegador,
+       con el foco visible sobre el damero (D78) */
+.ui.cards > .card > .checkered.image > button,
+.ui.card > .checkered.image > button {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Fork: un SVG de vista previa (y el botón que lo envuelve) no pasa del ancho del hueco: el logo de correo de 160px se
+       salía 30px de la columna de 150 de una tarjeta horizontal y en WebKit tapaba el texto de al lado (2026-11-20). Su
+       contenido escala con su viewBox */
+.ui.cards > .card > .checkered.image > button,
+.ui.card > .checkered.image > button,
+.ui.cards > .card > .checkered.image svg,
+.ui.card > .checkered.image svg {
+  max-width: 100%;
+}
+.ui.cards > .card > .checkered.image > button:focus-visible,
+.ui.card > .checkered.image > button:focus-visible {
+  outline: 2px solid var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
+  outline-offset: 2px;
+}
+.ui.cards > .card > .inverted.checkered.image,
+.ui.card > .inverted.checkered.image {
+  background: repeating-conic-gradient(light-dark(#1f2430, #1f2430) 0 25%, light-dark(#2a303c, #2a303c) 0 50%) 0 0 / 16px 16px;
+}
+
+/* --------------
+     Content
+--------------- */
+.ui.cards > .card > .content,
+.ui.card > .content {
+  flex-grow: 1;
+  border: none;
+  border-top: 1px solid var(--theme-border);
+  background: none;
+  margin: 0;
+  padding: 1.28571429rem 1.42857143rem;
+  box-shadow: none;
+  font-size: 1em;
+  border-radius: 0;
+}
+.ui.cards > .card > .content::after,
+.ui.card > .content::after {
+  display: block;
+  content: " ";
+  height: 0;
+  clear: both;
+  overflow: hidden;
+  visibility: hidden;
+}
+.ui.cards > .card > .content > .header,
+.ui.card > .content > .header {
+  display: block;
+  margin: "";
+  font-family: var(--font-heading);
+  color: var(--theme-text);
+}
+
+/* Default Header Size */
+.ui.cards > .card > .content > .header:not(.ui),
+.ui.card > .content > .header:not(.ui) {
+  font-weight: 600;
+  font-size: 1rem;
+  margin-top: -0.21428571em;
+  line-height: 1.42857143;
+}
+.ui.cards > .card > .content > .meta + .description,
+.ui.cards > .card > .content > .header + .description,
+.ui.card > .content > .meta + .description,
+.ui.card > .content > .header + .description {
+  margin-top: 0.28571429rem;
+}
+
+/* ----------------
+     Floated Content
+    ----------------- */
+.ui.cards > .card [class*="left floated"],
+.ui.card [class*="left floated"] {
+  float: right;
+}
+.ui.cards > .card [class*="right floated"],
+.ui.card [class*="right floated"] {
+  float: left;
+}
+
+/* --------------
+         Aligned
+    --------------- */
+.ui.cards > .card [class*="left aligned"],
+.ui.card [class*="left aligned"] {
+  text-align: right;
+}
+.ui.cards > .card [class*="center aligned"],
+.ui.card [class*="center aligned"] {
+  text-align: center;
+}
+.ui.cards > .card [class*="right aligned"],
+.ui.card [class*="right aligned"] {
+  text-align: left;
+}
+
+/* --------------
+      Content Image
+    --------------- */
+.ui.cards > .card .content img,
+.ui.card .content img {
+  display: inline-block;
+  vertical-align: middle;
+  width: "";
+}
+.ui.cards > .card img.avatar,
+.ui.cards > .card .avatar img,
+.ui.card img.avatar,
+.ui.card .avatar img {
+  width: 2em;
+  height: 2em;
+  border-radius: 500rem;
+}
+
+/* --------------
+       Description
+    --------------- */
+.ui.cards > .card > .content > .description,
+.ui.card > .content > .description {
+  clear: both;
+  color: var(--theme-text-muted);
+}
+
+/* --------------
+    Paragraph
+--------------- */
+.ui.cards > .card > .content p,
+.ui.card > .content p {
+  margin: 0 0 0.5em;
+}
+.ui.cards > .card > .content p:last-child,
+.ui.card > .content p:last-child {
+  margin-bottom: 0;
+}
+
+/* --------------
+          Meta
+    --------------- */
+.ui.cards > .card .meta,
+.ui.card .meta {
+  font-size: 0.85714286rem;
+  color: var(--theme-text-muted);
+}
+.ui.cards > .card .meta *,
+.ui.card .meta * {
+  margin-left: 0.3em;
+}
+.ui.cards > .card .meta :last-child,
+.ui.card .meta :last-child {
+  margin-left: 0;
+}
+.ui.cards > .card .meta [class*="right floated"],
+.ui.card .meta [class*="right floated"] {
+  margin-left: 0;
+  margin-right: 0.3em;
+}
+
+/* --------------
+      Links
+--------------- */
+
+/* Generic */
+.ui.cards > .card > .content a:not(.ui),
+.ui.card > .content a:not(.ui) {
+  color: "";
+  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ui.cards > .card > .content a:not(.ui):hover,
+.ui.card > .content a:not(.ui):hover {
+  color: "";
+}
+
+/* Header */
+.ui.cards > .card > .content > a.header,
+.ui.card > .content > a.header {
+  color: var(--theme-text);
+}
+.ui.cards > .card > .content > a.header:hover,
+.ui.card > .content > a.header:hover {
+  color: light-dark(oklch(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) min(l, var(--ink-light-max, 0.42)) c h), oklch(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) max(l, var(--ink-dark-min, 0.78)) min(c, 0.14) h));
+}
+
+/* Meta */
+.ui.cards > .card .meta > a:not(.ui),
+.ui.card .meta > a:not(.ui) {
+  color: var(--theme-text-muted);
+}
+.ui.cards > .card .meta > a:not(.ui):hover,
+.ui.card .meta > a:not(.ui):hover {
+  color: var(--theme-text);
+}
+
+/* --------------
+         Buttons
+    --------------- */
+.ui.cards > .card > .buttons,
+.ui.card > .buttons,
+.ui.cards > .card > .button,
+.ui.card > .button {
+  margin: 0 -1px;
+  width: calc(100% + 2px);
+}
+.ui.cards > .card > .buttons:last-child,
+.ui.card > .buttons:last-child,
+.ui.cards > .card > .button:last-child,
+.ui.card > .button:last-child {
+  margin-bottom: -1px;
+}
+
+/* --------------
+       Basic
+    --------------- */
+.ui.cards:not(.raised) > .basic.card:not(.raised),
+.ui.ui.ui.basic.cards:not(.raised) > .card:not(.raised),
+.ui.ui.ui.basic.card:not(.raised) {
+  box-shadow: none;
+}
+.ui.cards:not(.raised) > .basic.card:not(.raised) > .buttons,
+.ui.ui.ui.basic.cards:not(.raised) > .card:not(.raised) > .buttons,
+.ui.ui.ui.basic.card:not(.raised) > .buttons,
+.ui.cards:not(.raised) > .basic.card:not(.raised) > .button,
+.ui.ui.ui.basic.cards:not(.raised) > .card:not(.raised) > .button,
+.ui.ui.ui.basic.card:not(.raised) > .button {
+  margin: 0;
+  width: 100%;
+}
+.ui.ui.ui.ui.ui.basic.card:not(.raised):hover,
+.ui.ui.ui.ui.ui.basic.cards:not(.raised) .card:not(.raised):hover {
+  box-shadow: none;
+}
+
+/* --------------
+      Dimmer
+--------------- */
+.ui.cards > .card .dimmer,
+.ui.card .dimmer {
+  background: "";
+  z-index: 10;
+}
+
+/* --------------
+     Labels
+--------------- */
+
+/* -----Star----- */
+
+/* Icon */
+.ui.cards > .card > .content .star.icon,
+.ui.card > .content .star.icon {
+  cursor: pointer;
+  opacity: 1;
+  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ui.cards > .card > .content .star.icon:hover,
+.ui.card > .content .star.icon:hover {
+  opacity: 1;
+  color: #ffb70a;
+}
+.ui.cards > .card > .content .active.star.icon,
+.ui.card > .content .active.star.icon {
+  color: #ffe623;
+}
+
+/* -----Like----- */
+
+/* Icon */
+.ui.cards > .card > .content .like.icon,
+.ui.card > .content .like.icon {
+  cursor: pointer;
+  opacity: 1;
+  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ui.cards > .card > .content .like.icon:hover,
+.ui.card > .content .like.icon:hover {
+  opacity: 1;
+  color: #ff2733;
+}
+.ui.cards > .card > .content .active.like.icon,
+.ui.card > .content .active.like.icon {
+  color: #ff2733;
+}
+
+/* ----------------
+      Extra Content
+    ----------------- */
+.ui.cards > .card > .extra,
+.ui.card > .extra {
+  max-width: 100%;
+  min-height: 0 !important;
+  flex-grow: 0;
+  border-top: 1px solid var(--theme-border) !important;
+  position: static;
+  background: none;
+  width: auto;
+  margin: 0;
+  padding: 0.85714286rem 1.42857143rem;
+  top: 0;
+  right: 0;
+  color: var(--theme-text-muted);
+  box-shadow: none;
+  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ui.cards > .card > .extra a:not(.ui),
+.ui.card > .extra a:not(.ui) {
+  color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
+}
+.ui.cards > .card > .extra a:not(.ui):hover,
+.ui.card > .extra a:not(.ui):hover {
+  color: var(--theme-text);
+}
+
+
+/*******************************
+            States
+*******************************/
+
+
+/* --------------
+        Disabled
+    --------------- */
+.ui.disabled.card {
+  opacity: 0.45;
+  color: color-mix(in srgb, var(--theme-text) 35%, transparent);
+  pointer-events: none;
+}
+
+/* --------------
+        Loading
+    --------------- */
+.ui.loading.card {
+  position: relative;
+  cursor: default;
+  pointer-events: none;
+  transition: all 0s linear;
+}
+.ui.loading.card::before {
+  position: absolute;
+  content: "";
+  top: 0;
+  right: 0;
+  background: color-mix(in srgb, var(--theme-surface) 80%, transparent);
+  width: 100%;
+  height: 100%;
+  border-radius: var(--r-lg, 12px);
+  z-index: 100;
+}
+.ui.loading.card::after {
+  position: absolute;
+  content: "";
+  top: 50%;
+  right: 50%;
+  margin: -1.5em -1.5em 0 0;
+  width: 3em;
+  height: 3em;
+  animation: loader 0.6s infinite linear;
+  border: 0.2em solid #687181;
+  border-radius: 500rem;
+  box-shadow: 0 0 0 1px transparent;
+  visibility: visible;
+  z-index: 101;
+}
+
+
+/*******************************
+           Variations
+*******************************/
+
+
+/* -------------------
+          Horizontal
+    -------------------- */
+.ui.horizontal.cards > .card,
+.ui.card.horizontal {
+  flex-flow: row wrap;
+  min-width: 270px;
+  width: 400px;
+  max-width: 100%;
+}
+.ui.horizontal.cards > .card > .image,
+.ui.card.horizontal > .image {
+  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  width: 14.28571429rem;
+}
+.ui.horizontal.cards > .card > .image > img,
+.ui.card.horizontal > .image > img {
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-position: center;
+  justify-content: center;
+  align-items: center;
+  display: flex;
+  width: 100%;
+  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+}
+.ui.horizontal.cards > .card > .image:last-child > img,
+.ui.card.horizontal > .image:last-child > img {
+  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+}
+.ui.horizontal.cards > .card > .content,
+.ui.horizontal.card > .content {
+  border-top: none;
+  flex-basis: 1px;
+}
+.ui.horizontal.cards > .card > .extra,
+.ui.horizontal.card > .extra {
+  flex-basis: 100%;
+}
+
+/* -------------------
+           Raised
+    -------------------- */
+.ui.cards > .raised.card,
+.ui.raised.cards > .card,
+.ui.raised.card {
+  box-shadow: 0 0 0 1px var(--theme-border), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.raised.cards a.card:hover,
+.ui.link.cards .raised.card:hover,
+a.ui.raised.card:hover,
+.ui.link.raised.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), var(--shadow-lg, 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)));
+}
+.ui.basic.cards > .raised.card,
+.ui.basic.raised.cards > .card,
+.ui.raised.cards > .basic.card,
+.ui.basic.raised.card {
+  box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.basic.raised.cards a.card:hover,
+.ui.link.cards .basic.raised.card:hover,
+.ui.link.basic.cards .raised.card:hover,
+.ui.link.basic.raised.cards .card:hover,
+a.ui.basic.raised.card:hover,
+.ui.link.basic.raised.card:hover {
+  box-shadow: var(--shadow-lg, 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)));
+}
+
+/* -------------------
+           Centered
+    -------------------- */
+.ui.centered.cards {
+  justify-content: center;
+}
+.ui.centered.card {
+  margin-right: auto;
+  margin-left: auto;
+}
+
+/* -------------------
+            Fluid
+    -------------------- */
+.ui.fluid.card {
+  width: 100%;
+  max-width: 9999px;
+}
+
+/* -------------------
+            Link
+    -------------------- */
+.ui.cards a.card,
+.ui.link.cards .card,
+a.ui.card,
+.ui.link.card {
+  transform: none;
+}
+.ui.cards a.card:hover,
+.ui.link.cards .card:not(.icon):hover,
+a.ui.card:hover,
+.ui.link.card:hover {
+  cursor: pointer;
+  z-index: 5;
+  background: var(--theme-surface);
+  border: none;
+  box-shadow: 0 0 0 1px light-dark(#d8dde5, #3a4150), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+  transform: translateY(-2px);
+}
+
+/* -------------------
+       Colors
+-------------------- */
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.primary.cards > .card,
+.ui.cards > .primary.card,
+.ui.primary.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))), oklch(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) max(l, 0.7) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.primary.card:hover,
+.ui.primary.cards a.card:hover,
+.ui.link.primary.cards .card:not(.icon):hover,
+.ui.link.cards .primary.card:not(.icon):hover,
+a.ui.primary.card:hover,
+.ui.link.primary.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 88%, color(from var(--accent-1-text, color(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)))) srgb calc(1 - r) calc(1 - g) calc(1 - b))), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.primary.card,
+.ui.basic.primary.cards > .card,
+.ui.basic.cards > .primary.card,
+.ui.basic.primary.card {
+  background: oklch(from color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 72%, white) max(l, 0.7) c h);
+}
+.ui.basic.cards a.primary.card:hover,
+.ui.cards a.basic.primary.card:hover,
+.ui.basic.primary.cards a.card:hover,
+.ui.link.cards .basic.primary.card:not(.icon):hover,
+.ui.link.basic.primary.cards .card:not(.icon):hover,
+.ui.link.basic.cards .primary.card:not(.icon):hover,
+a.ui.basic.primary.card:hover,
+.ui.link.basic.primary.card:hover {
+  background: color-mix(in oklab, oklch(from color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 72%, white) max(l, 0.7) c h) 90%, black);
+}
+.ui.inverted.primary.cards > .card,
+.ui.inverted.cards > .primary.card,
+.ui.inverted.primary.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 oklch(from color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 72%, white) max(l, 0.7) c h), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.primary.card:hover,
+.ui.inverted.primary.cards a.card:hover,
+.ui.link.inverted.primary.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .primary.card:not(.icon):hover,
+a.ui.inverted.primary.card:hover,
+.ui.link.inverted.primary.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 color-mix(in oklab, oklch(from color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 72%, white) max(l, 0.7) c h) 90%, black), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.primary.card,
+.ui.basic.inverted.primary.cards > .card,
+.ui.basic.inverted.cards > .primary.card,
+.ui.basic.inverted.primary.card {
+  background: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
+}
+.ui.inverted.cards a.basic.primary.card:hover,
+.ui.basic.inverted.cards a.primary.card:hover,
+.ui.basic.inverted.primary.cards a.card:hover,
+.ui.link.inverted.cards .basic.primary.card:not(.icon):hover,
+.ui.link.basic.inverted.primary.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .primary.card:not(.icon):hover,
+a.ui.basic.inverted.primary.card:hover,
+.ui.link.basic.inverted.primary.card:hover {
+  background: color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 88%, color(from var(--accent-1-text, color(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)))) srgb calc(1 - r) calc(1 - g) calc(1 - b)));
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.primary.card,
+.ui.basic.primary.cards > .card,
+.ui.basic.cards > .primary.card,
+.ui.basic.primary.card,
+.ui.cards > .basic.primary.card .header,
+.ui.basic.primary.cards > .card .header,
+.ui.basic.cards > .primary.card .header,
+.ui.basic.primary.card .header,
+.ui.cards > .basic.primary.card .content,
+.ui.basic.primary.cards > .card .content,
+.ui.basic.cards > .primary.card .content,
+.ui.basic.primary.card .content,
+.ui.cards > .basic.primary.card .meta,
+.ui.basic.primary.cards > .card .meta,
+.ui.basic.cards > .primary.card .meta,
+.ui.basic.primary.card .meta,
+.ui.cards > .basic.primary.card .description,
+.ui.basic.primary.cards > .card .description,
+.ui.basic.cards > .primary.card .description,
+.ui.basic.primary.card .description {
+  color: color(from oklch(from color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 72%, white) max(l, 0.7) c h) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.primary.card,
+.ui.basic.inverted.primary.cards > .card,
+.ui.basic.inverted.cards > .primary.card,
+.ui.basic.inverted.primary.card,
+.ui.inverted.cards > .basic.primary.card .header,
+.ui.basic.inverted.primary.cards > .card .header,
+.ui.basic.inverted.cards > .primary.card .header,
+.ui.basic.inverted.primary.card .header,
+.ui.inverted.cards > .basic.primary.card .content,
+.ui.basic.inverted.primary.cards > .card .content,
+.ui.basic.inverted.cards > .primary.card .content,
+.ui.basic.inverted.primary.card .content,
+.ui.inverted.cards > .basic.primary.card .meta,
+.ui.basic.inverted.primary.cards > .card .meta,
+.ui.basic.inverted.cards > .primary.card .meta,
+.ui.basic.inverted.primary.card .meta,
+.ui.inverted.cards > .basic.primary.card .description,
+.ui.basic.inverted.primary.cards > .card .description,
+.ui.basic.inverted.cards > .primary.card .description,
+.ui.basic.inverted.primary.card .description {
+  color: color(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.secondary.cards > .card,
+.ui.cards > .secondary.card,
+.ui.secondary.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--accent-2, #0b7a77), oklch(from var(--accent-2, #0b7a77) max(l, 0.7) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.secondary.card:hover,
+.ui.secondary.cards a.card:hover,
+.ui.link.secondary.cards .card:not(.icon):hover,
+.ui.link.cards .secondary.card:not(.icon):hover,
+a.ui.secondary.card:hover,
+.ui.link.secondary.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 color-mix(in oklab, var(--accent-2, #0b7a77) 88%, black), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.secondary.card,
+.ui.basic.secondary.cards > .card,
+.ui.basic.cards > .secondary.card,
+.ui.basic.secondary.card {
+  background: color-mix(in oklab, var(--accent-2, #0b7a77) 72%, white);
+}
+.ui.basic.cards a.secondary.card:hover,
+.ui.cards a.basic.secondary.card:hover,
+.ui.basic.secondary.cards a.card:hover,
+.ui.link.cards .basic.secondary.card:not(.icon):hover,
+.ui.link.basic.secondary.cards .card:not(.icon):hover,
+.ui.link.basic.cards .secondary.card:not(.icon):hover,
+a.ui.basic.secondary.card:hover,
+.ui.link.basic.secondary.card:hover {
+  background: color-mix(in oklab, color-mix(in oklab, var(--accent-2, #0b7a77) 72%, white) 90%, black);
+}
+.ui.inverted.secondary.cards > .card,
+.ui.inverted.cards > .secondary.card,
+.ui.inverted.secondary.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 color-mix(in oklab, var(--accent-2, #0b7a77) 72%, white), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.secondary.card:hover,
+.ui.inverted.secondary.cards a.card:hover,
+.ui.link.inverted.secondary.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .secondary.card:not(.icon):hover,
+a.ui.inverted.secondary.card:hover,
+.ui.link.inverted.secondary.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 color-mix(in oklab, color-mix(in oklab, var(--accent-2, #0b7a77) 72%, white) 90%, black), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.secondary.card,
+.ui.basic.inverted.secondary.cards > .card,
+.ui.basic.inverted.cards > .secondary.card,
+.ui.basic.inverted.secondary.card {
+  background: var(--accent-2, #0b7a77);
+}
+.ui.inverted.cards a.basic.secondary.card:hover,
+.ui.basic.inverted.cards a.secondary.card:hover,
+.ui.basic.inverted.secondary.cards a.card:hover,
+.ui.link.inverted.cards .basic.secondary.card:not(.icon):hover,
+.ui.link.basic.inverted.secondary.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .secondary.card:not(.icon):hover,
+a.ui.basic.inverted.secondary.card:hover,
+.ui.link.basic.inverted.secondary.card:hover {
+  background: color-mix(in oklab, var(--accent-2, #0b7a77) 88%, black);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.secondary.card,
+.ui.basic.secondary.cards > .card,
+.ui.basic.cards > .secondary.card,
+.ui.basic.secondary.card,
+.ui.cards > .basic.secondary.card .header,
+.ui.basic.secondary.cards > .card .header,
+.ui.basic.cards > .secondary.card .header,
+.ui.basic.secondary.card .header,
+.ui.cards > .basic.secondary.card .content,
+.ui.basic.secondary.cards > .card .content,
+.ui.basic.cards > .secondary.card .content,
+.ui.basic.secondary.card .content,
+.ui.cards > .basic.secondary.card .meta,
+.ui.basic.secondary.cards > .card .meta,
+.ui.basic.cards > .secondary.card .meta,
+.ui.basic.secondary.card .meta,
+.ui.cards > .basic.secondary.card .description,
+.ui.basic.secondary.cards > .card .description,
+.ui.basic.cards > .secondary.card .description,
+.ui.basic.secondary.card .description {
+  color: color(from color-mix(in oklab, var(--accent-2, #0b7a77) 72%, white) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.secondary.card,
+.ui.basic.inverted.secondary.cards > .card,
+.ui.basic.inverted.cards > .secondary.card,
+.ui.basic.inverted.secondary.card,
+.ui.inverted.cards > .basic.secondary.card .header,
+.ui.basic.inverted.secondary.cards > .card .header,
+.ui.basic.inverted.cards > .secondary.card .header,
+.ui.basic.inverted.secondary.card .header,
+.ui.inverted.cards > .basic.secondary.card .content,
+.ui.basic.inverted.secondary.cards > .card .content,
+.ui.basic.inverted.cards > .secondary.card .content,
+.ui.basic.inverted.secondary.card .content,
+.ui.inverted.cards > .basic.secondary.card .meta,
+.ui.basic.inverted.secondary.cards > .card .meta,
+.ui.basic.inverted.cards > .secondary.card .meta,
+.ui.basic.inverted.secondary.card .meta,
+.ui.inverted.cards > .basic.secondary.card .description,
+.ui.basic.inverted.secondary.cards > .card .description,
+.ui.basic.inverted.cards > .secondary.card .description,
+.ui.basic.inverted.secondary.card .description {
+  color: color(from var(--accent-2, #0b7a77) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.accent-1.cards > .card,
+.ui.cards > .accent-1.card,
+.ui.accent-1.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))), oklch(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) max(l, 0.7) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.accent-1.card:hover,
+.ui.accent-1.cards a.card:hover,
+.ui.link.accent-1.cards .card:not(.icon):hover,
+.ui.link.cards .accent-1.card:not(.icon):hover,
+a.ui.accent-1.card:hover,
+.ui.link.accent-1.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 88%, color(from var(--accent-1-text, color(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)))) srgb calc(1 - r) calc(1 - g) calc(1 - b))), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.accent-1.card,
+.ui.basic.accent-1.cards > .card,
+.ui.basic.cards > .accent-1.card,
+.ui.basic.accent-1.card {
+  background: oklch(from color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 72%, white) max(l, 0.7) c h);
+}
+.ui.basic.cards a.accent-1.card:hover,
+.ui.cards a.basic.accent-1.card:hover,
+.ui.basic.accent-1.cards a.card:hover,
+.ui.link.cards .basic.accent-1.card:not(.icon):hover,
+.ui.link.basic.accent-1.cards .card:not(.icon):hover,
+.ui.link.basic.cards .accent-1.card:not(.icon):hover,
+a.ui.basic.accent-1.card:hover,
+.ui.link.basic.accent-1.card:hover {
+  background: color-mix(in oklab, oklch(from color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 72%, white) max(l, 0.7) c h) 90%, black);
+}
+.ui.inverted.accent-1.cards > .card,
+.ui.inverted.cards > .accent-1.card,
+.ui.inverted.accent-1.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 oklch(from color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 72%, white) max(l, 0.7) c h), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.accent-1.card:hover,
+.ui.inverted.accent-1.cards a.card:hover,
+.ui.link.inverted.accent-1.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .accent-1.card:not(.icon):hover,
+a.ui.inverted.accent-1.card:hover,
+.ui.link.inverted.accent-1.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 color-mix(in oklab, oklch(from color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 72%, white) max(l, 0.7) c h) 90%, black), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.accent-1.card,
+.ui.basic.inverted.accent-1.cards > .card,
+.ui.basic.inverted.cards > .accent-1.card,
+.ui.basic.inverted.accent-1.card {
+  background: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
+}
+.ui.inverted.cards a.basic.accent-1.card:hover,
+.ui.basic.inverted.cards a.accent-1.card:hover,
+.ui.basic.inverted.accent-1.cards a.card:hover,
+.ui.link.inverted.cards .basic.accent-1.card:not(.icon):hover,
+.ui.link.basic.inverted.accent-1.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .accent-1.card:not(.icon):hover,
+a.ui.basic.inverted.accent-1.card:hover,
+.ui.link.basic.inverted.accent-1.card:hover {
+  background: color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 88%, color(from var(--accent-1-text, color(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)))) srgb calc(1 - r) calc(1 - g) calc(1 - b)));
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.accent-1.card,
+.ui.basic.accent-1.cards > .card,
+.ui.basic.cards > .accent-1.card,
+.ui.basic.accent-1.card,
+.ui.cards > .basic.accent-1.card .header,
+.ui.basic.accent-1.cards > .card .header,
+.ui.basic.cards > .accent-1.card .header,
+.ui.basic.accent-1.card .header,
+.ui.cards > .basic.accent-1.card .content,
+.ui.basic.accent-1.cards > .card .content,
+.ui.basic.cards > .accent-1.card .content,
+.ui.basic.accent-1.card .content,
+.ui.cards > .basic.accent-1.card .meta,
+.ui.basic.accent-1.cards > .card .meta,
+.ui.basic.cards > .accent-1.card .meta,
+.ui.basic.accent-1.card .meta,
+.ui.cards > .basic.accent-1.card .description,
+.ui.basic.accent-1.cards > .card .description,
+.ui.basic.cards > .accent-1.card .description,
+.ui.basic.accent-1.card .description {
+  color: color(from oklch(from color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 72%, white) max(l, 0.7) c h) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.accent-1.card,
+.ui.basic.inverted.accent-1.cards > .card,
+.ui.basic.inverted.cards > .accent-1.card,
+.ui.basic.inverted.accent-1.card,
+.ui.inverted.cards > .basic.accent-1.card .header,
+.ui.basic.inverted.accent-1.cards > .card .header,
+.ui.basic.inverted.cards > .accent-1.card .header,
+.ui.basic.inverted.accent-1.card .header,
+.ui.inverted.cards > .basic.accent-1.card .content,
+.ui.basic.inverted.accent-1.cards > .card .content,
+.ui.basic.inverted.cards > .accent-1.card .content,
+.ui.basic.inverted.accent-1.card .content,
+.ui.inverted.cards > .basic.accent-1.card .meta,
+.ui.basic.inverted.accent-1.cards > .card .meta,
+.ui.basic.inverted.cards > .accent-1.card .meta,
+.ui.basic.inverted.accent-1.card .meta,
+.ui.inverted.cards > .basic.accent-1.card .description,
+.ui.basic.inverted.accent-1.cards > .card .description,
+.ui.basic.inverted.cards > .accent-1.card .description,
+.ui.basic.inverted.accent-1.card .description {
+  color: color(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.accent-2.cards > .card,
+.ui.cards > .accent-2.card,
+.ui.accent-2.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--accent-2, #0b7a77), oklch(from var(--accent-2, #0b7a77) max(l, 0.7) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.accent-2.card:hover,
+.ui.accent-2.cards a.card:hover,
+.ui.link.accent-2.cards .card:not(.icon):hover,
+.ui.link.cards .accent-2.card:not(.icon):hover,
+a.ui.accent-2.card:hover,
+.ui.link.accent-2.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 color-mix(in oklab, var(--accent-2, #0b7a77) 88%, black), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.accent-2.card,
+.ui.basic.accent-2.cards > .card,
+.ui.basic.cards > .accent-2.card,
+.ui.basic.accent-2.card {
+  background: color-mix(in oklab, var(--accent-2, #0b7a77) 72%, white);
+}
+.ui.basic.cards a.accent-2.card:hover,
+.ui.cards a.basic.accent-2.card:hover,
+.ui.basic.accent-2.cards a.card:hover,
+.ui.link.cards .basic.accent-2.card:not(.icon):hover,
+.ui.link.basic.accent-2.cards .card:not(.icon):hover,
+.ui.link.basic.cards .accent-2.card:not(.icon):hover,
+a.ui.basic.accent-2.card:hover,
+.ui.link.basic.accent-2.card:hover {
+  background: color-mix(in oklab, color-mix(in oklab, var(--accent-2, #0b7a77) 72%, white) 90%, black);
+}
+.ui.inverted.accent-2.cards > .card,
+.ui.inverted.cards > .accent-2.card,
+.ui.inverted.accent-2.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 color-mix(in oklab, var(--accent-2, #0b7a77) 72%, white), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.accent-2.card:hover,
+.ui.inverted.accent-2.cards a.card:hover,
+.ui.link.inverted.accent-2.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .accent-2.card:not(.icon):hover,
+a.ui.inverted.accent-2.card:hover,
+.ui.link.inverted.accent-2.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 color-mix(in oklab, color-mix(in oklab, var(--accent-2, #0b7a77) 72%, white) 90%, black), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.accent-2.card,
+.ui.basic.inverted.accent-2.cards > .card,
+.ui.basic.inverted.cards > .accent-2.card,
+.ui.basic.inverted.accent-2.card {
+  background: var(--accent-2, #0b7a77);
+}
+.ui.inverted.cards a.basic.accent-2.card:hover,
+.ui.basic.inverted.cards a.accent-2.card:hover,
+.ui.basic.inverted.accent-2.cards a.card:hover,
+.ui.link.inverted.cards .basic.accent-2.card:not(.icon):hover,
+.ui.link.basic.inverted.accent-2.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .accent-2.card:not(.icon):hover,
+a.ui.basic.inverted.accent-2.card:hover,
+.ui.link.basic.inverted.accent-2.card:hover {
+  background: color-mix(in oklab, var(--accent-2, #0b7a77) 88%, black);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.accent-2.card,
+.ui.basic.accent-2.cards > .card,
+.ui.basic.cards > .accent-2.card,
+.ui.basic.accent-2.card,
+.ui.cards > .basic.accent-2.card .header,
+.ui.basic.accent-2.cards > .card .header,
+.ui.basic.cards > .accent-2.card .header,
+.ui.basic.accent-2.card .header,
+.ui.cards > .basic.accent-2.card .content,
+.ui.basic.accent-2.cards > .card .content,
+.ui.basic.cards > .accent-2.card .content,
+.ui.basic.accent-2.card .content,
+.ui.cards > .basic.accent-2.card .meta,
+.ui.basic.accent-2.cards > .card .meta,
+.ui.basic.cards > .accent-2.card .meta,
+.ui.basic.accent-2.card .meta,
+.ui.cards > .basic.accent-2.card .description,
+.ui.basic.accent-2.cards > .card .description,
+.ui.basic.cards > .accent-2.card .description,
+.ui.basic.accent-2.card .description {
+  color: color(from color-mix(in oklab, var(--accent-2, #0b7a77) 72%, white) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.accent-2.card,
+.ui.basic.inverted.accent-2.cards > .card,
+.ui.basic.inverted.cards > .accent-2.card,
+.ui.basic.inverted.accent-2.card,
+.ui.inverted.cards > .basic.accent-2.card .header,
+.ui.basic.inverted.accent-2.cards > .card .header,
+.ui.basic.inverted.cards > .accent-2.card .header,
+.ui.basic.inverted.accent-2.card .header,
+.ui.inverted.cards > .basic.accent-2.card .content,
+.ui.basic.inverted.accent-2.cards > .card .content,
+.ui.basic.inverted.cards > .accent-2.card .content,
+.ui.basic.inverted.accent-2.card .content,
+.ui.inverted.cards > .basic.accent-2.card .meta,
+.ui.basic.inverted.accent-2.cards > .card .meta,
+.ui.basic.inverted.cards > .accent-2.card .meta,
+.ui.basic.inverted.accent-2.card .meta,
+.ui.inverted.cards > .basic.accent-2.card .description,
+.ui.basic.inverted.accent-2.cards > .card .description,
+.ui.basic.inverted.cards > .accent-2.card .description,
+.ui.basic.inverted.accent-2.card .description {
+  color: color(from var(--accent-2, #0b7a77) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.accent-3.cards > .card,
+.ui.cards > .accent-3.card,
+.ui.accent-3.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--accent-3, #e8730c), oklch(from var(--accent-3, #e8730c) max(l, 0.7) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.accent-3.card:hover,
+.ui.accent-3.cards a.card:hover,
+.ui.link.accent-3.cards .card:not(.icon):hover,
+.ui.link.cards .accent-3.card:not(.icon):hover,
+a.ui.accent-3.card:hover,
+.ui.link.accent-3.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 color-mix(in oklab, var(--accent-3, #e8730c) 88%, black), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.accent-3.card,
+.ui.basic.accent-3.cards > .card,
+.ui.basic.cards > .accent-3.card,
+.ui.basic.accent-3.card {
+  background: color-mix(in oklab, var(--accent-3, #e8730c) 72%, white);
+}
+.ui.basic.cards a.accent-3.card:hover,
+.ui.cards a.basic.accent-3.card:hover,
+.ui.basic.accent-3.cards a.card:hover,
+.ui.link.cards .basic.accent-3.card:not(.icon):hover,
+.ui.link.basic.accent-3.cards .card:not(.icon):hover,
+.ui.link.basic.cards .accent-3.card:not(.icon):hover,
+a.ui.basic.accent-3.card:hover,
+.ui.link.basic.accent-3.card:hover {
+  background: color-mix(in oklab, color-mix(in oklab, var(--accent-3, #e8730c) 72%, white) 90%, black);
+}
+.ui.inverted.accent-3.cards > .card,
+.ui.inverted.cards > .accent-3.card,
+.ui.inverted.accent-3.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 color-mix(in oklab, var(--accent-3, #e8730c) 72%, white), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.accent-3.card:hover,
+.ui.inverted.accent-3.cards a.card:hover,
+.ui.link.inverted.accent-3.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .accent-3.card:not(.icon):hover,
+a.ui.inverted.accent-3.card:hover,
+.ui.link.inverted.accent-3.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 color-mix(in oklab, color-mix(in oklab, var(--accent-3, #e8730c) 72%, white) 90%, black), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.accent-3.card,
+.ui.basic.inverted.accent-3.cards > .card,
+.ui.basic.inverted.cards > .accent-3.card,
+.ui.basic.inverted.accent-3.card {
+  background: var(--accent-3, #e8730c);
+}
+.ui.inverted.cards a.basic.accent-3.card:hover,
+.ui.basic.inverted.cards a.accent-3.card:hover,
+.ui.basic.inverted.accent-3.cards a.card:hover,
+.ui.link.inverted.cards .basic.accent-3.card:not(.icon):hover,
+.ui.link.basic.inverted.accent-3.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .accent-3.card:not(.icon):hover,
+a.ui.basic.inverted.accent-3.card:hover,
+.ui.link.basic.inverted.accent-3.card:hover {
+  background: color-mix(in oklab, var(--accent-3, #e8730c) 88%, black);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.accent-3.card,
+.ui.basic.accent-3.cards > .card,
+.ui.basic.cards > .accent-3.card,
+.ui.basic.accent-3.card,
+.ui.cards > .basic.accent-3.card .header,
+.ui.basic.accent-3.cards > .card .header,
+.ui.basic.cards > .accent-3.card .header,
+.ui.basic.accent-3.card .header,
+.ui.cards > .basic.accent-3.card .content,
+.ui.basic.accent-3.cards > .card .content,
+.ui.basic.cards > .accent-3.card .content,
+.ui.basic.accent-3.card .content,
+.ui.cards > .basic.accent-3.card .meta,
+.ui.basic.accent-3.cards > .card .meta,
+.ui.basic.cards > .accent-3.card .meta,
+.ui.basic.accent-3.card .meta,
+.ui.cards > .basic.accent-3.card .description,
+.ui.basic.accent-3.cards > .card .description,
+.ui.basic.cards > .accent-3.card .description,
+.ui.basic.accent-3.card .description {
+  color: color(from color-mix(in oklab, var(--accent-3, #e8730c) 72%, white) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.accent-3.card,
+.ui.basic.inverted.accent-3.cards > .card,
+.ui.basic.inverted.cards > .accent-3.card,
+.ui.basic.inverted.accent-3.card,
+.ui.inverted.cards > .basic.accent-3.card .header,
+.ui.basic.inverted.accent-3.cards > .card .header,
+.ui.basic.inverted.cards > .accent-3.card .header,
+.ui.basic.inverted.accent-3.card .header,
+.ui.inverted.cards > .basic.accent-3.card .content,
+.ui.basic.inverted.accent-3.cards > .card .content,
+.ui.basic.inverted.cards > .accent-3.card .content,
+.ui.basic.inverted.accent-3.card .content,
+.ui.inverted.cards > .basic.accent-3.card .meta,
+.ui.basic.inverted.accent-3.cards > .card .meta,
+.ui.basic.inverted.cards > .accent-3.card .meta,
+.ui.basic.inverted.accent-3.card .meta,
+.ui.inverted.cards > .basic.accent-3.card .description,
+.ui.basic.inverted.accent-3.cards > .card .description,
+.ui.basic.inverted.cards > .accent-3.card .description,
+.ui.basic.inverted.accent-3.card .description {
+  color: color(from var(--accent-3, #e8730c) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.red.cards > .card,
+.ui.cards > .red.card,
+.ui.red.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-red, #de3027), oklch(from var(--color-red, #de3027) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.red.card:hover,
+.ui.red.cards a.card:hover,
+.ui.link.red.cards .card:not(.icon):hover,
+.ui.link.cards .red.card:not(.icon):hover,
+a.ui.red.card:hover,
+.ui.link.red.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-red-hover, #d52017), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.red.card,
+.ui.basic.red.cards > .card,
+.ui.basic.cards > .red.card,
+.ui.basic.red.card {
+  background: var(--_color-red-light, #f97066);
+}
+.ui.basic.cards a.red.card:hover,
+.ui.cards a.basic.red.card:hover,
+.ui.basic.red.cards a.card:hover,
+.ui.link.cards .basic.red.card:not(.icon):hover,
+.ui.link.basic.red.cards .card:not(.icon):hover,
+.ui.link.basic.cards .red.card:not(.icon):hover,
+a.ui.basic.red.card:hover,
+.ui.link.basic.red.card:hover {
+  background: var(--_color-red-light-hover, #ff3b2d);
+}
+.ui.inverted.red.cards > .card,
+.ui.inverted.cards > .red.card,
+.ui.inverted.red.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-red-light, #f97066), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.red.card:hover,
+.ui.inverted.red.cards a.card:hover,
+.ui.link.inverted.red.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .red.card:not(.icon):hover,
+a.ui.inverted.red.card:hover,
+.ui.link.inverted.red.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-red-light-hover, #ff3b2d), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.red.card,
+.ui.basic.inverted.red.cards > .card,
+.ui.basic.inverted.cards > .red.card,
+.ui.basic.inverted.red.card {
+  background: var(--color-red, #de3027);
+}
+.ui.inverted.cards a.basic.red.card:hover,
+.ui.basic.inverted.cards a.red.card:hover,
+.ui.basic.inverted.red.cards a.card:hover,
+.ui.link.inverted.cards .basic.red.card:not(.icon):hover,
+.ui.link.basic.inverted.red.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .red.card:not(.icon):hover,
+a.ui.basic.inverted.red.card:hover,
+.ui.link.basic.inverted.red.card:hover {
+  background: var(--_color-red-hover, #d52017);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.red.card,
+.ui.basic.red.cards > .card,
+.ui.basic.cards > .red.card,
+.ui.basic.red.card,
+.ui.cards > .basic.red.card .header,
+.ui.basic.red.cards > .card .header,
+.ui.basic.cards > .red.card .header,
+.ui.basic.red.card .header,
+.ui.cards > .basic.red.card .content,
+.ui.basic.red.cards > .card .content,
+.ui.basic.cards > .red.card .content,
+.ui.basic.red.card .content,
+.ui.cards > .basic.red.card .meta,
+.ui.basic.red.cards > .card .meta,
+.ui.basic.cards > .red.card .meta,
+.ui.basic.red.card .meta,
+.ui.cards > .basic.red.card .description,
+.ui.basic.red.cards > .card .description,
+.ui.basic.cards > .red.card .description,
+.ui.basic.red.card .description {
+  color: color(from var(--_color-red-light, #f97066) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.red.card,
+.ui.basic.inverted.red.cards > .card,
+.ui.basic.inverted.cards > .red.card,
+.ui.basic.inverted.red.card,
+.ui.inverted.cards > .basic.red.card .header,
+.ui.basic.inverted.red.cards > .card .header,
+.ui.basic.inverted.cards > .red.card .header,
+.ui.basic.inverted.red.card .header,
+.ui.inverted.cards > .basic.red.card .content,
+.ui.basic.inverted.red.cards > .card .content,
+.ui.basic.inverted.cards > .red.card .content,
+.ui.basic.inverted.red.card .content,
+.ui.inverted.cards > .basic.red.card .meta,
+.ui.basic.inverted.red.cards > .card .meta,
+.ui.basic.inverted.cards > .red.card .meta,
+.ui.basic.inverted.red.card .meta,
+.ui.inverted.cards > .basic.red.card .description,
+.ui.basic.inverted.red.cards > .card .description,
+.ui.basic.inverted.cards > .red.card .description,
+.ui.basic.inverted.red.card .description {
+  color: color(from var(--color-red, #de3027) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.orange.cards > .card,
+.ui.cards > .orange.card,
+.ui.orange.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-orange, #cd4800), oklch(from var(--color-orange, #cd4800) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.orange.card:hover,
+.ui.orange.cards a.card:hover,
+.ui.link.orange.cards .card:not(.icon):hover,
+.ui.link.cards .orange.card:not(.icon):hover,
+a.ui.orange.card:hover,
+.ui.link.orange.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-orange-hover, #b43f00), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.orange.card,
+.ui.basic.orange.cards > .card,
+.ui.basic.cards > .orange.card,
+.ui.basic.orange.card {
+  background: var(--_color-orange-light, #f38744);
+}
+.ui.basic.cards a.orange.card:hover,
+.ui.cards a.basic.orange.card:hover,
+.ui.basic.orange.cards a.card:hover,
+.ui.link.cards .basic.orange.card:not(.icon):hover,
+.ui.link.basic.orange.cards .card:not(.icon):hover,
+.ui.link.basic.cards .orange.card:not(.icon):hover,
+a.ui.basic.orange.card:hover,
+.ui.link.basic.orange.card:hover {
+  background: var(--_color-orange-light-hover, #fb6609);
+}
+.ui.inverted.orange.cards > .card,
+.ui.inverted.cards > .orange.card,
+.ui.inverted.orange.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-orange-light, #f38744), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.orange.card:hover,
+.ui.inverted.orange.cards a.card:hover,
+.ui.link.inverted.orange.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .orange.card:not(.icon):hover,
+a.ui.inverted.orange.card:hover,
+.ui.link.inverted.orange.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-orange-light-hover, #fb6609), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.orange.card,
+.ui.basic.inverted.orange.cards > .card,
+.ui.basic.inverted.cards > .orange.card,
+.ui.basic.inverted.orange.card {
+  background: var(--color-orange, #cd4800);
+}
+.ui.inverted.cards a.basic.orange.card:hover,
+.ui.basic.inverted.cards a.orange.card:hover,
+.ui.basic.inverted.orange.cards a.card:hover,
+.ui.link.inverted.cards .basic.orange.card:not(.icon):hover,
+.ui.link.basic.inverted.orange.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .orange.card:not(.icon):hover,
+a.ui.basic.inverted.orange.card:hover,
+.ui.link.basic.inverted.orange.card:hover {
+  background: var(--_color-orange-hover, #b43f00);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.orange.card,
+.ui.basic.orange.cards > .card,
+.ui.basic.cards > .orange.card,
+.ui.basic.orange.card,
+.ui.cards > .basic.orange.card .header,
+.ui.basic.orange.cards > .card .header,
+.ui.basic.cards > .orange.card .header,
+.ui.basic.orange.card .header,
+.ui.cards > .basic.orange.card .content,
+.ui.basic.orange.cards > .card .content,
+.ui.basic.cards > .orange.card .content,
+.ui.basic.orange.card .content,
+.ui.cards > .basic.orange.card .meta,
+.ui.basic.orange.cards > .card .meta,
+.ui.basic.cards > .orange.card .meta,
+.ui.basic.orange.card .meta,
+.ui.cards > .basic.orange.card .description,
+.ui.basic.orange.cards > .card .description,
+.ui.basic.cards > .orange.card .description,
+.ui.basic.orange.card .description {
+  color: color(from var(--_color-orange-light, #f38744) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.orange.card,
+.ui.basic.inverted.orange.cards > .card,
+.ui.basic.inverted.cards > .orange.card,
+.ui.basic.inverted.orange.card,
+.ui.inverted.cards > .basic.orange.card .header,
+.ui.basic.inverted.orange.cards > .card .header,
+.ui.basic.inverted.cards > .orange.card .header,
+.ui.basic.inverted.orange.card .header,
+.ui.inverted.cards > .basic.orange.card .content,
+.ui.basic.inverted.orange.cards > .card .content,
+.ui.basic.inverted.cards > .orange.card .content,
+.ui.basic.inverted.orange.card .content,
+.ui.inverted.cards > .basic.orange.card .meta,
+.ui.basic.inverted.orange.cards > .card .meta,
+.ui.basic.inverted.cards > .orange.card .meta,
+.ui.basic.inverted.orange.card .meta,
+.ui.inverted.cards > .basic.orange.card .description,
+.ui.basic.inverted.orange.cards > .card .description,
+.ui.basic.inverted.cards > .orange.card .description,
+.ui.basic.inverted.orange.card .description {
+  color: color(from var(--color-orange, #cd4800) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.yellow.cards > .card,
+.ui.cards > .yellow.card,
+.ui.yellow.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-yellow, #bb5900), oklch(from var(--color-yellow, #bb5900) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.yellow.card:hover,
+.ui.yellow.cards a.card:hover,
+.ui.link.yellow.cards .card:not(.icon):hover,
+.ui.link.cards .yellow.card:not(.icon):hover,
+a.ui.yellow.card:hover,
+.ui.link.yellow.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-yellow-hover, #a24d00), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.yellow.card,
+.ui.basic.yellow.cards > .card,
+.ui.basic.cards > .yellow.card,
+.ui.basic.yellow.card {
+  background: var(--_color-yellow-light, #fdb022);
+}
+.ui.basic.cards a.yellow.card:hover,
+.ui.cards a.basic.yellow.card:hover,
+.ui.basic.yellow.cards a.card:hover,
+.ui.link.cards .basic.yellow.card:not(.icon):hover,
+.ui.link.basic.yellow.cards .card:not(.icon):hover,
+.ui.link.basic.cards .yellow.card:not(.icon):hover,
+a.ui.basic.yellow.card:hover,
+.ui.link.basic.yellow.card:hover {
+  background: var(--_color-yellow-light-hover, #ec9900);
+}
+.ui.inverted.yellow.cards > .card,
+.ui.inverted.cards > .yellow.card,
+.ui.inverted.yellow.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-yellow-light, #fdb022), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.yellow.card:hover,
+.ui.inverted.yellow.cards a.card:hover,
+.ui.link.inverted.yellow.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .yellow.card:not(.icon):hover,
+a.ui.inverted.yellow.card:hover,
+.ui.link.inverted.yellow.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-yellow-light-hover, #ec9900), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.yellow.card,
+.ui.basic.inverted.yellow.cards > .card,
+.ui.basic.inverted.cards > .yellow.card,
+.ui.basic.inverted.yellow.card {
+  background: var(--color-yellow, #bb5900);
+}
+.ui.inverted.cards a.basic.yellow.card:hover,
+.ui.basic.inverted.cards a.yellow.card:hover,
+.ui.basic.inverted.yellow.cards a.card:hover,
+.ui.link.inverted.cards .basic.yellow.card:not(.icon):hover,
+.ui.link.basic.inverted.yellow.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .yellow.card:not(.icon):hover,
+a.ui.basic.inverted.yellow.card:hover,
+.ui.link.basic.inverted.yellow.card:hover {
+  background: var(--_color-yellow-hover, #a24d00);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.yellow.card,
+.ui.basic.yellow.cards > .card,
+.ui.basic.cards > .yellow.card,
+.ui.basic.yellow.card,
+.ui.cards > .basic.yellow.card .header,
+.ui.basic.yellow.cards > .card .header,
+.ui.basic.cards > .yellow.card .header,
+.ui.basic.yellow.card .header,
+.ui.cards > .basic.yellow.card .content,
+.ui.basic.yellow.cards > .card .content,
+.ui.basic.cards > .yellow.card .content,
+.ui.basic.yellow.card .content,
+.ui.cards > .basic.yellow.card .meta,
+.ui.basic.yellow.cards > .card .meta,
+.ui.basic.cards > .yellow.card .meta,
+.ui.basic.yellow.card .meta,
+.ui.cards > .basic.yellow.card .description,
+.ui.basic.yellow.cards > .card .description,
+.ui.basic.cards > .yellow.card .description,
+.ui.basic.yellow.card .description {
+  color: color(from var(--_color-yellow-light, #fdb022) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.yellow.card,
+.ui.basic.inverted.yellow.cards > .card,
+.ui.basic.inverted.cards > .yellow.card,
+.ui.basic.inverted.yellow.card,
+.ui.inverted.cards > .basic.yellow.card .header,
+.ui.basic.inverted.yellow.cards > .card .header,
+.ui.basic.inverted.cards > .yellow.card .header,
+.ui.basic.inverted.yellow.card .header,
+.ui.inverted.cards > .basic.yellow.card .content,
+.ui.basic.inverted.yellow.cards > .card .content,
+.ui.basic.inverted.cards > .yellow.card .content,
+.ui.basic.inverted.yellow.card .content,
+.ui.inverted.cards > .basic.yellow.card .meta,
+.ui.basic.inverted.yellow.cards > .card .meta,
+.ui.basic.inverted.cards > .yellow.card .meta,
+.ui.basic.inverted.yellow.card .meta,
+.ui.inverted.cards > .basic.yellow.card .description,
+.ui.basic.inverted.yellow.cards > .card .description,
+.ui.basic.inverted.cards > .yellow.card .description,
+.ui.basic.inverted.yellow.card .description {
+  color: color(from var(--color-yellow, #bb5900) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.olive.cards > .card,
+.ui.cards > .olive.card,
+.ui.olive.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-olive, #647e00), oklch(from var(--color-olive, #647e00) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.olive.card:hover,
+.ui.olive.cards a.card:hover,
+.ui.link.olive.cards .card:not(.icon):hover,
+.ui.link.cards .olive.card:not(.icon):hover,
+a.ui.olive.card:hover,
+.ui.link.olive.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-olive-hover, #506500), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.olive.card,
+.ui.basic.olive.cards > .card,
+.ui.basic.cards > .olive.card,
+.ui.basic.olive.card {
+  background: var(--_color-olive-light, #a6c43a);
+}
+.ui.basic.cards a.olive.card:hover,
+.ui.cards a.basic.olive.card:hover,
+.ui.basic.olive.cards a.card:hover,
+.ui.link.cards .basic.olive.card:not(.icon):hover,
+.ui.link.basic.olive.cards .card:not(.icon):hover,
+.ui.link.basic.cards .olive.card:not(.icon):hover,
+a.ui.basic.olive.card:hover,
+.ui.link.basic.olive.card:hover {
+  background: var(--_color-olive-light-hover, #88a229);
+}
+.ui.inverted.olive.cards > .card,
+.ui.inverted.cards > .olive.card,
+.ui.inverted.olive.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-olive-light, #a6c43a), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.olive.card:hover,
+.ui.inverted.olive.cards a.card:hover,
+.ui.link.inverted.olive.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .olive.card:not(.icon):hover,
+a.ui.inverted.olive.card:hover,
+.ui.link.inverted.olive.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-olive-light-hover, #88a229), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.olive.card,
+.ui.basic.inverted.olive.cards > .card,
+.ui.basic.inverted.cards > .olive.card,
+.ui.basic.inverted.olive.card {
+  background: var(--color-olive, #647e00);
+}
+.ui.inverted.cards a.basic.olive.card:hover,
+.ui.basic.inverted.cards a.olive.card:hover,
+.ui.basic.inverted.olive.cards a.card:hover,
+.ui.link.inverted.cards .basic.olive.card:not(.icon):hover,
+.ui.link.basic.inverted.olive.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .olive.card:not(.icon):hover,
+a.ui.basic.inverted.olive.card:hover,
+.ui.link.basic.inverted.olive.card:hover {
+  background: var(--_color-olive-hover, #506500);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.olive.card,
+.ui.basic.olive.cards > .card,
+.ui.basic.cards > .olive.card,
+.ui.basic.olive.card,
+.ui.cards > .basic.olive.card .header,
+.ui.basic.olive.cards > .card .header,
+.ui.basic.cards > .olive.card .header,
+.ui.basic.olive.card .header,
+.ui.cards > .basic.olive.card .content,
+.ui.basic.olive.cards > .card .content,
+.ui.basic.cards > .olive.card .content,
+.ui.basic.olive.card .content,
+.ui.cards > .basic.olive.card .meta,
+.ui.basic.olive.cards > .card .meta,
+.ui.basic.cards > .olive.card .meta,
+.ui.basic.olive.card .meta,
+.ui.cards > .basic.olive.card .description,
+.ui.basic.olive.cards > .card .description,
+.ui.basic.cards > .olive.card .description,
+.ui.basic.olive.card .description {
+  color: color(from var(--_color-olive-light, #a6c43a) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.olive.card,
+.ui.basic.inverted.olive.cards > .card,
+.ui.basic.inverted.cards > .olive.card,
+.ui.basic.inverted.olive.card,
+.ui.inverted.cards > .basic.olive.card .header,
+.ui.basic.inverted.olive.cards > .card .header,
+.ui.basic.inverted.cards > .olive.card .header,
+.ui.basic.inverted.olive.card .header,
+.ui.inverted.cards > .basic.olive.card .content,
+.ui.basic.inverted.olive.cards > .card .content,
+.ui.basic.inverted.cards > .olive.card .content,
+.ui.basic.inverted.olive.card .content,
+.ui.inverted.cards > .basic.olive.card .meta,
+.ui.basic.inverted.olive.cards > .card .meta,
+.ui.basic.inverted.cards > .olive.card .meta,
+.ui.basic.inverted.olive.card .meta,
+.ui.inverted.cards > .basic.olive.card .description,
+.ui.basic.inverted.olive.cards > .card .description,
+.ui.basic.inverted.cards > .olive.card .description,
+.ui.basic.inverted.olive.card .description {
+  color: color(from var(--color-olive, #647e00) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.green.cards > .card,
+.ui.cards > .green.card,
+.ui.green.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-green, #008742), oklch(from var(--color-green, #008742) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.green.card:hover,
+.ui.green.cards a.card:hover,
+.ui.link.green.cards .card:not(.icon):hover,
+.ui.link.cards .green.card:not(.icon):hover,
+a.ui.green.card:hover,
+.ui.link.green.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-green-hover, #006e36), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.green.card,
+.ui.basic.green.cards > .card,
+.ui.basic.cards > .green.card,
+.ui.basic.green.card {
+  background: var(--_color-green-light, #47cd89);
+}
+.ui.basic.cards a.green.card:hover,
+.ui.cards a.basic.green.card:hover,
+.ui.basic.green.cards a.card:hover,
+.ui.link.cards .basic.green.card:not(.icon):hover,
+.ui.link.basic.green.cards .card:not(.icon):hover,
+.ui.link.basic.cards .green.card:not(.icon):hover,
+a.ui.basic.green.card:hover,
+.ui.link.basic.green.card:hover {
+  background: var(--_color-green-light-hover, #2ab76f);
+}
+.ui.inverted.green.cards > .card,
+.ui.inverted.cards > .green.card,
+.ui.inverted.green.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-green-light, #47cd89), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.green.card:hover,
+.ui.inverted.green.cards a.card:hover,
+.ui.link.inverted.green.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .green.card:not(.icon):hover,
+a.ui.inverted.green.card:hover,
+.ui.link.inverted.green.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-green-light-hover, #2ab76f), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.green.card,
+.ui.basic.inverted.green.cards > .card,
+.ui.basic.inverted.cards > .green.card,
+.ui.basic.inverted.green.card {
+  background: var(--color-green, #008742);
+}
+.ui.inverted.cards a.basic.green.card:hover,
+.ui.basic.inverted.cards a.green.card:hover,
+.ui.basic.inverted.green.cards a.card:hover,
+.ui.link.inverted.cards .basic.green.card:not(.icon):hover,
+.ui.link.basic.inverted.green.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .green.card:not(.icon):hover,
+a.ui.basic.inverted.green.card:hover,
+.ui.link.basic.inverted.green.card:hover {
+  background: var(--_color-green-hover, #006e36);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.green.card,
+.ui.basic.green.cards > .card,
+.ui.basic.cards > .green.card,
+.ui.basic.green.card,
+.ui.cards > .basic.green.card .header,
+.ui.basic.green.cards > .card .header,
+.ui.basic.cards > .green.card .header,
+.ui.basic.green.card .header,
+.ui.cards > .basic.green.card .content,
+.ui.basic.green.cards > .card .content,
+.ui.basic.cards > .green.card .content,
+.ui.basic.green.card .content,
+.ui.cards > .basic.green.card .meta,
+.ui.basic.green.cards > .card .meta,
+.ui.basic.cards > .green.card .meta,
+.ui.basic.green.card .meta,
+.ui.cards > .basic.green.card .description,
+.ui.basic.green.cards > .card .description,
+.ui.basic.cards > .green.card .description,
+.ui.basic.green.card .description {
+  color: color(from var(--_color-green-light, #47cd89) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.green.card,
+.ui.basic.inverted.green.cards > .card,
+.ui.basic.inverted.cards > .green.card,
+.ui.basic.inverted.green.card,
+.ui.inverted.cards > .basic.green.card .header,
+.ui.basic.inverted.green.cards > .card .header,
+.ui.basic.inverted.cards > .green.card .header,
+.ui.basic.inverted.green.card .header,
+.ui.inverted.cards > .basic.green.card .content,
+.ui.basic.inverted.green.cards > .card .content,
+.ui.basic.inverted.cards > .green.card .content,
+.ui.basic.inverted.green.card .content,
+.ui.inverted.cards > .basic.green.card .meta,
+.ui.basic.inverted.green.cards > .card .meta,
+.ui.basic.inverted.cards > .green.card .meta,
+.ui.basic.inverted.green.card .meta,
+.ui.inverted.cards > .basic.green.card .description,
+.ui.basic.inverted.green.cards > .card .description,
+.ui.basic.inverted.cards > .green.card .description,
+.ui.basic.inverted.green.card .description {
+  color: color(from var(--color-green, #008742) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.teal.cards > .card,
+.ui.cards > .teal.card,
+.ui.teal.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-teal, #007fa3), oklch(from var(--color-teal, #007fa3) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.teal.card:hover,
+.ui.teal.cards a.card:hover,
+.ui.link.teal.cards .card:not(.icon):hover,
+.ui.link.cards .teal.card:not(.icon):hover,
+a.ui.teal.card:hover,
+.ui.link.teal.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-teal-hover, #006b8a), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.teal.card,
+.ui.basic.teal.cards > .card,
+.ui.basic.cards > .teal.card,
+.ui.basic.teal.card {
+  background: var(--_color-teal-light, #22ccee);
+}
+.ui.basic.cards a.teal.card:hover,
+.ui.cards a.basic.teal.card:hover,
+.ui.basic.teal.cards a.card:hover,
+.ui.link.cards .basic.teal.card:not(.icon):hover,
+.ui.link.basic.teal.cards .card:not(.icon):hover,
+.ui.link.basic.cards .teal.card:not(.icon):hover,
+a.ui.basic.teal.card:hover,
+.ui.link.basic.teal.card:hover {
+  background: var(--_color-teal-light-hover, #06b4d7);
+}
+.ui.inverted.teal.cards > .card,
+.ui.inverted.cards > .teal.card,
+.ui.inverted.teal.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-teal-light, #22ccee), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.teal.card:hover,
+.ui.inverted.teal.cards a.card:hover,
+.ui.link.inverted.teal.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .teal.card:not(.icon):hover,
+a.ui.inverted.teal.card:hover,
+.ui.link.inverted.teal.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-teal-light-hover, #06b4d7), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.teal.card,
+.ui.basic.inverted.teal.cards > .card,
+.ui.basic.inverted.cards > .teal.card,
+.ui.basic.inverted.teal.card {
+  background: var(--color-teal, #007fa3);
+}
+.ui.inverted.cards a.basic.teal.card:hover,
+.ui.basic.inverted.cards a.teal.card:hover,
+.ui.basic.inverted.teal.cards a.card:hover,
+.ui.link.inverted.cards .basic.teal.card:not(.icon):hover,
+.ui.link.basic.inverted.teal.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .teal.card:not(.icon):hover,
+a.ui.basic.inverted.teal.card:hover,
+.ui.link.basic.inverted.teal.card:hover {
+  background: var(--_color-teal-hover, #006b8a);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.teal.card,
+.ui.basic.teal.cards > .card,
+.ui.basic.cards > .teal.card,
+.ui.basic.teal.card,
+.ui.cards > .basic.teal.card .header,
+.ui.basic.teal.cards > .card .header,
+.ui.basic.cards > .teal.card .header,
+.ui.basic.teal.card .header,
+.ui.cards > .basic.teal.card .content,
+.ui.basic.teal.cards > .card .content,
+.ui.basic.cards > .teal.card .content,
+.ui.basic.teal.card .content,
+.ui.cards > .basic.teal.card .meta,
+.ui.basic.teal.cards > .card .meta,
+.ui.basic.cards > .teal.card .meta,
+.ui.basic.teal.card .meta,
+.ui.cards > .basic.teal.card .description,
+.ui.basic.teal.cards > .card .description,
+.ui.basic.cards > .teal.card .description,
+.ui.basic.teal.card .description {
+  color: color(from var(--_color-teal-light, #22ccee) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.teal.card,
+.ui.basic.inverted.teal.cards > .card,
+.ui.basic.inverted.cards > .teal.card,
+.ui.basic.inverted.teal.card,
+.ui.inverted.cards > .basic.teal.card .header,
+.ui.basic.inverted.teal.cards > .card .header,
+.ui.basic.inverted.cards > .teal.card .header,
+.ui.basic.inverted.teal.card .header,
+.ui.inverted.cards > .basic.teal.card .content,
+.ui.basic.inverted.teal.cards > .card .content,
+.ui.basic.inverted.cards > .teal.card .content,
+.ui.basic.inverted.teal.card .content,
+.ui.inverted.cards > .basic.teal.card .meta,
+.ui.basic.inverted.teal.cards > .card .meta,
+.ui.basic.inverted.cards > .teal.card .meta,
+.ui.basic.inverted.teal.card .meta,
+.ui.inverted.cards > .basic.teal.card .description,
+.ui.basic.inverted.teal.cards > .card .description,
+.ui.basic.inverted.cards > .teal.card .description,
+.ui.basic.inverted.teal.card .description {
+  color: color(from var(--color-teal, #007fa3) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.blue.cards > .card,
+.ui.cards > .blue.card,
+.ui.blue.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-blue, #0074dc), oklch(from var(--color-blue, #0074dc) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.blue.card:hover,
+.ui.blue.cards a.card:hover,
+.ui.link.blue.cards .card:not(.icon):hover,
+.ui.link.cards .blue.card:not(.icon):hover,
+a.ui.blue.card:hover,
+.ui.link.blue.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-blue-hover, #0067c3), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.blue.card,
+.ui.basic.blue.cards > .card,
+.ui.basic.cards > .blue.card,
+.ui.basic.blue.card {
+  background: var(--_color-blue-light, #53b1fd);
+}
+.ui.basic.cards a.blue.card:hover,
+.ui.cards a.basic.blue.card:hover,
+.ui.basic.blue.cards a.card:hover,
+.ui.link.cards .basic.blue.card:not(.icon):hover,
+.ui.link.basic.blue.cards .card:not(.icon):hover,
+.ui.link.basic.cards .blue.card:not(.icon):hover,
+a.ui.basic.blue.card:hover,
+.ui.link.basic.blue.card:hover {
+  background: var(--_color-blue-light-hover, #1e9aff);
+}
+.ui.inverted.blue.cards > .card,
+.ui.inverted.cards > .blue.card,
+.ui.inverted.blue.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-blue-light, #53b1fd), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.blue.card:hover,
+.ui.inverted.blue.cards a.card:hover,
+.ui.link.inverted.blue.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .blue.card:not(.icon):hover,
+a.ui.inverted.blue.card:hover,
+.ui.link.inverted.blue.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-blue-light-hover, #1e9aff), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.blue.card,
+.ui.basic.inverted.blue.cards > .card,
+.ui.basic.inverted.cards > .blue.card,
+.ui.basic.inverted.blue.card {
+  background: var(--color-blue, #0074dc);
+}
+.ui.inverted.cards a.basic.blue.card:hover,
+.ui.basic.inverted.cards a.blue.card:hover,
+.ui.basic.inverted.blue.cards a.card:hover,
+.ui.link.inverted.cards .basic.blue.card:not(.icon):hover,
+.ui.link.basic.inverted.blue.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .blue.card:not(.icon):hover,
+a.ui.basic.inverted.blue.card:hover,
+.ui.link.basic.inverted.blue.card:hover {
+  background: var(--_color-blue-hover, #0067c3);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.blue.card,
+.ui.basic.blue.cards > .card,
+.ui.basic.cards > .blue.card,
+.ui.basic.blue.card,
+.ui.cards > .basic.blue.card .header,
+.ui.basic.blue.cards > .card .header,
+.ui.basic.cards > .blue.card .header,
+.ui.basic.blue.card .header,
+.ui.cards > .basic.blue.card .content,
+.ui.basic.blue.cards > .card .content,
+.ui.basic.cards > .blue.card .content,
+.ui.basic.blue.card .content,
+.ui.cards > .basic.blue.card .meta,
+.ui.basic.blue.cards > .card .meta,
+.ui.basic.cards > .blue.card .meta,
+.ui.basic.blue.card .meta,
+.ui.cards > .basic.blue.card .description,
+.ui.basic.blue.cards > .card .description,
+.ui.basic.cards > .blue.card .description,
+.ui.basic.blue.card .description {
+  color: color(from var(--_color-blue-light, #53b1fd) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.blue.card,
+.ui.basic.inverted.blue.cards > .card,
+.ui.basic.inverted.cards > .blue.card,
+.ui.basic.inverted.blue.card,
+.ui.inverted.cards > .basic.blue.card .header,
+.ui.basic.inverted.blue.cards > .card .header,
+.ui.basic.inverted.cards > .blue.card .header,
+.ui.basic.inverted.blue.card .header,
+.ui.inverted.cards > .basic.blue.card .content,
+.ui.basic.inverted.blue.cards > .card .content,
+.ui.basic.inverted.cards > .blue.card .content,
+.ui.basic.inverted.blue.card .content,
+.ui.inverted.cards > .basic.blue.card .meta,
+.ui.basic.inverted.blue.cards > .card .meta,
+.ui.basic.inverted.cards > .blue.card .meta,
+.ui.basic.inverted.blue.card .meta,
+.ui.inverted.cards > .basic.blue.card .description,
+.ui.basic.inverted.blue.cards > .card .description,
+.ui.basic.inverted.cards > .blue.card .description,
+.ui.basic.inverted.blue.card .description {
+  color: color(from var(--color-blue, #0074dc) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.violet.cards > .card,
+.ui.cards > .violet.card,
+.ui.violet.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-violet, #7a5af8), oklch(from var(--color-violet, #7a5af8) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.violet.card:hover,
+.ui.violet.cards a.card:hover,
+.ui.link.violet.cards .card:not(.icon):hover,
+.ui.link.cards .violet.card:not(.icon):hover,
+a.ui.violet.card:hover,
+.ui.link.violet.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-violet-hover, #6239ff), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.violet.card,
+.ui.basic.violet.cards > .card,
+.ui.basic.cards > .violet.card,
+.ui.basic.violet.card {
+  background: var(--_color-violet-light, #9b8afb);
+}
+.ui.basic.cards a.violet.card:hover,
+.ui.cards a.basic.violet.card:hover,
+.ui.basic.violet.cards a.card:hover,
+.ui.link.cards .basic.violet.card:not(.icon):hover,
+.ui.link.basic.violet.cards .card:not(.icon):hover,
+.ui.link.basic.cards .violet.card:not(.icon):hover,
+a.ui.basic.violet.card:hover,
+.ui.link.basic.violet.card:hover {
+  background: var(--_color-violet-light-hover, #6d53ff);
+}
+.ui.inverted.violet.cards > .card,
+.ui.inverted.cards > .violet.card,
+.ui.inverted.violet.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-violet-light, #9b8afb), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.violet.card:hover,
+.ui.inverted.violet.cards a.card:hover,
+.ui.link.inverted.violet.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .violet.card:not(.icon):hover,
+a.ui.inverted.violet.card:hover,
+.ui.link.inverted.violet.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-violet-light-hover, #6d53ff), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.violet.card,
+.ui.basic.inverted.violet.cards > .card,
+.ui.basic.inverted.cards > .violet.card,
+.ui.basic.inverted.violet.card {
+  background: var(--color-violet, #7a5af8);
+}
+.ui.inverted.cards a.basic.violet.card:hover,
+.ui.basic.inverted.cards a.violet.card:hover,
+.ui.basic.inverted.violet.cards a.card:hover,
+.ui.link.inverted.cards .basic.violet.card:not(.icon):hover,
+.ui.link.basic.inverted.violet.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .violet.card:not(.icon):hover,
+a.ui.basic.inverted.violet.card:hover,
+.ui.link.basic.inverted.violet.card:hover {
+  background: var(--_color-violet-hover, #6239ff);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.violet.card,
+.ui.basic.violet.cards > .card,
+.ui.basic.cards > .violet.card,
+.ui.basic.violet.card,
+.ui.cards > .basic.violet.card .header,
+.ui.basic.violet.cards > .card .header,
+.ui.basic.cards > .violet.card .header,
+.ui.basic.violet.card .header,
+.ui.cards > .basic.violet.card .content,
+.ui.basic.violet.cards > .card .content,
+.ui.basic.cards > .violet.card .content,
+.ui.basic.violet.card .content,
+.ui.cards > .basic.violet.card .meta,
+.ui.basic.violet.cards > .card .meta,
+.ui.basic.cards > .violet.card .meta,
+.ui.basic.violet.card .meta,
+.ui.cards > .basic.violet.card .description,
+.ui.basic.violet.cards > .card .description,
+.ui.basic.cards > .violet.card .description,
+.ui.basic.violet.card .description {
+  color: color(from var(--_color-violet-light, #9b8afb) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.violet.card,
+.ui.basic.inverted.violet.cards > .card,
+.ui.basic.inverted.cards > .violet.card,
+.ui.basic.inverted.violet.card,
+.ui.inverted.cards > .basic.violet.card .header,
+.ui.basic.inverted.violet.cards > .card .header,
+.ui.basic.inverted.cards > .violet.card .header,
+.ui.basic.inverted.violet.card .header,
+.ui.inverted.cards > .basic.violet.card .content,
+.ui.basic.inverted.violet.cards > .card .content,
+.ui.basic.inverted.cards > .violet.card .content,
+.ui.basic.inverted.violet.card .content,
+.ui.inverted.cards > .basic.violet.card .meta,
+.ui.basic.inverted.violet.cards > .card .meta,
+.ui.basic.inverted.cards > .violet.card .meta,
+.ui.basic.inverted.violet.card .meta,
+.ui.inverted.cards > .basic.violet.card .description,
+.ui.basic.inverted.violet.cards > .card .description,
+.ui.basic.inverted.cards > .violet.card .description,
+.ui.basic.inverted.violet.card .description {
+  color: color(from var(--color-violet, #7a5af8) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.purple.cards > .card,
+.ui.cards > .purple.card,
+.ui.purple.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-purple, #9e4cc9), oklch(from var(--color-purple, #9e4cc9) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.purple.card:hover,
+.ui.purple.cards a.card:hover,
+.ui.link.purple.cards .card:not(.icon):hover,
+.ui.link.cards .purple.card:not(.icon):hover,
+a.ui.purple.card:hover,
+.ui.link.purple.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-purple-hover, #9534c8), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.purple.card,
+.ui.basic.purple.cards > .card,
+.ui.basic.cards > .purple.card,
+.ui.basic.purple.card {
+  background: var(--_color-purple-light, #c084e8);
+}
+.ui.basic.cards a.purple.card:hover,
+.ui.cards a.basic.purple.card:hover,
+.ui.basic.purple.cards a.card:hover,
+.ui.link.cards .basic.purple.card:not(.icon):hover,
+.ui.link.basic.purple.cards .card:not(.icon):hover,
+.ui.link.basic.cards .purple.card:not(.icon):hover,
+a.ui.basic.purple.card:hover,
+.ui.link.basic.purple.card:hover {
+  background: var(--_color-purple-light-hover, #ab52e7);
+}
+.ui.inverted.purple.cards > .card,
+.ui.inverted.cards > .purple.card,
+.ui.inverted.purple.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-purple-light, #c084e8), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.purple.card:hover,
+.ui.inverted.purple.cards a.card:hover,
+.ui.link.inverted.purple.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .purple.card:not(.icon):hover,
+a.ui.inverted.purple.card:hover,
+.ui.link.inverted.purple.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-purple-light-hover, #ab52e7), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.purple.card,
+.ui.basic.inverted.purple.cards > .card,
+.ui.basic.inverted.cards > .purple.card,
+.ui.basic.inverted.purple.card {
+  background: var(--color-purple, #9e4cc9);
+}
+.ui.inverted.cards a.basic.purple.card:hover,
+.ui.basic.inverted.cards a.purple.card:hover,
+.ui.basic.inverted.purple.cards a.card:hover,
+.ui.link.inverted.cards .basic.purple.card:not(.icon):hover,
+.ui.link.basic.inverted.purple.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .purple.card:not(.icon):hover,
+a.ui.basic.inverted.purple.card:hover,
+.ui.link.basic.inverted.purple.card:hover {
+  background: var(--_color-purple-hover, #9534c8);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.purple.card,
+.ui.basic.purple.cards > .card,
+.ui.basic.cards > .purple.card,
+.ui.basic.purple.card,
+.ui.cards > .basic.purple.card .header,
+.ui.basic.purple.cards > .card .header,
+.ui.basic.cards > .purple.card .header,
+.ui.basic.purple.card .header,
+.ui.cards > .basic.purple.card .content,
+.ui.basic.purple.cards > .card .content,
+.ui.basic.cards > .purple.card .content,
+.ui.basic.purple.card .content,
+.ui.cards > .basic.purple.card .meta,
+.ui.basic.purple.cards > .card .meta,
+.ui.basic.cards > .purple.card .meta,
+.ui.basic.purple.card .meta,
+.ui.cards > .basic.purple.card .description,
+.ui.basic.purple.cards > .card .description,
+.ui.basic.cards > .purple.card .description,
+.ui.basic.purple.card .description {
+  color: color(from var(--_color-purple-light, #c084e8) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.purple.card,
+.ui.basic.inverted.purple.cards > .card,
+.ui.basic.inverted.cards > .purple.card,
+.ui.basic.inverted.purple.card,
+.ui.inverted.cards > .basic.purple.card .header,
+.ui.basic.inverted.purple.cards > .card .header,
+.ui.basic.inverted.cards > .purple.card .header,
+.ui.basic.inverted.purple.card .header,
+.ui.inverted.cards > .basic.purple.card .content,
+.ui.basic.inverted.purple.cards > .card .content,
+.ui.basic.inverted.cards > .purple.card .content,
+.ui.basic.inverted.purple.card .content,
+.ui.inverted.cards > .basic.purple.card .meta,
+.ui.basic.inverted.purple.cards > .card .meta,
+.ui.basic.inverted.cards > .purple.card .meta,
+.ui.basic.inverted.purple.card .meta,
+.ui.inverted.cards > .basic.purple.card .description,
+.ui.basic.inverted.purple.cards > .card .description,
+.ui.basic.inverted.cards > .purple.card .description,
+.ui.basic.inverted.purple.card .description {
+  color: color(from var(--color-purple, #9e4cc9) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.pink.cards > .card,
+.ui.cards > .pink.card,
+.ui.pink.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-pink, #c11574), oklch(from var(--color-pink, #c11574) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.pink.card:hover,
+.ui.pink.cards a.card:hover,
+.ui.link.pink.cards .card:not(.icon):hover,
+.ui.link.cards .pink.card:not(.icon):hover,
+a.ui.pink.card:hover,
+.ui.link.pink.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-pink-hover, #b20b67), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.pink.card,
+.ui.basic.pink.cards > .card,
+.ui.basic.cards > .pink.card,
+.ui.basic.pink.card {
+  background: var(--_color-pink-light, #ee46bc);
+}
+.ui.basic.cards a.pink.card:hover,
+.ui.cards a.basic.pink.card:hover,
+.ui.basic.pink.cards a.card:hover,
+.ui.link.cards .basic.pink.card:not(.icon):hover,
+.ui.link.basic.pink.cards .card:not(.icon):hover,
+.ui.link.basic.cards .pink.card:not(.icon):hover,
+a.ui.basic.pink.card:hover,
+.ui.link.basic.pink.card:hover {
+  background: var(--_color-pink-light-hover, #f40daf);
+}
+.ui.inverted.pink.cards > .card,
+.ui.inverted.cards > .pink.card,
+.ui.inverted.pink.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-pink-light, #ee46bc), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.pink.card:hover,
+.ui.inverted.pink.cards a.card:hover,
+.ui.link.inverted.pink.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .pink.card:not(.icon):hover,
+a.ui.inverted.pink.card:hover,
+.ui.link.inverted.pink.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-pink-light-hover, #f40daf), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.pink.card,
+.ui.basic.inverted.pink.cards > .card,
+.ui.basic.inverted.cards > .pink.card,
+.ui.basic.inverted.pink.card {
+  background: var(--color-pink, #c11574);
+}
+.ui.inverted.cards a.basic.pink.card:hover,
+.ui.basic.inverted.cards a.pink.card:hover,
+.ui.basic.inverted.pink.cards a.card:hover,
+.ui.link.inverted.cards .basic.pink.card:not(.icon):hover,
+.ui.link.basic.inverted.pink.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .pink.card:not(.icon):hover,
+a.ui.basic.inverted.pink.card:hover,
+.ui.link.basic.inverted.pink.card:hover {
+  background: var(--_color-pink-hover, #b20b67);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.pink.card,
+.ui.basic.pink.cards > .card,
+.ui.basic.cards > .pink.card,
+.ui.basic.pink.card,
+.ui.cards > .basic.pink.card .header,
+.ui.basic.pink.cards > .card .header,
+.ui.basic.cards > .pink.card .header,
+.ui.basic.pink.card .header,
+.ui.cards > .basic.pink.card .content,
+.ui.basic.pink.cards > .card .content,
+.ui.basic.cards > .pink.card .content,
+.ui.basic.pink.card .content,
+.ui.cards > .basic.pink.card .meta,
+.ui.basic.pink.cards > .card .meta,
+.ui.basic.cards > .pink.card .meta,
+.ui.basic.pink.card .meta,
+.ui.cards > .basic.pink.card .description,
+.ui.basic.pink.cards > .card .description,
+.ui.basic.cards > .pink.card .description,
+.ui.basic.pink.card .description {
+  color: color(from var(--_color-pink-light, #ee46bc) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.pink.card,
+.ui.basic.inverted.pink.cards > .card,
+.ui.basic.inverted.cards > .pink.card,
+.ui.basic.inverted.pink.card,
+.ui.inverted.cards > .basic.pink.card .header,
+.ui.basic.inverted.pink.cards > .card .header,
+.ui.basic.inverted.cards > .pink.card .header,
+.ui.basic.inverted.pink.card .header,
+.ui.inverted.cards > .basic.pink.card .content,
+.ui.basic.inverted.pink.cards > .card .content,
+.ui.basic.inverted.cards > .pink.card .content,
+.ui.basic.inverted.pink.card .content,
+.ui.inverted.cards > .basic.pink.card .meta,
+.ui.basic.inverted.pink.cards > .card .meta,
+.ui.basic.inverted.cards > .pink.card .meta,
+.ui.basic.inverted.pink.card .meta,
+.ui.inverted.cards > .basic.pink.card .description,
+.ui.basic.inverted.pink.cards > .card .description,
+.ui.basic.inverted.cards > .pink.card .description,
+.ui.basic.inverted.pink.card .description {
+  color: color(from var(--color-pink, #c11574) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.brown.cards > .card,
+.ui.cards > .brown.card,
+.ui.brown.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-brown, #6e4a2e), oklch(from var(--color-brown, #6e4a2e) max(l, 0.62) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.brown.card:hover,
+.ui.brown.cards a.card:hover,
+.ui.link.brown.cards .card:not(.icon):hover,
+.ui.link.cards .brown.card:not(.icon):hover,
+a.ui.brown.card:hover,
+.ui.link.brown.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-brown-hover, #5f3e24), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.brown.card,
+.ui.basic.brown.cards > .card,
+.ui.basic.cards > .brown.card,
+.ui.basic.brown.card {
+  background: var(--_color-brown-light, #b08463);
+}
+.ui.basic.cards a.brown.card:hover,
+.ui.cards a.basic.brown.card:hover,
+.ui.basic.brown.cards a.card:hover,
+.ui.link.cards .basic.brown.card:not(.icon):hover,
+.ui.link.basic.brown.cards .card:not(.icon):hover,
+.ui.link.basic.cards .brown.card:not(.icon):hover,
+a.ui.basic.brown.card:hover,
+.ui.link.basic.brown.card:hover {
+  background: var(--_color-brown-light-hover, #986a48);
+}
+.ui.inverted.brown.cards > .card,
+.ui.inverted.cards > .brown.card,
+.ui.inverted.brown.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-brown-light, #b08463), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.brown.card:hover,
+.ui.inverted.brown.cards a.card:hover,
+.ui.link.inverted.brown.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .brown.card:not(.icon):hover,
+a.ui.inverted.brown.card:hover,
+.ui.link.inverted.brown.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-brown-light-hover, #986a48), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.brown.card,
+.ui.basic.inverted.brown.cards > .card,
+.ui.basic.inverted.cards > .brown.card,
+.ui.basic.inverted.brown.card {
+  background: var(--color-brown, #6e4a2e);
+}
+.ui.inverted.cards a.basic.brown.card:hover,
+.ui.basic.inverted.cards a.brown.card:hover,
+.ui.basic.inverted.brown.cards a.card:hover,
+.ui.link.inverted.cards .basic.brown.card:not(.icon):hover,
+.ui.link.basic.inverted.brown.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .brown.card:not(.icon):hover,
+a.ui.basic.inverted.brown.card:hover,
+.ui.link.basic.inverted.brown.card:hover {
+  background: var(--_color-brown-hover, #5f3e24);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.brown.card,
+.ui.basic.brown.cards > .card,
+.ui.basic.cards > .brown.card,
+.ui.basic.brown.card,
+.ui.cards > .basic.brown.card .header,
+.ui.basic.brown.cards > .card .header,
+.ui.basic.cards > .brown.card .header,
+.ui.basic.brown.card .header,
+.ui.cards > .basic.brown.card .content,
+.ui.basic.brown.cards > .card .content,
+.ui.basic.cards > .brown.card .content,
+.ui.basic.brown.card .content,
+.ui.cards > .basic.brown.card .meta,
+.ui.basic.brown.cards > .card .meta,
+.ui.basic.cards > .brown.card .meta,
+.ui.basic.brown.card .meta,
+.ui.cards > .basic.brown.card .description,
+.ui.basic.brown.cards > .card .description,
+.ui.basic.cards > .brown.card .description,
+.ui.basic.brown.card .description {
+  color: color(from var(--_color-brown-light, #b08463) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.brown.card,
+.ui.basic.inverted.brown.cards > .card,
+.ui.basic.inverted.cards > .brown.card,
+.ui.basic.inverted.brown.card,
+.ui.inverted.cards > .basic.brown.card .header,
+.ui.basic.inverted.brown.cards > .card .header,
+.ui.basic.inverted.cards > .brown.card .header,
+.ui.basic.inverted.brown.card .header,
+.ui.inverted.cards > .basic.brown.card .content,
+.ui.basic.inverted.brown.cards > .card .content,
+.ui.basic.inverted.cards > .brown.card .content,
+.ui.basic.inverted.brown.card .content,
+.ui.inverted.cards > .basic.brown.card .meta,
+.ui.basic.inverted.brown.cards > .card .meta,
+.ui.basic.inverted.cards > .brown.card .meta,
+.ui.basic.inverted.brown.card .meta,
+.ui.inverted.cards > .basic.brown.card .description,
+.ui.basic.inverted.brown.cards > .card .description,
+.ui.basic.inverted.cards > .brown.card .description,
+.ui.basic.inverted.brown.card .description {
+  color: color(from var(--color-brown, #6e4a2e) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.grey.cards > .card,
+.ui.cards > .grey.card,
+.ui.grey.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-grey, #687181), oklch(from var(--color-grey, #687181) max(l, 0.7) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.grey.card:hover,
+.ui.grey.cards a.card:hover,
+.ui.link.grey.cards .card:not(.icon):hover,
+.ui.link.cards .grey.card:not(.icon):hover,
+a.ui.grey.card:hover,
+.ui.link.grey.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-grey-hover, #5d6573), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.grey.card,
+.ui.basic.grey.cards > .card,
+.ui.basic.cards > .grey.card,
+.ui.basic.grey.card {
+  background: var(--_color-grey-light, #99a1af);
+}
+.ui.basic.cards a.grey.card:hover,
+.ui.cards a.basic.grey.card:hover,
+.ui.basic.grey.cards a.card:hover,
+.ui.link.cards .basic.grey.card:not(.icon):hover,
+.ui.link.basic.grey.cards .card:not(.icon):hover,
+.ui.link.basic.cards .grey.card:not(.icon):hover,
+a.ui.basic.grey.card:hover,
+.ui.link.basic.grey.card:hover {
+  background: var(--_color-grey-light-hover, #7b869a);
+}
+.ui.inverted.grey.cards > .card,
+.ui.inverted.cards > .grey.card,
+.ui.inverted.grey.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-grey-light, #99a1af), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.grey.card:hover,
+.ui.inverted.grey.cards a.card:hover,
+.ui.link.inverted.grey.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .grey.card:not(.icon):hover,
+a.ui.inverted.grey.card:hover,
+.ui.link.inverted.grey.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-grey-light-hover, #7b869a), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.grey.card,
+.ui.basic.inverted.grey.cards > .card,
+.ui.basic.inverted.cards > .grey.card,
+.ui.basic.inverted.grey.card {
+  background: var(--color-grey, #687181);
+}
+.ui.inverted.cards a.basic.grey.card:hover,
+.ui.basic.inverted.cards a.grey.card:hover,
+.ui.basic.inverted.grey.cards a.card:hover,
+.ui.link.inverted.cards .basic.grey.card:not(.icon):hover,
+.ui.link.basic.inverted.grey.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .grey.card:not(.icon):hover,
+a.ui.basic.inverted.grey.card:hover,
+.ui.link.basic.inverted.grey.card:hover {
+  background: var(--_color-grey-hover, #5d6573);
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.grey.card,
+.ui.basic.grey.cards > .card,
+.ui.basic.cards > .grey.card,
+.ui.basic.grey.card,
+.ui.cards > .basic.grey.card .header,
+.ui.basic.grey.cards > .card .header,
+.ui.basic.cards > .grey.card .header,
+.ui.basic.grey.card .header,
+.ui.cards > .basic.grey.card .content,
+.ui.basic.grey.cards > .card .content,
+.ui.basic.cards > .grey.card .content,
+.ui.basic.grey.card .content,
+.ui.cards > .basic.grey.card .meta,
+.ui.basic.grey.cards > .card .meta,
+.ui.basic.cards > .grey.card .meta,
+.ui.basic.grey.card .meta,
+.ui.cards > .basic.grey.card .description,
+.ui.basic.grey.cards > .card .description,
+.ui.basic.cards > .grey.card .description,
+.ui.basic.grey.card .description {
+  color: color(from var(--_color-grey-light, #99a1af) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.grey.card,
+.ui.basic.inverted.grey.cards > .card,
+.ui.basic.inverted.cards > .grey.card,
+.ui.basic.inverted.grey.card,
+.ui.inverted.cards > .basic.grey.card .header,
+.ui.basic.inverted.grey.cards > .card .header,
+.ui.basic.inverted.cards > .grey.card .header,
+.ui.basic.inverted.grey.card .header,
+.ui.inverted.cards > .basic.grey.card .content,
+.ui.basic.inverted.grey.cards > .card .content,
+.ui.basic.inverted.cards > .grey.card .content,
+.ui.basic.inverted.grey.card .content,
+.ui.inverted.cards > .basic.grey.card .meta,
+.ui.basic.inverted.grey.cards > .card .meta,
+.ui.basic.inverted.cards > .grey.card .meta,
+.ui.basic.inverted.grey.card .meta,
+.ui.inverted.cards > .basic.grey.card .description,
+.ui.basic.inverted.grey.cards > .card .description,
+.ui.basic.inverted.cards > .grey.card .description,
+.ui.basic.inverted.grey.card .description {
+  color: color(from var(--color-grey, #687181) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* Fork: la franja es un indicador: clave `indicator` (en oscuro, black casi blanco y no igual que grey) */
+.ui.black.cards > .card,
+.ui.cards > .black.card,
+.ui.black.card {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 light-dark(var(--color-black, #1f2430), oklch(from var(--color-black, #1f2430) max(l, 0.88) c h)), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards a.black.card:hover,
+.ui.black.cards a.card:hover,
+.ui.link.black.cards .card:not(.icon):hover,
+.ui.link.cards .black.card:not(.icon):hover,
+a.ui.black.card:hover,
+.ui.link.black.card:hover {
+  box-shadow: 0 0 0 1px var(--theme-border), 0 2px 0 0 var(--_color-black-hover, light-dark(#2b3140, #5f6879)), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > .basic.black.card,
+.ui.basic.black.cards > .card,
+.ui.basic.cards > .black.card,
+.ui.basic.black.card {
+  background: var(--_color-black-light, #4b5363);
+}
+.ui.cards > .basic.black.card .header,
+.ui.basic.black.cards > .card .header,
+.ui.basic.cards > .black.card .header,
+.ui.basic.black.card .header,
+.ui.cards > .basic.black.card .content,
+.ui.basic.black.cards > .card .content,
+.ui.basic.cards > .black.card .content,
+.ui.basic.black.card .content,
+.ui.cards > .basic.black.card .meta,
+.ui.basic.black.cards > .card .meta,
+.ui.basic.cards > .black.card .meta,
+.ui.basic.black.card .meta,
+.ui.cards > .basic.black.card .description,
+.ui.basic.black.cards > .card .description,
+.ui.basic.cards > .black.card .description,
+.ui.basic.black.card .description {
+  color: #fff;
+}
+.ui.basic.cards a.black.card:hover,
+.ui.cards a.basic.black.card:hover,
+.ui.basic.black.cards a.card:hover,
+.ui.link.cards .basic.black.card:not(.icon):hover,
+.ui.link.basic.black.cards .card:not(.icon):hover,
+.ui.link.basic.cards .black.card:not(.icon):hover,
+a.ui.basic.black.card:hover,
+.ui.link.basic.black.card:hover {
+  background: var(--_color-black-light-hover, #000000);
+}
+.ui.inverted.black.cards > .card,
+.ui.inverted.cards > .black.card,
+.ui.inverted.black.card {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-black-light, #4b5363), 0 0 0 1px #555;
+}
+.ui.inverted.cards a.black.card:hover,
+.ui.inverted.black.cards a.card:hover,
+.ui.link.inverted.black.cards .card:not(.icon):hover,
+.ui.link.inverted.cards .black.card:not(.icon):hover,
+a.ui.inverted.black.card:hover,
+.ui.link.inverted.black.card:hover {
+  box-shadow: 0 1px 3px 0 #555, 0 2px 0 0 var(--_color-black-light-hover, #000000), 0 0 0 1px #555;
+}
+.ui.inverted.cards > .basic.black.card,
+.ui.basic.inverted.black.cards > .card,
+.ui.basic.inverted.cards > .black.card,
+.ui.basic.inverted.black.card {
+  background: var(--color-black, light-dark(#1f2430, #535c6e));
+}
+.ui.inverted.cards a.basic.black.card:hover,
+.ui.basic.inverted.cards a.black.card:hover,
+.ui.basic.inverted.black.cards a.card:hover,
+.ui.link.inverted.cards .basic.black.card:not(.icon):hover,
+.ui.link.basic.inverted.black.cards .card:not(.icon):hover,
+.ui.link.basic.inverted.cards .black.card:not(.icon):hover,
+a.ui.basic.inverted.black.card:hover,
+.ui.link.basic.inverted.black.card:hover {
+  background: var(--_color-black-hover, light-dark(#2b3140, #5f6879));
+}
+
+/* Fork: texto de las cards basic de color según la luminosidad de su relleno (D36): el
+           texto del tema sobre @lightX (o el blanco de inverted sobre el color) no se leía */
+.ui.cards > .basic.black.card,
+.ui.basic.black.cards > .card,
+.ui.basic.cards > .black.card,
+.ui.basic.black.card,
+.ui.cards > .basic.black.card .header,
+.ui.basic.black.cards > .card .header,
+.ui.basic.cards > .black.card .header,
+.ui.basic.black.card .header,
+.ui.cards > .basic.black.card .content,
+.ui.basic.black.cards > .card .content,
+.ui.basic.cards > .black.card .content,
+.ui.basic.black.card .content,
+.ui.cards > .basic.black.card .meta,
+.ui.basic.black.cards > .card .meta,
+.ui.basic.cards > .black.card .meta,
+.ui.basic.black.card .meta,
+.ui.cards > .basic.black.card .description,
+.ui.basic.black.cards > .card .description,
+.ui.basic.cards > .black.card .description,
+.ui.basic.black.card .description {
+  color: color(from var(--_color-black-light, #4b5363) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+.ui.inverted.cards > .basic.black.card,
+.ui.basic.inverted.black.cards > .card,
+.ui.basic.inverted.cards > .black.card,
+.ui.basic.inverted.black.card,
+.ui.inverted.cards > .basic.black.card .header,
+.ui.basic.inverted.black.cards > .card .header,
+.ui.basic.inverted.cards > .black.card .header,
+.ui.basic.inverted.black.card .header,
+.ui.inverted.cards > .basic.black.card .content,
+.ui.basic.inverted.black.cards > .card .content,
+.ui.basic.inverted.cards > .black.card .content,
+.ui.basic.inverted.black.card .content,
+.ui.inverted.cards > .basic.black.card .meta,
+.ui.basic.inverted.black.cards > .card .meta,
+.ui.basic.inverted.cards > .black.card .meta,
+.ui.basic.inverted.black.card .meta,
+.ui.inverted.cards > .basic.black.card .description,
+.ui.basic.inverted.black.cards > .card .description,
+.ui.basic.inverted.cards > .black.card .description,
+.ui.basic.inverted.black.card .description {
+  color: color(from var(--color-black, light-dark(#1f2430, #535c6e)) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
+}
+
+/* --------------
+       Card Count
+    --------------- */
+.ui.one.cards {
+  margin-right: 0;
+  margin-left: 0;
+}
+.ui.one.cards > .card {
+  width: 100%;
+  
+/* Fork: sin el margen lateral del grupo (`.ui.one.cards` no lo compensa con su offset 0):
+           la tarjeta quedaba 1em más estrecha y metida respecto al resto de la columna */
+  margin-right: 0;
+  margin-left: 0;
+}
+.ui.two.cards {
+  margin-right: -0.71428571rem;
+  margin-left: -0.71428571rem;
+}
+.ui.two.cards > .card {
+  width: calc(50% - 1.4285714285714286rem);
+  margin-right: 0.71428571rem;
+  margin-left: 0.71428571rem;
+}
+.ui.three.cards {
+  margin-right: -0.71428571rem;
+  margin-left: -0.71428571rem;
+}
+.ui.three.cards > .card {
+  width: calc(33.33333333333333% - 1.4285714285714286rem);
+  margin-right: 0.71428571rem;
+  margin-left: 0.71428571rem;
+}
+.ui.four.cards {
+  margin-right: -0.71428571rem;
+  margin-left: -0.71428571rem;
+}
+.ui.four.cards > .card {
+  width: calc(25% - 1.4285714285714286rem);
+  margin-right: 0.71428571rem;
+  margin-left: 0.71428571rem;
+}
+.ui.five.cards {
+  margin-right: -0.71428571rem;
+  margin-left: -0.71428571rem;
+}
+.ui.five.cards > .card {
+  width: calc(20% - 1.4285714285714286rem);
+  margin-right: 0.71428571rem;
+  margin-left: 0.71428571rem;
+}
+.ui.six.cards {
+  margin-right: -0.71428571rem;
+  margin-left: -0.71428571rem;
+}
+.ui.six.cards > .card {
+  width: calc(16.666666666666664% - 1.4285714285714286rem);
+  margin-right: 0.71428571rem;
+  margin-left: 0.71428571rem;
+}
+.ui.seven.cards {
+  margin-right: -0.5em;
+  margin-left: -0.5em;
+}
+.ui.seven.cards > .card {
+  width: calc(14.285714285714285% - 1em);
+  margin-right: 0.5em;
+  margin-left: 0.5em;
+}
+.ui.eight.cards {
+  margin-right: -0.5em;
+  margin-left: -0.5em;
+}
+.ui.eight.cards > .card {
+  width: calc(12.5% - 1em);
+  margin-right: 0.5em;
+  margin-left: 0.5em;
+  
+/* Fork: en rem con la base del tema (los 11px de Fomantic no crecían con data-text-size, WCAG 1.4.4) */
+  font-size: 0.78571429rem;
+}
+.ui.nine.cards {
+  margin-right: -0.5em;
+  margin-left: -0.5em;
+}
+.ui.nine.cards > .card {
+  width: calc(11.11111111111111% - 1em);
+  margin-right: 0.5em;
+  margin-left: 0.5em;
+  
+/* Fork: en rem con la base del tema (los 10px de Fomantic no crecían con data-text-size, WCAG 1.4.4) */
+  font-size: 0.71428571rem;
+}
+.ui.ten.cards {
+  margin-right: -0.5em;
+  margin-left: -0.5em;
+}
+.ui.ten.cards > .card {
+  width: calc(10% - 1em);
+  margin-right: 0.5em;
+  margin-left: 0.5em;
+}
+
+/* -------------------
+          Doubling
+    -------------------- */
+
+/* Mobile Only */
+@media only screen and (max-width: 767.98px) {
+  .ui.two.doubling.cards {
+    margin-right: 0;
+    margin-left: 0;
+  }
+  .ui.two.doubling.cards > .card {
+    width: 100%;
+    margin-right: 0;
+    margin-left: 0;
+  }
+  .ui.three.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.three.doubling.cards > .card {
+    width: calc(50% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.four.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.four.doubling.cards > .card {
+    width: calc(50% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.five.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.five.doubling.cards > .card {
+    width: calc(50% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.six.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.six.doubling.cards > .card {
+    width: calc(50% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.seven.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.seven.doubling.cards > .card {
+    width: calc(33.33333333333333% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.eight.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.eight.doubling.cards > .card {
+    width: calc(33.33333333333333% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.nine.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.nine.doubling.cards > .card {
+    width: calc(33.33333333333333% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.ten.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.ten.doubling.cards > .card {
+    width: calc(33.33333333333333% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+}
+
+/* Tablet Only */
+@media only screen and (min-width: 768px) and (max-width: 991.98px) {
+  .ui.two.doubling.cards {
+    margin-right: 0;
+    margin-left: 0;
+  }
+  .ui.two.doubling.cards > .card {
+    width: 100%;
+    margin-right: 0;
+    margin-left: 0;
+  }
+  .ui.three.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.three.doubling.cards > .card {
+    width: calc(50% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.four.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.four.doubling.cards > .card {
+    width: calc(50% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.five.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.five.doubling.cards > .card {
+    width: calc(33.33333333333333% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.six.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.six.doubling.cards > .card {
+    width: calc(33.33333333333333% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.eight.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.eight.doubling.cards > .card {
+    width: calc(33.33333333333333% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.eight.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.eight.doubling.cards > .card {
+    width: calc(25% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.nine.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.nine.doubling.cards > .card {
+    width: calc(25% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+  .ui.ten.doubling.cards {
+    margin-right: -0.71428571rem;
+    margin-left: -0.71428571rem;
+  }
+  .ui.ten.doubling.cards > .card {
+    width: calc(20% - 1.4285714285714286rem);
+    margin-right: 0.71428571rem;
+    margin-left: 0.71428571rem;
+  }
+}
+
+/* -------------------
+          Stackable
+    -------------------- */
+@media only screen and (max-width: 767.98px) {
+  .ui.stackable.cards {
+    display: block !important;
+  }
+  .ui.stackable.cards .card:first-child {
+    margin-top: 0 !important;
+  }
+  .ui.stackable.cards > .card {
+    display: block !important;
+    height: auto !important;
+    margin: 1.42857143rem 0.71428571rem;
+    padding: 0 !important;
+    width: calc(100% - 1.4285714285714286rem) !important;
+  }
+  
+/* Fork: tarjeta horizontal apilada: la imagen ocupa el ancho de la tarjeta (se quedaba en
+           el ancho fijo de la horizontal con un hueco a la derecha) */
+  .ui.stackable.horizontal.cards > .card > .image {
+    width: 100%;
+    max-width: none;
+    border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  }
+  .ui.stackable.horizontal.cards > .card > .image > img {
+    width: 100%;
+  }
+}
+
+/* --------------
+      Size
+--------------- */
+.ui.cards > .card {
+  font-size: 1em;
+}
+.ui.mini.card,
+.ui.mini.cards .card {
+  font-size: 0.78571429rem;
+}
+.ui.tiny.card,
+.ui.tiny.cards .card {
+  font-size: 0.85714286rem;
+}
+.ui.small.card,
+.ui.small.cards .card {
+  font-size: 0.92857143rem;
+}
+.ui.large.card,
+.ui.large.cards .card {
+  font-size: 1.14285714rem;
+}
+.ui.big.card,
+.ui.big.cards .card {
+  font-size: 1.28571429rem;
+}
+.ui.huge.card,
+.ui.huge.cards .card {
+  font-size: 1.42857143rem;
+}
+.ui.massive.card,
+.ui.massive.cards .card {
+  font-size: 1.71428571rem;
+}
+
+/* -----------------
+          Inverted
+    ------------------ */
+.ui.inverted.cards > .card,
+.ui.inverted.card {
+  background: #1f2430;
+  box-shadow: 0 1px 3px 0 #555, 0 0 0 1px #555;
+}
+
+/* Content */
+.ui.inverted.cards > .card > .content,
+.ui.inverted.card > .content {
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* Header */
+.ui.inverted.cards > .card > .content > .header,
+.ui.inverted.card > .content > .header {
+  color: rgba(255, 255, 255, 0.9);
+}
+.ui.inverted.cards > .card > .content > a.header,
+.ui.inverted.card > .content > a.header {
+  color: rgba(255, 255, 255, 0.9);
+}
+.ui.inverted.cards > .card > .content > a.header:hover,
+.ui.inverted.card > .content > a.header:hover {
+  color: light-dark(oklch(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) min(l, var(--ink-light-max, 0.42)) c h), oklch(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) max(l, var(--ink-dark-min, 0.78)) min(c, 0.14) h));
+}
+
+/* Description */
+.ui.inverted.cards > .card > .content > .description,
+.ui.inverted.card > .content > .description {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Meta */
+.ui.inverted.cards > .card .meta,
+.ui.inverted.card .meta {
+  color: rgba(255, 255, 255, 0.7);
+}
+.ui.inverted.cards > .card .meta > a:not(.ui),
+.ui.inverted.card .meta > a:not(.ui) {
+  color: rgba(255, 255, 255, 0.7);
+}
+.ui.inverted.cards > .card .meta > a:not(.ui):hover,
+.ui.inverted.card .meta > a:not(.ui):hover {
+  color: #ffffff;
+}
+
+/* Extra */
+.ui.inverted.cards > .card > .extra,
+.ui.inverted.card > .extra {
+  border-top: 1px solid rgba(255, 255, 255, 0.15) !important;
+  color: rgba(255, 255, 255, 0.7);
+}
+.ui.inverted.cards > .card > .extra a:not(.ui),
+.ui.inverted.card > .extra a:not(.ui) {
+  color: rgba(255, 255, 255, 0.7);
+}
+.ui.inverted.cards > .card > .extra a:not(.ui):hover,
+.ui.inverted.card > .extra a:not(.ui):hover {
+  color: var(--theme-text);
+}
+
+/* Link card(s) */
+.ui.inverted.cards a.card:hover,
+.ui.inverted.link.cards .card:not(.icon):hover,
+a.inverted.ui.card:hover,
+.ui.inverted.link.card:hover {
+  background: #1f2430;
+}
+
+/* Loading */
+.ui.inverted.loading.card {
+  color: #fff;
+}
+.ui.inverted.loading.card::before {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+/* Fork: tarjeta de cifra (D52): alto mínimo y la `ui statistic` centrada en vertical entre la
+   cabecera y la descripción; `tall`, el alto de una tarjeta mediana */
+.ui.cards > .statistic.card,
+.ui.statistic.card {
+  min-height: 140px;
+}
+.ui.cards > .tall.statistic.card,
+.ui.tall.statistic.card {
+  min-height: 280px;
+}
+.ui.cards > .statistic.card > .content,
+.ui.statistic.card > .content {
+  display: flex;
+  flex-direction: column;
+}
+.ui.cards > .statistic.card > .content > .ui.statistic,
+.ui.statistic.card > .content > .ui.statistic,
+.ui.cards > .statistic.card > .content > .ui.flex:has(> .ui.statistic),
+.ui.statistic.card > .content > .ui.flex:has(> .ui.statistic) {
+  align-self: flex-start;
+  margin: auto 0 0;
+  padding-top: 0.85714286rem;
+}
+.ui.cards > .tall.statistic.card > .content > .ui.statistic,
+.ui.tall.statistic.card > .content > .ui.statistic {
+  margin: auto 0;
+}
+
+/* La cifra sigue también la alineación del contenido (`center aligned content`, `right aligned`, `left aligned`), como el
+       título: con solo la del tema, el título quedaba centrado y la cifra a la izquierda (censo de PiecesPHP, 2026-11-30).
+       En la tarjeta misma Fomantic no alinea el texto, así que tampoco la cifra */
+.ui.cards > .statistic.card > [class*="center aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)),
+.ui.statistic.card > [class*="center aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)) {
+  align-self: center;
+}
+.ui.cards > .statistic.card > [class*="right aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)),
+.ui.statistic.card > [class*="right aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)) {
+  align-self: flex-end;
+}
+.ui.cards > .statistic.card > [class*="left aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)),
+.ui.statistic.card > [class*="left aligned"].content > :is(.ui.statistic, .ui.flex:has(> .ui.statistic)) {
+  align-self: flex-start;
+}
+
+/* Lo flotado (ayuda, chevron de acceso) va a la esquina: en una columna flex no flota */
+.ui.cards > .statistic.card > .content,
+.ui.statistic.card > .content {
+  position: relative;
+}
+.ui.cards > .statistic.card > .content > .right.floated,
+.ui.statistic.card > .content > .right.floated {
+  position: absolute;
+  top: 1.07142857rem;
+  left: 1.42857143rem;
+  margin: 0;
+}
+
+/* Un segundo flotado (plegar junto a la ayuda, como el Inicio de PiecesPHP) va a la izquierda del primero, no encima */
+.ui.cards > .statistic.card > .content > .right.floated + .right.floated,
+.ui.statistic.card > .content > .right.floated + .right.floated {
+  left: calc(1.42857143rem + 1.71428571rem);
+}
+
+/* El título deja sitio a los botones flotados (ayuda, plegar), que comparten su línea: uno o dos pasos (sin esto, la ayuda
+       tapaba el final de un título largo). No a un ícono flotado (el chevron de una tarjeta-enlace va en la esquina, encima) */
+.ui.cards > .statistic.card > .content > .right.floated.button ~ .header,
+.ui.statistic.card > .content > .right.floated.button ~ .header {
+  padding-left: 1.71428571rem;
+}
+.ui.cards > .statistic.card > .content > .right.floated.button + .right.floated.button ~ .header,
+.ui.statistic.card > .content > .right.floated.button + .right.floated.button ~ .header {
+  padding-left: calc(2 * 1.71428571rem);
+}
+
+/* `compact`: sin alto mínimo y la cifra justo bajo el título (resumen corto, D54) */
+.ui.cards > .compact.statistic.card,
+.ui.compact.statistic.card {
+  min-height: 0;
+}
+.ui.cards > .compact.statistic.card > .content > .ui.statistic,
+.ui.compact.statistic.card > .content > .ui.statistic {
+  margin: 0;
+}
+
+/* `stackable` pone las tarjetas en bloque en móvil: la de cifra sigue siendo columna flex (si
+       no, la cifra y el pie se amontonan arriba) */
+@media only screen and (max-width: 767.98px) {
+  .ui.stackable.cards > .statistic.card {
+    display: flex !important;
+  }
+}
+
+/* Fork: grupo de tarjetas juntas (D53, como `tight segments`; lista de opciones de una página de
+   ayuda): menos espacio entre filas y menos relleno en el contenido */
+.ui.tight.cards {
+  margin-top: -0.35714286rem;
+  margin-bottom: -0.35714286rem;
+}
+.ui.tight.cards > .card {
+  margin-top: 0.35714286rem;
+  margin-bottom: 0.35714286rem;
+}
+.ui.tight.cards > .card > .content {
+  padding: 1rem;
+}
+
+/* Fork: rejilla adaptable (D95): tantas columnas como quepan con un ancho mínimo en em, así que con el texto grande
+   (data-text-size) salen menos columnas en vez de tarjetas estrechas. Sirve con `statistic card`. El mínimo se
+   cambia por página con --adaptive-card-min-width */
+.ui.adaptive.cards {
+  display: grid;
+  
+/* Tope de columnas con --adaptive-card-max-columns o con `two`…`six column`: la columna nunca baja de
+           (100% - (N - 1) huecos) / N, y el mínimo en em sigue mandando cuando es mayor. Sin tope, N vale 1000 y
+           ese término queda negativo, así que no cuenta */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--adaptive-card-min-width, 16em), calc((100% - (var(--adaptive-card-max-columns, 1000) - 1) * 1em) / var(--adaptive-card-max-columns, 1000)))), 1fr));
+  gap: 1em;
+}
+
+/* El ::after de clearing de .ui.cards sería un hijo más de la rejilla: una fila vacía y un hueco de sobra */
+.ui.adaptive.cards::after,
+.ui.adaptive.cards::before {
+  content: none;
+}
+
+/* Sin los márgenes negativos de .ui.cards. Lo horizontal, por encima de `.ui.four.cards` y similares; lo vertical,
+       con especificidad 0,2,0 para que mande el margen de la clase de quien la usa (cargada después) */
+.ui.ui.adaptive.cards {
+  margin-right: 0;
+  margin-left: 0;
+}
+.adaptive.cards {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.ui.two.column.adaptive.cards {
+  --adaptive-card-max-columns: 2;
+}
+.ui.three.column.adaptive.cards {
+  --adaptive-card-max-columns: 3;
+}
+.ui.four.column.adaptive.cards {
+  --adaptive-card-max-columns: 4;
+}
+.ui.five.column.adaptive.cards {
+  --adaptive-card-max-columns: 5;
+}
+.ui.six.column.adaptive.cards {
+  --adaptive-card-max-columns: 6;
+}
+.ui.adaptive.cards > .card {
+  width: auto;
+  margin: 0;
+}
+
+/* Los hijos pueden no ser .card (p. ej. ui segment): el hueco lo pone la rejilla, no sus márgenes */
+.ui.ui.adaptive.cards > * {
+  margin: 0;
+}
+
+/* Fork: el relleno black es el propio fondo inverted: un contorno interior lo separa de él sin mover nada */
+.ui.inverted.cards > .basic.black.card,
+.ui.basic.inverted.black.cards > .card,
+.ui.basic.inverted.cards > .black.card,
+.ui.basic.inverted.black.card {
+  outline: 1px solid rgba(255, 255, 255, 0.18);
+  outline-offset: -1px;
+}
+
+
+/*******************************
+         Theme Overrides
+*******************************/
+
+
+
+/*******************************
+   PiecesPHP: Card Overrides
+*******************************/
+
+
+
+/*******************************
+      Core: Card Overrides
+*******************************/
+
+
+/* Baldosa encima del título: pegada a él no se distinguían */
+.ui.cards > .card > .content > i.bordered.icon,
+.ui.card > .content > i.bordered.icon {
+  margin-bottom: 0.85714286em;
+}
+
+/* Ícono grande encima del título: en bloque y alineado con él; montaba sobre la primera letra */
+.ui.cards > .card > .content > i.big.icon:first-child,
+.ui.card > .content > i.big.icon:first-child {
+  display: block;
+  width: auto;
+  height: auto;
+  margin: 0 0 0.57142857em;
+  text-align: right;
+}
+
+/* Tarjetas de ancho fijo en móvil: sin número de columnas, una tarjeta de @width dejaba la franja a
+   medias (a 390, unos 70px vacíos a la derecha). Ocupan la fila; un tema que quiera otra rejilla en
+   móvil (piecesphp: dos statistic por fila) la declara con más especificidad. */
+@media only screen and (max-width: 767.98px) {
+  .ui.cards:not([class*="column"]):not(.one):not(.two):not(.three):not(.four):not(.five):not(.six):not(.seven):not(.eight):not(.horizontal) > .card {
+    width: calc(100% - 1.42857143rem);
+  }
+}
+
+/* Unas tarjetas que no abren su bloque no suben sobre lo anterior: el margen negativo de Fomantic tapaba chips, buscadores
+   y subtítulos (fluent) y dejaba 6px tras un grid en lumen. Al principio de una pestaña, tampoco suben hasta el subrayado.
+   Venía de fluent; en core para todos los temas (2026-11-19) */
+.ui.cards:not(:first-child),
+.ui.tab > .ui.cards:first-child {
+  margin-top: 0;
+}
+
+/* Tarjeta horizontal en móvil: se apila con la imagen arriba a todo el ancho. Al lado no cabía la información y,
+   apilada sin más, la imagen se quedaba en su ancho de tarjeta horizontal pegada a la izquierda. El damero (checkered
+   image, del fork) mide 180px: pide 200px de mínimo. Venía de tinker, material3, fluent y piecesphp (2026-11-20). */
+@media only screen and (max-width: 767.98px) {
+  .ui.horizontal.cards > .card,
+  .ui.horizontal.card {
+    flex-direction: column;
+    
+/* Apilada no necesita los 270px de mínimo de la definición (son para imagen y texto lado a lado): a 320 la
+           tarjeta salía de su contenedor de 218px (reflujo, WCAG 1.4.10; 2026-11-23) */
+    min-width: 0;
+  }
+  .ui.horizontal.cards > .card > .image,
+  .ui.horizontal.card > .image {
+    width: auto;
+    border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0 !important;
+  }
+  .ui.horizontal.cards > .card > .checkered.image,
+  .ui.horizontal.card > .checkered.image {
+    height: 180px;
+    min-height: 0;
+  }
+}
+
+/* Cifra de una tarjeta de cifra: como mucho el tamaño de cifra del tema (--statistic-value-size, de statistic) y nunca más ancha que su tarjeta (16 % del
+   ancho del contenido). Sin ello, una fecha de 56px medía 310px en una tarjeta de 254 y montaba la siguiente (respaldos de
+   PiecesPHP en fomantic, 2026-11-26). Los temas con su propia escala la fijan después */
+.ui.cards > .statistic.card > .content,
+.ui.statistic.card > .content {
+  container-type: inline-size;
+}
+.ui.cards > .statistic.card > .content > .ui.statistic:not(.mini, .tiny, .small, .large, .big, .huge, .massive) > .value,
+.ui.statistic.card > .content > .ui.statistic:not(.mini, .tiny, .small, .large, .big, .huge, .massive) > .value {
+  font-size: min(var(--statistic-value-size, 4rem), 16cqi);
+}
+
+/* Cifra y etiqueta con la alineación de su tarjeta (statistic las centra): en fomantic la estadística ocupa todo el ancho y
+   la cifra quedaba centrada con el título y la variación a la izquierda (tarjeta de resumen, 2026-11-27). En una tarjeta
+   `center aligned` siguen centradas */
+.ui.cards > .statistic.card > .content > .ui.statistic > :is(.value, .label),
+.ui.statistic.card > .content > .ui.statistic > :is(.value, .label) {
+  text-align: inherit;
+}
+
+/* Tarjetas de una fila con alturas iguales: solo crece el primer bloque de contenido. Con todos creciendo, una tarjeta de
+   descripción más corta repartía el sobrante y su segundo bloque (las etiquetas) subía 10px respecto a sus hermanas
+   (patrón tarjeta-listado en fluent, glass-ios, tinker y fomantic, 2026-11-27) */
+.ui.cards > .card > .content:not(.extra) ~ .content:not(.extra),
+.ui.card > .content:not(.extra) ~ .content:not(.extra) {
+  flex-grow: 0;
+}
+
+/* Descripción en Pequeño 12/16 (sin variable de tamaño) y meta con su interlineado */
+.ui.cards > .card > .content > .description,
+.ui.card > .content > .description {
+  font-size: 0.85714286rem;
+  line-height: 1.33333333;
+}
+.ui.cards > .card .meta,
+.ui.card .meta {
+  line-height: 1.33333333;
+}
+
+/* Cifras tabulares en las cifras de las tarjetas (tokens.md: tablas, tarjetas, contadores); no en
+   todo el texto, donde con Inter ensanchan los guiones («accent - 1») */
+.ui.card .ui.statistic,
+.ui.card .ui.label,
+.ui.card time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Chevron de una tarjeta de acceso directo (patrón tarjeta-resumen): decorativo, en text-4 */
+.ui.cards > .card > .content > i.right.floated.icon,
+.ui.card > .content > i.right.floated.icon {
+  color: light-dark(#99a1af, #737c8c);
+}
+
+/* Baldosa de la tarjeta (pp-stat-tile): 40px con glifo de 16px */
+.ui.cards > .card > .content > i.bordered.icon,
+.ui.card > .content > i.bordered.icon {
+  width: 2.5em;
+  height: 2.5em;
+  padding: 0.75em 0 !important;
+  margin: 0 0 1rem;
+  font-size: 1.14285714rem;
+}
+
+/* El título bajo la baldosa sin el margen negativo de Fomantic */
+.ui.cards > .card > .content > i.bordered.icon ~ .header,
+.ui.card > .content > i.bordered.icon ~ .header {
+  margin-top: 0;
+}
+
+/* Tarjeta de cifra (`statistic card`, .pp-stat-card): el pie a 8px de la cifra (.pp-stat-foot) y,
+   en la de acción, el título abajo a 14px como mínimo de la baldosa (.pp-stat-title) */
+.ui.cards > .statistic.card > .content > .ui.statistic ~ .description,
+.ui.cards > .statistic.card > .content > .ui.flex:has(> .ui.statistic) ~ .description {
+  margin-top: 0.57142857rem;
+}
+
+/* Título de las tarjetas de cifra en text-2 y 600 (.pp-stat-title, .pp-mid-title, también cuando
+   va dentro de una fila con su ayuda); el de la de acción, en el color del texto */
+.ui.cards > .statistic.card > .content .header:not(.ui) {
+  color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
+  font-weight: 600;
+}
+.ui.cards > .statistic.card > .content > i.bordered.icon ~ .header {
+  color: var(--theme-text);
+}
+
+/* (los 14px son el margen inferior de la baldosa) */
+.ui.cards > .statistic.card > .content > i.bordered.icon ~ .header {
+  margin-top: auto;
+}
+
+/* Tarjeta de acción (`a.link.card` con baldosa): al pasar, fondo accent-25 y borde accent-200;
+   la baldosa se rellena del acento, el chevron avanza y el título toma el color del acento */
+.ui.cards > a.link.card,
+a.ui.link.card {
+  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ui.cards > a.link.card:hover,
+a.ui.link.card:hover {
+  background-color: var(--accent-25);
+  box-shadow: 0 0 0 1px var(--accent-200), var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+.ui.cards > a.link.card:hover > .content > i.bordered.icon,
+a.ui.link.card:hover > .content > i.bordered.icon {
+  background-color: var(--accent-solid);
+  box-shadow: none;
+  color: var(--accent-contrast);
+}
+.ui.cards > a.link.card:hover > .content > i.right.floated.icon,
+a.ui.link.card:hover > .content > i.right.floated.icon {
+  color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
+  transform: translateX(-3px);
+}
+.ui.cards > a.link.card:hover > .content > .header,
+a.ui.link.card:hover > .content > .header {
+  color: var(--accent-text);
+}
+.ui.cards > a.link.card > .content > i.right.floated.icon,
+a.ui.link.card > .content > i.right.floated.icon {
+  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Small cards en móvil: dos por fila (la rejilla sin número de columnas, la del patrón
+   tarjeta-resumen), padding 14px 16px; otra tarjeta en la misma franja (la de usuario) ocupa la
+   fila entera (.pp-stat-cards > .pp-usr-card{grid-column:1/-1}) */
+@media only screen and (max-width: 767.98px) {
+  .ui.cards:not([class*="column"]):not(.one):not(.two):not(.three):not(.four):not(.five):not(.six):not(.seven):not(.eight) > .statistic.card {
+    width: calc(50% - 2 * 0.71428571rem);
+  }
+  .ui.cards:not([class*="column"]):not(.one):not(.two):not(.three):not(.four):not(.five):not(.six):not(.seven):not(.eight) > .statistic.card > .content {
+    padding: 1rem 1.14285714rem;
+  }
+  .ui.cards:not([class*="column"]):not(.one):not(.two):not(.three):not(.four):not(.five):not(.six):not(.seven):not(.eight) > .statistic.card ~ .card:not(.statistic) {
+    width: calc(100% - 2 * 0.71428571rem);
+  }
+}
+
+/* Tarjeta de imagen (pp-image-card): `ui horizontal card` con la vista previa de 200px
+   (@horizontalImageWidth), apilada arriba en móvil por core (el damero es `checkered image`, del fork) */
+
+/* Vista previa apilada en móvil (D52; .pp-image-preview{height:180px}): alto fijo de 180px también
+   con el damero (que pide 200px de mínimo); lo de dentro sigue centrado y el relleno que sobra no
+   la estira */
+@media only screen and (max-width: 767.98px) {
+  .ui.horizontal.card > .image {
+    min-height: 180px;
+  }
+  .ui.horizontal.cards > .card > .checkered.image,
+  .ui.horizontal.card > .checkered.image {
+    height: 180px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  
+/* 140px de imagen en el hueco de 180px (.pp-image-preview .pp-image-slot) */
+  .ui.horizontal.cards > .card > .checkered.image img,
+  .ui.horizontal.card > .checkered.image img {
+    max-height: 140px;
+  }
+}
+
+/* Ayuda de una tarjeta de cifra (`right floated mini tertiary icon button`, .pp-reg-help): botón
+   redondo de 20×20 en la esquina, alineado con el título; hover sobre g-100. En móvil, 24×24 de
+   objetivo táctil. El título le deja su hueco a la derecha. El padding con !important: el del
+   `ui tertiary icon button` (button.overrides) también lo lleva y descentraba el ícono 6px y 8px */
+.ui.cards > .statistic.card > .content > .right.floated.icon.button,
+.ui.statistic.card > .content > .right.floated.icon.button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.42857143rem;
+  height: 1.42857143rem;
+  padding: 0 !important;
+  border-radius: 50%;
+  color: var(--theme-text-muted);
+}
+.ui.cards > .statistic.card > .content > .right.floated.icon.button:hover,
+.ui.statistic.card > .content > .right.floated.icon.button:hover {
+  background: light-dark(#eef1f5, #262b36);
+  color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
+}
+.ui.cards > .statistic.card > .content > .right.floated.icon.button > .icon,
+.ui.statistic.card > .content > .right.floated.icon.button > .icon {
+  margin: 0;
+  font-size: 0.85714286rem;
+}
+.ui.cards > .statistic.card > .content > .right.floated.icon.button ~ .header,
+.ui.statistic.card > .content > .right.floated.icon.button ~ .header {
+  padding-left: 2rem;
+}
+
+/* Con dos botones (plegar y ayuda), el título deja sitio a los dos */
+.ui.cards > .statistic.card > .content > .right.floated.icon.button + .right.floated.icon.button ~ .header,
+.ui.statistic.card > .content > .right.floated.icon.button + .right.floated.icon.button ~ .header {
+  padding-left: 3.71428571rem;
+}
+@media only screen and (max-width: 767.98px) {
+  .ui.cards > .statistic.card > .content > .right.floated.icon.button,
+  .ui.statistic.card > .content > .right.floated.icon.button {
+    top: 0.64285714rem;
+    left: 1.28571429rem;
+    width: 1.71428571rem;
+    height: 1.71428571rem;
+  }
+  .ui.cards > .statistic.card > .content > .right.floated.icon.button + .right.floated.icon.button,
+  .ui.statistic.card > .content > .right.floated.icon.button + .right.floated.icon.button {
+    left: 3.28571429rem;
+  }
+}
+
+/* Tarjeta de cifra de alto fijo (.pp-stat-card{height:var(--stat-h)}): en un grupo con otras
+   tarjetas (la de usuario), no se estira al alto de la más alta de su fila */
+.ui.cards:has( > .card:not(.statistic)) > .statistic.card:not(.tall) {
+  align-self: flex-start;
+}

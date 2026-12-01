@@ -1,0 +1,621 @@
+
+/* Fork: componente propio, no existe en Fomantic. */
+
+
+/*******************************
+            Slideshow
+*******************************/
+
+.ui.slideshow {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 48rem;
+  margin: 1em 0;
+  font-family: var(--font-body);
+}
+.ui.slideshow:first-child {
+  margin-top: 0;
+}
+.ui.slideshow:last-child {
+  margin-bottom: 0;
+}
+
+/* Viewport: recorta la pista de diapositivas */
+.ui.slideshow > .viewport {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-lg, 12px);
+  background: var(--theme-surface);
+  box-shadow: 0 0 0 1px var(--theme-border), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+}
+
+/* Pista */
+.ui.slideshow .slides {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translateX(calc(-1*(var(--slideshow-index, 0) * -100%)));
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Diapositiva */
+.ui.slideshow .slides > .slide {
+  position: relative;
+  flex: 0 0 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+}
+
+/* Imagen a sangre */
+.ui.slideshow .slides > .slide > img,
+.ui.slideshow .slides > .slide > .image,
+.ui.slideshow .slides > .slide > .image > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  border-radius: 0;
+}
+
+/* Contenido (diapositiva sin imagen) */
+.ui.slideshow .slides > .slide > .content {
+  position: relative;
+  padding: 2em 4.5em;
+  text-align: center;
+}
+.ui.slideshow .slides > .slide > .content > .header {
+  margin: 0 0 0.5em;
+  font-family: var(--font-heading);
+  font-size: 1.14285714em;
+  font-weight: 600;
+  line-height: 1.2857em;
+  color: var(--theme-text);
+}
+.ui.slideshow .slides > .slide > .content > .description {
+  color: var(--theme-text-muted);
+}
+
+/* Pie sobre la imagen */
+.ui.slideshow .slides > .slide > .caption {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  padding: 3em 4.5em 2.5em;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+  color: #fff;
+  text-align: center;
+}
+.ui.slideshow .slides > .slide > .caption > .header {
+  margin: 0 0 0.25em;
+  font-family: var(--font-heading);
+  font-size: 1.14285714em;
+  font-weight: 600;
+  color: #fff;
+}
+.ui.slideshow .slides > .slide > .caption > .description {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+
+/*******************************
+            Controls
+*******************************/
+
+.ui.slideshow > .control {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.143em;
+  height: 3.143em;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, #fff 85%, transparent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  color: #1f2430;
+  font-size: 1em;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ui.slideshow > .control > .icon {
+  margin: 0;
+  height: auto;
+  width: auto;
+  opacity: 1;
+}
+.ui.slideshow > .previous.control {
+  right: 0.75em;
+}
+.ui.slideshow > .next.control {
+  left: 0.75em;
+}
+.ui.slideshow > .control:hover {
+  background: #fff;
+  color: #1f2430;
+}
+.ui.slideshow > .control:focus-visible,
+.ui.slideshow .indicators > .indicator:focus-visible {
+  outline: 2px solid var(--accent-600);
+  outline-offset: 2px;
+}
+.ui.slideshow > .control:disabled,
+.ui.slideshow > .disabled.control {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* Reproducir / pausar */
+.ui.slideshow > .toggle.control {
+  top: auto;
+  left: 0.75em;
+  bottom: 0.75em;
+  width: 2.286em;
+  height: 2.286em;
+  font-size: 0.857em;
+  transform: none;
+}
+
+
+/*******************************
+           Indicators
+*******************************/
+
+.ui.slideshow .indicators {
+  position: absolute;
+  left: 0;
+  bottom: 0.857em;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+.ui.slideshow .indicators > .indicator {
+  flex: 0 0 auto;
+  width: 0.571em;
+  height: 0.571em;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 500rem;
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Área táctil mayor que el punto */
+.ui.slideshow .indicators > .indicator::before {
+  content: "";
+  display: block;
+  margin: -8px;
+  width: calc(100% + 2 * 8px);
+  height: calc(100% + 2 * 8px);
+}
+.ui.slideshow .indicators > .indicator:hover {
+  background: rgba(255, 255, 255, 0.85);
+}
+.ui.slideshow .indicators > .active.indicator {
+  width: 1.429em;
+  background: #fff;
+}
+
+/* Fork: diapositivas solo de contenido (sin imagen): los indicadores van sobre la superficie del tema,
+   no sobre una foto, y el blanco con sombra se veía como aros huecos. :where() deja su especificidad en la de la
+   regla base, para que los colores y outside le ganen. En un pase mixto se decide por la diapositiva activa */
+.ui.slideshow:where(:not(:has(.slides .slide img, .slides .slide .image)), :has(.slides > .active.slide):not(:has(.slides > .active.slide img, .slides > .active.slide .image))) .indicators > .indicator {
+  background: color-mix(in srgb, currentColor 25%, transparent);
+  box-shadow: none;
+}
+.ui.slideshow:where(:not(:has(.slides .slide img, .slides .slide .image)), :has(.slides > .active.slide):not(:has(.slides > .active.slide img, .slides > .active.slide .image))) .indicators > .indicator:hover {
+  background: color-mix(in srgb, currentColor 45%, transparent);
+}
+.ui.slideshow:where(:not(:has(.slides .slide img, .slides .slide .image)), :has(.slides > .active.slide):not(:has(.slides > .active.slide img, .slides > .active.slide .image))) .indicators > .active.indicator {
+  background: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
+}
+
+
+/*******************************
+             States
+*******************************/
+
+
+/* Sin transición mientras se inicializa o si el usuario la reduce */
+.ui.slideshow.initializing .slides,
+.ui.slideshow.initializing .slides > .slide {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui.slideshow .slides,
+  .ui.slideshow .slides > .slide,
+  .ui.slideshow .indicators > .indicator {
+    transition: none;
+  }
+}
+
+
+/*******************************
+           Variations
+*******************************/
+
+
+/* --------------
+         Fluid
+    --------------- */
+.ui.fluid.slideshow {
+  max-width: none;
+}
+
+/* --------------
+         Fade
+    --------------- */
+.ui.fade.slideshow .slides {
+  display: grid;
+  transform: none;
+}
+.ui.fade.slideshow .slides > .slide {
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ui.fade.slideshow .slides > .active.slide {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* --------------
+        Outside
+    --------------- */
+
+/* Controles a los lados y puntos debajo, fuera de la imagen */
+.ui.outside.slideshow {
+  padding: 0 calc(3.143em + 0.75em) 2.286em;
+}
+.ui.outside.slideshow > .control {
+  top: calc(50% - 2.286em / 2);
+  border: 1px solid light-dark(#d8dde5, #3a4150);
+  background: var(--theme-surface-strong);
+  box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
+  color: var(--theme-text-muted);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ui.outside.slideshow > .control:hover {
+  background: light-dark(#fafbfc, #161920);
+  color: var(--theme-text);
+}
+.ui.outside.slideshow > .previous.control {
+  right: 0;
+}
+.ui.outside.slideshow > .next.control {
+  left: 0;
+}
+.ui.outside.slideshow > .toggle.control {
+  top: auto;
+  left: calc(3.143em + 0.75em);
+  bottom: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+.ui.outside.slideshow .indicators {
+  bottom: 0;
+  height: 2.286em;
+}
+.ui.outside.slideshow .indicators > .indicator {
+  background: light-dark(#cfd5de, #3a4150);
+  box-shadow: none;
+}
+.ui.outside.slideshow .indicators > .indicator:hover {
+  background: light-dark(#99a1af, #737c8c);
+}
+.ui.outside.slideshow .indicators > .active.indicator {
+  background: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
+}
+
+/* --------------
+     Colors
+--------------- */
+.ui.primary.slideshow .indicators > .active.indicator,
+.ui.primary.slideshow .indicators > .active.indicator:hover {
+  background: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.primary.slideshow > .control:focus-visible,
+.ui.primary.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
+}
+.ui.primary.outside.slideshow > .control:hover {
+  color: color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 88%, color(from var(--accent-1-text, color(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)))) srgb calc(1 - r) calc(1 - g) calc(1 - b)));
+}
+.ui.secondary.slideshow .indicators > .active.indicator,
+.ui.secondary.slideshow .indicators > .active.indicator:hover {
+  background: var(--accent-2, #0b7a77);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.secondary.slideshow > .control:focus-visible,
+.ui.secondary.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--accent-2, #0b7a77);
+}
+.ui.secondary.outside.slideshow > .control:hover {
+  color: color-mix(in oklab, var(--accent-2, #0b7a77) 88%, black);
+}
+.ui.accent-1.slideshow .indicators > .active.indicator,
+.ui.accent-1.slideshow .indicators > .active.indicator:hover {
+  background: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.accent-1.slideshow > .control:focus-visible,
+.ui.accent-1.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
+}
+.ui.accent-1.outside.slideshow > .control:hover {
+  color: color-mix(in oklab, var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) 88%, color(from var(--accent-1-text, color(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)))) srgb calc(1 - r) calc(1 - g) calc(1 - b)));
+}
+.ui.accent-2.slideshow .indicators > .active.indicator,
+.ui.accent-2.slideshow .indicators > .active.indicator:hover {
+  background: var(--accent-2, #0b7a77);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.accent-2.slideshow > .control:focus-visible,
+.ui.accent-2.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--accent-2, #0b7a77);
+}
+.ui.accent-2.outside.slideshow > .control:hover {
+  color: color-mix(in oklab, var(--accent-2, #0b7a77) 88%, black);
+}
+.ui.accent-3.slideshow .indicators > .active.indicator,
+.ui.accent-3.slideshow .indicators > .active.indicator:hover {
+  background: var(--accent-3, #e8730c);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.accent-3.slideshow > .control:focus-visible,
+.ui.accent-3.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--accent-3, #e8730c);
+}
+.ui.accent-3.outside.slideshow > .control:hover {
+  color: color-mix(in oklab, var(--accent-3, #e8730c) 88%, black);
+}
+.ui.red.slideshow .indicators > .active.indicator,
+.ui.red.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-red, #de3027);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.red.slideshow > .control:focus-visible,
+.ui.red.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-red, #de3027);
+}
+.ui.red.outside.slideshow > .control:hover {
+  color: var(--_color-red-hover, #d52017);
+}
+.ui.orange.slideshow .indicators > .active.indicator,
+.ui.orange.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-orange, #cd4800);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.orange.slideshow > .control:focus-visible,
+.ui.orange.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-orange, #cd4800);
+}
+.ui.orange.outside.slideshow > .control:hover {
+  color: var(--_color-orange-hover, #b43f00);
+}
+.ui.yellow.slideshow .indicators > .active.indicator,
+.ui.yellow.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-yellow, #bb5900);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.yellow.slideshow > .control:focus-visible,
+.ui.yellow.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-yellow, #bb5900);
+}
+.ui.yellow.outside.slideshow > .control:hover {
+  color: var(--_color-yellow-hover, #a24d00);
+}
+.ui.olive.slideshow .indicators > .active.indicator,
+.ui.olive.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-olive, #647e00);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.olive.slideshow > .control:focus-visible,
+.ui.olive.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-olive, #647e00);
+}
+.ui.olive.outside.slideshow > .control:hover {
+  color: var(--_color-olive-hover, #506500);
+}
+.ui.green.slideshow .indicators > .active.indicator,
+.ui.green.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-green, #008742);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.green.slideshow > .control:focus-visible,
+.ui.green.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-green, #008742);
+}
+.ui.green.outside.slideshow > .control:hover {
+  color: var(--_color-green-hover, #006e36);
+}
+.ui.teal.slideshow .indicators > .active.indicator,
+.ui.teal.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-teal, #007fa3);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.teal.slideshow > .control:focus-visible,
+.ui.teal.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-teal, #007fa3);
+}
+.ui.teal.outside.slideshow > .control:hover {
+  color: var(--_color-teal-hover, #006b8a);
+}
+.ui.blue.slideshow .indicators > .active.indicator,
+.ui.blue.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-blue, #0074dc);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.blue.slideshow > .control:focus-visible,
+.ui.blue.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-blue, #0074dc);
+}
+.ui.blue.outside.slideshow > .control:hover {
+  color: var(--_color-blue-hover, #0067c3);
+}
+.ui.violet.slideshow .indicators > .active.indicator,
+.ui.violet.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-violet, #7a5af8);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.violet.slideshow > .control:focus-visible,
+.ui.violet.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-violet, #7a5af8);
+}
+.ui.violet.outside.slideshow > .control:hover {
+  color: var(--_color-violet-hover, #6239ff);
+}
+.ui.purple.slideshow .indicators > .active.indicator,
+.ui.purple.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-purple, #9e4cc9);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.purple.slideshow > .control:focus-visible,
+.ui.purple.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-purple, #9e4cc9);
+}
+.ui.purple.outside.slideshow > .control:hover {
+  color: var(--_color-purple-hover, #9534c8);
+}
+.ui.pink.slideshow .indicators > .active.indicator,
+.ui.pink.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-pink, #c11574);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.pink.slideshow > .control:focus-visible,
+.ui.pink.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-pink, #c11574);
+}
+.ui.pink.outside.slideshow > .control:hover {
+  color: var(--_color-pink-hover, #b20b67);
+}
+.ui.brown.slideshow .indicators > .active.indicator,
+.ui.brown.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-brown, #6e4a2e);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.brown.slideshow > .control:focus-visible,
+.ui.brown.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-brown, #6e4a2e);
+}
+.ui.brown.outside.slideshow > .control:hover {
+  color: var(--_color-brown-hover, #5f3e24);
+}
+.ui.grey.slideshow .indicators > .active.indicator,
+.ui.grey.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-grey, #687181);
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.grey.slideshow > .control:focus-visible,
+.ui.grey.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-grey, #687181);
+}
+.ui.grey.outside.slideshow > .control:hover {
+  color: var(--_color-grey-hover, #5d6573);
+}
+.ui.black.slideshow .indicators > .active.indicator,
+.ui.black.slideshow .indicators > .active.indicator:hover {
+  background: var(--color-black, light-dark(#1f2430, #535c6e));
+  
+/* Fork: sobre una foto, un color oscuro (el marino de piecesphp, el negro) desaparecía en las zonas oscuras
+               (1,5:1): un aro blanco lo separa de cualquier fondo, como la sombra de los indicadores blancos */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.ui.black.slideshow > .control:focus-visible,
+.ui.black.slideshow .indicators > .indicator:focus-visible {
+  outline-color: var(--color-black, light-dark(#1f2430, #535c6e));
+}
+.ui.black.outside.slideshow > .control:hover {
+  color: var(--_color-black-hover, light-dark(#2b3140, #5f6879));
+}
+
+
+/*******************************
+         Theme Overrides
+*******************************/
+

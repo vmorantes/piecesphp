@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - Transition
+ * # Fomantic-UI 3.0.0 - Transition
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

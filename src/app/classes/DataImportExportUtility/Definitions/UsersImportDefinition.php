@@ -17,6 +17,7 @@ use PiecesPHP\Core\DataTransfer\Import\ParsedRow;
 use PiecesPHP\UserSystem\Controllers\UsersController;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
+use PiecesPHP\UserSystem\UserIdentity;
 use PiecesPHP\UserSystem\UserTypes;
 
 /**
@@ -100,10 +101,12 @@ class UsersImportDefinition extends ImportDefinition
     public function columns(): array
     {
         $columns = [
-            new Column('username', __(self::LANG_GROUP, 'Usuario'), true, ['user', 'nombre de usuario']),
+            //La regla del alta (UserIdentity): se pintan en avisos, listados y correos. Validator::isEmail() consultaría el MX.
+            new Column('username', __(self::LANG_GROUP, 'Usuario'), true, ['user', 'nombre de usuario'], function (?string $value) {
+                return UserIdentity::usernameIsValid((string) $value) ? null : sprintf(__(self::LANG_GROUP, 'Usuario: «%s» solo admite letras sin tildes, números y los signos . _ @ + -, de 3 a 255 caracteres.'), $value);
+            }),
             new Column('email', __(self::LANG_GROUP, 'Correo'), true, ['correo electrónico', 'e-mail'], function (?string $value) {
-                //Validator::isEmail() consulta el MX por DNS: aquí solo el formato.
-                return filter_var($value, \FILTER_VALIDATE_EMAIL) !== false ? null : sprintf(__(self::LANG_GROUP, 'Correo: «%s» no es un correo válido.'), $value);
+                return UserIdentity::emailIsValid((string) $value) ? null : sprintf(__(self::LANG_GROUP, 'Correo: «%s» no es válido: sin comillas, espacios ni los signos < y >.'), $value);
             }),
             new Column('firstname', __(self::LANG_GROUP, 'Primer nombre'), true, ['nombre']),
             new Column('secondname', __(self::LANG_GROUP, 'Segundo nombre')),
@@ -162,19 +165,22 @@ class UsersImportDefinition extends ImportDefinition
             $email = mb_strtolower((string) $row->get('email'));
             $usernameKey = mb_strtolower($username);
 
-            if ($username !== '' && UsersModel::isDuplicateUsername($username)) {
+            if ($username !== '' && UserIdentity::identifierTaken($usernameKey)) {
                 $errors[$position][] = sprintf(__(self::LANG_GROUP, 'Usuario: «%s» ya existe.'), $username);
             }
-            if ($email !== '' && UsersModel::isDuplicateEmail($email)) {
+            if ($email !== '' && UserIdentity::identifierTaken($email)) {
                 $errors[$position][] = sprintf(__(self::LANG_GROUP, 'Correo: «%s» ya existe.'), $email);
             }
-            if ($username !== '' && isset($seenUsernames[$usernameKey])) {
-                $errors[$position][] = sprintf(__(self::LANG_GROUP, 'Usuario: «%s» se repite en la fila %d.'), $username, $seenUsernames[$usernameKey]);
+            //Usuarios y correos comparten un solo espacio de nombres: el acceso acepta cualquiera de los dos.
+            $usernameSeenAt = $seenUsernames[$usernameKey] ?? $seenEmails[$usernameKey] ?? null;
+            if ($username !== '' && $usernameSeenAt !== null) {
+                $errors[$position][] = sprintf(__(self::LANG_GROUP, 'Usuario: «%s» se repite en la fila %d.'), $username, $usernameSeenAt);
             } else {
                 $seenUsernames[$usernameKey] = $fileRow;
             }
-            if ($email !== '' && isset($seenEmails[$email])) {
-                $errors[$position][] = sprintf(__(self::LANG_GROUP, 'Correo: «%s» se repite en la fila %d.'), $email, $seenEmails[$email]);
+            $emailSeenAt = $seenEmails[$email] ?? (isset($seenUsernames[$email]) && $seenUsernames[$email] !== $fileRow ? $seenUsernames[$email] : null);
+            if ($email !== '' && $emailSeenAt !== null) {
+                $errors[$position][] = sprintf(__(self::LANG_GROUP, 'Correo: «%s» se repite en la fila %d.'), $email, $emailSeenAt);
             } else {
                 $seenEmails[$email] = $fileRow;
             }
@@ -208,7 +214,7 @@ class UsersImportDefinition extends ImportDefinition
                 $password = $givenPassword ?? generate_pass(12)['password'];
 
                 $user = new UsersModel();
-                $user->username = (string) $row->get('username');
+                $user->username = mb_strtolower((string) $row->get('username'));
                 $user->email = mb_strtolower((string) $row->get('email'));
                 $user->password = password_hash($password, \PASSWORD_DEFAULT);
                 $user->firstname = UsersController::uppercaseInitials((string) $row->get('firstname'));

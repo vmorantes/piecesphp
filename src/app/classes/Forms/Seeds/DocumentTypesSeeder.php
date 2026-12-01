@@ -6,6 +6,7 @@
 
 namespace Forms\Seeds;
 
+use Forms\DocumentTypes\DocumentTypesRoutes;
 use Forms\DocumentTypes\Mappers\DocumentTypesMapper;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use Terminal\Seeding\ModuleSeeder;
@@ -42,6 +43,16 @@ class DocumentTypesSeeder extends ModuleSeeder
     public function defaultCount(): int
     {
         return 3;
+    }
+
+    /**
+     * Con los tipos de documento apagados (o Formularios, o Documentos) no siembra: su tabla no se toca (H381).
+     *
+     * @return bool
+     */
+    public function enabled(): bool
+    {
+        return DocumentTypesRoutes::enabled();
     }
 
     /**

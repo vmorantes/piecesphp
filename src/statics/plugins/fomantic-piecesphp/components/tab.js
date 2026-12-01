@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - Tab
+ * # Fomantic-UI 3.0.0 - Tab
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -229,6 +229,10 @@
                             index = $all.index($module),
                             $next
                         ;
+                        // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: la flecha sigue el sentido de la lectura
+                        if ((key === 37 || key === 39) && $module.css('direction') === 'rtl') {
+                            key = 76 - key;
+                        }
                         if (key === 13 || key === 32) {
                             event.preventDefault();
                             $module.trigger('click');

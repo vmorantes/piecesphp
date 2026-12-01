@@ -1,5 +1,5 @@
 /*
- * # Fomantic UI - 2.0.2
+ * # Fomantic UI - 3.0.0
  * https://github.com/fomantic/Fomantic-UI
  * https://fomantic-ui.com/
  *
@@ -9,7 +9,7 @@
  *
  */
 /*!
- * # Fomantic-UI 2.0.2 - Site
+ * # Fomantic-UI 3.0.0 - Site
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -513,7 +513,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Form Validation
+ * # Fomantic-UI 3.0.0 - Form Validation
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -2713,7 +2713,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Accordion
+ * # Fomantic-UI 3.0.0 - Accordion
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -3363,7 +3363,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Calendar
+ * # Fomantic-UI 3.0.0 - Calendar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -4030,6 +4030,10 @@
                     },
                     keydown: function (event) {
                         var keyCode = event.which;
+                        // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: la flecha sigue el sentido de la lectura
+                        if ((keyCode === 37 || keyCode === 39) && $module.css('direction') === 'rtl') {
+                            keyCode = 76 - keyCode;
+                        }
                         if (keyCode === 9) {
                             // tab
                             module.popup('hide');
@@ -5515,7 +5519,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.2 - Chat
+ * # Fomantic-UI 3.0.0 - Chat
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -6262,7 +6266,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Checkbox
+ * # Fomantic-UI 3.0.0 - Checkbox
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -6471,6 +6475,11 @@
                                 down: 40,
                             }
                         ;
+                        // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: el navegador pasa al radio
+                        // siguiente con la izquierda (medido en Chrome, 2026-11-30) y el interruptor volteado se marca hacia la izquierda
+                        if ((key === keyCode.left || key === keyCode.right) && $module.css('direction') === 'rtl') {
+                            key = key === keyCode.left ? keyCode.right : keyCode.left;
+                        }
 
                         var
                             r = module.get.radios().not(selector.disabled),
@@ -7154,7 +7163,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.2 - Colorpicker
+ * # Fomantic-UI 3.0.0 - Colorpicker
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -8169,7 +8178,7 @@
                             if (module.is.disabled()) {
                                 return;
                             }
-                            switch (event.key) {
+                            switch (module.get.key(event)) {
                                 case 'ArrowLeft': {
                                     module.apply.area(state.s - step, state.v);
 
@@ -8392,7 +8401,7 @@
                     pointer: function (event) {
                         var
                             rectangle = drag.target.getBoundingClientRect(),
-                            x = colorEngine.round(Math.max(0, Math.min(1, (event.clientX - rectangle.left) / rectangle.width)), 3),
+                            x = colorEngine.round(Math.max(0, Math.min(1, (module.is.rtl(drag.target) ? rectangle.right - event.clientX : event.clientX - rectangle.left) / rectangle.width)), 3),
                             y = colorEngine.round(Math.max(0, Math.min(1, (event.clientY - rectangle.top) / rectangle.height)), 3)
                         ;
                         if ($(drag.target).is(selector.area)) {
@@ -8708,6 +8717,11 @@
                     disabled: function () {
                         return $root.hasClass(className.disabled);
                     },
+                    // Fork: de derecha a izquierda (dir="rtl") la hoja volteada pinta el área, el tono y la opacidad de derecha
+                    // a izquierda; el clic y las flechas siguen ese sentido
+                    rtl: function (element) {
+                        return $(element || $root).css('direction') === 'rtl';
+                    },
                     visible: function () {
                         return visible;
                     },
@@ -8787,8 +8801,16 @@
 
                         return color;
                     },
+                    // La tecla con las flechas horizontales en el sentido de la lectura: en RTL, la izquierda sube
+                    key: function (event) {
+                        if (module.is.rtl(event.target) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+                            return event.key === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+                        }
+
+                        return event.key;
+                    },
                     stepped: function (event, value, maximum, small, large) {
-                        switch (event.key) {
+                        switch (module.get.key(event)) {
                             case 'ArrowLeft':
                             case 'ArrowDown': {
                                 return value - (event.shiftKey ? small * 10 : small);
@@ -8968,7 +8990,9 @@
                         top = Math.max(margin, Math.min(top, height - size.height - margin));
                         left = Math.max(margin, Math.min(left, width - size.width - margin));
                         $panel[0].style.setProperty(cssVars.top, Math.round(top) + 'px');
-                        $panel[0].style.setProperty(cssVars.left, Math.round(left) + 'px');
+                        // De derecha a izquierda la hoja volteada lo coloca con `right: var(--colorpicker-left)`: la distancia al borde
+                        // derecho de la ventana
+                        $panel[0].style.setProperty(cssVars.left, Math.round(module.is.rtl($panel) ? width - left - size.width : left) + 'px');
                     },
                 },
                 setting: function (name, value) {
@@ -9528,7 +9552,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Dimmer
+ * # Fomantic-UI 3.0.0 - Dimmer
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -10261,7 +10285,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Dropdown
+ * # Fomantic-UI 3.0.0 - Dropdown
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -11790,6 +11814,10 @@
                                 pressedKey    = event.which,
                                 isShortcutKey = module.is.inObject(pressedKey, keys)
                             ;
+                            // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: la flecha sigue el sentido de la lectura (etiquetas)
+                            if ((pressedKey === keys.leftArrow || pressedKey === keys.rightArrow) && $module.css('direction') === 'rtl') {
+                                pressedKey = keys.leftArrow + keys.rightArrow - pressedKey;
+                            }
                             if (isShortcutKey) {
                                 var
                                     $label            = $module.find(selector.label),
@@ -11909,6 +11937,10 @@
                             pressedKey    = event.which,
                             isShortcutKey = module.is.inObject(pressedKey, keys) || event.key === settings.delimiter
                         ;
+                        // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: la flecha sigue el sentido de la lectura (submenús)
+                        if ((pressedKey === keys.leftArrow || pressedKey === keys.rightArrow) && $module.css('direction') === 'rtl') {
+                            pressedKey = keys.leftArrow + keys.rightArrow - pressedKey;
+                        }
                         if (isShortcutKey) {
                             var
                                 $currentlySelected = $item.not(selector.unselectable).filter('.' + className.selected).eq(0),
@@ -14937,7 +14969,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Embed
+ * # Fomantic-UI 3.0.0 - Embed
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -15650,7 +15682,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Flyout
+ * # Fomantic-UI 3.0.0 - Flyout
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -17218,7 +17250,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.2 - Loadbar
+ * # Fomantic-UI 3.0.0 - Loadbar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -17667,7 +17699,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Modal
+ * # Fomantic-UI 3.0.0 - Modal
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -19350,7 +19382,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Nag
+ * # Fomantic-UI 3.0.0 - Nag
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -19918,7 +19950,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.2 - Pin
+ * # Fomantic-UI 3.0.0 - Pin
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -20510,7 +20542,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Popup
+ * # Fomantic-UI 3.0.0 - Popup
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -22118,7 +22150,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Progress
+ * # Fomantic-UI 3.0.0 - Progress
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -23122,7 +23154,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Slider
+ * # Fomantic-UI 3.0.0 - Slider
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -23732,8 +23764,13 @@
 
                         return isLabeled;
                     },
+                    // Fork: de derecha a izquierda (dir="rtl"), un slider horizontal empieza a la derecha, como uno `reversed`
+                    // en LTR; con `reversed` en RTL, a la izquierda. Coloca, mide y lee las flechas con esto
                     reversed: function () {
-                        return $module.hasClass(className.reversed);
+                        return $module.hasClass(className.reversed) !== (!module.is.vertical() && module.is.rtl());
+                    },
+                    rtl: function () {
+                        return $module.css('direction') === 'rtl';
                     },
                     vertical: function () {
                         return $module.hasClass(className.vertical);
@@ -24764,7 +24801,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Rating
+ * # Fomantic-UI 3.0.0 - Rating
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -24892,6 +24929,10 @@
                         ;
                         if (module.is.disabled()) {
                             return;
+                        }
+                        // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: la flecha sigue el sentido de la lectura
+                        if ((key === 37 || key === 39) && $module.css('direction') === 'rtl') {
+                            key = 76 - key;
                         }
                         if (key === 39 || key === 38) {
                             next = Math.min(max, current + 1);
@@ -25370,7 +25411,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Search
+ * # Fomantic-UI 3.0.0 - Search
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -27110,7 +27151,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Shape
+ * # Fomantic-UI 3.0.0 - Shape
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -27897,7 +27938,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Sidebar
+ * # Fomantic-UI 3.0.0 - Sidebar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -29029,7 +29070,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.2 - Shell
+ * # Fomantic-UI 3.0.0 - Shell
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -29827,7 +29868,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.2 - Slideshow
+ * # Fomantic-UI 3.0.0 - Slideshow
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -30061,14 +30102,16 @@
                         if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.target.isContentEditable) {
                             return;
                         }
+                        // De derecha a izquierda (dir="rtl") la pista avanza hacia la izquierda: la flecha izquierda pasa a la siguiente
+                        var rtl = $module.css('direction') === 'rtl';
                         switch (event.key) {
                             case 'ArrowLeft': {
-                                module.previous();
+                                module[rtl ? 'next' : 'previous']();
 
                                 break;
                             }
                             case 'ArrowRight': {
-                                module.next();
+                                module[rtl ? 'previous' : 'next']();
 
                                 break;
                             }
@@ -30614,7 +30657,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Sticky
+ * # Fomantic-UI 3.0.0 - Sticky
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -31543,7 +31586,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Tab
+ * # Fomantic-UI 3.0.0 - Tab
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -31773,6 +31816,10 @@
                             index = $all.index($module),
                             $next
                         ;
+                        // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: la flecha sigue el sentido de la lectura
+                        if ((key === 37 || key === 39) && $module.css('direction') === 'rtl') {
+                            key = 76 - key;
+                        }
                         if (key === 13 || key === 32) {
                             event.preventDefault();
                             $module.trigger('click');
@@ -32574,7 +32621,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Toast
+ * # Fomantic-UI 3.0.0 - Toast
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -33539,7 +33586,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Transition
+ * # Fomantic-UI 3.0.0 - Transition
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -34565,7 +34612,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - API
+ * # Fomantic-UI 3.0.0 - API
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -35791,7 +35838,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - State
+ * # Fomantic-UI 3.0.0 - State
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -36489,7 +36536,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.2 - Visibility
+ * # Fomantic-UI 3.0.0 - Visibility
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

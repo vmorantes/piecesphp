@@ -9,11 +9,17 @@
  * de idioma: FomanticI18n.use('fr'). Un paquete solo cambia los ajustes por defecto ($.fn.<módulo>.settings): afecta a los
  * módulos que se inicien después; un módulo ya iniciado conserva sus textos hasta que se vuelva a iniciar. Lo que se pase
  * al iniciar un módulo (`$('.ui.calendar').calendar({ text: … })`) sigue mandando.
+ *
+ * Cambiar o añadir textos sin tocar el fork: FomanticI18n.extend('es', { dropdown: { message: { noResults: 'Nada' } } })
+ * mezcla esas claves en el paquete de ese idioma (lo crea si no existe) y, si es el idioma en uso, las aplica ya. Lo extendido
+ * manda sobre el paquete del fork aunque este se cargue después, y se conserva al volver a ese idioma con use().
  */
 (function ($, window, document) {
     'use strict';
 
     var packs = {};
+    // Lo que el proyecto extiende, aparte: se mezcla encima del paquete del fork al registrarlo y al aplicarlo
+    var extensions = {};
     var current = null;
     var wanted = function () {
         return (document.documentElement.getAttribute('lang') || '').toLowerCase();
@@ -25,6 +31,9 @@
         // Registra un paquete; si es el idioma de la página y aún no se ha elegido otro, lo aplica
         add: function (lang, pack) {
             packs[lang.toLowerCase()] = pack;
+            if (current !== null && matches(lang.toLowerCase(), current)) {
+                api.use(current);
+            }
             if (current === null && wanted() && matches(lang.toLowerCase(), wanted())) {
                 api.use(lang);
             }
@@ -34,10 +43,13 @@
         // Aplica un paquete registrado (con o sin región: es-CO usa es si no hay es-CO)
         use: function (lang) {
             lang = String(lang || '').toLowerCase();
-            var pack = packs[lang] || packs[lang.split('-')[0]];
-            if (!pack) {
+            var base = packs[lang] ? lang : lang.split('-')[0];
+            var pack = packs[base];
+            if (!pack && !extensions[base] && !extensions[lang]) {
                 return false;
             }
+            // El paquete y, encima, lo extendido para el idioma y para la región (es y después es-co)
+            pack = $.extend(true, {}, pack || {}, extensions[base] || {}, base !== lang ? extensions[lang] || {} : {});
             $.each(pack, function (module, values) {
                 if ($.fn[module] && $.fn[module].settings) {
                     $.extend(true, $.fn[module].settings, values);
@@ -46,6 +58,18 @@
             current = lang;
 
             return true;
+        },
+        // Cambia o añade textos de un idioma sin redefinir el paquete entero
+        extend: function (lang, pack) {
+            lang = String(lang || '').toLowerCase();
+            extensions[lang] = $.extend(true, extensions[lang] || {}, pack);
+            if (current !== null && matches(lang, current)) {
+                api.use(current);
+            } else if (current === null && wanted() && matches(lang, wanted()) && packs[lang.split('-')[0]]) {
+                api.use(wanted());
+            }
+
+            return api;
         },
         lang: function () {
             return current;

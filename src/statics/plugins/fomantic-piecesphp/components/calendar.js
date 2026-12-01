@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.2 - Calendar
+ * # Fomantic-UI 3.0.0 - Calendar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -666,6 +666,10 @@
                     },
                     keydown: function (event) {
                         var keyCode = event.which;
+                        // Fork: de derecha a izquierda (dir="rtl"), izquierda y derecha intercambiadas: la flecha sigue el sentido de la lectura
+                        if ((keyCode === 37 || keyCode === 39) && $module.css('direction') === 'rtl') {
+                            keyCode = 76 - keyCode;
+                        }
                         if (keyCode === 9) {
                             // tab
                             module.popup('hide');

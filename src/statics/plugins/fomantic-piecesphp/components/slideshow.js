@@ -1,6 +1,6 @@
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.2 - Slideshow
+ * # Fomantic-UI 3.0.0 - Slideshow
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -234,14 +234,16 @@
                         if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.target.isContentEditable) {
                             return;
                         }
+                        // De derecha a izquierda (dir="rtl") la pista avanza hacia la izquierda: la flecha izquierda pasa a la siguiente
+                        var rtl = $module.css('direction') === 'rtl';
                         switch (event.key) {
                             case 'ArrowLeft': {
-                                module.previous();
+                                module[rtl ? 'next' : 'previous']();
 
                                 break;
                             }
                             case 'ArrowRight': {
-                                module.next();
+                                module[rtl ? 'previous' : 'next']();
 
                                 break;
                             }
