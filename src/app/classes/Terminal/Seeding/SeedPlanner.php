@@ -68,7 +68,8 @@ class SeedPlanner
                         continue;
                     }
                     $seeder = $reflection->newInstance();
-                    if ($seeder instanceof ModuleSeeder) {
+                    //El de un módulo apagado no siembra: tocaría tablas que ese proyecto no usa (H381).
+                    if ($seeder instanceof ModuleSeeder && $seeder->enabled()) {
                         $seeders[get_class($seeder)] = $seeder;
                     }
                 }

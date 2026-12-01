@@ -200,7 +200,7 @@ absoluta o relativa a la raíz del proyecto, como en la exportación.
 
 La importación usa las mismas reglas que `CHECK.html` para las marcas (lo que finge solo lo mira el comprobador). Si algo
 falla, **no toca nada** y dice qué y dónde. Si va bien, coloca las páginas y las partes en `app/view/<nombre>/` y los
-estáticos en `statics/<nombre>/`, y guarda lo anterior en `app/cache/public-site/backups/`.
+estáticos en `statics/<nombre>/`, y guarda lo anterior en `app/backups/public-site/`.
 
 Antes de importar, **los recursos de las listas tienen que estar registrados**: uno sin registrar hace fallar la
 importación. Si el módulo todavía no existe, regístralo estimado; si existe, con su lector real (sección 3).
@@ -229,7 +229,7 @@ bin/cli public-site-import folder=/ruta/devuelta site=<nombre>
 ```
 
 Si algo está mal, no cambia nada y el sitio sigue sirviendo la versión anterior. **Para volver atrás** tras una
-importación buena que no gusta, mueve de vuelta las carpetas del respaldo (`app/cache/public-site/backups/<nombre>-<fecha>/`)
+importación buena que no gusta, mueve de vuelta las carpetas del respaldo (`app/backups/public-site/<nombre>-<fecha>-<código>/`)
 a `app/view/<nombre>/` y `statics/<nombre>/`. No hay orden para eso todavía.
 
 ## 3. Cuando el diseño pide un dato que el sistema no tiene

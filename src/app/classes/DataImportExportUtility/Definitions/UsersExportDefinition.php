@@ -153,8 +153,7 @@ class UsersExportDefinition extends ExportDefinition
                     'second_lastname' => $user->secondLastname,
                     'type' => UserTypes::labels()[$type] ?? (string) $type,
                     //EL CÓDIGO, NO EL ID (P62): este archivo se edita a mano, y un identificador interno no se edita.
-                    'organization' => $organizationCell($user->organization !== null ? (int) $user->organization : null),
-                ];
+                ] + (\Organizations\OrganizationsRoutes::enabled() ? ['organization' => $organizationCell($user->organization !== null ? (int) $user->organization : null)] : []);
             }
         } while (count($page) === $this->pageSize);
     }

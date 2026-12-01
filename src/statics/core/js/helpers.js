@@ -1,4 +1,87 @@
 /**
+ * @description El HTML de un aviso, solo con lo inofensivo (P427): el toast de Fomantic pinta su mensaje como HTML. Se
+ * parsea en un <template>, que no ejecuta nada ni pide recursos, y se reconstruye: las etiquetas permitidas, sin atributos
+ * (los enlaces, solo con un href http, https, mailto o relativo, y con rel="noopener noreferrer"); script, style, iframe,
+ * object, embed, svg, math, template y noscript desaparecen enteras; cualquier otra deja su contenido, también filtrado.
+ * El texto sale escapado una sola vez: una entidad que manda el servidor se ve como su carácter, no doble.
+ * Con {rich: true}, el perfil del contenido de un editor (una noticia): además títulos, citas, tablas, figuras e imágenes,
+ * estas solo con src http, https o relativo, alt, width y height.
+ * @param {String} html
+ * @param {{rich?: boolean}} options
+ * @returns {String}
+ */
+function sanitizeNoticeHTML(html, options = {}) {
+	if (typeof html != 'string' || html === '') {
+		return ''
+	}
+	const rich = options !== null && typeof options == 'object' && options.rich === true
+	const allowed = ['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'P', 'UL', 'OL', 'LI', 'CODE', 'SMALL', 'SPAN', 'A']
+	if (rich) {
+		allowed.push('H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE', 'HR', 'FIGURE', 'FIGCAPTION', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'IMG')
+	}
+	const dropped = ['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'TEMPLATE', 'NOSCRIPT']
+	//El navegador quita espacios y caracteres de control del esquema («java\tscript:» es javascript:): se miran sin ellos.
+	const urlAllowed = (url, schemes) => {
+		const compact = url.replace(/[\u0000-\u0020\u007F]+/g, '')
+		if (compact === '') {
+			return false
+		}
+		const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(compact)
+		return scheme === null || schemes.includes(scheme[1].toLowerCase())
+	}
+	const hrefAllowed = (href) => urlAllowed(href, ['http', 'https', 'mailto'])
+	//Una imagen sin src válido (data:, javascript:) desaparece: no tiene contenido que dejar.
+	const srcAllowed = (src) => urlAllowed(src, ['http', 'https'])
+	const source = document.createElement('template')
+	source.innerHTML = html
+	const output = document.createElement('template')
+	//Los nodos se crean en el documento inerte del <template>: una imagen creada en el de la página ya se pediría.
+	const inert = output.content.ownerDocument
+	const rebuild = (from, to) => {
+		for (const node of Array.from(from.childNodes)) {
+			if (node.nodeType === Node.TEXT_NODE) {
+				to.appendChild(inert.createTextNode(node.nodeValue))
+				continue
+			}
+			if (node.nodeType !== Node.ELEMENT_NODE) {
+				continue
+			}
+			const tag = node.nodeName.toUpperCase()
+			if (dropped.includes(tag)) {
+				continue
+			}
+			//Se valida exactamente lo que se escribe: trim() quita espacios Unicode que el parser de URL no quita.
+			const href = (node.getAttribute('href') || '').trim()
+			const src = (node.getAttribute('src') || '').trim()
+			if (tag === 'IMG' && (!allowed.includes(tag) || !srcAllowed(src))) {
+				continue
+			}
+			if (!allowed.includes(tag) || (tag === 'A' && !hrefAllowed(href))) {
+				rebuild(node, to)
+				continue
+			}
+			const element = inert.createElement(tag.toLowerCase())
+			if (tag === 'A') {
+				element.setAttribute('href', href)
+				element.setAttribute('rel', 'noopener noreferrer')
+			}
+			if (tag === 'IMG') {
+				element.setAttribute('src', src)
+				for (const attribute of ['alt', 'width', 'height']) {
+					if (node.hasAttribute(attribute)) {
+						element.setAttribute(attribute, node.getAttribute(attribute) || '')
+					}
+				}
+			}
+			rebuild(node, element)
+			to.appendChild(element)
+		}
+	}
+	rebuild(source.content, output.content)
+	return output.innerHTML
+}
+
+/**
  * @description Mensaje modal con tipo success (el toast de Fomantic; sin él, confirmAction)
  * @param {String} title Título del mensaje
  * @param {String} message Mensaje
@@ -8,8 +91,8 @@
  */
 function successMessage(title, message, onClose = null, options) {
 
-	title = typeof title == 'string' ? title : ''
-	message = typeof message == 'string' ? message : ''
+	title = sanitizeNoticeHTML(typeof title == 'string' ? title : '')
+	message = sanitizeNoticeHTML(typeof message == 'string' ? message : '')
 	options = typeof options === 'object' ? options : {}
 
 	const typeMessage = 'success'
@@ -62,8 +145,8 @@ function successMessage(title, message, onClose = null, options) {
  */
 function warningMessage(title, message, onClose = null, options) {
 
-	title = typeof title == 'string' ? title : ''
-	message = typeof message == 'string' ? message : ''
+	title = sanitizeNoticeHTML(typeof title == 'string' ? title : '')
+	message = sanitizeNoticeHTML(typeof message == 'string' ? message : '')
 	options = typeof options === 'object' ? options : {}
 
 	const typeMessage = 'warning'
@@ -116,8 +199,8 @@ function warningMessage(title, message, onClose = null, options) {
  */
 function infoMessage(title, message, onClose = null, options) {
 
-	title = typeof title == 'string' ? title : ''
-	message = typeof message == 'string' ? message : ''
+	title = sanitizeNoticeHTML(typeof title == 'string' ? title : '')
+	message = sanitizeNoticeHTML(typeof message == 'string' ? message : '')
 	options = typeof options === 'object' ? options : {}
 
 	const typeMessage = 'info'
@@ -170,8 +253,8 @@ function infoMessage(title, message, onClose = null, options) {
  */
 function errorMessage(title, message, onClose = null, options) {
 
-	title = typeof title == 'string' ? title : ''
-	message = typeof message == 'string' ? message : ''
+	title = sanitizeNoticeHTML(typeof title == 'string' ? title : '')
+	message = sanitizeNoticeHTML(typeof message == 'string' ? message : '')
 	options = typeof options === 'object' ? options : {}
 
 	const typeMessage = 'error'
@@ -1614,21 +1697,30 @@ function configFomanticDropdown(selectSelector, defaultOptions = {}, cacheOnAPI 
 			"border: none !important;",
 		].join(' '))
 
+		//Las opciones, con .value: el valor puede venir de una búsqueda remota o de lo que escribe el usuario.
+		const selectedOption = (value) => {
+			const option = document.createElement('option')
+			option.value = value
+			option.selected = true
+			return option
+		}
 		let onChange = function (value, text, $selectedItem) {
 			let selectValidator = document.querySelector(`select[simulator="${uniqueID}"]`)
 
 			if (Array.isArray(value)) {
 
-				selectValidator.innerHTML = ''
+				if (selectValidator !== null) {
+					selectValidator.replaceChildren()
+				}
 				for (let i of value) {
 					if (typeof i == 'string' && i.length > 0 && selectValidator !== null) {
-						selectValidator.innerHTML += `<option value="${i}" selected></option>`
+						selectValidator.appendChild(selectedOption(i))
 					}
 				}
 
 			} else {
 				if (typeof value == 'string' && value.length > 0 && selectValidator !== null) {
-					selectValidator.innerHTML = `<option value="${value}" selected></option>`
+					selectValidator.replaceChildren(selectedOption(value))
 				}
 			}
 		}
@@ -1668,7 +1760,7 @@ function configFomanticDropdown(selectSelector, defaultOptions = {}, cacheOnAPI 
 			const defaultPlaceholder = dropdown.dropdown("get placeholder text")
 			dropdown.dropdown("clear")
 			dropdown.find('select').html("")
-			dropdown.find('select').append(`<option value="">${defaultPlaceholder}</option>`)
+			dropdown.find('select').append($('<option value=""></option>').text(defaultPlaceholder))
 			dropdown.dropdown("refresh")
 			selectSimulator.innerHTML = ''
 			return dropdown

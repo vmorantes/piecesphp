@@ -123,7 +123,12 @@ CliActions::make('unit-tests:core/profiles-ensure', function ($args) {
             $ids[] = $alta;
         }
         $check($estado === 200 && ($datos['success'] ?? null) === true && $alta > 0, 'a1 el alta de un usuario general responde success', "HTTP {$estado}, " . mb_substr(is_string($cuerpo) ? $cuerpo : '', 0, 160));
-        $check($alta > 0 && $perfiles($alta) === 1, 'a2 y tiene perfil, uno', 'perfiles ' . ($alta > 0 ? $perfiles($alta) : '-'));
+        $sinPerfil = \Terminal\ConfigConditions::unmet('general-profile');
+        if ($sinPerfil !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a2: {$sinPerfil}.");
+        } else {
+            $check($alta > 0 && $perfiles($alta) === 1, 'a2 y tiene perfil, uno', 'perfiles ' . ($alta > 0 ? $perfiles($alta) : '-'));
+        }
         echoTerminal(' ');
 
         //──── [t] El cambio de tipo ─────────────────────────────────────────────────────────────
@@ -131,7 +136,11 @@ CliActions::make('unit-tests:core/profiles-ensure', function ($args) {
         $tipo = $crear('tipo', UsersModel::TYPE_USER_ADMIN_GRAL);
         $check($perfiles($tipo) === 0, 't0 un administrador general recién guardado no tiene perfil (su tipo no lo lleva)');
         $check(UserProfileMapper::ensureFor($tipo) && $perfiles($tipo) === 0, 't1 ensureFor() con un tipo sin perfil dice true y no crea nada');
-        $check((new UsersModel())->changeType(UsersModel::TYPE_USER_GENERAL, $tipo) && $perfiles($tipo) === 1, 't2 changeType() a usuario general lo crea', 'perfiles ' . $perfiles($tipo));
+        if ($sinPerfil !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m t2: {$sinPerfil}.");
+        } else {
+            $check((new UsersModel())->changeType(UsersModel::TYPE_USER_GENERAL, $tipo) && $perfiles($tipo) === 1, 't2 changeType() a usuario general lo crea', 'perfiles ' . $perfiles($tipo));
+        }
         echoTerminal(' ');
 
         //──── [e] Idempotente ───────────────────────────────────────────────────────────────────
@@ -139,7 +148,11 @@ CliActions::make('unit-tests:core/profiles-ensure', function ($args) {
         $doble = $crear('doble', UsersModel::TYPE_USER_GENERAL);
         $primera = UserProfileMapper::ensureFor($doble);
         $segunda = UserProfileMapper::ensureFor($doble);
-        $check($primera && $segunda && $perfiles($doble) === 1, 'e1 ensureFor() dos veces deja un solo perfil', 'perfiles ' . $perfiles($doble));
+        if ($sinPerfil !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m e1: {$sinPerfil}.");
+        } else {
+            $check($primera && $segunda && $perfiles($doble) === 1, 'e1 ensureFor() dos veces deja un solo perfil', 'perfiles ' . $perfiles($doble));
+        }
         $check(!UserProfileMapper::ensureFor(-1), 'e2 con un usuario que no existe dice false');
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));

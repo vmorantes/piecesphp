@@ -7,6 +7,7 @@
 
 use API\Adapters\MistralHandlerAdapter;
 use API\Adapters\OpenAIHandlerAdapter;
+use API\APIRoutes;
 use API\Controllers\APIController;
 use PiecesPHP\AI\AICapability;
 use PiecesPHP\AI\AICapabilityRegistry;
@@ -100,7 +101,12 @@ CliActions::make('unit-tests:core/ai-gateway', function ($args) {
         $check(AIGateway::chatHandler('zz-chat', $root) instanceof MistralHandlerAdapter, 'b3 con Mistral: su adaptador');
         $check($lanza(fn() => AIGateway::chatHandler('zz-no-registrada', $root)) !== null, 'b4 una capacidad no registrada lanza');
         $check($lanza(fn() => AIGateway::chatHandler('zz-voz', $root)) !== null, 'b5 una capacidad de voz lanza');
-        $check(isset($registroPrevio['translation']) && $registroPrevio['translation']->providerType() === AICapability::PROVIDER_CHAT, 'b6 la traducción está registrada, como capacidad de chat');
+        //La traducción solo se registra con API_TRANSLATION_MODULE encendido (APIRoutes); un clon puede apagarlo.
+        if (!APIRoutes::ENABLE_TRANSLATIONS) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m b6: esta instalación tiene la traducción con IA apagada (API_TRANSLATION_MODULE).");
+        } else {
+            $check(isset($registroPrevio['translation']) && $registroPrevio['translation']->providerType() === AICapability::PROVIDER_CHAT, 'b6 la traducción está registrada, como capacidad de chat');
+        }
         echoTerminal(' ');
 
         //─── c · recordUsage(), en la tabla y en el acumulado ───────────────────────────────────────────
@@ -193,19 +199,23 @@ CliActions::make('unit-tests:core/ai-gateway', function ($args) {
 
             //─── f · Lo heredado de la traducción, y lo guardado lo pisa ────────────────────────────────────
             echoTerminal('[f] Los heredados de «translation»');
-            AICapabilityRegistry::register($registroPrevio['translation']);
-            set_config(AIGateway::CONFIG_NAME, false);
-            set_config('translationAIEnable', false);
-            set_config(APIController::TRANSLATION_AI_USER_TYPES_CONFIG, [UsersModel::TYPE_USER_ADMIN_ORG]);
-            $heredado = AIGateway::settingsFor('translation');
-            $check($heredado['enabled'] === false && AIGateway::denialReason('translation', $root) === $motivo[2], 'f1 translationAIEnable en false: la capacidad, apagada', (string) json_encode($heredado));
-            $check($heredado['userTypes'] === [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_ORG] && $heredado['quota'] === 0, 'f2 translationAIUserTypes: quién la usa (root siempre); la cuota no se hereda (0)', (string) json_encode($heredado['userTypes']));
-            set_config('translationAIEnable', true);
-            $check(AIGateway::denialReason('translation', $general) === $motivo[3] && AIGateway::denialReason('translation', $usuario(UsersModel::TYPE_USER_ADMIN_ORG)) === null, 'f3 con la casilla encendida: pasa el tipo heredado y no el general');
-            $centro(['capabilities' => ['translation' => ['enabled' => false, 'userTypes' => [UsersModel::TYPE_USER_GENERAL]]]]);
-            $guardado = AIGateway::settingsFor('translation');
-            $check($guardado['enabled'] === false && $guardado['userTypes'] === [UsersModel::TYPE_USER_GENERAL], 'f4 lo guardado en ai_center pisa lo heredado', (string) json_encode($guardado));
-            AICapabilityRegistry::remove('translation');
+            if (!APIRoutes::ENABLE_TRANSLATIONS) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m f1-f4: esta instalación tiene la traducción con IA apagada (API_TRANSLATION_MODULE).");
+            } else {
+                AICapabilityRegistry::register($registroPrevio['translation']);
+                set_config(AIGateway::CONFIG_NAME, false);
+                set_config('translationAIEnable', false);
+                set_config(APIController::TRANSLATION_AI_USER_TYPES_CONFIG, [UsersModel::TYPE_USER_ADMIN_ORG]);
+                $heredado = AIGateway::settingsFor('translation');
+                $check($heredado['enabled'] === false && AIGateway::denialReason('translation', $root) === $motivo[2], 'f1 translationAIEnable en false: la capacidad, apagada', (string) json_encode($heredado));
+                $check($heredado['userTypes'] === [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_ORG] && $heredado['quota'] === 0, 'f2 translationAIUserTypes: quién la usa (root siempre); la cuota no se hereda (0)', (string) json_encode($heredado['userTypes']));
+                set_config('translationAIEnable', true);
+                $check(AIGateway::denialReason('translation', $general) === $motivo[3] && AIGateway::denialReason('translation', $usuario(UsersModel::TYPE_USER_ADMIN_ORG)) === null, 'f3 con la casilla encendida: pasa el tipo heredado y no el general');
+                $centro(['capabilities' => ['translation' => ['enabled' => false, 'userTypes' => [UsersModel::TYPE_USER_GENERAL]]]]);
+                $guardado = AIGateway::settingsFor('translation');
+                $check($guardado['enabled'] === false && $guardado['userTypes'] === [UsersModel::TYPE_USER_GENERAL], 'f4 lo guardado en ai_center pisa lo heredado', (string) json_encode($guardado));
+                AICapabilityRegistry::remove('translation');
+            }
             echoTerminal(' ');
 
             //─── g · periodStart() de los cuatro periodos, con relojes fijos ────────────────────────────────

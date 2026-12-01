@@ -7,6 +7,7 @@
 //@areas src/app/classes/PiecesPHP/Tokens/
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/SystemApprovals/
+//@requires-config lang:en public-pages
 
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;

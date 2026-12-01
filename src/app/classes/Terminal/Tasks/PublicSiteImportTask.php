@@ -79,7 +79,7 @@ class PublicSiteImportTask extends TerminalTaskAbstract
         }
         $folder = self::resolveFolder($folder, dirname(rtrim(basepath(), '/')));
         $importer = new SiteImporter($folder, $site);
-        $result = $onlyCheck ? ['ok' => true, 'problems' => $importer->check(), 'backup' => null] : $importer->import();
+        $result = $onlyCheck ? ['ok' => true, 'problems' => $importer->check(), 'backup' => null, 'pruned' => []] : $importer->import();
         $errors = self::printProblems($result['problems']);
         if ($onlyCheck || !$result['ok']) {
             echoTerminal($errors === 0 ? "\e[32mComprobado: sin errores.\e[39m" : "\e[31m{$errors} error(es): no se ha tocado nada.\e[39m");
@@ -88,6 +88,9 @@ class PublicSiteImportTask extends TerminalTaskAbstract
         echoTerminal("\e[32mImportado:\e[39m app/view/{$site}/ y statics/{$site}/ (" . count(PublicSite::namesIn(PublicSite::viewDirectory($site) . '/pages')) . ' páginas).');
         if ($result['backup'] !== null) {
             echoTerminal("Lo anterior, respaldado en {$result['backup']} (view/ y statics/): para volver, mueve esas carpetas a su sitio.");
+        }
+        foreach ($result['pruned'] as $pruned) {
+            echoTerminal("Respaldo antiguo borrado: {$pruned}");
         }
         if (get_config(PublicSite::CONFIG_KEY) !== $site) {
             echoTerminal("Para servirlo: \$config['" . PublicSite::CONFIG_KEY . "'] = '{$site}'; en src/app/config/config.php.");

@@ -47,7 +47,7 @@ foreach ($langInjectors as $group => $injector) {
 //errores para la petición con el error a la vista. La terminal sigue: verify-integrity lo da por fallo y lo enseña.
 \PiecesPHP\UserSystem\UserTypes::injectTranslations();
 if (is_local() && PHP_SAPI !== 'cli' && \PiecesPHP\UserSystem\UserTypes::errors() !== []) {
-    throw new \RuntimeException('src/app/config/user-types.php tiene errores y rigen los tipos de fábrica: ' . implode('; ', \PiecesPHP\UserSystem\UserTypes::errors()));
+    throw new \RuntimeException('src/app/config/user-types.php tiene errores; fuera de local, cada tipo afectado se quedaría en su última versión buena: ' . implode('; ', \PiecesPHP\UserSystem\UserTypes::errors()));
 }
 
 //Extensiones: las del framework (core/extensions) y después las del clon (config/extensions). La carpeta vieja

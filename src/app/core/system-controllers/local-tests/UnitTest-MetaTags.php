@@ -277,8 +277,12 @@ CliActions::make('unit-tests:core/meta-tags', function ($args) {
         $portada = MetaTags::canonicalFor(baseurl(), $lang);
         $ubicaciones = array_map(fn($item) => $item->getLocation(), $items);
         $check(in_array($portada, $ubicaciones, true) && array_filter($ubicaciones, fn($u) => str_contains($u, 'i18n=')) === [], 'i7 un idioma: el sitemap anuncia la portada con la canónica limpia y ninguna URL con i18n=', implode(' | ', array_slice($ubicaciones, 0, 5)));
-        $redireccion = (new \ReflectionMethod(\Publications\Controllers\PublicationsPublicController::class, 'trueURL'))->invoke(null, 'single', ['slug' => 'zz-agente-slug']);
-        $check(is_string($redireccion) && !str_contains($redireccion, '?') && str_contains($redireccion, 'zz-agente-slug'), 'i8 un idioma: la redirección de publicaciones va a la URL limpia', var_export($redireccion, true));
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m i8: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); la ruta publications-single no existe.");
+        } else {
+            $redireccion = (new \ReflectionMethod(\Publications\Controllers\PublicationsPublicController::class, 'trueURL'))->invoke(null, 'single', ['slug' => 'zz-agente-slug']);
+            $check(is_string($redireccion) && !str_contains($redireccion, '?') && str_contains($redireccion, 'zz-agente-slug'), 'i8 un idioma: la redirección de publicaciones va a la URL limpia', var_export($redireccion, true));
+        }
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
     } finally {

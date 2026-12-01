@@ -262,8 +262,10 @@ CliActions::make('unit-tests:core/system-status', function ($args) {
                 $rechazados[] = $valido;
             }
         }
-        $check(count($rechazados) === 0 && $registrados === ['statics-stamp', 'webp-cache', 'publications-cache', 'server-delegated-links'],
-            'f2 los cuatro destinos registrados, en el orden de sus botones, sí pasan', 'rechazados: ' . implode(', ', $rechazados)
+        //publications-cache lo registra Publicaciones: apagado, no existe.
+        $esperados = \Publications\PublicationsRoutes::ENABLE ? ['statics-stamp', 'webp-cache', 'publications-cache', 'server-delegated-links'] : ['statics-stamp', 'webp-cache', 'server-delegated-links'];
+        $check(count($rechazados) === 0 && $registrados === $esperados,
+            'f2 los ' . (count($esperados) === 4 ? 'cuatro' : 'tres') . ' destinos registrados, en el orden de sus botones, sí pasan', 'rechazados: ' . implode(', ', $rechazados)
                 . ' · registrados: ' . implode(', ', $registrados));
 
         //f.1b · El registro: un destino que registra una prueba se acepta, se ejecuta y sale en el estado; uno sin registrar, 400.

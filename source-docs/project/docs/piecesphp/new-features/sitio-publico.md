@@ -272,10 +272,20 @@ temporales hermanas de las de destino y se cambian de nombre al final; si eso fa
 y el sitio anterior sigue sirviendo. La caché compilada del sitio se borra al terminar.
 
 **Respaldo y vuelta atrás.** Lo que había antes se mueve a
-`app/cache/public-site/backups/<sitio>-<AAAAMMDDHHMMSS>-<código>/`, con dos carpetas: `view/` y `statics/`. La orden
+`app/backups/public-site/<sitio>-<AAAAMMDDHHMMSS>-<código>/`, con dos carpetas: `view/` y `statics/`. La carpeta solo la
+puede leer el usuario que corre la terminal (modo `0700`) y git la ignora. Los respaldos de versiones anteriores, en
+`app/cache/public-site/backups/`, no se mueven ni se borran solos: la orden avisa de que siguen ahí. La orden
 imprime esa ruta. **No hay una orden para restaurar**: para volver, se apartan `app/view/<sitio>/` y `statics/<sitio>/`
 actuales y se mueven allí `view/` y `statics/` del respaldo. La caché no estorba: cada vista compilada lleva en su huella
 el HTML del que salió.
+
+**Se guardan los 3 respaldos más recientes de cada sitio.** Tras una importación que termina bien, la orden borra los
+más antiguos de ESE sitio (los de otro sitio, y las carpetas que no tienen la forma `<sitio>-<fecha>-<código>`, no se
+tocan). Tampoco se toca un respaldo de otro usuario, ni uno con fecha futura, que avisan. La orden lista cada respaldo que
+borra. Antes de borrar uno, lo renombra a `.pcs-borrando-<nombre>`, y lo borra con `rm` (la terminal necesita poder
+lanzarlo; si no puede, avisa y no borra nada). Si un borrado falla, la importación sale bien igualmente y la orden avisa
+de qué carpeta quedó. Si quieres
+conservar un respaldo, cópialo fuera de `app/cache/` o renómbralo antes de la siguiente importación.
 
 Al terminar, si `$config['public_site']` no es ese sitio, la orden recuerda la línea que falta en `config.php`.
 

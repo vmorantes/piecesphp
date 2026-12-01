@@ -31,9 +31,10 @@ CliActions::make('unit-tests:core/permissions-coherence', function ($args) {
     $tipos = UserTypes::labels();
 
     echoTerminal('[canario] El universo de la puerta');
-    $check(is_array($rutas) && count($rutas) >= 300, 'c1 ve el catálogo de rutas', 'rutas: ' . (is_array($rutas) ? count($rutas) : gettype($rutas)));
-    $check(is_array($roles) && count($roles) >= 6, 'c2 ve los roles registrados', 'roles: ' . (is_array($roles) ? count($roles) : gettype($roles)));
-    $check(count($tipos) >= 6, 'c3 ve los tipos de usuario declarados', 'tipos: ' . count($tipos));
+    //Por lo que no falta en ninguna instalación, no por un total: un proyecto apaga módulos y retira tipos (H563).
+    $check(is_array($rutas) && isset($rutas['users-login-request'], $rutas['admin']), 'c1 ve el catálogo de rutas', 'rutas: ' . (is_array($rutas) ? count($rutas) : gettype($rutas)));
+    $check(is_array($roles) && array_diff([UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_GENERAL], array_map('intval', array_column($roles, 'code'))) === [], 'c2 ve los roles registrados', 'roles: ' . (is_array($roles) ? count($roles) : gettype($roles)));
+    $check(isset($tipos[UsersModel::TYPE_USER_ROOT], $tipos[UsersModel::TYPE_USER_GENERAL]), 'c3 ve los tipos de usuario declarados', 'tipos: ' . count($tipos));
     if ($failed > 0) {
         echoTerminal("\e[31m El universo no está completo: las comprobaciones siguientes no significarían nada. \e[39m");
         return ['success' => false, 'message' => "{$passed}/" . ($passed + $failed)];
@@ -138,9 +139,14 @@ CliActions::make('unit-tests:core/permissions-coherence', function ($args) {
     $check($usablesSinRol === [],
         '4a ningún tipo usable se queda sin rol: si se descomenta TYPE_USER_GOOGLE_PLAY en TYPES_USERS, hay que darle el suyo en roles.php',
         implode(' · ', $usablesSinRol) ?: '-');
-    $check(count($noUsables) === 1 && str_contains($noUsables[0], 'TYPE_USER_GOOGLE_PLAY'),
-        '4b y el único tipo fuera de TYPES_USERS sigue siendo TYPE_USER_GOOGLE_PLAY, que por eso no tiene rol',
-        implode(' · ', $noUsables) ?: 'ninguno');
+    $sinTipos = \Terminal\ConfigConditions::unmet('type:' . UsersModel::TYPE_USER_INSTITUCIONAL) ?? \Terminal\ConfigConditions::unmet('type:' . UsersModel::TYPE_USER_COMUNICACIONES);
+    if ($sinTipos !== null) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 4b: {$sinTipos}.");
+    } else {
+        $check(count($noUsables) === 1 && str_contains($noUsables[0], 'TYPE_USER_GOOGLE_PLAY'),
+            '4b y el único tipo fuera de TYPES_USERS sigue siendo TYPE_USER_GOOGLE_PLAY, que por eso no tiene rol',
+            implode(' · ', $noUsables) ?: 'ninguno');
+    }
     echoTerminal(' ');
 
     //─── 5 · Las rutas de los registros declaran su rol ──────────────────────────────────────────────
@@ -206,6 +212,11 @@ CliActions::make('unit-tests:core/permissions-coherence', function ($args) {
     $check($vacias === [], '6a CANARIO: las ' . count($esperado) . ' rutas existen y el instrumento les ve algún rol', implode(', ', $vacias) ?: '-');
     foreach ($esperado as $nombre => [$roles, $texto]) {
         $codigos = $efectivo($nombre) ?? [];
+        $retirados = array_values(array_diff($roles, UserTypes::codes()));
+        if ($retirados !== []) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 6b {$nombre}: espera el tipo " . implode(', ', $retirados) . ', que esta instalación no tiene (user-types.php).');
+            continue;
+        }
         $check($codigos === $roles, "6b {$nombre}: {$texto}", 'efectivo [' . implode(', ', $codigos) . '] | esperado [' . implode(', ', $roles) . ']');
     }
     $imagen = array_values(array_map('intval', \PiecesPHP\BuiltIn\Helpers\Controllers\GenericContentController::HOME_IMAGE_PERMISSIONS));

@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Tab
+ * # Fomantic-UI 2.0.2 - Tab
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

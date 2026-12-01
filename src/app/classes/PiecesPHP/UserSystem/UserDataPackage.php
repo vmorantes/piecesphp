@@ -5,6 +5,7 @@
 namespace PiecesPHP\UserSystem;
 
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\UserSystem\ORM\AvatarModel;
 use PiecesPHP\UserSystem\ORM\OTPSecretsUsersMapper;
 use PiecesPHP\UserSystem\ORM\UsersModel;
@@ -228,7 +229,8 @@ class UserDataPackage
 
         $this->dateInstantiated = new \DateTime();
         $this->organization = $this->userMapper->organization;
-        $this->organizationMapper = $this->organization !== null ? new OrganizationMapper($this->organization) : null;
+        //Con Organizaciones apagado no se lee su tabla (H381): el mapper queda en null.
+        $this->organizationMapper = OrganizationsRoutes::enabled() && $this->organization !== null ? new OrganizationMapper($this->organization) : null;
         $this->password = $this->userMapper->password;
         $this->username = $this->userMapper->username;
         $this->firstname = $this->userMapper->firstname;

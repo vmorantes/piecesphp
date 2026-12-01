@@ -228,7 +228,7 @@ class LogsController extends AdminPanelController
         if ($type === UsersModel::TYPE_USER_ROOT) {
             return '';
         }
-        if ($type !== UsersModel::TYPE_USER_ADMIN_ORG || !CRITICAL_CONSTANTS['ORGANIZATIONS_MODULE']) {
+        if ($type !== UsersModel::TYPE_USER_ADMIN_ORG || !\Organizations\OrganizationsRoutes::enabled()) {
             return __(self::LANG_GROUP, 'Solo sus registros y los de los usuarios de menor rango.');
         }
         //`??` y no isset(): `organization` es mágica y la clase no implementa __isset().

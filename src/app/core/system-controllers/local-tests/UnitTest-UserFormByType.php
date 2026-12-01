@@ -158,12 +158,17 @@ CliActions::make('unit-tests:core/user-form-by-type', function ($args) {
         $adminOrg = $crear('admin-org', UsersModel::TYPE_USER_ADMIN_ORG, $organizacion);
         $jwtRoot = UserSessions::issueToken($root);
         $paginas = [];
+        $adminOrgNoCreable = \Terminal\ConfigConditions::unmet('creatable:' . UsersModel::TYPE_USER_ADMIN_ORG);
         foreach (['general' => [$general, UsersModel::TYPE_USER_GENERAL], 'admin-organization' => [$adminOrg, UsersModel::TYPE_USER_ADMIN_ORG]] as $carpeta => [$id, $tipo]) {
             $alta = $pedir($camino(UsersController::routeName('form-create', ['type' => UsersController::signedType($tipo)], true)), $jwtRoot);
             $edicion = $pedir($camino(UsersController::routeName('form-edit', ['id' => $id], true)), $jwtRoot);
             $perfil = $pedir($camino(UsersController::routeName('form-profile', [], true)), UserSessions::issueToken($id));
             foreach (['create' => $alta, 'edit' => $edicion, 'profile' => $perfil] as $modo => $r) {
-                $check($r['status'] === 200 && str_contains($r['body'], "users {$modo} {$carpeta}"), "b1 {$modo}/{$carpeta}: 200 y su formulario", "HTTP {$r['status']}");
+                if ($modo === 'create' && $tipo === UsersModel::TYPE_USER_ADMIN_ORG && $adminOrgNoCreable !== null) {
+                    echoTerminal("   \e[33m[OMITIDA]\e[39m b1 {$modo}/{$carpeta}: {$adminOrgNoCreable}.");
+                } else {
+                    $check($r['status'] === 200 && str_contains($r['body'], "users {$modo} {$carpeta}"), "b1 {$modo}/{$carpeta}: 200 y su formulario", "HTTP {$r['status']}");
+                }
             }
             $paginas[$carpeta] = $edicion['body'];
         }

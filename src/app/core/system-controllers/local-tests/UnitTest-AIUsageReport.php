@@ -140,38 +140,44 @@ CliActions::make('unit-tests:core/ai-usage-report', function ($args) {
 
         //─── 4 · Sin una actualización de la base ──────────────────────────────────────────────────
         echoTerminal('[4] Sin una actualización: el consumo y la cuota siguen contando (copias zz- de la tabla, sin tocar la real)');
-        $database->exec('DROP TABLE IF EXISTS `zz_ai_usage_sin_coste`, `zz_ai_usage_viejo`');
-        $database->exec("CREATE TABLE `zz_ai_usage_sin_coste` LIKE `{$tabla}`");
-        $database->exec('ALTER TABLE `zz_ai_usage_sin_coste` DROP COLUMN `reportedCostUsd`');
-        //La tabla de 2026-11-13-consumo-de-la-ia, con su índice único.
-        $database->exec('CREATE TABLE `zz_ai_usage_viejo` (`id` bigint NOT NULL AUTO_INCREMENT, `capability` varchar(64) COLLATE utf8mb4_bin NOT NULL, `provider` varchar(64) COLLATE utf8mb4_bin NOT NULL, `periodStart` datetime NOT NULL, `tokens` bigint NOT NULL, `requests` int NOT NULL, `createdAt` datetime NOT NULL, `updatedAt` datetime NOT NULL, PRIMARY KEY (`id`), UNIQUE KEY `capabilityProviderPeriod` (`capability`, `provider`, `periodStart`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
-        set_config(AIGateway::CONFIG_NAME, ['enabled' => true, 'capabilities' => [AIGateway::TRANSLATION_CAPABILITY => ['enabled' => true, 'userTypes' => [], 'quota' => 100, 'period' => 'accumulated']]]);
-        $raiz = new \PiecesPHP\UserSystem\ORM\UsersModel();
-        $raiz->type = \PiecesPHP\UserSystem\ORM\UsersModel::TYPE_USER_ROOT;
-        $escalones = [];
-        foreach (['zz_ai_usage_sin_coste' => AIGateway::USAGE_STEP_WITHOUT_COST, 'zz_ai_usage_viejo' => AIGateway::USAGE_STEP_OLDEST] as $copia => $esperado) {
-            AIGateway::swapUsageTableForTesting($copia);
-            $antes = AIGateway::usage(AIGateway::TRANSLATION_CAPABILITY);
-            AIGateway::recordUsage(AIGateway::TRANSLATION_CAPABILITY, 'zz-rep-g', 60, 30, 30, 'zz-m', null, 0.5);
-            AIGateway::recordUsage(AIGateway::TRANSLATION_CAPABILITY, 'zz-rep-g', 60, 30, 30, 'zz-m', null, 0.5);
-            $filas = (int) $database->query("SELECT COUNT(*) FROM `{$copia}`")->fetchColumn();
-            $escalones[$copia] = ['escalon' => AIGateway::usageStep(), 'esperado' => $esperado, 'consumo' => AIGateway::usage(AIGateway::TRANSLATION_CAPABILITY) - $antes, 'filas' => $filas, 'limite' => AIGateway::availability(AIGateway::TRANSLATION_CAPABILITY, $raiz)['state']];
+        //4c lee lo que anotan 4a y 4b con la capacidad de traducción.
+        $sinTraduccion = \Terminal\ConfigConditions::unmet('ai:translation');
+        if ($sinTraduccion !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 4a, 4b, 4c: {$sinTraduccion}.");
+        } else {
+            $database->exec('DROP TABLE IF EXISTS `zz_ai_usage_sin_coste`, `zz_ai_usage_viejo`');
+            $database->exec("CREATE TABLE `zz_ai_usage_sin_coste` LIKE `{$tabla}`");
+            $database->exec('ALTER TABLE `zz_ai_usage_sin_coste` DROP COLUMN `reportedCostUsd`');
+            //La tabla de 2026-11-13-consumo-de-la-ia, con su índice único.
+            $database->exec('CREATE TABLE `zz_ai_usage_viejo` (`id` bigint NOT NULL AUTO_INCREMENT, `capability` varchar(64) COLLATE utf8mb4_bin NOT NULL, `provider` varchar(64) COLLATE utf8mb4_bin NOT NULL, `periodStart` datetime NOT NULL, `tokens` bigint NOT NULL, `requests` int NOT NULL, `createdAt` datetime NOT NULL, `updatedAt` datetime NOT NULL, PRIMARY KEY (`id`), UNIQUE KEY `capabilityProviderPeriod` (`capability`, `provider`, `periodStart`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
+            set_config(AIGateway::CONFIG_NAME, ['enabled' => true, 'capabilities' => [AIGateway::TRANSLATION_CAPABILITY => ['enabled' => true, 'userTypes' => [], 'quota' => 100, 'period' => 'accumulated']]]);
+            $raiz = new \PiecesPHP\UserSystem\ORM\UsersModel();
+            $raiz->type = \PiecesPHP\UserSystem\ORM\UsersModel::TYPE_USER_ROOT;
+            $escalones = [];
+            foreach (['zz_ai_usage_sin_coste' => AIGateway::USAGE_STEP_WITHOUT_COST, 'zz_ai_usage_viejo' => AIGateway::USAGE_STEP_OLDEST] as $copia => $esperado) {
+                AIGateway::swapUsageTableForTesting($copia);
+                $antes = AIGateway::usage(AIGateway::TRANSLATION_CAPABILITY);
+                AIGateway::recordUsage(AIGateway::TRANSLATION_CAPABILITY, 'zz-rep-g', 60, 30, 30, 'zz-m', null, 0.5);
+                AIGateway::recordUsage(AIGateway::TRANSLATION_CAPABILITY, 'zz-rep-g', 60, 30, 30, 'zz-m', null, 0.5);
+                $filas = (int) $database->query("SELECT COUNT(*) FROM `{$copia}`")->fetchColumn();
+                $escalones[$copia] = ['escalon' => AIGateway::usageStep(), 'esperado' => $esperado, 'consumo' => AIGateway::usage(AIGateway::TRANSLATION_CAPABILITY) - $antes, 'filas' => $filas, 'limite' => AIGateway::availability(AIGateway::TRANSLATION_CAPABILITY, $raiz)['state']];
+            }
+            AIGateway::swapUsageTableForTesting(null);
+            $bien = fn(array $e): bool => $e['escalon'] === $e['esperado'] && $e['consumo'] === 120 && $e['filas'] === 1 && $e['limite'] === AIGateway::AVAILABILITY_LIMIT;
+            $check($bien($escalones['zz_ai_usage_sin_coste']), '4a sin reportedCostUsd (falta 2026-11-16): se anota sin el coste, en una fila, suma 120 y la cuota de 100 queda alcanzada', (string) json_encode($escalones['zz_ai_usage_sin_coste']));
+            $check($bien($escalones['zz_ai_usage_viejo']), '4b con la tabla de 2026-11-13 (sin modelo, entrada ni salida): igual, con su índice único', (string) json_encode($escalones['zz_ai_usage_viejo']));
+            AIGateway::swapUsageTableForTesting('zz_ai_usage_sin_coste');
+            $sinCoste = AIUsageReport::report(AIUsageReport::GROUP_CAPABILITY, AIUsageReport::SINCE_ALL);
+            AIGateway::swapUsageTableForTesting('zz_ai_usage_viejo');
+            try {
+                AIUsageReport::report(AIUsageReport::GROUP_CAPABILITY, AIUsageReport::SINCE_ALL);
+                $viejo = 'sin excepción';
+            } catch (\PDOException $e) {
+                $viejo = 'excepción';
+            }
+            AIGateway::swapUsageTableForTesting(null);
+            $check($sinCoste['providerCostMissing'] === true && array_sum(array_column($sinCoste['rows'], 'total')) === 120 && $viejo === 'excepción', '4c el Registro: sin la columna del coste se arma (y lo avisa); sin columnas más viejas, lanza («El consumo no está disponible.»)', (string) json_encode(['aviso' => $sinCoste['providerCostMissing'], 'total' => array_sum(array_column($sinCoste['rows'], 'total')), 'viejo' => $viejo]));
         }
-        AIGateway::swapUsageTableForTesting(null);
-        $bien = fn(array $e): bool => $e['escalon'] === $e['esperado'] && $e['consumo'] === 120 && $e['filas'] === 1 && $e['limite'] === AIGateway::AVAILABILITY_LIMIT;
-        $check($bien($escalones['zz_ai_usage_sin_coste']), '4a sin reportedCostUsd (falta 2026-11-16): se anota sin el coste, en una fila, suma 120 y la cuota de 100 queda alcanzada', (string) json_encode($escalones['zz_ai_usage_sin_coste']));
-        $check($bien($escalones['zz_ai_usage_viejo']), '4b con la tabla de 2026-11-13 (sin modelo, entrada ni salida): igual, con su índice único', (string) json_encode($escalones['zz_ai_usage_viejo']));
-        AIGateway::swapUsageTableForTesting('zz_ai_usage_sin_coste');
-        $sinCoste = AIUsageReport::report(AIUsageReport::GROUP_CAPABILITY, AIUsageReport::SINCE_ALL);
-        AIGateway::swapUsageTableForTesting('zz_ai_usage_viejo');
-        try {
-            AIUsageReport::report(AIUsageReport::GROUP_CAPABILITY, AIUsageReport::SINCE_ALL);
-            $viejo = 'sin excepción';
-        } catch (\PDOException $e) {
-            $viejo = 'excepción';
-        }
-        AIGateway::swapUsageTableForTesting(null);
-        $check($sinCoste['providerCostMissing'] === true && array_sum(array_column($sinCoste['rows'], 'total')) === 120 && $viejo === 'excepción', '4c el Registro: sin la columna del coste se arma (y lo avisa); sin columnas más viejas, lanza («El consumo no está disponible.»)', (string) json_encode(['aviso' => $sinCoste['providerCostMissing'], 'total' => array_sum(array_column($sinCoste['rows'], 'total')), 'viejo' => $viejo]));
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . basename($e->getFile()) . ':' . $e->getLine());
     } finally {

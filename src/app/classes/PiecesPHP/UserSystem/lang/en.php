@@ -107,7 +107,7 @@ return [
     '1 administrador de organización no puede entrar: el módulo Organizaciones está apagado' => '1 organization administrator cannot sign in: the Organizations module is off',
     '%d administradores de organización no pueden entrar: el módulo Organizaciones está apagado' => '%d organization administrators cannot sign in: the Organizations module is off',
     'Ver usuarios' => 'See users',
-    'src/app/config/user-types.php tiene errores y rigen los tipos de usuario de fábrica: %s' => 'src/app/config/user-types.php has errors and the factory user types apply: %s',
+    'src/app/config/user-types.php tiene errores; lo que falla no se aplica y cada tipo afectado se queda en su última versión buena, si la tiene: %s' => 'src/app/config/user-types.php has errors; what fails is not applied and each affected type keeps its last good version, if it has one: %s',
     'Un tipo de usuario retirado sigue en uso por un módulo encendido: %s' => 'A retired user type is still used by an enabled module: %s',
     'src/app/config/user-types.php da a un tipo de usuario una ruta reservada a root: %s' => 'src/app/config/user-types.php gives a user type a route reserved for root: %s',
     'Revise los tipos de usuario de src/app/config/user-types.php: %s' => 'Review the user types in src/app/config/user-types.php: %s',
@@ -127,4 +127,6 @@ return [
     'Vuelva a iniciar sesión.' => 'Please sign in again.',
     'Repita la petición.' => 'Please repeat the request.',
     'Faltan datos o no tienen la forma esperada.' => 'Some data is missing or does not have the expected form.',
+    '1 usuario tiene un nombre de usuario o un correo con caracteres que ya no se admiten' => '1 user has a username or an email with characters that are no longer allowed',
+    '%d usuarios tienen un nombre de usuario o un correo con caracteres que ya no se admiten' => '%d users have a username or an email with characters that are no longer allowed',
 ];

@@ -115,11 +115,15 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         }
         $directorio56 = array_values(array_filter(is_array($indiceReal) ? $indiceReal : [], fn($e): bool => is_array($e) && ($e['slug'] ?? null) === '56-directorio'));
         $encendido = array_key_exists('directory-admin-list', get_routes()) && array_key_exists('profile-admin-profile', get_routes());
-        if ($check($soloPerfil > 0 && $encendido && $directorio56 !== [], 'v10 CANARIO: el Directorio está encendido y hay en la base un usuario de un tipo con el perfil y sin el listado (solo se lee)', "usuario {$soloPerfil}")) {
-            $conPerfil = $comoUsuario($soloPerfil, $directorio56);
-            $soloListado = $comoUsuario($soloPerfil, array_map(fn(array $e): array => ['ve' => ['directory-admin-list']] + $e, $directorio56));
-            $check($conPerfil === ['56-directorio'] && $soloListado === [],
-                'v11 DISCRIMINANTE: quien tiene el perfil y no el listado ve el capítulo real del Directorio, y con `ve: [directory-admin-list]` no lo vería', 'real ' . (json_encode($conPerfil) ?: '') . ', solo el listado ' . (json_encode($soloListado) ?: ''));
+        if (!\Directory\DirectoryRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m v10, v11: esta instalación tiene el Directorio apagado (DirectoryRoutes::ENABLE).");
+        } else {
+            if ($check($soloPerfil > 0 && $encendido && $directorio56 !== [], 'v10 CANARIO: el Directorio está encendido y hay en la base un usuario de un tipo con el perfil y sin el listado (solo se lee)', "usuario {$soloPerfil}")) {
+                $conPerfil = $comoUsuario($soloPerfil, $directorio56);
+                $soloListado = $comoUsuario($soloPerfil, array_map(fn(array $e): array => ['ve' => ['directory-admin-list']] + $e, $directorio56));
+                $check($conPerfil === ['56-directorio'] && $soloListado === [],
+                    'v11 DISCRIMINANTE: quien tiene el perfil y no el listado ve el capítulo real del Directorio, y con `ve: [directory-admin-list]` no lo vería', 'real ' . (json_encode($conPerfil) ?: '') . ', solo el listado ' . (json_encode($soloListado) ?: ''));
+            }
         }
 
         $real = $comoUsuario($idRoot, null);

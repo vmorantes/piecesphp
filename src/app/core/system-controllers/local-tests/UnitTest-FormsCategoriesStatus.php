@@ -97,8 +97,18 @@ CliActions::make('unit-tests:core/forms-categories-status', function ($args) {
             'a' => ['categoría', CategoriesMapper::class, 'categoryName', CategoriesController::class],
             'b' => ['tipo de documento', DocumentTypesMapper::class, 'documentTypeName', DocumentTypesController::class],
         ];
+        //Sin su módulo, toDelete() no tiene ruta y lanza HttpForbiddenException.
+        $modulos = [
+            'a' => [\Forms\Categories\CategoriesRoutes::ENABLE, 'las categorías de Formularios apagadas (CategoriesRoutes::ENABLE)'],
+            'b' => [\Forms\DocumentTypes\DocumentTypesRoutes::ENABLE, 'los tipos de documento apagados (DocumentTypesRoutes::ENABLE)'],
+        ];
         foreach ($casos as $letra => [$cosa, $mapper, $columna, $controlador]) {
             echoTerminal("[{$letra}] {$cosa}: crear, borrar y volver a crear con el mismo nombre");
+            if (!$modulos[$letra][0]) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m {$letra}1-{$letra}8: esta instalación tiene {$modulos[$letra][1]}.");
+                echoTerminal(' ');
+                continue;
+            }
             $nombre = "{$prefijo}-{$letra}";
             $crear = function () use ($mapper, $nombre): int {
                 $m = new $mapper();

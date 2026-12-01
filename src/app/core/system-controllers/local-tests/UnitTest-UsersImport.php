@@ -104,7 +104,13 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
         $check(isset($porUsuario["{$prefijo}-a"]) && password_verify('zz-Clave-Dada-1', (string) $porUsuario["{$prefijo}-a"]->password) && (int) $porUsuario["{$prefijo}-a"]->id !== 999999, 'p2 la contraseña dada se guarda como hash verificable y el id del archivo no se usa');
         $conPerfil = count(array_filter($creados, fn($u) => UserProfileMapper::getProfile((int) $u->id) !== null));
         //P62: ya no caen en la organización global. Están en la del CÓDIGO que traen las filas, y eso es b1.
-        $check($conPerfil === 3 && count(array_filter($creados, fn($u) => (int) $u->type === UsersModel::TYPE_USER_GENERAL && (int) $u->organization === $idOrganizacion)) === 3, 'p2/b1 los 3 tienen perfil, tipo general y la organización del código que traían');
+        $sinOrganizacionGeneral = \Terminal\ConfigConditions::unmet('general-organization');
+        $sinPerfilNiOrganizacion = \Terminal\ConfigConditions::unmet('general-profile') ?? $sinOrganizacionGeneral;
+        if ($sinPerfilNiOrganizacion !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m p2/b1: {$sinPerfilNiOrganizacion}.");
+        } else {
+            $check($conPerfil === 3 && count(array_filter($creados, fn($u) => (int) $u->type === UsersModel::TYPE_USER_GENERAL && (int) $u->organization === $idOrganizacion)) === 3, 'p2/b1 los 3 tienen perfil, tipo general y la organización del código que traían');
+        }
         $artefacto = $informe->artifacts();
         $fichas = $artefacto !== null ? $artefacto->content() : '';
         $check($artefacto !== null && substr_count($fichas, 'class="card"') === 2 && str_contains($fichas, "{$prefijo}-b") && str_contains($fichas, "{$prefijo}-c") && !str_contains($fichas, "{$prefijo}-a<"), 'p2 el artefacto trae 2 fichas: las de b y c, que no traían contraseña', $artefacto !== null ? $artefacto->filename() : 'sin artefacto');
@@ -144,13 +150,17 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
         //La tercera trae una organización que no existe. Antes lo rechazaba la clave ajena de la base; desde P62 lo
         //rechaza persist() antes de llegar a ella. Se llama a persist() directamente, sin validación, como siempre.
         $parseada = fn(int $pos, string $s, ?string $org) => new \PiecesPHP\Core\DataTransfer\Import\ParsedRow($pos, ['username' => "{$prefijo}-{$s}", 'email' => "{$prefijo}-{$s}@example.com", 'firstname' => 'Zz', 'secondname' => null, 'first_lastname' => 'Prueba', 'second_lastname' => null, 'password' => null, 'type' => null, 'organization' => $org]);
-        $mensaje = null;
-        try {
-            (new UsersImportDefinition())->persist([$parseada(1, 't1', $codigoOrganizacion), $parseada(2, 't2', $codigoOrganizacion), $parseada(3, 't3', '987654321')]);
-        } catch (\PiecesPHP\Core\DataTransfer\Import\ImportPersistException $e) {
-            $mensaje = $e->getMessage();
+        if ($sinOrganizacionGeneral !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m p3: {$sinOrganizacionGeneral}.");
+        } else {
+            $mensaje = null;
+            try {
+                (new UsersImportDefinition())->persist([$parseada(1, 't1', $codigoOrganizacion), $parseada(2, 't2', $codigoOrganizacion), $parseada(3, 't3', '987654321')]);
+            } catch (\PiecesPHP\Core\DataTransfer\Import\ImportPersistException $e) {
+                $mensaje = $e->getMessage();
+            }
+            $check($mensaje === 'No se pudo guardar la importación; no se guardó ningún usuario.' && count($usuariosDelPrefijo("{$prefijo}-t")) === 0, 'p3 la tercera se rechaza: ImportPersistException y 0 usuarios de las tres filas', var_export($mensaje, true) . ' · creados ' . count($usuariosDelPrefijo("{$prefijo}-t")));
         }
-        $check($mensaje === 'No se pudo guardar la importación; no se guardó ningún usuario.' && count($usuariosDelPrefijo("{$prefijo}-t")) === 0, 'p3 la tercera se rechaza: ImportPersistException y 0 usuarios de las tres filas', var_export($mensaje, true) . ' · creados ' . count($usuariosDelPrefijo("{$prefijo}-t")));
         echoTerminal(' ');
 
         //─── 4/6 · Filas inválidas ──────────────────────────────────────────────────────────────────────
@@ -171,12 +181,21 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
             $errores[$r->position()] = implode(' | ', $r->errors());
         }
         $check(!$informe->persisted() && count($usuariosDelPrefijo("{$prefijo}-v")) === 0, 'p4 persisted false y 0 creados', json_encode($errores, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
-        $check(($errores[1] ?? '') === '' && ($errores[7] ?? '') === '', 'p4 las filas 1 y 7 (tipo por nombre) son válidas');
+        $sinEtiqueta = \Terminal\ConfigConditions::unmet('factory-label:' . UsersModel::TYPE_USER_GENERAL);
+        if ($sinEtiqueta !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m p4 filas 1 y 7: {$sinEtiqueta}.");
+        } else {
+            $check(($errores[1] ?? '') === '' && ($errores[7] ?? '') === '', 'p4 las filas 1 y 7 (tipo por nombre) son válidas');
+        }
         $check(str_contains($errores[2] ?? '', 'no es un correo válido'), 'p4 fila 2: correo mal formado');
         $check(str_contains($errores[3] ?? '', 'ya existe'), 'p4 fila 3: usuario duplicado en la base');
         $check(str_contains($errores[4] ?? '', 'se repite en la fila 2'), 'p4 fila 4: correo duplicado dentro del archivo, citando la fila del ARCHIVO (la 1 son los títulos)');
         $check(str_contains($errores[5] ?? '', 'no se puede importar'), 'p4 fila 5: tipo administrador, fuera de IMPORTABLE_TYPES');
-        $check(str_contains($errores[6] ?? '', 'Organización: «987654321» no es el código ni el id de ninguna organización') && !str_contains($errores[6] ?? '', 'la fila'), 'p4/b2 fila 6: la organización no existe; el mensaje nombra el código y no la fila (la dice la tabla)', $errores[6] ?? '');
+        if ($sinOrganizacionGeneral !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m p4/b2: {$sinOrganizacionGeneral}.");
+        } else {
+            $check(str_contains($errores[6] ?? '', 'Organización: «987654321» no es el código ni el id de ninguna organización') && !str_contains($errores[6] ?? '', 'la fila'), 'p4/b2 fila 6: la organización no existe; el mensaje nombra el código y no la fila (la dice la tabla)', $errores[6] ?? '');
+        }
 
         //Quien importa es un usuario general: el tipo general tiene su misma prioridad.
         $general = $porUsuario["{$prefijo}-b"] ?? null;
@@ -212,16 +231,20 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
         //─── P62 · La organización, por código ──────────────────────────────────────────────────────────
         echoTerminal('[P62] La organización se exige, y se nombra por su código');
         //b3: la fila no la trae y quien importa SÍ tiene: la hereda.
-        $conOrganizacion = $porUsuario["{$prefijo}-a"] ?? null;
-        $como($conOrganizacion !== null ? (int) $conOrganizacion->id : null);
-        $informe = $correr($cabecerasCompletas, [$base('h1', [5 => null])]);
-        $heredado = $usuariosDelPrefijo("{$prefijo}-vh1");
-        $check(
-            $conOrganizacion !== null && $informe->persisted() && count($heredado) === 1 && (int) $heredado[0]->organization === $idOrganizacion,
-            'b3 sin organización en la fila, hereda la de quien importa',
-            count($heredado) === 1 ? 'organización ' . var_export($heredado[0]->organization, true) : 'creados ' . count($heredado)
-        );
-        $como($idRoot);
+        if ($sinOrganizacionGeneral !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m b3: {$sinOrganizacionGeneral}.");
+        } else {
+            $conOrganizacion = $porUsuario["{$prefijo}-a"] ?? null;
+            $como($conOrganizacion !== null ? (int) $conOrganizacion->id : null);
+            $informe = $correr($cabecerasCompletas, [$base('h1', [5 => null])]);
+            $heredado = $usuariosDelPrefijo("{$prefijo}-vh1");
+            $check(
+                $conOrganizacion !== null && $informe->persisted() && count($heredado) === 1 && (int) $heredado[0]->organization === $idOrganizacion,
+                'b3 sin organización en la fila, hereda la de quien importa',
+                count($heredado) === 1 ? 'organización ' . var_export($heredado[0]->organization, true) : 'creados ' . count($heredado)
+            );
+            $como($idRoot);
+        }
 
         //b4: la fila no la trae y quien importa TAMPOCO tiene: la fila falla, y lo dice.
         //Se fabrica el importador: el root de esta base tiene la organización global, así que no sirve de ejemplo.
@@ -241,19 +264,27 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
         $sinOrganizacion->save();
         $como((int) $sinOrganizacion->id);
         $check($sinOrganizacion->id !== null && getLoggedFrameworkUser(true)?->organization === null, 'b4 el importador de la prueba no tiene organización', var_export(getLoggedFrameworkUser()?->organization, true));
-        $informe = $correr($cabecerasCompletas, [$base('h2', [5 => null])]);
-        $errorSinOrganizacion = implode(' | ', ($informe->rowResults()[0] ?? null)?->errors() ?? []);
-        $check(!$informe->persisted() && count($usuariosDelPrefijo("{$prefijo}-vh2")) === 0, 'b4 sin organización y sin herencia: no se importa nada');
-        $check(
-            str_contains($errorSinOrganizacion, 'Organización: no trae ninguna') && str_contains($errorSinOrganizacion, 'hay que poner su código') && !str_contains($errorSinOrganizacion, 'la fila'),
-            'b4 y el mensaje dice qué hacer, sin la fila (la dice la tabla)',
-            $errorSinOrganizacion
-        );
+        if ($sinOrganizacionGeneral !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m b4 (sin herencia no se importa): {$sinOrganizacionGeneral}.");
+        } else {
+            $informe = $correr($cabecerasCompletas, [$base('h2', [5 => null])]);
+            $errorSinOrganizacion = implode(' | ', ($informe->rowResults()[0] ?? null)?->errors() ?? []);
+            $check(!$informe->persisted() && count($usuariosDelPrefijo("{$prefijo}-vh2")) === 0, 'b4 sin organización y sin herencia: no se importa nada');
+            $check(
+                str_contains($errorSinOrganizacion, 'Organización: no trae ninguna') && str_contains($errorSinOrganizacion, 'hay que poner su código') && !str_contains($errorSinOrganizacion, 'la fila'),
+                'b4 y el mensaje dice qué hacer, sin la fila (la dice la tabla)',
+                $errorSinOrganizacion
+            );
+        }
         $como($idRoot);
 
         //b5: un tipo que NO requiere organización no la necesita. Por la vía normal es inalcanzable —IMPORTABLE_TYPES
         //solo deja el usuario general—, así que se comprueba donde vive la regla: persist().
-        $check(UserTypes::requiresOrganization(UsersModel::TYPE_USER_GENERAL) && UsersImportDefinition::IMPORTABLE_TYPES === [UsersModel::TYPE_USER_GENERAL], 'b5 el único tipo importable SÍ requiere organización: por la vía normal no hay caso exento');
+        if ($sinOrganizacionGeneral !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m b5 (el tipo importable la requiere): {$sinOrganizacionGeneral}.");
+        } else {
+            $check(UserTypes::requiresOrganization(UsersModel::TYPE_USER_GENERAL) && UsersImportDefinition::IMPORTABLE_TYPES === [UsersModel::TYPE_USER_GENERAL], 'b5 el único tipo importable SÍ requiere organización: por la vía normal no hay caso exento');
+        }
         $sinRequerir = new \PiecesPHP\Core\DataTransfer\Import\ParsedRow(1, ['username' => "{$prefijo}-tr1", 'email' => "{$prefijo}-tr1@example.com", 'firstname' => 'Zz', 'secondname' => null, 'first_lastname' => 'Prueba', 'second_lastname' => null, 'password' => null, 'type' => (string) UsersModel::TYPE_USER_ROOT, 'organization' => null]);
         $errorExento = null;
         try {
@@ -266,38 +297,42 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
 
         //b6: la exportación nombra la organización por su código, y su archivo se reimporta sin tocarlo. Las etiquetas
         //y los valores son los del archivo —eso lo prueba core/data-transfer-export—, sin depender del formato.
-        $exportador = new \DataImportExportUtility\Definitions\UsersExportDefinition();
-        $contexto = new \PiecesPHP\Core\DataTransfer\Export\ExportContext([], null);
-        $columnasExport = $exportador->columns($contexto);
-        $etiquetasExport = array_map(fn($c) => $c->label(), $columnasExport);
-        $delViaje = ["{$prefijo}-a", "{$prefijo}-b", "{$prefijo}-c"];
-        $filasExportadas = [];
-        foreach ($exportador->rows($contexto) as $filaExport) {
-            if (in_array((string) ($filaExport['username'] ?? ''), $delViaje, true)) {
-                $filasExportadas[] = array_map(fn($c) => $filaExport[$c->key()] ?? null, $columnasExport);
+        if ($sinOrganizacionGeneral !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m b6: {$sinOrganizacionGeneral}.");
+        } else {
+            $exportador = new \DataImportExportUtility\Definitions\UsersExportDefinition();
+            $contexto = new \PiecesPHP\Core\DataTransfer\Export\ExportContext([], null);
+            $columnasExport = $exportador->columns($contexto);
+            $etiquetasExport = array_map(fn($c) => $c->label(), $columnasExport);
+            $delViaje = ["{$prefijo}-a", "{$prefijo}-b", "{$prefijo}-c"];
+            $filasExportadas = [];
+            foreach ($exportador->rows($contexto) as $filaExport) {
+                if (in_array((string) ($filaExport['username'] ?? ''), $delViaje, true)) {
+                    $filasExportadas[] = array_map(fn($c) => $filaExport[$c->key()] ?? null, $columnasExport);
+                }
             }
-        }
-        $indiceOrganizacion = array_search('organization', array_map(fn($c) => $c->key(), $columnasExport), true);
-        $celdasOrganizacion = array_map(fn(array $f) => $f[$indiceOrganizacion] ?? null, $filasExportadas);
-        $check(count($filasExportadas) > 0 && count(array_filter($celdasOrganizacion, fn($c) => $c === $codigoOrganizacion)) === count($filasExportadas), 'b6 la exportación escribe el CÓDIGO en la columna de organización', (string) json_encode(array_values(array_unique($celdasOrganizacion))));
-        $check($indiceOrganizacion !== false && !in_array('organizationCode', array_map(fn($c) => $c->key(), $columnasExport), true), 'b6 y no hay columna aparte: es la misma, con el código dentro');
+            $indiceOrganizacion = array_search('organization', array_map(fn($c) => $c->key(), $columnasExport), true);
+            $celdasOrganizacion = array_map(fn(array $f) => $f[$indiceOrganizacion] ?? null, $filasExportadas);
+            $check(count($filasExportadas) > 0 && count(array_filter($celdasOrganizacion, fn($c) => $c === $codigoOrganizacion)) === count($filasExportadas), 'b6 la exportación escribe el CÓDIGO en la columna de organización', (string) json_encode(array_values(array_unique($celdasOrganizacion))));
+            $check($indiceOrganizacion !== false && !in_array('organizationCode', array_map(fn($c) => $c->key(), $columnasExport), true), 'b6 y no hay columna aparte: es la misma, con el código dentro');
 
-        //Se retira TODO lo que creó la prueba y se vuelve a importar SU MISMO archivo.
-        $exportados = array_map(fn(array $f) => (string) $f[0], $filasExportadas);
-        $borrarPrefijo();
-        $borrados = count($usuariosDelPrefijo($prefijo));
-        $check($borrados === 0 && count($filasExportadas) === 3, 'b6 los usuarios exportados se retiran para el viaje de vuelta', "quedan {$borrados}, filas " . count($filasExportadas));
-        $informe = $correr($etiquetasExport, $filasExportadas);
-        $devueltos = array_filter($usuariosDelPrefijo($prefijo), fn($u) => in_array((string) $u->username, $exportados, true));
-        $enSuOrganizacion = count(array_filter($devueltos, fn($u) => (int) $u->organization === $idOrganizacion));
-        $erroresVuelta = [];
-        foreach ($informe->rowResults() as $r) {
-            if (count($r->errors()) > 0) {
-                $erroresVuelta[] = $r->position() . ': ' . implode(' | ', $r->errors());
+            //Se retira TODO lo que creó la prueba y se vuelve a importar SU MISMO archivo.
+            $exportados = array_map(fn(array $f) => (string) $f[0], $filasExportadas);
+            $borrarPrefijo();
+            $borrados = count($usuariosDelPrefijo($prefijo));
+            $check($borrados === 0 && count($filasExportadas) === 3, 'b6 los usuarios exportados se retiran para el viaje de vuelta', "quedan {$borrados}, filas " . count($filasExportadas));
+            $informe = $correr($etiquetasExport, $filasExportadas);
+            $devueltos = array_filter($usuariosDelPrefijo($prefijo), fn($u) => in_array((string) $u->username, $exportados, true));
+            $enSuOrganizacion = count(array_filter($devueltos, fn($u) => (int) $u->organization === $idOrganizacion));
+            $erroresVuelta = [];
+            foreach ($informe->rowResults() as $r) {
+                if (count($r->errors()) > 0) {
+                    $erroresVuelta[] = $r->position() . ': ' . implode(' | ', $r->errors());
+                }
             }
+            $check($informe->persisted() && count($devueltos) === count($filasExportadas), 'b6 el archivo exportado se reimporta sin tocarlo', implode(' · ', $erroresVuelta) . ' · devueltos ' . count($devueltos) . ' de ' . count($filasExportadas));
+            $check($enSuOrganizacion === count($filasExportadas) && count($filasExportadas) > 0, 'b6 y vuelven a la misma organización, por el código del archivo', "en la organización {$enSuOrganizacion} de " . count($filasExportadas));
         }
-        $check($informe->persisted() && count($devueltos) === count($filasExportadas), 'b6 el archivo exportado se reimporta sin tocarlo', implode(' · ', $erroresVuelta) . ' · devueltos ' . count($devueltos) . ' de ' . count($filasExportadas));
-        $check($enSuOrganizacion === count($filasExportadas) && count($filasExportadas) > 0, 'b6 y vuelven a la misma organización, por el código del archivo', "en la organización {$enSuOrganizacion} de " . count($filasExportadas));
 
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));

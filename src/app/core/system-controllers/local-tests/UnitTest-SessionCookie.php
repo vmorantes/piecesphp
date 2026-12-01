@@ -65,7 +65,12 @@ CliActions::make('unit-tests:core/session-cookie', function ($args) {
             }
         }
     }
-    $check($scripts !== [] && $hallados === [], 'e1 ningún JS propio escribe el token en localStorage ni en document.cookie (' . count($scripts) . ' JS)', implode(', ', $hallados));
+    //En un clon cuyo repositorio no está en la raíz de la instalación, git no da la lista de JS propios.
+    if (\Terminal\Distribution::isDistribution() && !is_dir("{$proyecto}/.git")) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m e1: la raíz de esta instalación no es un repositorio git, y la lista de JS propios sale de git ls-files.");
+    } else {
+        $check($scripts !== [] && $hallados === [], 'e1 ningún JS propio escribe el token en localStorage ni en document.cookie (' . count($scripts) . ' JS)', implode(', ', $hallados));
+    }
     //El manejador genérico guarda el de una sesión aislada, pero con el nombre de la de usuarios sale antes de guardar.
     $generico = (string) @file_get_contents(basepath('statics/core/js/user-system/PiecesPHPGenericHandlerSession.js'));
     $inicio = strpos($generico, 'setJWT(JWT) {');

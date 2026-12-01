@@ -171,6 +171,8 @@ CliActions::make('unit-tests:core/view-escapes', function ($args) {
         $check($valor !== '' && str_contains($valor, $escapar($marca)) && !str_contains($login['body'], "?zz={$marca}"), 'a1 el login pinta la URI pedida escapada dentro de last-uri', "HTTP {$login['status']}, atributo " . mb_substr($valor, -60));
         if (!PUBLIC_AREA_CONTACT_FORMS) {
             echoTerminal('   [OMITIDO] a2: PUBLIC_AREA_CONTACT_FORMS apagado');
+        } elseif (($sinPublicas = \Terminal\ConfigConditions::unmet('public-pages')) !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a2: {$sinPublicas}.");
         } else {
             $contacto = $pedir("/contact/{$marcaURL}", null, null, false, false);
             $check($contacto['status'] === 200 && str_contains($contacto['body'], $escapar($marca)) && !str_contains($contacto['body'], "?zz={$marca}"), 'a2 el formulario de contacto pinta la URL actual escapada', "HTTP {$contacto['status']}");
@@ -358,19 +360,25 @@ CliActions::make('unit-tests:core/view-escapes', function ($args) {
         if (!$omitir('e1-e3', \Newsletter\NewsletterRoutes::class)) {
             $rutaAlta = $camino(\Newsletter\Controllers\NewsletterController::routeName('add', [], true));
             $malo = '<img src=x onerror=zzNl()>@zz.test';
-            $alta = $pedir($rutaAlta, null, ['email' => $malo]);
-            $guardados = (int) $database->query('SELECT COUNT(*) FROM `newsletter_sucribers` WHERE email = ' . $database->quote($malo))->fetchColumn();
-            $datos = json_decode($alta['body'], true);
-            $check($guardados === 0 && ($datos['success'] ?? null) !== true, 'e1 un alta anónima con «<img …>@zz.test» se rechaza y no se guarda', "HTTP {$alta['status']}, guardados {$guardados}");
-            //El alta no envía correo (addSuscriber solo guarda): el buzón es de mailinator igual.
-            $bueno = $prefijo . '@mailinator.com';
-            echoTerminal("   correo del alta válida (no se envía nada): {$bueno}");
-            $alta = $pedir($rutaAlta, null, ['email' => $bueno]);
-            $idBueno = (int) $database->query('SELECT id FROM `newsletter_sucribers` WHERE email = ' . $database->quote($bueno))->fetchColumn();
-            if ($idBueno > 0) {
-                $suscriptores[] = $idBueno;
+            //El alta es un formulario público: sin páginas públicas responde 404 y e1 pasaría sin probar nada.
+            $altaSinPublicas = \Terminal\ConfigConditions::unmet('public-data');
+            if ($altaSinPublicas !== null) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m e1, e2: {$altaSinPublicas}.");
+            } else {
+                $alta = $pedir($rutaAlta, null, ['email' => $malo]);
+                $guardados = (int) $database->query('SELECT COUNT(*) FROM `newsletter_sucribers` WHERE email = ' . $database->quote($malo))->fetchColumn();
+                $datos = json_decode($alta['body'], true);
+                $check($guardados === 0 && ($datos['success'] ?? null) !== true, 'e1 un alta anónima con «<img …>@zz.test» se rechaza y no se guarda', "HTTP {$alta['status']}, guardados {$guardados}");
+                //El alta no envía correo (addSuscriber solo guarda): el buzón es de mailinator igual.
+                $bueno = $prefijo . '@mailinator.com';
+                echoTerminal("   correo del alta válida (no se envía nada): {$bueno}");
+                $alta = $pedir($rutaAlta, null, ['email' => $bueno]);
+                $idBueno = (int) $database->query('SELECT id FROM `newsletter_sucribers` WHERE email = ' . $database->quote($bueno))->fetchColumn();
+                if ($idBueno > 0) {
+                    $suscriptores[] = $idBueno;
+                }
+                $check($idBueno > 0, 'e2 CANARIO: un correo válido se suscribe', "HTTP {$alta['status']}");
             }
-            $check($idBueno > 0, 'e2 CANARIO: un correo válido se suscribe', "HTTP {$alta['status']}");
             //Un registro de antes de la validación, con ese correo: el listado lo pinta escapado.
             $viejo = new NewsletterSuscriberMapper();
             $viejo->name = "{$prefijo}-viejo<b>";
@@ -470,19 +478,25 @@ CliActions::make('unit-tests:core/view-escapes', function ($args) {
         //Una comilla simple es legal en la parte local de un correo: con la consulta concatenada, rompía el literal.
         if (!$omitir('g1-g4', \Newsletter\NewsletterRoutes::class)) {
             $conComilla = "{$prefijo}.o'brien@mailinator.com";
-            echoTerminal("   correo con comilla del alta (no se envía nada): {$conComilla}");
-            $alta = $pedir($rutaAlta, null, ['email' => $conComilla]);
-            $datos = json_decode($alta['body'], true);
-            $idComilla = (int) $database->query('SELECT id FROM `newsletter_sucribers` WHERE email = ' . $database->quote($conComilla))->fetchColumn();
-            if ($idComilla > 0) {
-                $suscriptores[] = $idComilla;
+            //g3 busca el correo que guarda el alta de g1.
+            $altaSinPublicas = \Terminal\ConfigConditions::unmet('public-data');
+            if ($altaSinPublicas !== null) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m g1, g2, g3: {$altaSinPublicas}.");
+            } else {
+                echoTerminal("   correo con comilla del alta (no se envía nada): {$conComilla}");
+                $alta = $pedir($rutaAlta, null, ['email' => $conComilla]);
+                $datos = json_decode($alta['body'], true);
+                $idComilla = (int) $database->query('SELECT id FROM `newsletter_sucribers` WHERE email = ' . $database->quote($conComilla))->fetchColumn();
+                if ($idComilla > 0) {
+                    $suscriptores[] = $idComilla;
+                }
+                $check($idComilla > 0 && ($datos['success'] ?? null) === true, 'g1 un alta anónima con o\'brien en la parte local se guarda', "HTTP {$alta['status']}");
+                $otra = $pedir($rutaAlta, null, ['email' => $conComilla]);
+                $datos = json_decode($otra['body'], true);
+                $repetidos = (int) $database->query('SELECT COUNT(*) FROM `newsletter_sucribers` WHERE email = ' . $database->quote($conComilla))->fetchColumn();
+                $check($otra['status'] === 200 && ($datos['success'] ?? null) !== true && $repetidos === 1, 'g2 la segunda igual no se guarda otra vez y responde sin error de servidor', "HTTP {$otra['status']}, filas {$repetidos}");
+                $check(NewsletterSuscriberMapper::existByEmail($conComilla) && !NewsletterSuscriberMapper::existByEmail("{$prefijo}.otro'@mailinator.com"), 'g3 existByEmail reconoce el correo con comilla, y no otro con comilla que no existe');
             }
-            $check($idComilla > 0 && ($datos['success'] ?? null) === true, 'g1 un alta anónima con o\'brien en la parte local se guarda', "HTTP {$alta['status']}");
-            $otra = $pedir($rutaAlta, null, ['email' => $conComilla]);
-            $datos = json_decode($otra['body'], true);
-            $repetidos = (int) $database->query('SELECT COUNT(*) FROM `newsletter_sucribers` WHERE email = ' . $database->quote($conComilla))->fetchColumn();
-            $check($otra['status'] === 200 && ($datos['success'] ?? null) !== true && $repetidos === 1, 'g2 la segunda igual no se guarda otra vez y responde sin error de servidor', "HTTP {$otra['status']}, filas {$repetidos}");
-            $check(NewsletterSuscriberMapper::existByEmail($conComilla) && !NewsletterSuscriberMapper::existByEmail("{$prefijo}.otro'@mailinator.com"), 'g3 existByEmail reconoce el correo con comilla, y no otro con comilla que no existe');
             $database->prepare('UPDATE `newsletter_sucribers` SET name = ? WHERE id = ?')->execute(["{$prefijo}-suscriptor{$marca}", $suscriptor]);
             $edicion = $pedir($camino(\Newsletter\Controllers\NewsletterController::routeName('forms-edit', ['id' => $suscriptor], true)), $jwtRoot, null, false, false);
             $check($edicion['status'] === 200 && str_contains($edicion['body'], $escapar("{$prefijo}-suscriptor{$marca}")) && !str_contains($edicion['body'], "-suscriptor{$marca}"), 'g4 la edición del suscriptor pinta su nombre escapado', "HTTP {$edicion['status']}");

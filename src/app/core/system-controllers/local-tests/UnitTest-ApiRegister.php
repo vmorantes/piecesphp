@@ -4,6 +4,7 @@
 //y las dos que salen bien viven en `core/api-register-mail`, con `email` declarado. 309.
 //@areas src/app/classes/API/
 //@areas src/app/classes/Organizations/
+//@requires-module Organizations\OrganizationsRoutes
 
 use API\Controllers\APIController;
 use Organizations\Controllers\OrganizationsController;
@@ -141,26 +142,31 @@ CliActions::make('unit-tests:core/api-register', function ($args) {
 
         //─── a4 · P39 ───────────────────────────────────────────────────────────────────────────────────
         echoTerminal('[a4] P39: a un tipo que requiere organización no se le queda el -10');
-        $check(UserTypes::requiresOrganization(UsersModel::TYPE_USER_GENERAL), 'a4 el usuario general SÍ requiere organización');
-        [$cuerpoA4, $textoA4] = $alta([
-            '__sufijo' => 'a4',
-            'userType' => BaseHashEncryption::encryptBidirectionalHash((string) UsersModel::TYPE_USER_GENERAL),
-        ]);
-        $usuarioA4 = $usuario('a4');
-        if ($usuarioA4 !== null) { $creados['usuarios'][] = (string) $usuarioA4->username; }
-        $check(($cuerpoA4['success'] ?? null) === false, 'a4 el alta sin organización falla', mb_substr($textoA4, 0, 200));
-        //Por la organización, no por otra cosa: sin sesión, un alta que no llegara al núcleo también fallaría.
-        $mensajeA4 = is_array($cuerpoA4) ? (string) ($cuerpoA4['message'] ?? '') : '';
-        $check($mensajeA4 === __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Debe seleccionar una organización.'), 'a4 y falla por la organización obligatoria, con su mensaje', mb_substr($mensajeA4, 0, 200));
-        $check($usuarioA4 === null, 'a4 y no queda usuario con el -10', $usuarioA4 !== null ? 'organización ' . var_export($usuarioA4->organization, true) : '');
-        $conMenosDiez = UsersModel::model();
-        $conMenosDiez->resetAll();
-        $conMenosDiez->select()->where(new WhereSegment([
-            WhereItem::like('username', "{$marca}%", WhereItem::AND_OPERATOR),
-            WhereItem::isEqual('organization', OrganizationMapper::INITIAL_ID_GLOBAL),
-        ]))->execute();
-        $cuantosMenosDiez = count((array) $conMenosDiez->result());
-        $check($cuantosMenosDiez === 0, 'a4 ningún usuario de esta prueba quedó en la organización global', "con -10: {$cuantosMenosDiez}");
+        $sinOrganizacion = \Terminal\ConfigConditions::unmet('general-organization');
+        if ($sinOrganizacion !== null) {
+            $omitir('a4', $sinOrganizacion);
+        } else {
+            $check(UserTypes::requiresOrganization(UsersModel::TYPE_USER_GENERAL), 'a4 el usuario general SÍ requiere organización');
+            [$cuerpoA4, $textoA4] = $alta([
+                '__sufijo' => 'a4',
+                'userType' => BaseHashEncryption::encryptBidirectionalHash((string) UsersModel::TYPE_USER_GENERAL),
+            ]);
+            $usuarioA4 = $usuario('a4');
+            if ($usuarioA4 !== null) { $creados['usuarios'][] = (string) $usuarioA4->username; }
+            $check(($cuerpoA4['success'] ?? null) === false, 'a4 el alta sin organización falla', mb_substr($textoA4, 0, 200));
+            //Por la organización, no por otra cosa: sin sesión, un alta que no llegara al núcleo también fallaría.
+            $mensajeA4 = is_array($cuerpoA4) ? (string) ($cuerpoA4['message'] ?? '') : '';
+            $check($mensajeA4 === __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Debe seleccionar una organización.'), 'a4 y falla por la organización obligatoria, con su mensaje', mb_substr($mensajeA4, 0, 200));
+            $check($usuarioA4 === null, 'a4 y no queda usuario con el -10', $usuarioA4 !== null ? 'organización ' . var_export($usuarioA4->organization, true) : '');
+            $conMenosDiez = UsersModel::model();
+            $conMenosDiez->resetAll();
+            $conMenosDiez->select()->where(new WhereSegment([
+                WhereItem::like('username', "{$marca}%", WhereItem::AND_OPERATOR),
+                WhereItem::isEqual('organization', OrganizationMapper::INITIAL_ID_GLOBAL),
+            ]))->execute();
+            $cuantosMenosDiez = count((array) $conMenosDiez->result());
+            $check($cuantosMenosDiez === 0, 'a4 ningún usuario de esta prueba quedó en la organización global', "con -10: {$cuantosMenosDiez}");
+        }
 
         //─── r · La organización la fija el servidor ───────────────────────────────────────────────────
         echoTerminal('[r] La organización solo la fijan el cifrado o la que se crea; la global y una inexistente se rechazan');
@@ -169,27 +175,35 @@ CliActions::make('unit-tests:core/api-register', function ($args) {
         $mensajeDe = fn(mixed $cuerpo): string => is_array($cuerpo) ? (string) ($cuerpo['message'] ?? '') : '';
         //Sin cifrado, la organización del cuerpo no cuenta: una que existe se queda fuera.
         $check($organizacionCanario !== null && $organizacionCanario->id !== null, 'r0 CANARIO: hay una organización existente a la que apuntar');
-        [$cuerpoR1, $textoR1] = $alta(['__sufijo' => 'r1', 'userType' => $tipoGeneral, 'organization' => (string) ($organizacionCanario->id ?? '')]);
-        $usuarioR1 = $usuario('r1');
-        if ($usuarioR1 !== null) { $creados['usuarios'][] = (string) $usuarioR1->username; }
-        $check(($cuerpoR1['success'] ?? null) === false && $mensajeDe($cuerpoR1) === $mensajeObligatoria, 'r1 DISCRIMINANTE: «organization» sin cifrar no cuenta: falla por organización obligatoria', mb_substr($textoR1, 0, 200));
-        $check($usuarioR1 === null, 'r1 y no queda usuario', $usuarioR1 !== null ? 'en ' . var_export($usuarioR1->organization, true) : '');
-        [$cuerpoR3, $textoR3] = $alta(['__sufijo' => 'r3', 'userType' => $tipoGeneral, 'organizationID' => BaseHashEncryption::encryptBidirectionalHash((string) OrganizationMapper::INITIAL_ID_GLOBAL)]);
-        $usuarioR3 = $usuario('r3');
-        if ($usuarioR3 !== null) { $creados['usuarios'][] = (string) $usuarioR3->username; }
-        $check(($cuerpoR3['success'] ?? null) === false && $mensajeDe($cuerpoR3) === $mensajeObligatoria, 'r3 DISCRIMINANTE: la organización global, aunque llegue cifrada, falla por organización obligatoria', mb_substr($textoR3, 0, 200));
-        $check($usuarioR3 === null, 'r3 y no queda usuario', $usuarioR3 !== null ? 'en ' . var_export($usuarioR3->organization, true) : '');
-        $inexistente = (int) $pdo->query('SELECT COALESCE(MAX(id), 0) + 1000 FROM ' . OrganizationMapper::TABLE)->fetchColumn();
-        $registroErrores = rtrim((string) constant('LOG_ERRORS_PATH'), '/\\') . '/error.log.jsonl';
-        $lineasRegistro = fn(): int => is_file($registroErrores) ? count(file($registroErrores) ?: []) : 0;
-        $lineasAntes = $lineasRegistro();
-        [$cuerpoR4, $textoR4] = $alta(['__sufijo' => 'r4', 'userType' => $tipoGeneral, 'organizationID' => BaseHashEncryption::encryptBidirectionalHash((string) $inexistente)]);
-        $usuarioR4 = $usuario('r4');
-        if ($usuarioR4 !== null) { $creados['usuarios'][] = (string) $usuarioR4->username; }
-        $mensajeR4 = $mensajeDe($cuerpoR4);
-        $check(($cuerpoR4['success'] ?? null) === false && $mensajeR4 === __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'La organización indicada no existe.'), 'r4 DISCRIMINANTE: una organización que no existe da su mensaje de validación', mb_substr($textoR4, 0, 200));
-        $check(preg_match('~ERR-\d{8}-[A-Z0-9]{6}~', $mensajeR4) !== 1 && $lineasRegistro() === $lineasAntes, 'r4 sin código de error y sin escribir en error.log.jsonl', "{$lineasAntes} → " . $lineasRegistro());
-        $check($usuarioR4 === null, 'r4 y no queda usuario');
+        if ($sinOrganizacion !== null) {
+            $omitir('r1 y r3', $sinOrganizacion);
+        } else {
+            [$cuerpoR1, $textoR1] = $alta(['__sufijo' => 'r1', 'userType' => $tipoGeneral, 'organization' => (string) ($organizacionCanario->id ?? '')]);
+            $usuarioR1 = $usuario('r1');
+            if ($usuarioR1 !== null) { $creados['usuarios'][] = (string) $usuarioR1->username; }
+            $check(($cuerpoR1['success'] ?? null) === false && $mensajeDe($cuerpoR1) === $mensajeObligatoria, 'r1 DISCRIMINANTE: «organization» sin cifrar no cuenta: falla por organización obligatoria', mb_substr($textoR1, 0, 200));
+            $check($usuarioR1 === null, 'r1 y no queda usuario', $usuarioR1 !== null ? 'en ' . var_export($usuarioR1->organization, true) : '');
+            [$cuerpoR3, $textoR3] = $alta(['__sufijo' => 'r3', 'userType' => $tipoGeneral, 'organizationID' => BaseHashEncryption::encryptBidirectionalHash((string) OrganizationMapper::INITIAL_ID_GLOBAL)]);
+            $usuarioR3 = $usuario('r3');
+            if ($usuarioR3 !== null) { $creados['usuarios'][] = (string) $usuarioR3->username; }
+            $check(($cuerpoR3['success'] ?? null) === false && $mensajeDe($cuerpoR3) === $mensajeObligatoria, 'r3 DISCRIMINANTE: la organización global, aunque llegue cifrada, falla por organización obligatoria', mb_substr($textoR3, 0, 200));
+            $check($usuarioR3 === null, 'r3 y no queda usuario', $usuarioR3 !== null ? 'en ' . var_export($usuarioR3->organization, true) : '');
+        }
+        if ($sinOrganizacion !== null) {
+            $omitir('r4', $sinOrganizacion);
+        } else {
+            $inexistente = (int) $pdo->query('SELECT COALESCE(MAX(id), 0) + 1000 FROM ' . OrganizationMapper::TABLE)->fetchColumn();
+            $registroErrores = rtrim((string) constant('LOG_ERRORS_PATH'), '/\\') . '/error.log.jsonl';
+            $lineasRegistro = fn(): int => is_file($registroErrores) ? count(file($registroErrores) ?: []) : 0;
+            $lineasAntes = $lineasRegistro();
+            [$cuerpoR4, $textoR4] = $alta(['__sufijo' => 'r4', 'userType' => $tipoGeneral, 'organizationID' => BaseHashEncryption::encryptBidirectionalHash((string) $inexistente)]);
+            $usuarioR4 = $usuario('r4');
+            if ($usuarioR4 !== null) { $creados['usuarios'][] = (string) $usuarioR4->username; }
+            $mensajeR4 = $mensajeDe($cuerpoR4);
+            $check(($cuerpoR4['success'] ?? null) === false && $mensajeR4 === __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'La organización indicada no existe.'), 'r4 DISCRIMINANTE: una organización que no existe da su mensaje de validación', mb_substr($textoR4, 0, 200));
+            $check(preg_match('~ERR-\d{8}-[A-Z0-9]{6}~', $mensajeR4) !== 1 && $lineasRegistro() === $lineasAntes, 'r4 sin código de error y sin escribir en error.log.jsonl', "{$lineasAntes} → " . $lineasRegistro());
+            $check($usuarioR4 === null, 'r4 y no queda usuario');
+        }
         echoTerminal(' ');
 
         echoTerminal('[apagada] API_PUBLIC_SIGNUP de fábrica: la ruta no existe y no se crea nada');

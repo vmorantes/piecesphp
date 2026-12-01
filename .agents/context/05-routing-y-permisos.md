@@ -424,6 +424,12 @@ Los de fábrica viven en `PiecesPHP\UserSystem\UserTypes` (`CORE_*`); el proyect
 (repetida, `Roles.php:89-91` lanza y tumba el arranque; numérica, choca con un código por `==`); `getHigherPriorityTypes()`
 filtra por clave desde JLP (el `array_flip` se comía los de prioridad repetida); `roles.php` se carga antes que
 `Config::init()` y las constantes de módulo (`bootstrap.php:231-255`), así que `user-types.php` es solo datos.
+**Con errores (ADR 0093, JPZ `b0a10412`)**: se aplica por tipo; el apartado toma su definición de la foto
+`app/cache/user-types-last-good.json` (`UserTypes::fallbacks()`), cuya huella es `sha1(serialize())` de lo que devolvió
+`require` —no los bytes del disco: con opcache rancio, datos y huella saldrían de lecturas distintas—; las notas al
+registro van por `GenericHandler::logSoft()` con un tipo por texto (`softType()`), porque `log_soft_error()` agrupa por
+archivo y línea y se comía todas menos la primera. `unknownRoutes()` va solo a la alerta de avisos, no a `warnings()`,
+para que `verify-integrity` no cambie. Restos medidos en H547.
 
 ### Cómo se otorga acceso
 

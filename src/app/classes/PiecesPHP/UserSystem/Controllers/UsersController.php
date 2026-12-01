@@ -57,6 +57,7 @@ use PiecesPHP\UserSystem\ORM\LoginAttemptsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use PiecesPHP\UserSystem\UserDataPackage;
+use PiecesPHP\UserSystem\UserIdentity;
 use PiecesPHP\UserSystem\UserSystemFeaturesRoutes;
 use PiecesPHP\UserSystem\UserTypes;
 use Slim\Exception\HttpForbiddenException;
@@ -1163,9 +1164,9 @@ class UsersController extends AdminPanelController
                     $requireAprobation = UsersModel::REQUIRE_APPROBATION_FOR_LOGIN;
                     $statusOk = $requireAprobation ? in_array($user->status, UsersModel::STATUSES_OK_FOR_LOGIN_ON_REQUIRE_APPROBATION) : in_array($user->status, UsersModel::STATUSES_OK_FOR_LOGIN_ON_NO_REQUIRE_APPROBATION);
 
-                    //Organización, si aplica
+                    //Organización, si aplica. Con Organizaciones apagado no se lee su tabla (H381).
                     $organizationID = $user->organization;
-                    $organizationMapper = $organizationID !== null ? OrganizationMapper::objectToMapper(OrganizationMapper::getBy($organizationID, 'id')) : null;
+                    $organizationMapper = OrganizationsRoutes::enabled() && $organizationID !== null ? OrganizationMapper::objectToMapper(OrganizationMapper::getBy($organizationID, 'id')) : null;
                     $organizationOk = OrganizationMapper::statusAllowsSession($organizationMapper);
 
                     //LA CONTRASEÑA ANTES QUE EL ESTADO: sin ella buena, ningún mensaje dice si la cuenta existe ni cómo está (P201).
@@ -1472,7 +1473,8 @@ class UsersController extends AdminPanelController
         $currentUser = getLoggedFrameworkUser();
         if ($currentUser !== null) {
             $organizationID = $currentUser->organization;
-            $organizationMapper = $organizationID !== null ? OrganizationMapper::objectToMapper(OrganizationMapper::getBy($organizationID, 'id')) : null;
+            //Con Organizaciones apagado no se lee su tabla (H381).
+            $organizationMapper = OrganizationsRoutes::enabled() && $organizationID !== null ? OrganizationMapper::objectToMapper(OrganizationMapper::getBy($organizationID, 'id')) : null;
             if (!OrganizationMapper::statusAllowsSession($organizationMapper)) {
                 $resultOperation->setValue('isAuth', false);
             }
@@ -1785,6 +1787,16 @@ class UsersController extends AdminPanelController
             $organization = $parametersExcepted->getValue('organization');
             $status = $parametersExcepted->getValue('status');
 
+            //Solo caracteres válidos al crearse (P427 d): se pintan en avisos, listados y correos.
+            if (!UserIdentity::usernameIsValid((string) $username)) {
+                $result->setMessage(__(self::LANG_GROUP, 'El nombre de usuario solo admite letras sin tildes, números y los signos . _ @ + -, con al menos 3 caracteres.'));
+                return $response->withJson($result);
+            }
+            if (!UserIdentity::emailIsValid((string) $email)) {
+                $result->setMessage(__(self::LANG_GROUP, 'El correo no es válido: sin comillas, espacios ni los signos < y >.'));
+                return $response->withJson($result);
+            }
+
             $username_duplicate = UsersModel::isDuplicateUsername($username);
             $email_duplicate = UsersModel::isDuplicateEmail($email);
 
@@ -1804,7 +1816,10 @@ class UsersController extends AdminPanelController
             }
 
             //Validar que la organización sea obligatoria si el tipo la requiere (UserTypes::requiresOrganization())
-            if (UserTypes::requiresOrganization((int) $type)) {
+            //Apagado, siempre la global (P384 a): ni se exige la que llegue ni se lee su tabla (H381).
+            if (UserTypes::requiresOrganization((int) $type) && !OrganizationsRoutes::enabled()) {
+                $organization = OrganizationMapper::INITIAL_ID_GLOBAL;
+            } elseif (UserTypes::requiresOrganization((int) $type)) {
                 if (!Validator::isInteger($organization)) {
                     $result
                         ->setMessage($message_organization_required);
@@ -1899,8 +1914,11 @@ class UsersController extends AdminPanelController
         } catch (\PDOException $e) {
             $reference = log_exception($e);
 
+            //Apagado, toda alta va a la global sin leer su tabla: si falta, la clave foránea lo dice y aquí se nombra (H381).
+            //Solo a quien tiene sesión (el panel): al alta pública sin sesión, el genérico, que no cuenta cómo está la instalación.
+            $missingGlobal = !OrganizationsRoutes::enabled() && getLoggedFrameworkUser() !== null && (int) ($e->errorInfo[1] ?? 0) === 1452 && str_contains($e->getMessage(), 'FOREIGN KEY (`organization`)');
             $result
-                ->setMessage(CustomSlimErrorHandler::genericMessage($reference));
+                ->setMessage($missingGlobal ? __(self::LANG_GROUP, 'No existe la organización global (-10), donde va toda alta con Organizaciones apagado. Restáurala (databases/piecesphp_data.sql) antes de dar altas.') : CustomSlimErrorHandler::genericMessage($reference));
 
         } catch (MissingRequiredParameterException|InvalidParameterValueException|ParsedValueException $e) {
 
@@ -2233,6 +2251,15 @@ class UsersController extends AdminPanelController
             }
             if ($email === null) {
                 $email = $userMapper->email;
+            }
+            //Solo si cambian (P427 d): uno de antes de la regla sigue guardándose mientras conserve su nombre y su correo.
+            if (mb_strtolower((string) $username) !== mb_strtolower((string) $userMapper->username) && !UserIdentity::usernameIsValid((string) $username)) {
+                $result->setMessage(__(self::LANG_GROUP, 'El nombre de usuario solo admite letras sin tildes, números y los signos . _ @ + -, con al menos 3 caracteres.'));
+                return $response->withJson($result);
+            }
+            if (mb_strtolower((string) $email) !== mb_strtolower((string) $userMapper->email) && !UserIdentity::emailIsValid((string) $email)) {
+                $result->setMessage(__(self::LANG_GROUP, 'El correo no es válido: sin comillas, espacios ni los signos < y >.'));
+                return $response->withJson($result);
             }
             $username_duplicate = UsersModel::isDuplicateUsername($username, $id);
             $email_duplicate = UsersModel::isDuplicateEmail($email, $id);

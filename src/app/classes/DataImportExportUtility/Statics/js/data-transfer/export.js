@@ -10,6 +10,9 @@ window.addEventListener('load', function () {
 		$(form).find('.ui.dropdown').dropdown()
 	}
 
+	//confirmAction pinta su mensaje como HTML: lo que escribió el usuario (el nombre de unos filtros) va escapado.
+	const escape = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
 	//Los errores pueden traer lo que escribió el usuario: se pintan como texto, nunca como HTML.
 	const showErrors = function (list) {
 		errors.replaceChildren()
@@ -194,7 +197,7 @@ window.addEventListener('load', function () {
 			}
 			const name = select.value
 			confirmAction({
-				message: _i18n('DataTransfer', '¿Borrar los filtros guardados «%r»?').replace('%r', name),
+				message: _i18n('DataTransfer', '¿Borrar los filtros guardados «%r»?').replace('%r', () => escape(name)),
 				confirmText: _i18n('DataTransfer', 'Borrar'),
 				confirmClass: 'red',
 			}).then(function (confirmed) {

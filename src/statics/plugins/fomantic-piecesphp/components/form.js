@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Form Validation
+ * # Fomantic-UI 2.0.2 - Form Validation
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

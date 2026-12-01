@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Toast
+ * # Fomantic-UI 2.0.2 - Toast
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

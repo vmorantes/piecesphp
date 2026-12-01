@@ -115,12 +115,16 @@ CliActions::make('unit-tests:core/rich-editor-file-manager-urls', function ($arg
             ? json_decode((string) base64_decode($m[1]), true) : null;
         $check($panel['status'] === 200 && is_array($frente), 'b1 CANARIO: el panel responde y trae su configuración de frente', "HTTP {$panel['status']}");
         $urls = is_array($frente) && is_array($frente['richEditorFileManagerURLs'] ?? null) ? $frente['richEditorFileManagerURLs'] : [];
-        foreach (['explorer' => 'filemanager-rich-editor', 'configuration' => 'filemanager-configuration-rich-editor'] as $clave => $sufijo) {
-            $url = is_string($urls[$clave] ?? null) ? $urls[$clave] : '';
-            $check($url !== '', "b2 richEditorFileManagerURLs.{$clave} viene del servidor", (string) json_encode($urls));
-            if ($url !== '') {
-                $respuesta = $pedir($camino($url), $jwt);
-                $check($respuesta['status'] === 200, "b3 y {$clave} responde 200 (la ruta {$sufijo})", "HTTP {$respuesta['status']} · " . $camino($url));
+        if (!\PiecesPHP\FileManager\FileManagerRoutes::FILE_MANAGER_ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m b2, b3: esta instalación tiene el gestor de archivos apagado (FileManagerRoutes::FILE_MANAGER_ENABLE).");
+        } else {
+            foreach (['explorer' => 'filemanager-rich-editor', 'configuration' => 'filemanager-configuration-rich-editor'] as $clave => $sufijo) {
+                $url = is_string($urls[$clave] ?? null) ? $urls[$clave] : '';
+                $check($url !== '', "b2 richEditorFileManagerURLs.{$clave} viene del servidor", (string) json_encode($urls));
+                if ($url !== '') {
+                    $respuesta = $pedir($camino($url), $jwt);
+                    $check($respuesta['status'] === 200, "b3 y {$clave} responde 200 (la ruta {$sufijo})", "HTTP {$respuesta['status']} · " . $camino($url));
+                }
             }
         }
     } catch (\Throwable $e) {

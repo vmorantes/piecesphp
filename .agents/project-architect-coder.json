@@ -37,7 +37,8 @@
             {"path": "~/Documentos/PiecesPHP", "reason": "ADR 0058: lo que se le entrega al PO"},
             {"path": "~/Documentos/MigracionIfcol", "reason": "PO, 2026-10-30: el plan de ifcol vive fuera del repositorio"},
             {"path": "~/Documentos/MigracionStc", "reason": "PO, 2026-11-17 (autorizado expresamente): el plan del upgrade de stc-website-2026 vive fuera del repositorio, como el de ifcol"},
-            {"path": "~/Documentos/FondecorNuevo", "reason": "PO, 2026-11-20 (pedido expresamente: «En documentos deja una carpeta FondecorNuevo todo lo que necesitaré el lunes»): el arranque del proyecto Fondecor nuevo vive fuera del repositorio"}
+            {"path": "~/Documentos/FondecorNuevo", "reason": "PO, 2026-11-20 (pedido expresamente: «En documentos deja una carpeta FondecorNuevo todo lo que necesitaré el lunes»): el arranque del proyecto Fondecor nuevo vive fuera del repositorio"},
+            {"path": "~/Documentos/BusonSTCMigracion", "reason": "PO, 2026-11-30 (pedido expresamente: «Todo puede ir a ~/Documentos/BusonSTCMigracion»): el plan del upgrade de save-children-platform vive fuera del repositorio"}
         ]
     },
     "deliverables": {

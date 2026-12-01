@@ -116,36 +116,50 @@ CliActions::make('unit-tests:core/profile-identity-password', function ($args) {
 
         echoTerminal(' ');
         echoTerminal('[a] El correo, desde Mi perfil');
-        $correo = "{$prefijo}-general-nuevo@example.com";
-        $antes = $fila($usuarios['general']);
-        $mensaje = $editar('general', $cuerpoPerfil('general', ['email' => $correo]));
-        $check($mensaje === $mensajeErronea && $fila($usuarios['general']) === $antes, 'a1 DISCRIMINANTE: sin la contraseña actual, rechazado y el correo intacto', $mensaje);
-        $mensaje = $editar('general', $cuerpoPerfil('general', ['email' => $correo, 'current-password' => 'no-es-la-suya']));
-        $check($mensaje === $mensajeErronea && $fila($usuarios['general']) === $antes, 'a2 con una contraseña que no es la suya, rechazado', $mensaje);
-        $mensaje = $editar('general', $cuerpoPerfil('general', ['email' => $correo, 'current-password' => $claves['general']]));
-        $check(($fila($usuarios['general'])['email'] ?? '') === $correo, 'a3 CANARIO: con la suya, guardado', $mensaje);
+        $sinPerfil = \Terminal\ConfigConditions::unmet('general-profile');
+        if ($sinPerfil !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a1 a b3: {$sinPerfil}.");
+        } else {
+            $correo = "{$prefijo}-general-nuevo@example.com";
+            $antes = $fila($usuarios['general']);
+            $mensaje = $editar('general', $cuerpoPerfil('general', ['email' => $correo]));
+            $check($mensaje === $mensajeErronea && $fila($usuarios['general']) === $antes, 'a1 DISCRIMINANTE: sin la contraseña actual, rechazado y el correo intacto', $mensaje);
+            $mensaje = $editar('general', $cuerpoPerfil('general', ['email' => $correo, 'current-password' => 'no-es-la-suya']));
+            $check($mensaje === $mensajeErronea && $fila($usuarios['general']) === $antes, 'a2 con una contraseña que no es la suya, rechazado', $mensaje);
+            $mensaje = $editar('general', $cuerpoPerfil('general', ['email' => $correo, 'current-password' => $claves['general']]));
+            $check(($fila($usuarios['general'])['email'] ?? '') === $correo, 'a3 CANARIO: con la suya, guardado', $mensaje);
 
-        echoTerminal(' ');
-        echoTerminal('[b] El nombre de usuario, desde Mi perfil');
-        $nombreUsuario = "{$prefijo}-general-otro";
-        $antes = $fila($usuarios['general']);
-        $mensaje = $editar('general', $cuerpoPerfil('general', ['username' => $nombreUsuario]));
-        $check($mensaje === $mensajeErronea && $fila($usuarios['general']) === $antes, 'b1 DISCRIMINANTE: sin la contraseña actual, rechazado y el usuario intacto', $mensaje);
-        $mensaje = $editar('general', $cuerpoPerfil('general', ['username' => $nombreUsuario, 'current-password' => 'no-es-la-suya']));
-        $check($mensaje === $mensajeErronea && $fila($usuarios['general']) === $antes, 'b2 con una contraseña que no es la suya, rechazado', $mensaje);
-        $mensaje = $editar('general', $cuerpoPerfil('general', ['username' => $nombreUsuario, 'current-password' => $claves['general']]));
-        $check(($fila($usuarios['general'])['username'] ?? '') === $nombreUsuario, 'b3 CANARIO: con la suya, guardado', $mensaje);
+            echoTerminal(' ');
+            echoTerminal('[b] El nombre de usuario, desde Mi perfil');
+            $nombreUsuario = "{$prefijo}-general-otro";
+            $antes = $fila($usuarios['general']);
+            $mensaje = $editar('general', $cuerpoPerfil('general', ['username' => $nombreUsuario]));
+            $check($mensaje === $mensajeErronea && $fila($usuarios['general']) === $antes, 'b1 DISCRIMINANTE: sin la contraseña actual, rechazado y el usuario intacto', $mensaje);
+            $mensaje = $editar('general', $cuerpoPerfil('general', ['username' => $nombreUsuario, 'current-password' => 'no-es-la-suya']));
+            $check($mensaje === $mensajeErronea && $fila($usuarios['general']) === $antes, 'b2 con una contraseña que no es la suya, rechazado', $mensaje);
+            $mensaje = $editar('general', $cuerpoPerfil('general', ['username' => $nombreUsuario, 'current-password' => $claves['general']]));
+            $check(($fila($usuarios['general'])['username'] ?? '') === $nombreUsuario, 'b3 CANARIO: con la suya, guardado', $mensaje);
+        }
 
         echoTerminal(' ');
         echoTerminal('[c] Lo que no pide la contraseña, como hoy');
-        $editar('general', $cuerpoPerfil('general', ['firstname' => 'SoloNombre']));
-        $check(($fila($usuarios['general'])['firstname'] ?? '') === 'SoloNombre', 'c1 CANARIO: cambiar solo el nombre, con el usuario y el correo de siempre en el cuerpo, se guarda sin ella');
-        $correoAjeno = "{$prefijo}-por-admin@example.com";
-        $mensaje = $editar('admin-general', [
-            'id' => $usuarios['comunicaciones'], 'username' => "{$prefijo}-comunicaciones", 'email' => $correoAjeno,
-            'firstname' => 'Zz', 'first_lastname' => 'Perfil', 'status' => UsersModel::STATUS_USER_ACTIVE, 'organization' => $global,
-        ]);
-        $check(($fila($usuarios['comunicaciones'])['email'] ?? '') === $correoAjeno, 'c2 un administrador cambia el correo de otro sin su contraseña', $mensaje);
+        if ($sinPerfil !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c1: {$sinPerfil}.");
+        } else {
+            $editar('general', $cuerpoPerfil('general', ['firstname' => 'SoloNombre']));
+            $check(($fila($usuarios['general'])['firstname'] ?? '') === 'SoloNombre', 'c1 CANARIO: cambiar solo el nombre, con el usuario y el correo de siempre en el cuerpo, se guarda sin ella');
+        }
+        $sinComunicaciones = \Terminal\ConfigConditions::unmet('type:' . UsersModel::TYPE_USER_COMUNICACIONES);
+        if ($sinComunicaciones !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c2: {$sinComunicaciones}.");
+        } else {
+            $correoAjeno = "{$prefijo}-por-admin@example.com";
+            $mensaje = $editar('admin-general', [
+                'id' => $usuarios['comunicaciones'], 'username' => "{$prefijo}-comunicaciones", 'email' => $correoAjeno,
+                'firstname' => 'Zz', 'first_lastname' => 'Perfil', 'status' => UsersModel::STATUS_USER_ACTIVE, 'organization' => $global,
+            ]);
+            $check(($fila($usuarios['comunicaciones'])['email'] ?? '') === $correoAjeno, 'c2 un administrador cambia el correo de otro sin su contraseña', $mensaje);
+        }
 
         echoTerminal(' ');
         echoTerminal('[d] Ver borradores: solo quien puede editar publicaciones (canBePreviewedBy, misma organización)');
@@ -153,8 +167,17 @@ CliActions::make('unit-tests:core/profile-identity-password', function ($args) {
         $borrador->createdBy = $usuarios['comunicaciones'];
         $check(!PublicationMapper::canBePreviewedBy($borrador, new UserDataPackage($usuarios['general'])), 'd1 DISCRIMINANTE: el usuario general, no');
         $check(!PublicationMapper::canBePreviewedBy($borrador, new UserDataPackage($usuarios['admin-org'])), 'd2 el administrador de organización, no');
-        $check(PublicationMapper::canBePreviewedBy($borrador, new UserDataPackage($usuarios['institucional'])), 'd3 CANARIO: el institucional de la misma organización, sí, como hoy');
-        $check(PublicationMapper::canBePreviewedBy($borrador, new UserDataPackage($usuarios['comunicaciones'])), 'd4 CANARIO: comunicaciones, sí, como hoy');
+        $sinInstitucional = \Terminal\ConfigConditions::unmet('type:' . UsersModel::TYPE_USER_INSTITUCIONAL);
+        if ($sinInstitucional !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m d3: {$sinInstitucional}.");
+        } else {
+            $check(PublicationMapper::canBePreviewedBy($borrador, new UserDataPackage($usuarios['institucional'])), 'd3 CANARIO: el institucional de la misma organización, sí, como hoy');
+        }
+        if ($sinComunicaciones !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m d4: {$sinComunicaciones}.");
+        } else {
+            $check(PublicationMapper::canBePreviewedBy($borrador, new UserDataPackage($usuarios['comunicaciones'])), 'd4 CANARIO: comunicaciones, sí, como hoy');
+        }
     } catch (\Throwable $e) {
         $check(false, 'e* el recorrido corre entero', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
     } finally {

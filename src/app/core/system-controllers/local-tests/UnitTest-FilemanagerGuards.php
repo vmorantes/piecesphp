@@ -3,6 +3,7 @@
 //El gestor de archivos: la ruta del editor, cerrada; la de root, entera; statics/filemanager/, sin activar lo activo.
 //Crea dos usuarios zz-agente-gestor-* y un archivo zz- que retira en finally.
 //@areas src/app/classes/PiecesPHP/FileManager/
+//@requires-config constant:FILE_MANAGER_MODULE
 
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\SessionToken;

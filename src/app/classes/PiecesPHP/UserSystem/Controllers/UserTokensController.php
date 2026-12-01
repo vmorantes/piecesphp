@@ -235,6 +235,7 @@ class UserTokensController extends AdminPanelController
         return $response->withJson([
             'success' => true,
             'name' => TokenEvents::label($kind),
+            //Crudo a propósito: tokens.js lo escapa con escape() al pintarlo; escaparlo aquí lo mostraría doble.
             'message' => sprintf(__(self::LANG_GROUP, 'Este código permite actuar como %s mientras no caduque.'), $row['target']),
             'values' => ['value' => $row['value']],
         ]);

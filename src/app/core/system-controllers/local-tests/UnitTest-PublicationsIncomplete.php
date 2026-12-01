@@ -154,11 +154,16 @@ CliActions::make('unit-tests:core/publications-incomplete', function ($args) {
 
         echoTerminal('');
         echoTerminal('[c] El JSON del listado PÚBLICO, sin sesión: delega en el mismo _all()');
-        $urlPublica = \Publications\Controllers\PublicationsPublicController::routeName('ajax-all', [], true);
-        $caminoPublico = str_contains($urlPublica, '://') ? (string) parse_url($urlPublica, \PHP_URL_PATH) : $urlPublica;
-        $caminoPublico = $prefijoBase !== '' && str_starts_with($caminoPublico, $prefijoBase) ? substr($caminoPublico, strlen($prefijoBase)) : $caminoPublico;
-        $publico = $pedir($caminoPublico . '?page=1&perPage=100', null);
-        $check($publico['status'] === 200, 'c1 un visitante sin sesión recibe 200 con una publicación sin langData en la base', "HTTP {$publico['status']}");
+        $sinPublicas = \Terminal\ConfigConditions::unmet('public-data');
+        if ($sinPublicas !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c1: {$sinPublicas}.");
+        } else {
+            $urlPublica = \Publications\Controllers\PublicationsPublicController::routeName('ajax-all', [], true);
+            $caminoPublico = str_contains($urlPublica, '://') ? (string) parse_url($urlPublica, \PHP_URL_PATH) : $urlPublica;
+            $caminoPublico = $prefijoBase !== '' && str_starts_with($caminoPublico, $prefijoBase) ? substr($caminoPublico, strlen($prefijoBase)) : $caminoPublico;
+            $publico = $pedir($caminoPublico . '?page=1&perPage=100', null);
+            $check($publico['status'] === 200, 'c1 un visitante sin sesión recibe 200 con una publicación sin langData en la base', "HTTP {$publico['status']}");
+        }
     } finally {
         echoTerminal(' ');
         echoTerminal('[z] Limpieza');

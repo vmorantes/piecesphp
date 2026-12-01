@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Popup
+ * # Fomantic-UI 2.0.2 - Popup
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

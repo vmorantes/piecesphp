@@ -11,9 +11,9 @@ use PiecesPHP\SystemStatus\SystemAlertRegistry;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 
 /**
- * UserTypesAlert - Los avisos de `src/app/config/user-types.php` para root (ADR 0078 y 0090): el archivo tiene errores y
- * rigen los tipos de fábrica, retira un tipo que un módulo encendido sigue asignando, da a un tipo una ruta solo de
- * root, o tiene algo que conviene revisar (UserTypes::warnings()).
+ * UserTypesAlert - Los avisos de `src/app/config/user-types.php` para root (ADR 0078, 0090 y 0093): el archivo tiene
+ * errores (qué tipo no se aplica, por qué y qué versión rige), retira un tipo que un módulo encendido sigue asignando, da
+ * a un tipo una ruta solo de root, o tiene algo que conviene revisar (UserTypes::warnings(), las rutas que no existen y la autoridad que la mezcla invierte).
  *
  * @package     PiecesPHP\UserSystem
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -34,7 +34,7 @@ final class UserTypesAlert
         SystemAlertRegistry::register(new SystemAlert(
             self::KEY_ERRORS,
             SystemAlert::SEVERITY_DANGER,
-            fn(): string => sprintf(__(UserSystemFeaturesLang::LANG_GROUP, 'src/app/config/user-types.php tiene errores y rigen los tipos de usuario de fábrica: %s'), implode('; ', UserTypes::errors())),
+            fn(): string => sprintf(__(UserSystemFeaturesLang::LANG_GROUP, 'src/app/config/user-types.php tiene errores; lo que falla no se aplica y cada tipo afectado se queda en su última versión buena, si la tiene: %s'), implode('; ', UserTypes::fallbacks())),
             fn(): bool => UserTypes::errors() !== [],
             false,
             [UsersModel::TYPE_USER_ROOT],
@@ -42,7 +42,7 @@ final class UserTypesAlert
             null,
             null,
             [],
-            fn(): string => md5(implode('|', UserTypes::errors()))
+            fn(): string => md5(implode('|', UserTypes::fallbacks()))
         ));
         SystemAlertRegistry::register(new SystemAlert(
             self::KEY_MODULES,
@@ -73,15 +73,15 @@ final class UserTypesAlert
         SystemAlertRegistry::register(new SystemAlert(
             self::KEY_WARNINGS,
             SystemAlert::SEVERITY_WARNING,
-            fn(): string => sprintf(__(UserSystemFeaturesLang::LANG_GROUP, 'Revise los tipos de usuario de src/app/config/user-types.php: %s'), implode('; ', UserTypes::warnings())),
-            fn(): bool => UserTypes::warnings() !== [],
+            fn(): string => sprintf(__(UserSystemFeaturesLang::LANG_GROUP, 'Revise los tipos de usuario de src/app/config/user-types.php: %s'), implode('; ', array_merge(UserTypes::warnings(), UserTypes::unknownRoutes(), UserTypes::authorityInversions()))),
+            fn(): bool => UserTypes::warnings() !== [] || UserTypes::unknownRoutes() !== [] || UserTypes::authorityInversions() !== [],
             false,
             [UsersModel::TYPE_USER_ROOT],
             true,
             null,
             null,
             [],
-            fn(): string => md5(implode('|', UserTypes::warnings()))
+            fn(): string => md5(implode('|', array_merge(UserTypes::warnings(), UserTypes::unknownRoutes(), UserTypes::authorityInversions())))
         ));
     }
 }

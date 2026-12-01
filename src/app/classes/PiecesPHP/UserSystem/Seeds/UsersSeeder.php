@@ -10,6 +10,7 @@ use EventsLog\LogsRoutes;
 use EventsLog\Mappers\LogsMapper;
 use News\Mappers\NewsReadedMapper;
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\UserSystem\ORM\LoginAttemptsModel;
 use PiecesPHP\UserSystem\ORM\OTPSecretsUsersMapper;
 use PiecesPHP\UserSystem\ORM\TimeOnPlatformModel;
@@ -50,7 +51,8 @@ class UsersSeeder extends ModuleSeeder
 
     public function dependsOn(): array
     {
-        return [OrganizationMapper::class];
+        //Con Organizaciones apagado su seeder no corre (H381) y los usuarios van a la global.
+        return OrganizationsRoutes::enabled() ? [OrganizationMapper::class] : [];
     }
 
     /**
@@ -97,7 +99,7 @@ class UsersSeeder extends ModuleSeeder
             'firstLastname' => $this->text('apellido', $index),
             'email' => $this->text('usuario', $index) . '@example.invalid',
             'type' => $types[$index % count($types)],
-            'organization' => $context->reference(OrganizationMapper::class, $index),
+            'organization' => OrganizationsRoutes::enabled() ? $context->reference(OrganizationMapper::class, $index) : OrganizationMapper::INITIAL_ID_GLOBAL,
             'status' => UsersModel::STATUS_USER_ACTIVE,
             'failedAttempts' => 0,
             'createdAt' => $now,
@@ -112,7 +114,9 @@ class UsersSeeder extends ModuleSeeder
      */
     public static function types(): array
     {
-        return array_values(array_filter(array_map('intval', UserTypes::codes()), static fn (int $type): bool => $type !== UsersModel::TYPE_USER_ROOT));
+        //Con Organizaciones apagado el administrador de organización no tiene rol (P384 a): no se siembra.
+        $skip = OrganizationsRoutes::enabled() ? [UsersModel::TYPE_USER_ROOT] : [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_ORG];
+        return array_values(array_filter(array_map('intval', UserTypes::codes()), static fn (int $type): bool => !in_array($type, $skip, true)));
     }
 
 }

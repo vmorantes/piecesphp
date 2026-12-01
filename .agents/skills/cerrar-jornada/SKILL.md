@@ -63,6 +63,11 @@ Todo lo del arquitecto que esté sin commitear se reparte en su ronda: el códig
 la documentación en `docs:` y `.agents/estado/` en su `docs(estado):` aparte. Lo que quede sin
 commitear se **nombra** en el resumen al PO, con el motivo.
 
+**Y el scratchpad, vacío de trabajo.** El scratchpad se pierde con la sesión. Toda instrucción, ADR o documentación
+redactada ahí y sin depositar se copia ENTERA, antes de este paso, a una sección «Borradores» del archivo del tramo (o
+a su sitio del árbol si no hay ronda en vuelo), y entra en el commit de estado. «Si se pierde, sale del ADR» no vale:
+el 2026-11-30 se perdió la instrucción JPZ así y hubo que reescribirla (PO: «las cosas no se dejan en ningún temporal»).
+
 ### 2.1bis. El reporte se deposita en el tramo, y el cierre se anota al RECIBIRLO
 
 **Una ronda se anota como cerrada cuando llega su reporte, nunca cuando sale su instrucción.** Es el defecto que el PO

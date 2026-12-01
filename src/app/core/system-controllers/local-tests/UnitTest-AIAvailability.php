@@ -4,8 +4,8 @@
 //resolución que denialReason(), el fin del periodo y el botón «Traducir». Sin red; repone lo que toca y borra su consumo zz-.
 //@areas nucleo
 //@requires-module API\APIRoutes
-//@requires-module PiecesPHP\Mcp\McpRoutes
 
+use API\APIRoutes;
 use PiecesPHP\AI\AICapabilityRegistry;
 use PiecesPHP\AI\AIGateway;
 use PiecesPHP\AI\Mappers\AIUsageMapper;
@@ -44,12 +44,24 @@ CliActions::make('unit-tests:core/ai-availability', function ($args) {
     $modelo->resetAll();
     $modelo->select(['id'])->where(['type' => UsersModel::TYPE_USER_ROOT, 'status' => UsersModel::STATUS_USER_ACTIVE])->execute(false, 1, 1);
     $idRoot = (int) (((array) (((array) $modelo->result())[0] ?? []))['id'] ?? 0);
-    //La del asistente solo se registra con MCP encendido; las demás pruebas no la necesitan.
+    //La del asistente solo se registra con MCP encendido, y la de traducción con API_TRANSLATION_MODULE: un clon puede apagarlos.
     if (!McpRoutes::ENABLE) {
         echoTerminal("   \e[33m[OMITIDA]\e[39m c0 no pide la capacidad del asistente: esta instalación tiene MCP apagado.");
     }
-    if (!$check($database !== null && $idRoot > 0 && AICapabilityRegistry::get(AIGateway::TRANSLATION_CAPABILITY) !== null && (!McpRoutes::ENABLE || AICapabilityRegistry::get(Assistant::CAPABILITY) !== null) && AICapabilityRegistry::get(AIGateway::SPEECH_CAPABILITY) !== null, 'c0 CANARIO: conexión, un root y las capacidades registradas (la del asistente, con MCP encendido)')) {
+    if (!APIRoutes::ENABLE_TRANSLATIONS) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m c0 no pide la capacidad de traducción: esta instalación tiene API_TRANSLATION_MODULE apagado.");
+    }
+    if (!$check($database !== null && $idRoot > 0 && (!APIRoutes::ENABLE_TRANSLATIONS || AICapabilityRegistry::get(AIGateway::TRANSLATION_CAPABILITY) !== null) && (!McpRoutes::ENABLE || AICapabilityRegistry::get(Assistant::CAPABILITY) !== null) && AICapabilityRegistry::get(AIGateway::SPEECH_CAPABILITY) !== null, 'c0 CANARIO: conexión, un root y las capacidades registradas (la del asistente, con MCP encendido)')) {
         return ['success' => false, 'message' => "{$passed}/" . ($passed + $failed)];
+    }
+    //Las secciones 1 a 5 miden la disponibilidad sobre la capacidad de traducción: sin ella no tienen sujeto.
+    //La cabecera de módulo requerido no puede nombrarla: comprueba <clase>::ENABLE, y la traducción es APIRoutes::ENABLE_TRANSLATIONS.
+    if (!APIRoutes::ENABLE_TRANSLATIONS) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 1-5 y z0: miden la disponibilidad sobre la capacidad de traducción, y esta instalación tiene API_TRANSLATION_MODULE apagado.");
+        echoTerminal(' ');
+        $total = $passed + $failed;
+        echoTerminal($failed === 0 ? "\e[32m BALANCE FINAL: {$passed}/{$total} PASADAS \e[39m" : "\e[31m BALANCE FINAL: {$passed}/{$total} PASADAS, {$failed} FALLIDAS \e[39m");
+        return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
     }
     $root = new UserDataPackage($idRoot);
     //Un usuario general sin guardar: userTypeOf() solo lee su tipo.

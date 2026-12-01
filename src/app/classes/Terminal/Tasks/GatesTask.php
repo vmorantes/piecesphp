@@ -17,7 +17,9 @@ use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\Terminal\LoadFailures;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\ConfigConditions;
 use Terminal\Distribution;
+use Terminal\FormActionFields;
 use Terminal\Shell;
 use Terminal\TestLeftovers;
 
@@ -96,6 +98,14 @@ class GatesTask extends TerminalTaskAbstract
         'unit-tests:core/bundle-and-missing-lang' => ['bin/tools/vendor/autoload.php'],
         'unit-tests:core/fatal-candidates-modules' => ['bin/tools/vendor/autoload.php'],
         'unit-tests:core/scan-missing-lang-options' => ['bin/tools/vendor/autoload.php'],
+        //Instrumentos y líneas base de files/dev/ y bin/ que no viajan.
+        'unit-tests:core/artefactos' => ['bin/artefactos'],
+        'unit-tests:core/form-action-fields' => [FormActionFields::DECLARED_RELATIVE_PATH],
+        'unit-tests:core/panel-page-titles' => ['files/dev/forbidden-routes.json'],
+        'unit-tests:core/scss-census-ratchet' => ['files/dev/scss-census-baseline.json'],
+        'unit-tests:core/session-contract' => ['files/dev/login-user-data-declared.json'],
+        'unit-tests:core/traer-tema-check' => ['bin/traer-tema'],
+        'unit-tests:core/without-processes' => [FormActionFields::DECLARED_RELATIVE_PATH],
     ];
 
     /**
@@ -258,6 +268,7 @@ class GatesTask extends TerminalTaskAbstract
         $suites = [];
         $suiteAreas = [];
         $suiteModules = [];
+        $suiteConfig = [];
         $suiteFiles = [];
         $repoRoot = rtrim(str_replace('\\', '/', basepath('..')), '/');
         foreach (CliActions::listActionNames() as $name) {
@@ -271,6 +282,7 @@ class GatesTask extends TerminalTaskAbstract
             $suites[] = $name;
             $suiteAreas[$name] = self::areasOf($action->definedIn());
             $suiteModules[$name] = self::requiredModulesOf($action->definedIn());
+            $suiteConfig[$name] = ConfigConditions::declaredBy($action->definedIn());
             $suiteFiles[$name] = ltrim(str_replace($repoRoot, '', str_replace('\\', '/', $action->definedIn())), '/');
         }
         sort($suites);
@@ -339,6 +351,8 @@ class GatesTask extends TerminalTaskAbstract
         $notApplicable = [];
         $withoutShell = [];
         $moduleOff = [];
+        $configOff = [];
+        $omittedTotal = 0;
 
         //UNA SUITE QUE NO CARGÓ NO REGISTRÓ SU ACCIÓN: la enumeración de arriba no la ve. Sin esto
         //desaparecería en silencio y el total saldría verde. Cuenta como fallo, nunca como omitida.
@@ -443,6 +457,19 @@ class GatesTask extends TerminalTaskAbstract
                 continue;
             }
 
+            //Lo que la suite necesita de la configuración, medido ahora (H563): sin eso no tiene nada que probar, y no cuenta como pasada.
+            $config = ConfigConditions::evaluate($suiteConfig[$suite] ?? []);
+            if ($config['invalid'] !== []) {
+                $failed[] = $suite;
+                echoTerminal("   \e[31m[SIN DECLARAR]\e[39m  {$label} //@requires-config nombra lo que no es una condición de ConfigConditions: " . implode(', ', $config['invalid']));
+                continue;
+            }
+            if ($config['reason'] !== null) {
+                $configOff[] = $suite;
+                echoTerminal("   \e[33m" . ConfigConditions::NOT_APPLICABLE . "\e[39m {$label} {$config['reason']}");
+                continue;
+            }
+
             //Cada suite corre en su proceso: sin exec() no aplica, y gates llega igual a su resumen (H508).
             if (!Shell::processes()) {
                 $withoutShell[] = $suite;
@@ -491,7 +518,9 @@ class GatesTask extends TerminalTaskAbstract
                 continue;
             }
 
-            echoTerminal("   \e[32m[PASÓ]\e[39m         {$label} {$result['balance']}{$seconds}");
+            $omittedNote = ($result['omitted'] ?? 0) > 0 ? " · {$result['omitted']} omisión(es) dentro de la suite" : '';
+            $omittedTotal += (int) ($result['omitted'] ?? 0);
+            echoTerminal("   \e[32m[PASÓ]\e[39m         {$label} {$result['balance']}{$omittedNote}{$seconds}");
         }
 
         //La última suite también se mide: su vuelta no tiene siguiente que lo haga.
@@ -510,6 +539,8 @@ class GatesTask extends TerminalTaskAbstract
         echoTerminal('   ' . (count($suites) + count(LoadFailures::all(LoadFailures::TYPE_SUITE))) . ' suite(s), ' . count($failed) . ' sin veredicto o con fallos, '
             . count($skipped) . ' no corridas por declarar efectos externos'
             . (count($moduleOff) > 0 ? ', ' . count($moduleOff) . ' omitidas por un módulo apagado' : '')
+            . (count($configOff) > 0 ? ', ' . count($configOff) . ' que no aplican a la configuración de esta instalación' : '')
+            . ($omittedTotal > 0 ? ", {$omittedTotal} omisión(es) dentro de suites que pasaron" : '')
             . (count($notApplicable) > 0 ? ', ' . count($notApplicable) . ' que no aplican en la distribución' : '')
             . (count($withoutShell) > 0 ? ', ' . count($withoutShell) . ' sin correr porque este PHP no deja lanzar procesos (exec())' : '') . '.');
 
@@ -1047,6 +1078,8 @@ class GatesTask extends TerminalTaskAbstract
             'failures' => $failures,
             'exit' => $status,
             'failedCases' => self::failedCases($plain),
+            //Los casos que la suite se saltó dentro: su balance no los cuenta, y una suite verde no puede callarlos (H563).
+            'omitted' => preg_match_all('/\[OMITIDA\]/i', $plain),
         ];
     }
 

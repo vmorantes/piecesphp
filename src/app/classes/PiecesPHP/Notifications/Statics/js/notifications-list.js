@@ -259,7 +259,8 @@ class NotificationsList {
 			return
 		}
 		modal.find('.header').text(news.title).css('color', news.color)
-		modal.find('.content').html(news.content)
+		//HTML del editor de la noticia: el perfil enriquecido del filtro de avisos, sin scripts ni atributos de evento.
+		modal.find('.content').html(sanitizeNoticeHTML(news.content, { rich: true }))
 		modal.modal('show')
 	}
 

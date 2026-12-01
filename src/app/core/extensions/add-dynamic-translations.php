@@ -10,6 +10,7 @@ use PiecesPHP\Core\BaseEventDispatcher;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Helpers\Directories\DirectoryObject;
 use PiecesPHP\LocalizationSystem\Util\DynamicTranslationsHelper;
+use PiecesPHP\LocalizationSystem\Util\ProjectTranslations;
 
 $addDynamicTranslationsLogicFunction = function () {
 
@@ -20,36 +21,10 @@ $addDynamicTranslationsLogicFunction = function () {
     $dataConfigName = $DYNAMIC_TRANSLATIONS_CONFIG['dataConfigName'];
     $lastDateConfigName = $DYNAMIC_TRANSLATIONS_CONFIG['lastDateConfigName'];
 
-    /* Lectura de traducciones dinámicas presentes en php */
-    $langsOptions = array_merge(Config::get_allowed_langs(), ['default']);
+    /* Las traducciones de proyecto en PHP: app/lang/project-translations/, que la web no escribe (ADR 0094) */
+    ProjectTranslations::load();
+    //La carpeta de siempre: de ella solo se lee y escribe el JSON; un .php que quede aquí no se carga.
     $langDynamicTranslationsDirectory = new DirectoryObject(basepath("app/lang/{$baseFolderName}/"));
-    $langDynamicTranslationsDirectory->process();
-    $langDynamicTranslationsDirectoryLangs = $langDynamicTranslationsDirectory->getDirectories();
-
-    //Archivos de traducciones dinámicas
-    foreach ($langDynamicTranslationsDirectoryLangs as $langDynamicTranslationsDirectoryLang) {
-
-        $langDynamicTranslationsDirectoryLang->process();
-        $directoryLangName = $langDynamicTranslationsDirectoryLang->getBasename();
-        $langDynamicTranslationsDirectoryLangFiles = $langDynamicTranslationsDirectoryLang->getFiles();
-
-        if (in_array($directoryLangName, $langsOptions)) {
-
-            foreach ($langDynamicTranslationsDirectoryLangFiles as $groupLangFile) {
-
-                $groupLangFileExtension = $groupLangFile->getExtension();
-
-                if ($groupLangFileExtension == 'php') {
-                    $langGroup = str_replace('.php', '', $groupLangFile->getBasename());
-                    $groupLangFileData = include $groupLangFile->getPath();
-                    foreach ($groupLangFileData as $key => $value) {
-                        Config::addLangMessage($directoryLangName, $langGroup, $key, $value);
-                    }
-                }
-            }
-
-        }
-    }
 
     /* Lectura de traducciones dinámicas presentes en base de datos */
 

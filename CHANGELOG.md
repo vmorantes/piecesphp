@@ -1,3 +1,87 @@
+# 10.75.0 (01-12-2026)
+
+- **`bin/cli gates` en un proyecto ya no da por fallidas las suites que no aplican a su configuración**: con la zona
+  pública o la traducción apagadas, con un solo idioma, con los tipos de usuario o el inicio cambiados, o con módulos
+  apagados, la suite sale como «no aplica a la configuración» (o con sus casos omitidos) y su motivo, contada aparte y
+  nunca como pasada. La comprobación de los `HelperController` cuenta solo los del framework de la versión del proyecto
+  (necesita `.piecesphp-proyecto` con su «repositorio de distribución»). Las suites que fallan por permisos de escritura
+  siguen en rojo y ahora dicen qué hacer. **Al actualizar**: nada; si tus suites propias dependen de la configuración,
+  usa `//@requires-config` o `ConfigConditions::unmet()`. Guía: «Pruebas unitarias», «`gates` en un proyecto».
+
+- **El tema del panel, en la 2.0.2**: los botones separados de una cabecera se separan con un hueco igual y, apilados
+  en el móvil, ocupan todo el ancho sin dejar 14 px vacíos al final; el texto recortado con puntos suspensivos ya no
+  corta las letras con rabo; y, para las pantallas propias que las usen, la cifra de una tarjeta de estadística sigue la
+  alineación de la tarjeta y una tabla desplazable bajo una cabecera unida queda unida a ella. Sin cambios para los
+  proyectos. **Al actualizar**: nada que hacer.
+
+- **Con el módulo Organizaciones apagado, nada depende ya de su tabla.** La sesión, el acceso, la verificación de la
+  sesión, la renovación de la sesión de una app, la suplantación y los archivos protegidos ya no consultan la
+  organización; el alta pública por la API ya no crea organizaciones y deja a cada usuario en la organización global,
+  siempre como usuario general; el alta desde el panel va a la global sin pedir organización; y `bin/cli seed` no siembra
+  organizaciones. Con el módulo encendido no cambia nada. **Al actualizar**: si tu proyecto apaga Organizaciones,
+  comprueba que existe la organización global (-10). Para quien desarrolla: `ModuleSeeder::enabled()` (por omisión, cierto)
+  deja fuera de la siembra el sembrador de un módulo apagado.
+  Tampoco los demás módulos dependen ya de su tabla: Aprobaciones, el Directorio y su mapa (sin el filtro ni el dato de
+  organización), importar y exportar usuarios (sin la columna de organización: todos van a la global), el informe general
+  (sin la tarjeta de organizaciones), la carga del visor geográfico (solo personas, sin administradores de organización) y
+  la siembra siguen funcionando; `organizations-assign-codes` dice que no tiene nada que hacer; y si falta la organización
+  global (-10), el alta desde el panel lo dice en vez de dar un error interno.
+
+- **Seguridad: ninguna carpeta que el servidor web puede escribir contiene código que el framework ejecute.** Las
+  traducciones de proyecto escritas a mano en PHP pasan a `app/lang/project-translations/<idioma>/<grupo>.php`, y los
+  respaldos de la importación del sitio público, a `app/backups/public-site/`, que solo lee quien corre la terminal. Una
+  comprobación de `verify-integrity` vigila que no vuelva a pasar.
+
+  CAMBIOS INCOMPATIBLES. **Al actualizar**:
+  - si tu proyecto tiene archivos `.php` propios en `app/lang/dynamic-translations/<idioma>/`, muévelos a
+    `app/lang/project-translations/<idioma>/` (con `git mv` si están versionados): hasta entonces sus textos no se
+    cargan, y la Salud de la instalación y `verify-integrity` te lo dicen. Si editaste el `global.php` de fábrica, al
+    actualizar tendrás un conflicto de borrado contra modificación: quédate con tu versión en la carpeta nueva;
+  - los respaldos anteriores del sitio público siguen en `app/cache/public-site/backups/`: bórralos a mano si ya no los
+    necesitas;
+  - vuelve a ejecutar el guion de permisos: `app/backups/` no es una carpeta escribible por la web.
+  Guías: «Estructura», «Permisos», «El sitio público».
+
+- **La importación del sitio público guarda solo los 3 respaldos más recientes de cada sitio.** Antes dejaba uno por
+  cada importación y nadie los borraba (en un proyecto real llegaron a sumar más de 700 MB). **Al actualizar**: la
+  primera importación que termine bien borrará los respaldos antiguos de ese sitio, dejará los 3 últimos y listará los que
+  borra; si quieres
+  conservar alguno de los anteriores, cópialo fuera de `app/cache/public-site/backups/` antes. Guía: «El sitio público»,
+  «Respaldo y vuelta atrás».
+
+- **Un proyecto con PiecesPHP en una subcarpeta se actualiza con su orden**: `bin/actualizar-framework` admite
+  `--directorio=<carpeta>` para un repositorio que tiene el framework en una subcarpeta y la metodología en la raíz. Sin
+  la opción, desde la subcarpeta, la actualización no aplicaba nada y no daba error. **Al actualizar**: solo para
+  proyectos nacidos por la vía privilegiada; los demás, nada. Guía: «Las vías de clonación», §5.
+- **La guarda de la metodología protege mejor las carpetas que un agente no debe leer**: reconoce más formas de nombrarlas
+  en una orden, tiene en cuenta la carpeta en que trabaja la sesión, y si falla al revisar una orden la bloquea en vez de
+  dejarla pasar. **Al actualizar**: llega con la metodología (`.agents/scripts/guardas/`); nada que hacer.
+- **La guía de los tipos de usuario dice qué tipos se pueden retirar**: el 50 y el 99 no (antes la guía ponía el 50
+  entre los retirables, y retirarlo es un error del archivo).
+
+- **Un error en `src/app/config/user-types.php` ya no deja al proyecto sin sus tipos de usuario.** Antes, un solo error
+  hacía que rigieran los tipos de fábrica y los usuarios de los tipos propios no podían entrar. Ahora se aplica lo que está
+  bien, y cada tipo con error se queda en su última versión buena, que el framework guarda en
+  `src/app/cache/user-types-last-good.json` cada vez que el archivo se aplica sin errores. El aviso de root nombra cada tipo
+  apartado y qué rige; un nombre de `routes` que no existe es ahora un aviso. En local la página sigue parándose con el
+  error, y `verify-integrity` sigue fallando. **Al actualizar**: nada que hacer; la primera carga con el archivo bueno crea
+  la versión buena. Guía: «Tipos de usuario», «Si el archivo tiene un error».
+
+- **Seguridad: los avisos del panel conservan su marcado básico, pero pasan por un filtro** que solo deja etiquetas
+  inofensivas (negrita, cursiva, listas, enlaces seguros) y quita todo lo demás. Varias pantallas del panel y de las
+  páginas de acceso pintan además como texto los datos que antes pintaban como HTML, y el contenido de una noticia en
+  las notificaciones conserva su formato con el mismo filtro. **Al actualizar**: si tu proyecto manda en un aviso
+  marcado con atributos (`class`, `style`) o etiquetas fuera de esa lista, se verá sin ellos; si pinta datos con
+  `.html()` en su propio JS, pásalos a `.text()`.
+- **El nombre de usuario y el correo solo admiten caracteres válidos** al crear un usuario y al cambiarlos: el nombre,
+  letras sin tildes, números y `. _ @ + -`, con al menos tres caracteres; el correo, uno válido sin comillas dobles,
+  espacios ni `<` `>`. Los usuarios que ya existen no se tocan: un aviso para root dice cuántos no cumplen, y guardar uno sin
+  cambiar esos campos sigue funcionando. **Al actualizar**: un alta con tildes o espacios en el nombre de usuario, que
+  antes pasaba, ahora se rechaza.
+- **Publicaciones: con Organizaciones encendido, quien no tiene organización y no edita todas no puede asignar autor**
+  (y, como el autor es obligatorio, tampoco crear publicaciones). **Al actualizar**: si tu proyecto tiene usuarios así,
+  dales una organización.
+
 # 10.74.0 (27-11-2026)
 
 - **La documentación de la renovación de una sesión de app, más precisa**: qué guarda la app si llegan dos respuestas
@@ -49,6 +133,9 @@
 - Con `EVENTS_LOG_MODULE` en `false` ya no se anota ningún evento, tampoco los de seguridad (accesos, sesiones,
   suplantaciones), que antes se guardaban si la tabla existía. Si tu instalación necesita ese rastro, deja el módulo
   encendido.
+- Figurar como autor de una publicación ya no da acceso a editarla ni borrarla si el autor no es de un tipo de autor
+  (comunicaciones o institucional), también en las publicaciones que ya existen. Su creador, el encargado de la
+  organización y quien administra todas conservan el acceso.
 
 # 10.73.0 (27-11-2026)
 

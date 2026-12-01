@@ -151,25 +151,29 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         $matrix = is_file($matrixPath) ? json_decode((string) file_get_contents($matrixPath), true) : null;
         $base = is_array($matrix) ? (string) ($matrix['medido']['base'] ?? '') : '';
     }
-    if ($base !== '') {
-        $fabrica = \Terminal\TestRun::curlInit();
-        \Terminal\TestRun::curlSetoptArray($fabrica, [
-            CURLOPT_URL => rtrim($base, '/') . '/' . ProjectStart::adminPath() . '/publications/statics/css/publications.css',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_NOBODY => true,
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_SSL_VERIFYHOST => 0,
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_TIMEOUT => 30,
-        ]);
-        //RETORNO-IGNORADO: lo que importa es el enlace que deja en disco, y lo comprueba el canario.
-        curl_exec($fabrica);
-    }
-    //basepath() pasa por realpath(): sobre el enlace entero devolvería su destino.
-    $enlace = basepath('statics/server-delegated') . '/app/classes/Publications/Statics/css/publications.css';
-    if ($check(is_link($enlace), 'CANARIO: existe el enlace delegado de publications.css', $enlace)) {
-        $url = ServerStatics::getSymbolicLink(['params' => 'css/publications.css'], basepath('app/classes/Publications/Statics'));
-        $check(is_string($url) && str_contains($url, 'server-delegated'), 'getSymbolicLink() sin «..» → la URL delegada', $texto($url));
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m CANARIO del enlace delegado y getSymbolicLink() sin «..»: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE).");
+    } else {
+        if ($base !== '') {
+            $fabrica = \Terminal\TestRun::curlInit();
+            \Terminal\TestRun::curlSetoptArray($fabrica, [
+                CURLOPT_URL => rtrim($base, '/') . '/' . ProjectStart::adminPath() . '/publications/statics/css/publications.css',
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_NOBODY => true,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => 0,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_TIMEOUT => 30,
+            ]);
+            //RETORNO-IGNORADO: lo que importa es el enlace que deja en disco, y lo comprueba el canario.
+            curl_exec($fabrica);
+        }
+        //basepath() pasa por realpath(): sobre el enlace entero devolvería su destino.
+        $enlace = basepath('statics/server-delegated') . '/app/classes/Publications/Statics/css/publications.css';
+        if ($check(is_link($enlace), 'CANARIO: existe el enlace delegado de publications.css', $enlace)) {
+            $url = ServerStatics::getSymbolicLink(['params' => 'css/publications.css'], basepath('app/classes/Publications/Statics'));
+            $check(is_string($url) && str_contains($url, 'server-delegated'), 'getSymbolicLink() sin «..» → la URL delegada', $texto($url));
+        }
     }
     echoTerminal(' ');
 

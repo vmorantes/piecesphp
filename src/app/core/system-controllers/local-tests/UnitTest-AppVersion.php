@@ -100,7 +100,11 @@ CliActions::make('unit-tests:core/app-version', function ($args) {
         //─── d · Esta instalación ───────────────────────────────────────────────────────────────────────
         AppVersion::useForTesting(null, null);
         echoTerminal('[d] Esta instalación');
-        $check(AppVersion::version() === APP_VERSION && AppVersion::date() === APP_VERSION_DATE && is_string(AppVersion::commit()) && AppVersion::isCommitHash((string) AppVersion::commit()), 'd1 versión, fecha y un commit de 40 hex', (string) AppVersion::commit() . ' ' . (string) AppVersion::commitSource());
+        if (\Terminal\Distribution::isDistribution() && AppVersion::commit() === null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m d1: esta instalación no tiene sello de versión (bin/cli version-stamp) ni un repositorio git en su raíz.");
+        } else {
+            $check(AppVersion::version() === APP_VERSION && AppVersion::date() === APP_VERSION_DATE && is_string(AppVersion::commit()) && AppVersion::isCommitHash((string) AppVersion::commit()), 'd1 versión, fecha y un commit de 40 hex', (string) AppVersion::commit() . ' ' . (string) AppVersion::commitSource());
+        }
 
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getLine());

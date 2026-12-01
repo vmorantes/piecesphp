@@ -15,6 +15,7 @@ use News\Controllers\NewsController;
 use News\Mappers\NewsMapper;
 use Organizations\Controllers\OrganizationsController;
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
 use PiecesPHP\AI\AICapabilityRegistry;
 use PiecesPHP\AI\AIGateway;
@@ -1073,6 +1074,27 @@ class APIController extends AdminPanelController
     }
 
     /**
+     * El tipo de un alta pública: administrador de organización o general, y general si no es ninguno. Con Organizaciones
+     * apagado, siempre general: un administrador de organización en la global ganaría autoridad sobre todas las altas el
+     * día que se encendiera el módulo (H381).
+     *
+     * @param string|null $inputUserType El que pide la petición, ya descifrado
+     * @param bool $organizationsEnabled
+     * @return int
+     */
+    public static function publicSignupType(?string $inputUserType, bool $organizationsEnabled): int
+    {
+        if (!$organizationsEnabled) {
+            return UsersModel::TYPE_USER_GENERAL;
+        }
+        $availableUserTypes = [
+            UsersModel::TYPE_USER_ADMIN_ORG,
+            UsersModel::TYPE_USER_GENERAL,
+        ];
+        return in_array($inputUserType, $availableUserTypes) ? (int) $inputUserType : UsersModel::TYPE_USER_GENERAL;
+    }
+
+    /**
      * @param Request $request
      * @param Response $response
      * @return Response
@@ -1195,7 +1217,12 @@ class APIController extends AdminPanelController
             $organizationID = $parsedBody['organizationID'] ?? null;
             $organizationName = $parsedBody['organizationName'] ?? null;
             $organizationCreated = null;
-            if ($organizationID == 'NONE') {
+            //Con Organizaciones apagado no se crea ninguna: el alta va a la global, como la del panel (P384 a, H381).
+            $organizationsEnabled = OrganizationsRoutes::enabled();
+            if (!$organizationsEnabled) {
+                unset($parsedBody['organizationID'], $parsedBody['organizationName']);
+                $parsedBody['organization'] = OrganizationMapper::INITIAL_ID_GLOBAL;
+            } elseif ($organizationID == 'NONE') {
                 if (is_string($organizationName) && mb_strlen(trim($organizationName)) > 0) {
 
                     //LLAMADA DIRECTA al alta del módulo (P37). Fabricar una petición y leer su JSON dependía del nombre
@@ -1231,7 +1258,7 @@ class APIController extends AdminPanelController
             }
             //P39: la organización global no es destino de un alta pública; se pide una de verdad.
             $resolvedOrganization = $parsedBody['organization'] ?? null;
-            if (Validator::isInteger($resolvedOrganization) && (int) $resolvedOrganization === OrganizationMapper::INITIAL_ID_GLOBAL) {
+            if ($organizationsEnabled && Validator::isInteger($resolvedOrganization) && (int) $resolvedOrganization === OrganizationMapper::INITIAL_ID_GLOBAL) {
                 $operationName = __(self::LANG_GROUP, 'Creación de usuario');
                 $failedResult = new ResultOperations([
                     new Operation($operationName),
@@ -1248,13 +1275,7 @@ class APIController extends AdminPanelController
             //El tipo puede venir como entero: lo pone el bloque de arriba cuando esta persona crea su organización.
             //Mirando solo `is_string()` se perdía, y quien creaba su organización acababa siendo usuario general.
             $inputUserType = is_int($inputUserType) ? (string) $inputUserType : (is_string($inputUserType) ? trim($inputUserType) : null);
-            $defaultUserType = UsersModel::TYPE_USER_GENERAL;
-            $availableUserTypes = [
-                UsersModel::TYPE_USER_ADMIN_ORG,
-                UsersModel::TYPE_USER_GENERAL,
-            ];
-            $userType = in_array($inputUserType, $availableUserTypes) ? $inputUserType : $defaultUserType;
-            $parsedBody['type'] = (string) $userType;
+            $parsedBody['type'] = (string) static::publicSignupType($inputUserType, $organizationsEnabled);
             $parsedBody['status'] = (string) UsersModel::STATUS_USER_APPROVED_PENDING;
 
             //P39: el -10 solo vale de defecto para los tipos sin organización (UserTypes::requiresOrganization()), y aquí no se admite ninguno

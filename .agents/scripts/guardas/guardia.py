@@ -67,6 +67,10 @@ _LECTURAS = GUARDA.get("forbidden_reads", [])
 if any(not r.endswith("/*") or any(c in r[:-2] for c in "*?[") or r.startswith("~") for r in _LECTURAS):
     ERRORES_CONFIG = list(ERRORES_CONFIG) + ["forbidden_reads: esta guarda solo admite carpetas enteras, `carpeta/*`"]
 SECRETOS = tuple(os.path.join(RAIZ, r[:-2]) for r in _LECTURAS)
+# El NOMBRE de cada carpeta prohibida: un token que lo lleve como componente de ruta bloquea, sea cual sea la carpeta de
+# partida y aunque venga en una asignación (`K=../<carpeta>; ls $K`, el incidente del buzón del 2026-11-30, H552) o en otra
+# copia del proyecto. Una ruta que solo existe en una variable o sale de un archivo no se puede ver aquí.
+NOMBRES_SECRETOS = frozenset(os.path.basename(r[:-2].rstrip("/")) for r in _LECTURAS if r[:-2].strip("/"))
 
 PROHIBIDOS = {
     # Escalada de privilegios.
@@ -115,6 +119,14 @@ def dentro_de(ruta, base):
 def ruta_escribible(ruta):
     absoluta = os.path.realpath(os.path.expanduser(ruta))
     return dentro_de(absoluta, RAIZ) or any((absoluta + os.sep).startswith(p) for p in ESCRIBIBLES_EXTRA)
+
+
+def _nombra_secretos(token):
+    """True si algún componente de ruta del token, o de lo que va tras un `=`, es el nombre de una carpeta prohibida."""
+    for parte in (token, token.split("=", 1)[1] if "=" in token else ""):
+        if parte and any(c in NOMBRES_SECRETOS for c in parte.replace("\\", "/").split("/")):
+            return True
+    return False
 
 
 def _toca_secretos(arg, base):
@@ -886,7 +898,7 @@ def revisar_cliente_bd(cmd, args):
             bloquear(f"'{cmd}': INTO saca el resultado fuera de la consulta: prohibido (ADR 0024).")
 
 
-def revisar_bash(comando):
+def revisar_bash(comando, cwd=None):
     if re.search(r"(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", comando):
         bloquear("descargar y ejecutar un script remoto está prohibido.")
     if REDIRECCION_AL_SISTEMA.search(comando):
@@ -903,10 +915,17 @@ def revisar_bash(comando):
     if re.search(r"\$\(\s*(sudo|su|ssh|scp|sftp|sshpass|rsync|mysql|mariadb|psql|gh)\b", comando):
         bloquear("sustitución de comandos con un comando prohibido.")
 
-    # Directorio desde el que se resuelven las rutas relativas; los `cd` de la misma orden lo mueven.
-    base = os.getcwd() if dentro_de(os.path.realpath(os.getcwd()), RAIZ) else RAIZ
+    # Directorio desde el que se resuelven las rutas relativas; los `cd` de la misma orden lo mueven. Manda el `cwd` de la
+    # sesión que trae la entrada, si llega; si no, el del proceso del hook.
+    if cwd and os.path.isdir(cwd):
+        base = os.path.realpath(cwd)
+    else:
+        base = os.getcwd() if dentro_de(os.path.realpath(os.getcwd()), RAIZ) else RAIZ
     for seg in segmentos(comando):
         partes = tokens(seg)
+        # Antes de descartar las asignaciones: `K=../<prohibida>` deja el segmento vacío y su valor no se vería (H552).
+        if (not partes or os.path.basename(partes[0]) not in ("echo", "printf")) and any(_nombra_secretos(t) for t in seg):
+            bloquear("secure-keys/ guarda claves del producto: un agente no la lee, ni la lista, ni la nombra en una orden (40-salvaguardas.md §7).")
         if not partes:
             continue
         cmd = os.path.basename(partes[0])
@@ -1026,11 +1045,14 @@ def main():
         return 2
     try:
         if herramienta == "Bash":
-            revisar_bash(entrada.get("command", ""))
+            revisar_bash(entrada.get("command", ""), datos.get("cwd"))
         elif herramienta in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
             revisar_escritura(entrada)
     except Bloqueo as b:
         print(f"Bloqueado por la guarda del proyecto: {b}", file=sys.stderr)
+        return 2
+    except Exception as e:  # noqa: BLE001 — un fallo interno no puede dejar pasar la orden: la herramienta solo para con 2.
+        print(f"Bloqueado por la guarda: no pudo revisar la orden ({type(e).__name__}: {e}); se bloquea por prudencia.", file=sys.stderr)
         return 2
     return 0
 

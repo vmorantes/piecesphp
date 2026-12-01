@@ -5,6 +5,7 @@
 //@areas nucleo
 //@areas src/app/classes/PiecesPHP/Mcp/
 
+use API\APIRoutes;
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\AI\AICapabilityRegistry;
@@ -494,6 +495,8 @@ CliActions::make('unit-tests:core/ai-providers', function ($args) {
             && !isset($convertidos[AIProviderRegistry::CONVERTED_MISTRAL]), '12a all() da los convertidos: openai «stored» con su clave y su modelo, groq «file» (lo fija el archivo) con el modelo por omisión, y sin Mistral (sin clave)', implode(', ', array_keys($convertidos)));
         if (!McpRoutes::ENABLE) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m 12b-12e: esta instalación tiene MCP apagado y la capacidad del asistente no está registrada.");
+        } elseif (!APIRoutes::ENABLE_TRANSLATIONS) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 12b-12e: esta instalación tiene API_TRANSLATION_MODULE apagado y la capacidad de traducción no está registrada.");
         } else {
             //La tabla de ANTES, con las reglas de antes (las de resolveChatProvider() y speechProvider() hasta la v10.28.0), sobre
             //los mismos datos; los ids heredados, a su convertido.

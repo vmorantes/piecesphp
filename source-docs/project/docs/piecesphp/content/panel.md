@@ -51,7 +51,7 @@ usa cada una, con un ejemplo que se puede copiar, en «Pantallas de contenido»;
 | Pestañas | `.tabs-controls` + `ui tab` con `[data-tab]` |
 | Un desplegable | `ui dropdown` (con `search` si filtra) |
 | Una fecha | el atributo `calendar-js` en el campo |
-| Avisar del resultado de una acción | `successMessage()`, `warningMessage()`, `infoMessage()`, `errorMessage()`: un *toast* arriba a la derecha (se cambia con `options.position`). **El mensaje se pinta como HTML** (se puede mandar marcado a propósito, también en el `message` de una respuesta que `genericFormHandler` enseña): si el mensaje lleva algo que escribió el usuario, escápalo antes en el servidor (`htmlspecialchars()`) |
+| Avisar del resultado de una acción | `successMessage()`, `warningMessage()`, `infoMessage()`, `errorMessage()`: un *toast* arriba a la derecha (se cambia con `options.position`). **El mensaje admite un marcado básico**: pasa por `sanitizeNoticeHTML()` (`statics/core/js/helpers.js`), que deja `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `code`, `small`, `span` y `a` (con `href` http, https, mailto o relativo; se le añade `rel="noopener noreferrer"`), sin ningún otro atributo, y quita el resto; también en el `message` de una respuesta que `genericFormHandler` enseña. Lo que escribió un usuario, escápalo igual en el servidor (`escape_html()`): una entidad se ve una sola vez. Para pintar un dato en tu propio JS, `.text()` o `textContent`, nunca `.html()` |
 | Un modal | `div.ui.modal` y `$(selector).modal('show')` |
 | Subir y recortar una imagen | `modalImageUploaderForCropperAdminViews()` |
 | Traducir un texto fijo en HTML | el atributo `lang-group="<grupo>"` |

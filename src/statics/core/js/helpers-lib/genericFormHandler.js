@@ -96,7 +96,8 @@ function genericFormHandler(selectorForm = 'form[pcs-generic-handler-js]', optio
 		let validationMessage = element.validationMessage
 		let jElement = $(element)
 		let field = jElement.closest('.field')
-		let nameOnLabel = field.find('label').html()
+		//Texto, no HTML: se pinta con .text() en el aviso del campo.
+		let nameOnLabel = field.find('label').first().text()
 		let parentForm = jElement.closest('form')
 
 		if (field.length == 0) {
@@ -219,14 +220,10 @@ function genericFormHandler(selectorForm = 'form[pcs-generic-handler-js]', optio
 
 			function configIndividualError(messageContainer) {
 
-				const liErrorSelector = `[data-name="${dataID}"]`
-				let liError = messageContainer.find(liErrorSelector)
-				liError.remove()
-
-				messageContainer.find('.list').append(`<li data-name="${dataID}"></li>`)
-				liError = messageContainer.find(liErrorSelector)
-				liError.html(`<strong>${nameOnLabel}</strong>: ${validationMessage}`)
-
+				//Con nodos: el nombre del campo y el mensaje del navegador se pintan como texto.
+				messageContainer.find('.list li').filter((index, item) => item.getAttribute('data-name') === String(dataID)).remove()
+				const liError = $('<li></li>').attr('data-name', dataID)
+				liError.append($('<strong></strong>').text(nameOnLabel), document.createTextNode(`: ${validationMessage}`))
 				messageContainer.find('.list').append(liError)
 
 			}

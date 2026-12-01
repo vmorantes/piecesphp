@@ -27,7 +27,9 @@ Documents.configDocumentForm = function (onSuccess = null, ignoreRedirection = f
 					const reader = new FileReader()
 					reader.readAsDataURL(fileInput)
 					reader.onload = function (e) {
-						previewContainer.html(`<img src="${e.target.result}"/>`)
+						const preview = document.createElement('img')
+						preview.src = String(e.target.result)
+						previewContainer.empty().append(preview)
 					}
 				} else {
 					previewContainer.html('')

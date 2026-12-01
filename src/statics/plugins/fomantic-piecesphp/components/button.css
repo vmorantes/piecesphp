@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Button
+ * # Fomantic-UI 2.0.2 - Button
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -5749,6 +5749,38 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
 }
 .ui.ui.ui.wrapping.buttons:not(.spaced) > .ui.button {
   border-radius: 0;
+}
+
+/* Spaced con gap en vez de márgenes (como hacía fluent, que lo tenía propio): el margen derecho e inferior de 1em lo llevaba
+   también el último botón, y el grupo acababa 14px antes de su borde: a la derecha en escritorio (cabecera de página
+   `right floated spaced buttons` en tinker, glass-ios, material3, fomantic y piecesphp) y, apilado en móvil, cada botón
+   14px más corto (listados de PiecesPHP a 390, 2026-11-27). Con @14px y no @spacedMargin: su 1em sobre el font-size 0 de
+   `.ui.buttons` vale 0 */
+.ui.spaced.buttons {
+  gap: 1rem;
+}
+.ui.spaced.buttons > .ui.button {
+  margin-right: 0;
+  margin-bottom: 0;
+}
+
+/* El clearfix de `.ui.buttons` es un hijo más del flex y el gap también lo separaba del último botón */
+.ui.spaced.buttons::after {
+  display: none;
+}
+
+/* Dos grupos spaced seguidos: separados como sus botones (más el espacio del HTML); sin el margen del último botón
+   quedaban pegados. Margen a la derecha del primero y no a la izquierda del segundo: si este salta de línea, un
+   margin-left lo sangraba 10px (fluent, que lo tenía así) */
+.ui.spaced.buttons:has(+ .ui.spaced.buttons) {
+  margin-right: 0.71428571rem;
+}
+
+/* Desplegable de solo ícono `tertiary`: los temas fijan el ancho del botón desplegable de solo ícono al de un botón normal
+   (1em + 2 × relleno vertical: 38px) y el tertiary, con su relleno de 0,5em, mide 28 de alto: quedaba 38×28 (tarjeta de
+   cita, 2026-11-27). Con ancho automático manda el relleno del tertiary icon, que ya lo deja cuadrado */
+.ui.ui.ui.ui.tertiary.dropdown.icon.button:not(.labeled):not(:has(> .text)) {
+  width: auto;
 }
 
 /* Inactivo con tooltip (pp §3.9 de PiecesPHP, en todos los temas): `.disabled` con aria-disabled="true" (sin el atributo

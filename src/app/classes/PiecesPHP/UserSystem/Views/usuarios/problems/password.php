@@ -63,7 +63,7 @@
     'active' => true,
 ]); ?>
 
-        <div class="form-container" data-system-mail="<?= \PiecesPHP\Core\ConfigHelpers\MailConfig::getValue('user'); ?>">
+        <div class="form-container" data-system-mail="<?= escape_html((string) \PiecesPHP\Core\ConfigHelpers\MailConfig::getValue('user')); ?>">
 
             <div message class="ui large text"></div>
 

@@ -86,7 +86,7 @@ class UsersApprovalHandler extends BaseApprovalHandler
             return $text;
         }
         $organization = $mapper->organization;
-        $organization = $organization !== null ? new OrganizationMapper($organization) : new OrganizationMapper();
+        $organization = OrganizationsRoutes::enabled() && $organization !== null ? new OrganizationMapper($organization) : new OrganizationMapper();
         //Con Organizaciones apagado no hay «independiente»: la global no es una organización a la vista (P384 a).
         $isBaseOrg = OrganizationsRoutes::enabled() && $organization->id !== null && $organization->id == OrganizationMapper::INITIAL_ID_GLOBAL;
         if ($isBaseOrg) {

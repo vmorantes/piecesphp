@@ -156,6 +156,10 @@ class ReportsManageQueries
      */
     public static function getOrganizationsByCountry(): array
     {
+        //Con Organizaciones apagado no hay organizaciones que contar y su tabla no se lee (H381).
+        if (!\Organizations\OrganizationsRoutes::enabled()) {
+            return [];
+        }
 
         $table = OrganizationMapper::TABLE;
         $tableAppovals = SystemApprovalsMapper::TABLE;

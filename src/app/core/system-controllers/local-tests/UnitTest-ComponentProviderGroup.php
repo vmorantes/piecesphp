@@ -56,11 +56,19 @@ CliActions::make('unit-tests:core/component-provider-group', function ($args) {
     $registradosAlEmpezar = array_keys((new \ReflectionProperty(ComponentProvider::class, 'registeredGroups'))->getValue());
     $grupos = array_values(array_diff((new ComponentProvider())->availableGroups(), $registradosAlEmpezar));
     sort($grupos);
-    $check($grupos === ['publications', 'sample'], 'c1 los grupos de Views/ servibles son los directorios con components.php', implode(', ', $grupos) ?: 'ninguno');
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m c1: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el universo esperado lo incluye.");
+    } else {
+        $check($grupos === ['publications', 'sample'], 'c1 los grupos de Views/ servibles son los directorios con components.php', implode(', ', $grupos) ?: 'ninguno');
+    }
     echoTerminal(' ');
 
     echoTerminal('[1] Un grupo que existe sigue sirviendo su plantilla');
     foreach (['publications', 'sample'] as $grupo) {
+        if ($grupo === 'publications' && !\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 1 «publications»: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE).");
+            continue;
+        }
         $cuerpo = $pedir($grupo);
         $check(str_contains($cuerpo, '<components name='), "1 «{$grupo}» responde con su plantilla", mb_substr($cuerpo, 0, 80));
     }
@@ -92,57 +100,61 @@ CliActions::make('unit-tests:core/component-provider-group', function ($args) {
     echoTerminal(' ');
 
     echoTerminal('[4] El bloque público de publicaciones: un tope de slugs y lo que pinta, escapado');
-    $database = (new BaseModel())->getDatabase();
-    $consulta = $database->prepare('SELECT id FROM `' . UsersModel::TABLE . '` WHERE type = ? ORDER BY id LIMIT 1');
-    $consulta->execute([UsersModel::TYPE_USER_ROOT]);
-    $rootID = (int) $consulta->fetchColumn();
-    $idPublicacion = null;
-    $getPrevio = $_GET;
-    try {
-        $lang = (string) get_config('default_lang');
-        $publicacion = new PublicationMapper();
-        $publicacion->baseLang = $lang;
-        foreach (['title' => 'zz-prueba-componentes', 'content' => '<p>zz-prueba-componentes</p>', 'seoDescription' => '', 'publicDate' => new \DateTime(), 'startDate' => null, 'endDate' => null, 'category' => (int) (PublicationCategoryMapper::uncategorizedCategory()->id ?? 0), 'visits' => 0, 'author' => $rootID, 'folder' => str_replace('.', '', uniqid()), 'featured' => PublicationMapper::UNFEATURED, 'mainImage' => 'statics/images/zz-prueba.jpg', 'thumbImage' => 'statics/images/zz-prueba.jpg', 'ogImage' => ''] as $campo => $valor) {
-            $publicacion->setLangData($lang, $campo, $valor);
-        }
-        //Publicada: el bloque solo pinta lo que el público ve (un borrador sin sesión no sale).
-        $publicacion->status = PublicationMapper::ACTIVE;
-        //`save()` exige un usuario en sesión, y el terminal no tiene: se le presta root y se devuelve el que había.
-        $usuarioPrevio = get_config('current_user');
-        $guardadoPrevio = get_config('pcsphp_current_user_stored');
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 4a, 4b, z1: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE).");
+    } else {
+        $database = (new BaseModel())->getDatabase();
+        $consulta = $database->prepare('SELECT id FROM `' . UsersModel::TABLE . '` WHERE type = ? ORDER BY id LIMIT 1');
+        $consulta->execute([UsersModel::TYPE_USER_ROOT]);
+        $rootID = (int) $consulta->fetchColumn();
+        $idPublicacion = null;
+        $getPrevio = $_GET;
         try {
-            set_config('current_user', (object) ['id' => $rootID]);
-            set_config('pcsphp_current_user_stored', null);
-            $publicacion->save();
-        } finally {
-            set_config('current_user', $usuarioPrevio);
-            set_config('pcsphp_current_user_stored', $guardadoPrevio);
-        }
-        $idPublicacion = (int) $publicacion->id;
-        $tablaAprobaciones = \SystemApprovals\Mappers\SystemApprovalsMapper::TABLE;
-        $database->prepare("DELETE FROM `{$tablaAprobaciones}` WHERE referenceTable = ? AND referenceValue = ?")->execute([PublicationMapper::TABLE, (string) $idPublicacion]);
-        $database->prepare("INSERT INTO `{$tablaAprobaciones}` (referenceAlias, referenceValue, referenceTable, referenceDate, createdAt, createdBy, status) VALUES (?, ?, ?, NOW(), NOW(), ?, ?)")
-            ->execute(['zz-prueba-componentes', (string) $idPublicacion, PublicationMapper::TABLE, $rootID, \SystemApprovals\Mappers\SystemApprovalsMapper::STATUS_APPROVED]);
-        //Un preferSlug con comillas y etiquetas: la vista lo pinta en data-slug y lo lleva al href.
-        $database->prepare('UPDATE `' . PublicationMapper::TABLE . '` SET preferSlug = ? WHERE id = ?')->execute(['zz-hj"><b>zz-roto</b>', $idPublicacion]);
+            $lang = (string) get_config('default_lang');
+            $publicacion = new PublicationMapper();
+            $publicacion->baseLang = $lang;
+            foreach (['title' => 'zz-prueba-componentes', 'content' => '<p>zz-prueba-componentes</p>', 'seoDescription' => '', 'publicDate' => new \DateTime(), 'startDate' => null, 'endDate' => null, 'category' => (int) (PublicationCategoryMapper::uncategorizedCategory()->id ?? 0), 'visits' => 0, 'author' => $rootID, 'folder' => str_replace('.', '', uniqid()), 'featured' => PublicationMapper::UNFEATURED, 'mainImage' => 'statics/images/zz-prueba.jpg', 'thumbImage' => 'statics/images/zz-prueba.jpg', 'ogImage' => ''] as $campo => $valor) {
+                $publicacion->setLangData($lang, $campo, $valor);
+            }
+            //Publicada: el bloque solo pinta lo que el público ve (un borrador sin sesión no sale).
+            $publicacion->status = PublicationMapper::ACTIVE;
+            //`save()` exige un usuario en sesión, y el terminal no tiene: se le presta root y se devuelve el que había.
+            $usuarioPrevio = get_config('current_user');
+            $guardadoPrevio = get_config('pcsphp_current_user_stored');
+            try {
+                set_config('current_user', (object) ['id' => $rootID]);
+                set_config('pcsphp_current_user_stored', null);
+                $publicacion->save();
+            } finally {
+                set_config('current_user', $usuarioPrevio);
+                set_config('pcsphp_current_user_stored', $guardadoPrevio);
+            }
+            $idPublicacion = (int) $publicacion->id;
+            $tablaAprobaciones = \SystemApprovals\Mappers\SystemApprovalsMapper::TABLE;
+            $database->prepare("DELETE FROM `{$tablaAprobaciones}` WHERE referenceTable = ? AND referenceValue = ?")->execute([PublicationMapper::TABLE, (string) $idPublicacion]);
+            $database->prepare("INSERT INTO `{$tablaAprobaciones}` (referenceAlias, referenceValue, referenceTable, referenceDate, createdAt, createdBy, status) VALUES (?, ?, ?, NOW(), NOW(), ?, ?)")
+                ->execute(['zz-prueba-componentes', (string) $idPublicacion, PublicationMapper::TABLE, $rootID, \SystemApprovals\Mappers\SystemApprovalsMapper::STATUS_APPROVED]);
+            //Un preferSlug con comillas y etiquetas: la vista lo pinta en data-slug y lo lleva al href.
+            $database->prepare('UPDATE `' . PublicationMapper::TABLE . '` SET preferSlug = ? WHERE id = ?')->execute(['zz-hj"><b>zz-roto</b>', $idPublicacion]);
 
-        //Doce slugs válidos de la misma publicación: cada uno es una consulta, y la vista solo atiende los diez primeros.
-        $_GET['slugs'] = array_map(fn (): string => PublicationMapper::getEncryptIDForSlug($idPublicacion), range(1, 12));
-        $cuerpo = $pedir('publications');
-        $piezas = substr_count($cuerpo, 'name="special-main-item"');
-        $check($piezas === 10, '4a con 12 slugs, la vista pinta 10 piezas: el tope', "piezas: {$piezas}; " . mb_substr($cuerpo, 0, 80));
-        $check(str_contains($cuerpo, 'data-slug="zz-hj&quot;&gt;&lt;b&gt;zz-roto&lt;/b&gt;"') && !str_contains($cuerpo, '<b>zz-roto</b>'), '4b el preferSlug con comillas sale escapado en data-slug y en el href', mb_substr($cuerpo, 0, 200));
-    } finally {
-        $_GET = $getPrevio;
-        if ($idPublicacion !== null) {
-            $database->prepare('DELETE FROM `' . \SystemApprovals\Mappers\SystemApprovalsMapper::TABLE . '` WHERE referenceTable = ? AND referenceValue = ?')->execute([PublicationMapper::TABLE, (string) $idPublicacion]);
-            $database->prepare('DELETE FROM `' . PublicationMapper::TABLE . '` WHERE id = ?')->execute([$idPublicacion]);
+            //Doce slugs válidos de la misma publicación: cada uno es una consulta, y la vista solo atiende los diez primeros.
+            $_GET['slugs'] = array_map(fn (): string => PublicationMapper::getEncryptIDForSlug($idPublicacion), range(1, 12));
+            $cuerpo = $pedir('publications');
+            $piezas = substr_count($cuerpo, 'name="special-main-item"');
+            $check($piezas === 10, '4a con 12 slugs, la vista pinta 10 piezas: el tope', "piezas: {$piezas}; " . mb_substr($cuerpo, 0, 80));
+            $check(str_contains($cuerpo, 'data-slug="zz-hj&quot;&gt;&lt;b&gt;zz-roto&lt;/b&gt;"') && !str_contains($cuerpo, '<b>zz-roto</b>'), '4b el preferSlug con comillas sale escapado en data-slug y en el href', mb_substr($cuerpo, 0, 200));
+        } finally {
+            $_GET = $getPrevio;
+            if ($idPublicacion !== null) {
+                $database->prepare('DELETE FROM `' . \SystemApprovals\Mappers\SystemApprovalsMapper::TABLE . '` WHERE referenceTable = ? AND referenceValue = ?')->execute([PublicationMapper::TABLE, (string) $idPublicacion]);
+                $database->prepare('DELETE FROM `' . PublicationMapper::TABLE . '` WHERE id = ?')->execute([$idPublicacion]);
+            }
+            $quedan = $database->prepare('SELECT COUNT(*) FROM `' . PublicationMapper::TABLE . '` WHERE id = ?');
+            $quedan->execute([(int) $idPublicacion]);
+            $quedanAprobaciones = $database->prepare('SELECT COUNT(*) FROM `' . \SystemApprovals\Mappers\SystemApprovalsMapper::TABLE . '` WHERE referenceTable = ? AND referenceValue = ?');
+            $quedanAprobaciones->execute([PublicationMapper::TABLE, (string) (int) $idPublicacion]);
+            $check($idPublicacion !== null && (int) $quedan->fetchColumn() === 0 && (int) $quedanAprobaciones->fetchColumn() === 0, 'z1 no queda la publicación de la prueba ni su aprobación');
         }
-        $quedan = $database->prepare('SELECT COUNT(*) FROM `' . PublicationMapper::TABLE . '` WHERE id = ?');
-        $quedan->execute([(int) $idPublicacion]);
-        $quedanAprobaciones = $database->prepare('SELECT COUNT(*) FROM `' . \SystemApprovals\Mappers\SystemApprovalsMapper::TABLE . '` WHERE referenceTable = ? AND referenceValue = ?');
-        $quedanAprobaciones->execute([PublicationMapper::TABLE, (string) (int) $idPublicacion]);
-        $check($idPublicacion !== null && (int) $quedan->fetchColumn() === 0 && (int) $quedanAprobaciones->fetchColumn() === 0, 'z1 no queda la publicación de la prueba ni su aprobación');
     }
     echoTerminal(' ');
 

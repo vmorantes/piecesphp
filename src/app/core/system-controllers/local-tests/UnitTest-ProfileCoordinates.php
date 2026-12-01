@@ -121,20 +121,25 @@ CliActions::make('unit-tests:core/profile-coordinates', function ($args) {
     try {
         //──── [p] La persona ─────────────────────────────────────────────────────────────────
         echoTerminal('[p] El perfil propio de una persona');
-        $persona = $crearUsuario('persona', UsersModel::TYPE_USER_GENERAL, OrganizationMapper::INITIAL_ID_GLOBAL);
-        $guardado = $pedir($camino(MyProfileController::routeName('actions-save-profile', [], true)), UserSessions::issueToken($persona), [
-            'jobPosition' => "{$prefijo}-cargo",
-            'nationality' => 'Colombiana',
-            'country' => (string) $lugar['country'],
-            'city' => (string) $lugar['city'],
-            'latitude' => (string) $latitud,
-            'longitude' => (string) $longitud,
-        ]);
-        $respuesta = json_decode($guardado['body'], true);
-        $check($guardado['status'] === 200 && is_array($respuesta) && ($respuesta['success'] ?? false) === true, 'p1 CANARIO: el formulario guarda', "HTTP {$guardado['status']} · " . mb_substr($guardado['body'], 0, 200));
-        $perfil = UserProfileMapper::getProfile($persona);
-        $leidas = $perfil !== null ? [(float) $perfil->latitude, (float) $perfil->longitude] : null;
-        $check($leidas === [$latitud, $longitud], 'p2 la latitud y la longitud se leen de la base idénticas', (string) json_encode($leidas));
+        $sinPerfil = \Terminal\ConfigConditions::unmet('general-profile');
+        if ($sinPerfil !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m p1 y p2: {$sinPerfil}.");
+        } else {
+            $persona = $crearUsuario('persona', UsersModel::TYPE_USER_GENERAL, OrganizationMapper::INITIAL_ID_GLOBAL);
+            $guardado = $pedir($camino(MyProfileController::routeName('actions-save-profile', [], true)), UserSessions::issueToken($persona), [
+                'jobPosition' => "{$prefijo}-cargo",
+                'nationality' => 'Colombiana',
+                'country' => (string) $lugar['country'],
+                'city' => (string) $lugar['city'],
+                'latitude' => (string) $latitud,
+                'longitude' => (string) $longitud,
+            ]);
+            $respuesta = json_decode($guardado['body'], true);
+            $check($guardado['status'] === 200 && is_array($respuesta) && ($respuesta['success'] ?? false) === true, 'p1 CANARIO: el formulario guarda', "HTTP {$guardado['status']} · " . mb_substr($guardado['body'], 0, 200));
+            $perfil = UserProfileMapper::getProfile($persona);
+            $leidas = $perfil !== null ? [(float) $perfil->latitude, (float) $perfil->longitude] : null;
+            $check($leidas === [$latitud, $longitud], 'p2 la latitud y la longitud se leen de la base idénticas', (string) json_encode($leidas));
+        }
 
         //──── [o] La organización ────────────────────────────────────────────────────────────
         echoTerminal('[o] El perfil propio de una organización, por su encargado');

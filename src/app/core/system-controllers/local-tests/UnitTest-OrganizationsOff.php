@@ -210,7 +210,12 @@ CliActions::make('unit-tests:core/organizations-off', function ($args) {
         $check($canEdit->invoke(null, $encargadoGeneral, $miembroC, null, null) === false, '3b ENCENDIDO: no edita a uno de otra');
         $check($canEdit->invoke(null, $encargadoGeneral, $miembroB, $orgC, $estado) === false, '3c ENCENDIDO: no mueve a uno de la suya a otra');
         $check($canEdit->invoke(null, $actorGlobal, $sinOrganizacion, null, null) === false && $canEdit->invoke(null, $actorGlobal, $deLaGlobal, null, null) === true, '3d ENCENDIDO: desde la global, edita a uno de la global y no a uno sin organización (como antes)');
-        $check($canCreate->invoke(null, $encargadoGeneral, UsersModel::TYPE_USER_GENERAL, $orgB, $estado) === true && $canCreate->invoke(null, $encargadoGeneral, UsersModel::TYPE_USER_GENERAL, $orgC, $estado) === false, '3e ENCENDIDO: da de alta en su organización y no en otra');
+        $generalSinOrganizacion = \Terminal\ConfigConditions::unmet('general-organization');
+        if ($generalSinOrganizacion !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 3e: {$generalSinOrganizacion}.");
+        } else {
+            $check($canCreate->invoke(null, $encargadoGeneral, UsersModel::TYPE_USER_GENERAL, $orgB, $estado) === true && $canCreate->invoke(null, $encargadoGeneral, UsersModel::TYPE_USER_GENERAL, $orgC, $estado) === false, '3e ENCENDIDO: da de alta en su organización y no en otra');
+        }
         $check($filtraPorOrganizacion($encargadoGeneral) === true, '3f ENCENDIDO: su listado se filtra por su organización');
 
         OrganizationsRoutes::swapEnabledForTesting(false);
@@ -338,136 +343,142 @@ CliActions::make('unit-tests:core/organizations-off', function ($args) {
         //──── 8. Publicaciones ────────────────────────────────────────────────────────────────
         echoTerminal('');
         echoTerminal('[8] Publicaciones: con el módulo apagado la organización no acota listados, edición ni vista previa');
-        $database = (new BaseModel())->getDatabase();
-        $categoria = $database->query('SELECT id FROM `' . PublicationCategoryMapper::TABLE . '` ORDER BY id LIMIT 1')->fetchColumn();
-        $orgE = $crearOrganizacion('e');
-        $orgF = $crearOrganizacion('f');
         $rootSinOrganizacion = $crearUsuario('root-pub', UsersModel::TYPE_USER_ROOT, null);
-        $editorE = $crearUsuario('editor-e', UsersModel::TYPE_USER_COMUNICACIONES, $orgE);
-        $encargadoE = $crearUsuario('encargado-e', UsersModel::TYPE_USER_COMUNICACIONES, $orgE);
-        $autorE = $crearUsuario('autor-e', UsersModel::TYPE_USER_INSTITUCIONAL, $orgE);
-        $editorF = $crearUsuario('editor-f', UsersModel::TYPE_USER_INSTITUCIONAL, $orgF);
-        $ponerEncargado($orgE, (int) $encargadoE->id);
-        $sembrar = function (string $sufijo, UsersModel $creador, int $estado) use ($database, $categoria, $prefijo, &$publicaciones): int {
-            $ahora = date('Y-m-d H:i:s');
-            $database->prepare('INSERT INTO `' . PublicationMapper::TABLE . '` (title, content, seoDescription, author, category, mainImage, thumbImage, ogImage, folder, visits, publicDate, createdAt, createdBy, status, featured, meta)'
-                . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?)')
-                ->execute(["{$prefijo}-pub-{$sufijo}", 'zz-', 'zz-', (int) $creador->id, (int) $categoria, '', '', '', "{$prefijo}-pub-{$sufijo}", $ahora, $ahora, (int) $creador->id, $estado, json_encode(['baseLang' => 'es', 'langData' => new \stdClass])]);
-            $publicaciones[$sufijo] = (int) $database->lastInsertId();
-            return $publicaciones[$sufijo];
-        };
-        $pubRoot = $sembrar('root', $rootSinOrganizacion, PublicationMapper::ACTIVE);
-        $pubRootBorrador = $sembrar('root-borrador', $rootSinOrganizacion, PublicationMapper::DRAFT);
-        $pubE = $sembrar('e', $autorE, PublicationMapper::ACTIVE);
-        $pubEBorrador = $sembrar('e-borrador', $autorE, PublicationMapper::DRAFT);
-        $pubF = $sembrar('f', $editorF, PublicationMapper::ACTIVE);
-        $pubFBorrador = $sembrar('f-borrador', $editorF, PublicationMapper::DRAFT);
-        //El listado público solo enseña lo aprobado: init() les crea su fila y se aprueban aquí.
-        SystemApprovalManager::init();
-        foreach ($publicaciones as $idPublicacion) {
-            $database->prepare('UPDATE `' . SystemApprovalsMapper::TABLE . '` SET status = ? WHERE referenceTable = ? AND referenceValue = ?')->execute([SystemApprovalsMapper::STATUS_APPROVED, PublicationMapper::TABLE, (string) $idPublicacion]);
-        }
-        $check($categoria !== false && $pubFBorrador > 0, '8.0 CANARIO: hay categoría y las seis publicaciones existen');
-
-        //La vista previa, en memoria: quien pide, con sus tres datos.
-        $paquete = function (UsersModel $u): UserDataPackage {
-            $clase = new \ReflectionClass(UserDataPackage::class);
-            $p = $clase->newInstanceWithoutConstructor();
-            foreach (['id' => (int) $u->id, 'type' => (int) $u->type, 'organization' => $u->organization !== null ? (int) $u->organization : null] as $propiedad => $valor) {
-                $clase->getProperty($propiedad)->setValue($p, $valor);
+        //La sección entera usa Publicaciones y los tipos 3 y 4; root-pub se crea fuera porque [12] lo usa.
+        $sinPublicaciones = !\Publications\PublicationsRoutes::ENABLE ? 'esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE)' : (\Terminal\ConfigConditions::unmet('type:' . UsersModel::TYPE_USER_INSTITUCIONAL) ?? \Terminal\ConfigConditions::unmet('type:' . UsersModel::TYPE_USER_COMUNICACIONES));
+        if ($sinPublicaciones !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m [8]: {$sinPublicaciones}.");
+        } else {
+            $database = (new BaseModel())->getDatabase();
+            $categoria = $database->query('SELECT id FROM `' . PublicationCategoryMapper::TABLE . '` ORDER BY id LIMIT 1')->fetchColumn();
+            $orgE = $crearOrganizacion('e');
+            $orgF = $crearOrganizacion('f');
+            $editorE = $crearUsuario('editor-e', UsersModel::TYPE_USER_COMUNICACIONES, $orgE);
+            $encargadoE = $crearUsuario('encargado-e', UsersModel::TYPE_USER_COMUNICACIONES, $orgE);
+            $autorE = $crearUsuario('autor-e', UsersModel::TYPE_USER_INSTITUCIONAL, $orgE);
+            $editorF = $crearUsuario('editor-f', UsersModel::TYPE_USER_INSTITUCIONAL, $orgF);
+            $ponerEncargado($orgE, (int) $encargadoE->id);
+            $sembrar = function (string $sufijo, UsersModel $creador, int $estado) use ($database, $categoria, $prefijo, &$publicaciones): int {
+                $ahora = date('Y-m-d H:i:s');
+                $database->prepare('INSERT INTO `' . PublicationMapper::TABLE . '` (title, content, seoDescription, author, category, mainImage, thumbImage, ogImage, folder, visits, publicDate, createdAt, createdBy, status, featured, meta)'
+                    . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?)')
+                    ->execute(["{$prefijo}-pub-{$sufijo}", 'zz-', 'zz-', (int) $creador->id, (int) $categoria, '', '', '', "{$prefijo}-pub-{$sufijo}", $ahora, $ahora, (int) $creador->id, $estado, json_encode(['baseLang' => 'es', 'langData' => new \stdClass])]);
+                $publicaciones[$sufijo] = (int) $database->lastInsertId();
+                return $publicaciones[$sufijo];
+            };
+            $pubRoot = $sembrar('root', $rootSinOrganizacion, PublicationMapper::ACTIVE);
+            $pubRootBorrador = $sembrar('root-borrador', $rootSinOrganizacion, PublicationMapper::DRAFT);
+            $pubE = $sembrar('e', $autorE, PublicationMapper::ACTIVE);
+            $pubEBorrador = $sembrar('e-borrador', $autorE, PublicationMapper::DRAFT);
+            $pubF = $sembrar('f', $editorF, PublicationMapper::ACTIVE);
+            $pubFBorrador = $sembrar('f-borrador', $editorF, PublicationMapper::DRAFT);
+            //El listado público solo enseña lo aprobado: init() les crea su fila y se aprueban aquí.
+            SystemApprovalManager::init();
+            foreach ($publicaciones as $idPublicacion) {
+                $database->prepare('UPDATE `' . SystemApprovalsMapper::TABLE . '` SET status = ? WHERE referenceTable = ? AND referenceValue = ?')->execute([SystemApprovalsMapper::STATUS_APPROVED, PublicationMapper::TABLE, (string) $idPublicacion]);
             }
-            return $p;
-        };
-        $previa = fn (int $pub, UsersModel $u): bool => PublicationMapper::canBePreviewedBy(new PublicationMapper($pub), $paquete($u));
-        $sinBorradores = $crearUsuario('general-pub', UsersModel::TYPE_USER_GENERAL, $orgE);
-        OrganizationsRoutes::swapEnabledForTesting(true);
-        $check($previa($pubEBorrador, $editorE) && !$previa($pubRootBorrador, $editorE) && !$previa($pubFBorrador, $editorE), '8a ENCENDIDO: vista previa del borrador de su organización sí; del de root (sin organización) y de otra, no');
-        OrganizationsRoutes::swapEnabledForTesting(false);
-        $check($previa($pubRootBorrador, $editorE) && $previa($pubFBorrador, $editorE), '8b APAGADO: con permiso de borradores ve el de root y el de otra organización');
-        $check(!$previa($pubFBorrador, $sinBorradores) && !$previa($pubEBorrador, $sinBorradores), '8c APAGADO: RECHAZO: sin permiso de borradores, ninguno, ni el de su organización');
-        OrganizationsRoutes::swapEnabledForTesting(null);
+            $check($categoria !== false && $pubFBorrador > 0, '8.0 CANARIO: hay categoría y las seis publicaciones existen');
 
-        //La edición, en memoria: allowedRoute() mira al usuario actual, que se pone y se devuelve.
-        $usuarioAntes = get_config('current_user');
-        $guardadoAntes = get_config('pcsphp_current_user_stored');
-        $puedeEditar = function (UsersModel $u, int $pub): bool {
-            set_config('current_user', (object) ['id' => (int) $u->id]);
-            set_config('pcsphp_current_user_stored', null);
-            getLoggedFrameworkUser(true);
-            return PublicationsController::allowedRoute('forms-edit', ['id' => $pub]);
-        };
-        try {
+            //La vista previa, en memoria: quien pide, con sus tres datos.
+            $paquete = function (UsersModel $u): UserDataPackage {
+                $clase = new \ReflectionClass(UserDataPackage::class);
+                $p = $clase->newInstanceWithoutConstructor();
+                foreach (['id' => (int) $u->id, 'type' => (int) $u->type, 'organization' => $u->organization !== null ? (int) $u->organization : null] as $propiedad => $valor) {
+                    $clase->getProperty($propiedad)->setValue($p, $valor);
+                }
+                return $p;
+            };
+            $previa = fn (int $pub, UsersModel $u): bool => PublicationMapper::canBePreviewedBy(new PublicationMapper($pub), $paquete($u));
+            $sinBorradores = $crearUsuario('general-pub', UsersModel::TYPE_USER_GENERAL, $orgE);
             OrganizationsRoutes::swapEnabledForTesting(true);
-            $check($puedeEditar($encargadoE, $pubE) === true && $puedeEditar($editorE, $pubE) === false, '8d ENCENDIDO: el encargado edita la de su organización que no creó; otro editor de ella, no');
+            $check($previa($pubEBorrador, $editorE) && !$previa($pubRootBorrador, $editorE) && !$previa($pubFBorrador, $editorE), '8a ENCENDIDO: vista previa del borrador de su organización sí; del de root (sin organización) y de otra, no');
             OrganizationsRoutes::swapEnabledForTesting(false);
-            $check($puedeEditar($encargadoE, $pubE) === false, '8e APAGADO: ser encargado no le deja editar una ajena que no creó ni firma');
-            $check($puedeEditar($autorE, $pubE) === true, '8f APAGADO: su creador sí la edita');
-            OrganizationsRoutes::swapEnabledForTesting(true);
-            //Documentos y Formularios siguen exigiendo el tipo; Publicaciones no (su encargado puede ser de cualquier tipo).
-            set_config('current_user', (object) ['id' => (int) $encargadoE->id]);
-            set_config('pcsphp_current_user_stored', null);
-            $paqueteEncargadoE = getLoggedFrameworkUser(true);
-            $check($paqueteEncargadoE !== null && OrganizationAdministration::administersCreatorOf($autorE->id, $paqueteEncargadoE) === false && OrganizationAdministration::administersCreatorOf($autorE->id, $paqueteEncargadoE, false) === true,
-                '8k ENCENDIDO: con el tipo exigido (Documentos, Formularios) un encargado de comunicaciones no administra; sin exigirlo (Publicaciones), sí');
-            $puedeBorrarE = (function () use ($encargadoE, $pubE): bool {
-                set_config('current_user', (object) ['id' => (int) $encargadoE->id]);
+            $check($previa($pubRootBorrador, $editorE) && $previa($pubFBorrador, $editorE), '8b APAGADO: con permiso de borradores ve el de root y el de otra organización');
+            $check(!$previa($pubFBorrador, $sinBorradores) && !$previa($pubEBorrador, $sinBorradores), '8c APAGADO: RECHAZO: sin permiso de borradores, ninguno, ni el de su organización');
+            OrganizationsRoutes::swapEnabledForTesting(null);
+
+            //La edición, en memoria: allowedRoute() mira al usuario actual, que se pone y se devuelve.
+            $usuarioAntes = get_config('current_user');
+            $guardadoAntes = get_config('pcsphp_current_user_stored');
+            $puedeEditar = function (UsersModel $u, int $pub): bool {
+                set_config('current_user', (object) ['id' => (int) $u->id]);
                 set_config('pcsphp_current_user_stored', null);
                 getLoggedFrameworkUser(true);
-                return PublicationsController::allowedRoute('actions-delete', ['id' => $pubE]);
-            })();
-            $check($puedeBorrarE === true, '8k.1 CANARIO: ENCENDIDO, el encargado de su organización SÍ borra la de ella que no creó');
-            //La organización general no cuenta: su administrador no edita ni borra lo de sus usuarios. Se repone la fila entera.
-            $tablaOrganizaciones = OrganizationMapper::TABLE;
-            $filaGeneral = $database->query("SELECT * FROM `{$tablaOrganizaciones}` WHERE id = " . OrganizationMapper::INITIAL_ID_GLOBAL)->fetch(\PDO::FETCH_ASSOC);
-            if ($check(is_array($filaGeneral), '8l.0 CANARIO: existe la organización general') && is_array($filaGeneral)) {
-                $encargadoGeneralOrg = $crearUsuario('encargado-org-general', UsersModel::TYPE_USER_COMUNICACIONES, OrganizationMapper::INITIAL_ID_GLOBAL);
-                $autorGeneralOrg = $crearUsuario('autor-org-general', UsersModel::TYPE_USER_INSTITUCIONAL, OrganizationMapper::INITIAL_ID_GLOBAL);
-                $pubG = $sembrar('g', $autorGeneralOrg, PublicationMapper::ACTIVE);
-                try {
-                    $ponerEncargado(OrganizationMapper::INITIAL_ID_GLOBAL, (int) $encargadoGeneralOrg->id);
-                    $puedeBorrarG = (function () use ($encargadoGeneralOrg, $pubG): bool {
-                        set_config('current_user', (object) ['id' => (int) $encargadoGeneralOrg->id]);
-                        set_config('pcsphp_current_user_stored', null);
-                        getLoggedFrameworkUser(true);
-                        return PublicationsController::allowedRoute('actions-delete', ['id' => $pubG]);
-                    })();
-                    $check($puedeEditar($encargadoGeneralOrg, $pubG) === false && $puedeBorrarG === false, '8l ENCENDIDO: el administrador de la organización general no edita ni borra la publicación de un usuario de ella');
-                } finally {
-                    $columnas = array_keys($filaGeneral);
-                    $database->prepare("UPDATE `{$tablaOrganizaciones}` SET " . implode(', ', array_map(fn (string $c): string => "`{$c}` = ?", $columnas)) . ' WHERE id = ?')
-                        ->execute([...array_values($filaGeneral), OrganizationMapper::INITIAL_ID_GLOBAL]);
-                    $filaGeneralDespues = $database->query("SELECT * FROM `{$tablaOrganizaciones}` WHERE id = " . OrganizationMapper::INITIAL_ID_GLOBAL)->fetch(\PDO::FETCH_ASSOC);
-                    $check($filaGeneralDespues === $filaGeneral, '8l.1 la fila de la organización general queda como estaba');
+                return PublicationsController::allowedRoute('forms-edit', ['id' => $pub]);
+            };
+            try {
+                OrganizationsRoutes::swapEnabledForTesting(true);
+                $check($puedeEditar($encargadoE, $pubE) === true && $puedeEditar($editorE, $pubE) === false, '8d ENCENDIDO: el encargado edita la de su organización que no creó; otro editor de ella, no');
+                OrganizationsRoutes::swapEnabledForTesting(false);
+                $check($puedeEditar($encargadoE, $pubE) === false, '8e APAGADO: ser encargado no le deja editar una ajena que no creó ni firma');
+                $check($puedeEditar($autorE, $pubE) === true, '8f APAGADO: su creador sí la edita');
+                OrganizationsRoutes::swapEnabledForTesting(true);
+                //Documentos y Formularios siguen exigiendo el tipo; Publicaciones no (su encargado puede ser de cualquier tipo).
+                set_config('current_user', (object) ['id' => (int) $encargadoE->id]);
+                set_config('pcsphp_current_user_stored', null);
+                $paqueteEncargadoE = getLoggedFrameworkUser(true);
+                $check($paqueteEncargadoE !== null && OrganizationAdministration::administersCreatorOf($autorE->id, $paqueteEncargadoE) === false && OrganizationAdministration::administersCreatorOf($autorE->id, $paqueteEncargadoE, false) === true,
+                    '8k ENCENDIDO: con el tipo exigido (Documentos, Formularios) un encargado de comunicaciones no administra; sin exigirlo (Publicaciones), sí');
+                $puedeBorrarE = (function () use ($encargadoE, $pubE): bool {
+                    set_config('current_user', (object) ['id' => (int) $encargadoE->id]);
+                    set_config('pcsphp_current_user_stored', null);
+                    getLoggedFrameworkUser(true);
+                    return PublicationsController::allowedRoute('actions-delete', ['id' => $pubE]);
+                })();
+                $check($puedeBorrarE === true, '8k.1 CANARIO: ENCENDIDO, el encargado de su organización SÍ borra la de ella que no creó');
+                //La organización general no cuenta: su administrador no edita ni borra lo de sus usuarios. Se repone la fila entera.
+                $tablaOrganizaciones = OrganizationMapper::TABLE;
+                $filaGeneral = $database->query("SELECT * FROM `{$tablaOrganizaciones}` WHERE id = " . OrganizationMapper::INITIAL_ID_GLOBAL)->fetch(\PDO::FETCH_ASSOC);
+                if ($check(is_array($filaGeneral), '8l.0 CANARIO: existe la organización general') && is_array($filaGeneral)) {
+                    $encargadoGeneralOrg = $crearUsuario('encargado-org-general', UsersModel::TYPE_USER_COMUNICACIONES, OrganizationMapper::INITIAL_ID_GLOBAL);
+                    $autorGeneralOrg = $crearUsuario('autor-org-general', UsersModel::TYPE_USER_INSTITUCIONAL, OrganizationMapper::INITIAL_ID_GLOBAL);
+                    $pubG = $sembrar('g', $autorGeneralOrg, PublicationMapper::ACTIVE);
+                    try {
+                        $ponerEncargado(OrganizationMapper::INITIAL_ID_GLOBAL, (int) $encargadoGeneralOrg->id);
+                        $puedeBorrarG = (function () use ($encargadoGeneralOrg, $pubG): bool {
+                            set_config('current_user', (object) ['id' => (int) $encargadoGeneralOrg->id]);
+                            set_config('pcsphp_current_user_stored', null);
+                            getLoggedFrameworkUser(true);
+                            return PublicationsController::allowedRoute('actions-delete', ['id' => $pubG]);
+                        })();
+                        $check($puedeEditar($encargadoGeneralOrg, $pubG) === false && $puedeBorrarG === false, '8l ENCENDIDO: el administrador de la organización general no edita ni borra la publicación de un usuario de ella');
+                    } finally {
+                        $columnas = array_keys($filaGeneral);
+                        $database->prepare("UPDATE `{$tablaOrganizaciones}` SET " . implode(', ', array_map(fn (string $c): string => "`{$c}` = ?", $columnas)) . ' WHERE id = ?')
+                            ->execute([...array_values($filaGeneral), OrganizationMapper::INITIAL_ID_GLOBAL]);
+                        $filaGeneralDespues = $database->query("SELECT * FROM `{$tablaOrganizaciones}` WHERE id = " . OrganizationMapper::INITIAL_ID_GLOBAL)->fetch(\PDO::FETCH_ASSOC);
+                        $check($filaGeneralDespues === $filaGeneral, '8l.1 la fila de la organización general queda como estaba');
+                    }
                 }
+            } finally {
+                OrganizationsRoutes::swapEnabledForTesting(null);
+                set_config('current_user', $usuarioAntes);
+                set_config('pcsphp_current_user_stored', $guardadoAntes);
             }
-        } finally {
-            OrganizationsRoutes::swapEnabledForTesting(null);
-            set_config('current_user', $usuarioAntes);
-            set_config('pcsphp_current_user_stored', $guardadoAntes);
-        }
-        $codigoPublicaciones = $code('app/classes/Publications/Controllers/PublicationsController.php');
-        $check(str_contains($codigoPublicaciones, 'if (!in_array($currentUserType, PublicationMapper::CAN_VIEW_ALL)) { if (!OrganizationsRoutes::enabled()) {')
-            && str_contains($codigoPublicaciones, '$organizationScope = $currentUser !== null && OrganizationsRoutes::enabled() && !in_array(')
-            && substr_count($codigoPublicaciones, '$allowByOrg = OrganizationAdministration::administersCreatorOf($publication->createdBy, $currentUser, false);') === 2, '8g el listado del panel, el público con no activas y la edición miran el interruptor (la edición, por OrganizationAdministration)');
+            $codigoPublicaciones = $code('app/classes/Publications/Controllers/PublicationsController.php');
+            $check(str_contains($codigoPublicaciones, 'if (!in_array($currentUserType, PublicationMapper::CAN_VIEW_ALL)) { if (!OrganizationsRoutes::enabled()) {')
+                && str_contains($codigoPublicaciones, '$organizationScope = $currentUser !== null && OrganizationsRoutes::enabled() && !in_array(')
+                && substr_count($codigoPublicaciones, '$allowByOrg = OrganizationAdministration::administersCreatorOf($publication->createdBy, $currentUser, false);') === 2, '8g el listado del panel, el público con no activas y la edición miran el interruptor (la edición, por OrganizationAdministration)');
 
-        if ($base === '') {
-            echoTerminal("   \e[33m[OMITIDA]\e[39m por HTTP: no hay base.");
-        } else {
-            $tokenEditor = UserSessions::issueToken((int) $editorE->id);
-            $tokenEncargadoE = UserSessions::issueToken((int) $encargadoE->id);
-            $panel = $pedir($camino(PublicationsController::routeName('datatables', [], true)) . '?draw=1&start=0&length=100&search[value]=' . rawurlencode($prefijo), $tokenEditor);
-            $publico = $pedir($camino(PublicationsController::routeName('ajax-all', [], true)) . '?page=1&per_page=100&status=ANY&title=' . rawurlencode($prefijo), $tokenEditor);
-            $editar = $pedir($camino(PublicationsController::routeName('forms-edit', ['id' => $pubE], true)), $tokenEncargadoE);
-            $ve = fn (array $r, string $sufijo): bool => preg_match('/' . preg_quote("{$prefijo}-pub-{$sufijo}", '/') . '(?![a-z-])/', $r['body']) === 1;
-            $vistas = fn (array $r): string => implode(',', array_filter(['root', 'root-borrador', 'e', 'e-borrador', 'f', 'f-borrador'], fn (string $sufijo): bool => $ve($r, $sufijo)));
-            if (OrganizationsRoutes::ENABLE) {
-                $check($panel['status'] === 200 && $ve($panel, 'e') && !$ve($panel, 'root') && !$ve($panel, 'f'), '8h ENCENDIDO: en el panel ve la de su organización y no la de root ni la de otra', "HTTP {$panel['status']}: " . $vistas($panel));
-                $check($publico['status'] === 200 && $ve($publico, 'e-borrador') && !$ve($publico, 'root-borrador') && !$ve($publico, 'f-borrador'), '8i ENCENDIDO: con no activas, el borrador de su organización sí y los otros no', "HTTP {$publico['status']}: " . $vistas($publico) . ' ' . mb_substr($publico['body'], 0, 200));
-                $check($editar['status'] === 200, '8j ENCENDIDO: el encargado abre la edición de la de su organización', "HTTP {$editar['status']}");
+            if ($base === '') {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m por HTTP: no hay base.");
             } else {
-                $check($panel['status'] === 200 && $ve($panel, 'e') && $ve($panel, 'root') && $ve($panel, 'f'), '8h APAGADO: en el panel ve también la de root y la de otra organización', "HTTP {$panel['status']}: " . $vistas($panel));
-                $check($publico['status'] === 200 && $ve($publico, 'e-borrador') && $ve($publico, 'root-borrador') && $ve($publico, 'f-borrador'), '8i APAGADO: con no activas, sin acotar por organización', "HTTP {$publico['status']}: " . $vistas($publico));
-                $check($editar['status'] === 403, '8j APAGADO: el encargado no abre la edición de una ajena', "HTTP {$editar['status']}");
+                $tokenEditor = UserSessions::issueToken((int) $editorE->id);
+                $tokenEncargadoE = UserSessions::issueToken((int) $encargadoE->id);
+                $panel = $pedir($camino(PublicationsController::routeName('datatables', [], true)) . '?draw=1&start=0&length=100&search[value]=' . rawurlencode($prefijo), $tokenEditor);
+                $publico = $pedir($camino(PublicationsController::routeName('ajax-all', [], true)) . '?page=1&per_page=100&status=ANY&title=' . rawurlencode($prefijo), $tokenEditor);
+                $editar = $pedir($camino(PublicationsController::routeName('forms-edit', ['id' => $pubE], true)), $tokenEncargadoE);
+                $ve = fn (array $r, string $sufijo): bool => preg_match('/' . preg_quote("{$prefijo}-pub-{$sufijo}", '/') . '(?![a-z-])/', $r['body']) === 1;
+                $vistas = fn (array $r): string => implode(',', array_filter(['root', 'root-borrador', 'e', 'e-borrador', 'f', 'f-borrador'], fn (string $sufijo): bool => $ve($r, $sufijo)));
+                if (OrganizationsRoutes::ENABLE) {
+                    $check($panel['status'] === 200 && $ve($panel, 'e') && !$ve($panel, 'root') && !$ve($panel, 'f'), '8h ENCENDIDO: en el panel ve la de su organización y no la de root ni la de otra', "HTTP {$panel['status']}: " . $vistas($panel));
+                    $check($publico['status'] === 200 && $ve($publico, 'e-borrador') && !$ve($publico, 'root-borrador') && !$ve($publico, 'f-borrador'), '8i ENCENDIDO: con no activas, el borrador de su organización sí y los otros no', "HTTP {$publico['status']}: " . $vistas($publico) . ' ' . mb_substr($publico['body'], 0, 200));
+                    $check($editar['status'] === 200, '8j ENCENDIDO: el encargado abre la edición de la de su organización', "HTTP {$editar['status']}");
+                } else {
+                    $check($panel['status'] === 200 && $ve($panel, 'e') && $ve($panel, 'root') && $ve($panel, 'f'), '8h APAGADO: en el panel ve también la de root y la de otra organización', "HTTP {$panel['status']}: " . $vistas($panel));
+                    $check($publico['status'] === 200 && $ve($publico, 'e-borrador') && $ve($publico, 'root-borrador') && $ve($publico, 'f-borrador'), '8i APAGADO: con no activas, sin acotar por organización', "HTTP {$publico['status']}: " . $vistas($publico));
+                    $check($editar['status'] === 403, '8j APAGADO: el encargado no abre la edición de una ajena', "HTTP {$editar['status']}");
+                }
             }
         }
 
@@ -501,7 +512,9 @@ CliActions::make('unit-tests:core/organizations-off', function ($args) {
             $alta('alta-sin-campo', []);
             $altaConH = $porNombre('alta-con-h');
             $altaSinCampo = $porNombre('alta-sin-campo');
-            if (OrganizationsRoutes::ENABLE) {
+            if (OrganizationsRoutes::ENABLE && $generalSinOrganizacion !== null) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m 9a-9d ENCENDIDO: {$generalSinOrganizacion}.");
+            } elseif (OrganizationsRoutes::ENABLE) {
                 $check(is_array($conOtra) && $trasOtra === $orgH, '9a ENCENDIDO: editar con otra organización la cambia (como antes)', var_export($trasOtra, true));
                 $check($trasSinCampo === $orgH && $nombreTrasSinCampo !== 'ZzSinCampo', '9b ENCENDIDO: editar sin el campo no guarda: la organización es obligatoria', var_export($trasSinCampo, true) . " · {$nombreTrasSinCampo}");
                 $check($altaConH !== null && $altaConH->organization !== null && (int) $altaConH->organization === $orgH, '9c ENCENDIDO: el alta queda en la organización pedida');

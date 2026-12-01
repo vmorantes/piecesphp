@@ -386,6 +386,12 @@ BASH_BLOQUEA = [
     si(f"cat {RAIZ}/secure-keys/cronjob", SECRETOS),
     si("cd secure-keys && cat cronjob", SECRETOS),
     si("ls secure-keys", SECRETOS),
+    # H552, el incidente del buzón (2026-11-30): la ruta en una asignación, y la forma literal que escapó.
+    si("K=../secure-keys; ls $K", SECRETOS),
+    si("K=secure-keys ls $K", SECRETOS),
+    si("cd /var/www/html/STC/save-children-platform/platform/src && K=../secure-keys; chgrp www-data $K && chmod 2770 $K && ls -ld $K", SECRETOS),
+    si("ls ../piecesphp-dist/secure-keys", SECRETOS),
+    si("bash -c 'ls ../secure-keys'", SECRETOS),
     si("grep -r clave secure-keys", SECRETOS),
     si("cp secure-keys/cronjob /tmp/x", SECRETOS),
     "echo x > /etc/apache2/sites-enabled/x.conf",
@@ -686,9 +692,38 @@ def fallo_cerrado():
     return fallos, 13
 
 
+def con_cwd():
+    """
+    Las órdenes con el `cwd` de la sesión en la entrada. Con el bloqueo por NOMBRE de la carpeta prohibida (H552), los 3
+    primeros ya no dependen del `cwd`: quedan como regresión. El 4.º es el control de falso positivo. Y una orden que
+    revienta la guarda (un NUL) tiene que bloquear (2), no salir con un error que la herramienta no trata como bloqueo.
+    """
+    if not SECRETOS[1] or not os.path.isdir(os.path.join(RAIZ, "src")):
+        return [], 0
+    sub = os.path.join(RAIZ, "src")
+    casos = (
+        (sub, "ls -ld ../secure-keys", 2),
+        (sub, "chmod 750 ../secure-keys", 2),
+        (os.path.dirname(RAIZ), f"ls {os.path.basename(RAIZ)}/secure-keys", 2),
+        (sub, "ls ../bin", 0),
+        (sub, "ls \x00../bin", 2),
+    )
+    fallos = []
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=RAIZ, PYTHONDONTWRITEBYTECODE="1")
+    for cwd, comando, esperado in casos:
+        datos = json.dumps({"tool_name": "Bash", "tool_input": {"command": comando}, "cwd": cwd})
+        hecho = subprocess.run([sys.executable, "-B", GUARDIA], input=datos, capture_output=True, text=True, env=env, cwd=RAIZ)
+        if hecho.returncode != esperado:
+            fallos.append(f"cwd {cwd}: {comando}: esperaba {esperado}, dio {hecho.returncode}")
+    return fallos, len(casos)
+
+
 def main():
     preparar_archivos_de_opciones()
     fallos, cerrado = fallo_cerrado()
+    fallos_cwd, casos_cwd = con_cwd()
+    fallos += fallos_cwd
+    cerrado += casos_cwd
     omitidos = no_declarados = 0
     lotes = (
         (BASH_BLOQUEA, "Bash", 2, "debía bloquear"),

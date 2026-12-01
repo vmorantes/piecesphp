@@ -7,6 +7,8 @@ src/statics/uploads/*
 /*.probe.log
 # Respaldos de base de datos: datos reales, nunca se versionan.
 src/dumps/
+# Respaldos de la importación del sitio público (ADR 0094): fuera de la caché, solo del dueño.
+src/app/backups/
 src/statics/css/*
 src/statics/admin-area/css/*
 src/statics/core/css/*
