@@ -13,7 +13,8 @@ namespace PiecesPHP\PublicSite;
  * (CHECK.html, GUIDE.html, PROJECT.md, AGENTS.md, CLAUDE.md, .agents/, .claude/, .cursor/, site/.pcs/) se ignora.
  *
  * Coloca de forma atómica: prepara todo en carpetas temporales hermanas y cambia nombres; lo anterior se guarda en
- * app/cache/public-site/backups/. Si algo falla, no queda nada a medias y el sitio anterior sigue sirviendo.
+ * app/backups/public-site/, fuera de lo que escribe la web y con modo 0700 (ADR 0094). Si algo falla, no queda nada a
+ * medias y el sitio anterior sigue sirviendo.
  *
  * @package     PiecesPHP\PublicSite
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -27,6 +28,33 @@ final class SiteImporter
 
     /** Nombres de sitio que no se pueden usar: chocan con carpetas propias del motor. */
     const RESERVED_SITES = ['backups'];
+
+    /** Los respaldos que quedan de cada sitio tras una importación buena: los más recientes (H550). */
+    const BACKUPS_KEPT = 3;
+
+    /** Un respaldo se renombra así antes de borrarlo: a medio borrar ya no casa con el patrón ni cuenta entre los que quedan. */
+    const BACKUP_DELETING_PREFIX = '.pcs-borrando-';
+
+    /** Dónde van los respaldos, relativo a src/: fuera de writable-dirs.txt (ADR 0094). */
+    const BACKUP_DIRECTORY = 'app/backups/public-site';
+
+    /** Cuánto por delante del reloj puede ir la fecha de un respaldo antes de no contar para el orden. */
+    const BACKUP_FUTURE_TOLERANCE = 86400;
+
+    /**
+     * El dueño con el que se compara al podar; null es el usuario efectivo del proceso. Solo para las suites, que no
+     * pueden crear archivos de otro usuario sin root.
+     *
+     * @var int|null
+     */
+    private static $ownerForTesting = null;
+
+    /**
+     * false simula que no se puede lanzar `rm` (sin proc_open en el hosting). Solo para las suites.
+     *
+     * @var bool|null
+     */
+    private static $commandDeletionForTesting = null;
 
     /**
      * @var array<int,array{level:string,file:string,line:int,message:string,fix:string}>
@@ -49,11 +77,41 @@ final class SiteImporter
     private $backupRoot;
 
     /**
+     * Donde se guardaban antes (app/cache/public-site/backups/): solo se avisa de lo que queda.
+     *
+     * @var string
+     */
+    private $legacyBackupRoot;
+
+    /**
+     * Fija el dueño con el que la poda compara (null vuelve al del proceso). Solo para las suites.
+     *
+     * @param int|null $uid
+     * @return void
+     */
+    public static function ownerForTesting(?int $uid): void
+    {
+        self::$ownerForTesting = $uid;
+    }
+
+    /**
+     * Con false, la poda se comporta como si no pudiera lanzar `rm` (null vuelve a lo real). Solo para las suites.
+     *
+     * @param bool|null $available
+     * @return void
+     */
+    public static function commandDeletionForTesting(?bool $available): void
+    {
+        self::$commandDeletionForTesting = $available;
+    }
+
+    /**
      * @param string $folder La carpeta del diseñador
      * @param string $site
      * @param string|null $viewRoot null, app/view
      * @param string|null $staticsRoot null, statics
-     * @param string|null $backupRoot null, app/cache/public-site/backups
+     * @param string|null $backupRoot null, BACKUP_DIRECTORY
+     * @param string|null $legacyBackupRoot null, app/cache/public-site/backups (la de antes: solo se avisa)
      */
     public function __construct(
         private readonly string $folder,
@@ -61,10 +119,12 @@ final class SiteImporter
         ?string $viewRoot = null,
         ?string $staticsRoot = null,
         ?string $backupRoot = null,
+        ?string $legacyBackupRoot = null,
     ) {
         $this->viewRoot = rtrim($viewRoot ?? basepath('app/view'), '/');
         $this->staticsRoot = rtrim($staticsRoot ?? basepath('statics'), '/');
-        $this->backupRoot = rtrim($backupRoot ?? PublicSite::cacheDirectory() . '/backups', '/');
+        $this->backupRoot = rtrim($backupRoot ?? basepath(self::BACKUP_DIRECTORY), '/');
+        $this->legacyBackupRoot = rtrim($legacyBackupRoot ?? PublicSite::cacheDirectory() . '/backups', '/');
     }
 
     /**
@@ -253,13 +313,13 @@ final class SiteImporter
      * Comprueba y, si no hay errores, coloca el sitio: las páginas de site/ van a app/view/<sitio>/pages/, sus partes a
      * parts/ y site/assets/ a statics/<sitio>/. site/data/ no se guarda: la exportación la genera de los recursos.
      *
-     * @return array{ok:bool,problems:array<int,array{level:string,file:string,line:int,message:string,fix:string}>,backup:string|null}
+     * @return array{ok:bool,problems:array<int,array{level:string,file:string,line:int,message:string,fix:string}>,backup:string|null,pruned:string[]}
      */
     public function import(): array
     {
         $problems = $this->check();
         if (array_filter($problems, fn (array $p): bool => $p['level'] === 'error') !== []) {
-            return ['ok' => false, 'problems' => $problems, 'backup' => null];
+            return ['ok' => false, 'problems' => $problems, 'backup' => null, 'pruned' => []];
         }
         $siteRoot = rtrim($this->folder, '/') . '/' . DesignerKit::SITE_DIRECTORY;
         $suffix = date('YmdHis') . '-' . bin2hex(random_bytes(3));
@@ -305,7 +365,9 @@ final class SiteImporter
             }
             self::write("{$viewStaging}/" . PublicSite::MANIFEST, DesignerKit::manifest($this->site, $hashes));
 
-            self::ensureDirectory($backup);
+            //Solo el dueño entra: el grupo de la web no puede cambiar nada dentro de un respaldo.
+            self::ensurePrivateDirectory($this->backupRoot);
+            self::ensurePrivateDirectory($backup);
             if (is_dir($viewTarget)) {
                 self::move($viewTarget, "{$backup}/view");
                 $done[] = ["{$backup}/view", $viewTarget];
@@ -332,8 +394,8 @@ final class SiteImporter
             if (is_dir($backup) && (scandir($backup) ?: []) === ['.', '..']) {
                 @rmdir($backup); //RETORNO-IGNORADO: un respaldo vacío que queda no estorba
             }
-            $this->problems[] = ['level' => 'error', 'file' => '', 'line' => 0, 'message' => MarkRules::printable('No se pudo colocar el sitio: ' . $e->getMessage()), 'fix' => MarkRules::printable("No se cambió nada. Revisa los permisos de app/view/, statics/ y app/cache/; si quedó un respaldo, está en {$backup}.")];
-            return ['ok' => false, 'problems' => $this->problems, 'backup' => null];
+            $this->problems[] = ['level' => 'error', 'file' => '', 'line' => 0, 'message' => MarkRules::printable('No se pudo colocar el sitio: ' . $e->getMessage()), 'fix' => MarkRules::printable("No se cambió nada. Revisa los permisos de app/view/, statics/ y {$this->backupRoot}; si quedó un respaldo, está en {$backup}.")];
+            return ['ok' => false, 'problems' => $this->problems, 'backup' => null, 'pruned' => []];
         } finally {
             umask($previousUmask);
         }
@@ -346,7 +408,126 @@ final class SiteImporter
         if (is_file("{$backup}/view/" . SiteExporter::DESIGN_FILE) && !is_file("{$viewTarget}/" . SiteExporter::DESIGN_FILE)) {
             $problems[] = ['level' => 'aviso', 'file' => SiteExporter::DESIGN_FILE, 'line' => 0, 'message' => 'El paquete no trae DESIGN.md: se quitó el anterior, que está en el respaldo.', 'fix' => MarkRules::printable("Si lo querías, cópialo de {$backup}/view/" . SiteExporter::DESIGN_FILE . ' al paquete y vuelve a importar.')];
         }
-        return ['ok' => true, 'problems' => $problems, 'backup' => $hasBackup ? $backup : null];
+        try {
+            $legacy = is_dir($this->legacyBackupRoot) ? array_diff(scandir($this->legacyBackupRoot) ?: [], ['.', '..']) : [];
+        } catch (\Throwable) {
+            //En local un aviso de scandir es una excepción, y el sitio ya está colocado: se avisa y se sigue.
+            $legacy = [];
+            $problems[] = ['level' => 'aviso', 'file' => '', 'line' => 0, 'message' => MarkRules::printable('No se pudo leer la carpeta de los respaldos de antes, ' . $this->legacyBackupRoot . '.'), 'fix' => MarkRules::printable('El sitio ya está colocado. Revisa sus permisos; si guarda respaldos que no necesitas, bórralos a mano.')];
+        }
+        if ($legacy !== []) {
+            $problems[] = ['level' => 'aviso', 'file' => '', 'line' => 0, 'message' => MarkRules::printable('Quedan respaldos de importaciones anteriores en ' . $this->legacyBackupRoot . ' (' . count($legacy) . '): ya no se usan ni se podan, porque los respaldos van ahora en ' . $this->backupRoot . '.'), 'fix' => MarkRules::printable('Si no los necesitas, bórralos a mano; si alguno sí, cópialo fuera antes.')];
+        }
+        $pruning = $this->pruneBackups($hasBackup ? $backup : null);
+        foreach ($pruning['notes'] as [$message, $fix]) {
+            $problems[] = ['level' => 'aviso', 'file' => '', 'line' => 0, 'message' => MarkRules::printable($message), 'fix' => MarkRules::printable($fix)];
+        }
+        return ['ok' => true, 'problems' => $problems, 'backup' => $hasBackup ? $backup : null, 'pruned' => $pruning['pruned']];
+    }
+
+    /**
+     * Deja los BACKUPS_KEPT respaldos más recientes de este sitio y borra los demás; solo tras una importación buena.
+     * Del sitio es solo la carpeta real (no un enlace) «<sitio>-AAAAMMDDhhmmss-<6 hex>» exacta y del mismo dueño que este
+     * proceso, que es quien crea los respaldos: un señuelo de otro usuario no se toca. Una fecha de más de un día en el
+     * futuro no cuenta para el orden. Antes de borrar, se renombra a BACKUP_DELETING_PREFIX: lo que quede a medias ya no
+     * casa con el patrón.
+     *
+     * @param string|null $current El respaldo de esta importación: nunca se borra
+     * @return array{pruned:string[],notes:array<int,array{0:string,1:string}>} Lo borrado y los avisos
+     */
+    private function pruneBackups(?string $current): array
+    {
+        $pruned = [];
+        $notes = [];
+        $owner = self::$ownerForTesting ?? (function_exists('posix_geteuid') ? posix_geteuid() : null);
+        try {
+            $entries = is_dir($this->backupRoot) ? scandir($this->backupRoot) : [];
+        } catch (\Throwable) {
+            //En local un aviso de scandir es una excepción: el sitio ya está colocado, así que solo se avisa.
+            $entries = false;
+        }
+        if ($entries === false) {
+            return ['pruned' => [], 'notes' => [["No se pudo leer la carpeta de respaldos {$this->backupRoot}: no se ha podado nada.", 'El sitio ya está colocado. Revisa los permisos de esa carpeta.']]];
+        }
+        if ($owner === null) {
+            return ['pruned' => [], 'notes' => [['No se sabe con qué usuario corre la orden (falta la extensión posix de PHP): no se han podado los respaldos antiguos.', 'El sitio ya está colocado. Borra a mano los respaldos que sobren en ' . $this->backupRoot . '.']]];
+        }
+        $pattern = '/^' . preg_quote($this->site, '/') . '-(\d{14})-[0-9a-f]{6}$/D';
+        $limit = date('YmdHis', time() + self::BACKUP_FUTURE_TOLERANCE);
+        $own = [];
+        foreach ($entries as $name) {
+            $path = "{$this->backupRoot}/{$name}";
+            if (preg_match($pattern, $name, $match) !== 1 || is_link($path) || !is_dir($path)) {
+                continue;
+            }
+            //lstat: el dueño de la entrada, sin seguir un enlace que aparezca entre medias.
+            $stat = @lstat($path);
+            if ($stat === false || $stat['uid'] !== $owner) {
+                $notes[] = ["Un respaldo de este sitio es de otro usuario y no se ha tocado: {$path}.", 'Si sobra, revísalo y bórralo a mano.'];
+                continue;
+            }
+            if (strcmp($match[1], $limit) > 0) {
+                $notes[] = ["Un respaldo lleva una fecha futura y no cuenta para saber cuáles son los más recientes: {$path}.", 'Revisa el reloj del servidor; si el respaldo sobra, bórralo a mano.'];
+                continue;
+            }
+            $own[] = $name;
+        }
+        rsort($own, \SORT_STRING);
+        foreach (array_slice($own, self::BACKUPS_KEPT) as $name) {
+            $path = "{$this->backupRoot}/{$name}";
+            if ($path === $current) {
+                continue;
+            }
+            $deleting = "{$this->backupRoot}/" . self::BACKUP_DELETING_PREFIX . $name;
+            if (!@rename($path, $deleting)) {
+                $notes[] = ["No se pudo borrar un respaldo antiguo del sitio: {$path}.", 'El sitio ya está colocado. Revisa los permisos de esa carpeta y bórrala a mano si sobra.'];
+                continue;
+            }
+            //Lo renombrado tiene que seguir siendo una carpeta real del mismo dueño: si no, no se borra.
+            $stat = @lstat($deleting);
+            if ($stat === false || $stat['uid'] !== $owner || is_link($deleting) || !is_dir($deleting)) {
+                $notes[] = ["Un respaldo cambió mientras se podaba y no se ha borrado: {$deleting}.", 'Revísalo y bórralo a mano si sobra.'];
+                continue;
+            }
+            //Con rm y no con removeTree(): rm recorre el árbol con openat y unlinkat, sin seguir un enlace que alguien con
+            //escritura en el respaldo cambie a mitad del borrado; removeTree() abre cada carpeta por su ruta.
+            $deleted = self::deleteWithCommand($deleting);
+            clearstatcache(true, $deleting);
+            if ($deleted === null) {
+                $notes[] = ["No se pudo lanzar rm para borrar un respaldo antiguo del sitio (proc_open no está disponible): queda en {$deleting}.", 'El sitio ya está colocado. Bórralo a mano; para que la poda funcione, la terminal necesita proc_open.'];
+            } elseif (!$deleted || @lstat($deleting) !== false) {
+                $notes[] = ["No se pudo borrar del todo un respaldo antiguo del sitio: {$deleting}.", 'El sitio ya está colocado. Revisa los permisos de esa carpeta y bórrala a mano.'];
+            } else {
+                $pruned[] = $path;
+            }
+        }
+        return ['pruned' => $pruned, 'notes' => $notes];
+    }
+
+    /**
+     * Borra una carpeta con `rm -rf --`, sin shell: los argumentos van en un array.
+     *
+     * @param string $path
+     * @return bool|null true si rm salió con 0, false si no, null si no se pudo lanzar
+     */
+    private static function deleteWithCommand(string $path): ?bool
+    {
+        if (self::$commandDeletionForTesting === false || !function_exists('proc_open')) {
+            return null;
+        }
+        try {
+            $process = @proc_open(['rm', '-rf', '--', $path], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        } catch (\Throwable) {
+            return null;
+        }
+        if (!is_resource($process)) {
+            return null;
+        }
+        foreach ($pipes as $pipe) {
+            @stream_get_contents($pipe); //RETORNO-IGNORADO: se vacía para que rm no se bloquee escribiendo; no se usa
+            @fclose($pipe); //RETORNO-IGNORADO: cerrar la tubería no cambia el resultado de rm
+        }
+        return proc_close($process) === 0;
     }
 
     /**
@@ -518,6 +699,25 @@ final class SiteImporter
      * @return void
      * @throws \RuntimeException
      */
+    public static function ensurePrivateDirectory(string $directory): void
+    {
+        if (is_link($directory)) {
+            throw new \RuntimeException("{$directory} es un enlace simbólico: los respaldos van en una carpeta real");
+        }
+        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+            throw new \RuntimeException("no se pudo crear {$directory}");
+        }
+        //mkdir respeta la umask: el modo se fija aparte, y si no queda 0700 no se respalda ahí.
+        if ((fileperms($directory) & 0777) !== 0700 && !chmod($directory, 0700)) {
+            throw new \RuntimeException("no se pudo dejar {$directory} con modo 0700");
+        }
+    }
+
+    /**
+     * @param string $directory
+     * @return void
+     * @throws \RuntimeException
+     */
     public static function ensureDirectory(string $directory): void
     {
         if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
@@ -569,7 +769,7 @@ final class SiteImporter
     }
 
     /**
-     * Borra una carpeta entera; sin seguir enlaces.
+     * Borra una carpeta entera; sin seguir enlaces mientras nadie los cambie a mitad: abre cada carpeta por su ruta.
      *
      * @param string $directory
      * @return int Las entradas que no se pudieron borrar

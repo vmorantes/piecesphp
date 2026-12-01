@@ -143,10 +143,14 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
         $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($runner) . ' ' . escapeshellarg($script) . ' 2>/dev/null'), true);
         return is_array($decoded) ? $decoded : null;
     };
-    $generated = \PiecesPHP\PublicSite\DesignerKit::dataScripts()['data/publications.js'] ?? '';
-    $exampleData = $dataOf((string) file_get_contents("{$kit}/example/site/data/publications.js"));
-    $registryData = $dataOf($generated);
-    $check($exampleData !== null && $exampleData === $registryData, 'k1 el data/publications.js del ejemplo del kit dice lo mismo que genera el registro (si cambian los ejemplos, se regenera)', (string) json_encode([$exampleData, $registryData], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m k1: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el registro no tiene el recurso publications.");
+    } else {
+        $generated = \PiecesPHP\PublicSite\DesignerKit::dataScripts()['data/publications.js'] ?? '';
+        $exampleData = $dataOf((string) file_get_contents("{$kit}/example/site/data/publications.js"));
+        $registryData = $dataOf($generated);
+        $check($exampleData !== null && $exampleData === $registryData, 'k1 el data/publications.js del ejemplo del kit dice lo mismo que genera el registro (si cambian los ejemplos, se regenera)', (string) json_encode([$exampleData, $registryData], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
     \PiecesPHP\SystemStatus\SystemStatusRoutes::registerCoreAlerts();
     $estimatedAlert = \PiecesPHP\SystemStatus\SystemAlertRegistry::get('public-site-estimated-resources');
     $expectedVersion = \PiecesPHP\SystemStatus\SystemStatusRoutes::estimatedNagVersion(\PiecesPHP\SystemStatus\SystemStatusRoutes::estimatedResourcesInUse(\PiecesPHP\PublicSite\PublicSite::activeSite(), \PiecesPHP\PublicSite\ResourceRegistry::all()));

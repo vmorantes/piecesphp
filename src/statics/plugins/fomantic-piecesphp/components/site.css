@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Site
+ * # Fomantic-UI 2.0.2 - Site
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -4210,6 +4210,13 @@ a.ui.label:not(.ribbon, .corner, .attached, .floating, .circular, .empty) {
   --_color-black-ribbon: color-mix(in oklab, var(--color-black) 75%, black);
   --_color-black-inverted-ribbon: color-mix(in oklab, var(--_color-black-light) 75%, black);
   --_color-black-bright: color-mix(in oklab, var(--color-black) 22%, var(--theme-surface, white));
+}
+
+/* Tabla desplazable dentro de una tarjeta con cabecera: el contenedor desplazable (`basic horizontal scrolling segment`) va
+   entre la cabecera `top attached` y la tabla `bottom attached`, y su margen de segmento las separaba 14-17px en tinker,
+   glass-ios, material3 y fomantic (patrón tabla-desplazable, 2026-11-27) */
+.ui[class*="top attached"].segment + .ui.horizontal.scrolling.segment {
+  margin-top: 0;
 }
 
 /* Tokens del diseño publicados como variables CSS (tokens.md §1, §2, §5, §10). En html y no en

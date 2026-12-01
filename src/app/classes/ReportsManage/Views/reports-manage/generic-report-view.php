@@ -57,11 +57,13 @@ $countriesProportion = fn (string $dataTypePrefix, string $unit, ?string $unitSh
                     'title' => __($langGroup, 'Total de usuarios generales'),
                     'proportion' => $countriesProportion('peopleData', __($langGroup, 'usuarios generales'), __($langGroup, 'usuarios')),
                 ]);
-                $this->helpController->_render('panel/built-in/statistics/chart-card.php', [
-                    'attributes' => ['data-type' => 'organizationsData'],
-                    'title' => __($langGroup, 'Total Organizaciones'),
-                    'proportion' => $countriesProportion('organizationsData', __($langGroup, 'organización(es)')),
-                ]);
+                if (\Organizations\OrganizationsRoutes::enabled()) {
+                    $this->helpController->_render('panel/built-in/statistics/chart-card.php', [
+                        'attributes' => ['data-type' => 'organizationsData'],
+                        'title' => __($langGroup, 'Total Organizaciones'),
+                        'proportion' => $countriesProportion('organizationsData', __($langGroup, 'organización(es)')),
+                    ]);
+                }
             ?>
         </div>
 

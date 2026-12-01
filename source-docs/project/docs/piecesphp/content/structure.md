@@ -143,7 +143,8 @@ new PiecesRoute('/perfil', '\MiModulo\Controllers\MiModuloController:index', 'mi
 Archivos cargados al final del ciclo de configuración para extender la funcionalidad:
 
 - **`add-dynamic-translations.php`**: carga y asocia traducciones dinámicas (por ejemplo, desde la base de datos o
-  desde la lógica de un módulo) en los grupos de idiomas. **Ojo: este archivo vive en
+  desde la lógica de un módulo) en los grupos de idiomas, y las traducciones de proyecto escritas a mano en
+  `app/lang/project-translations/<idioma>/<grupo>.php` (el grupo es el nombre del archivo). **Ojo: este archivo vive en
   `src/app/core/extensions/`, no en la carpeta del clon**; se nombra aquí porque se carga en el mismo punto del
   ciclo. Los archivos que un clon edita son los ocho que lista el recuadro de abajo.
 

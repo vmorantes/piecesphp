@@ -320,7 +320,9 @@ CliActions::make('unit-tests:core/task-runs', function ($args) {
         echoTerminal('[g] El nombre de una tarea se pinta traducido; el identificador no cambia');
         $nombresDelFramework = ['Respaldar base de datos', 'Rellenar slugs pendientes', 'Sincronizar visibilidad de publicaciones', 'Procesar la cola', 'Purgar registros viejos'];
         $registradas = array_map(fn ($t) => $t->getName(), CronJobTask::getCronJobs());
-        $check(array_diff($nombresDelFramework, $registradas) === [], 'g0 CANARIO: las cinco tareas del framework están registradas con su nombre en español', implode(' · ', $registradas));
+        //La de visibilidad la registra cronjobs.php solo con Publicaciones encendido.
+        $esperadas = \Publications\PublicationsRoutes::ENABLE ? $nombresDelFramework : array_values(array_diff($nombresDelFramework, ['Sincronizar visibilidad de publicaciones']));
+        $check(array_diff($esperadas, $registradas) === [], 'g0 CANARIO: las ' . (count($esperadas) === 5 ? 'cinco' : 'cuatro') . ' tareas del framework están registradas con su nombre en español', implode(' · ', $registradas));
         if (!$conIngles) {
             foreach (['g1', 'g2', 'g3', 'g4', 'g5'] as $caso) {
                 $omitir($caso, $motivoIngles);

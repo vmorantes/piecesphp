@@ -43,6 +43,10 @@ todavía (casi siempre: el coder tiene una ronda en vuelo y el árbol es suyo).
 
 **Si no hay ronda en vuelo, no se apunta: se deposita.** `abierto.md` y `decisiones-del-po.md` se escriben ahí mismo.
 
+**Lo redactado en el scratchpad no es un depósito**: se pierde con la sesión. Una instrucción, un ADR o una
+documentación sin depositar se copia ENTERA a la sección «Borradores» del tramo, que solo escribe el arquitecto y vale
+también con ronda en vuelo (cerrar-jornada §2.1; pasó con JPZ, 2026-11-30).
+
 ### 2.3. `AHORA.md`, verdadero en cuatro secciones
 
 No se reescribe entero; se corrigen las cuatro que una sesión nueva lee primero:

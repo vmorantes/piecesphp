@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Site
+ * # Fomantic-UI 2.0.2 - Site
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

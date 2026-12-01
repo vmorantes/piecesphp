@@ -180,17 +180,26 @@ CliActions::make('unit-tests:core/dashboard-cards', function ($args) {
             $fin = strpos($html, 'data-dashboard-card="', $inicio + 10);
             return substr($html, $inicio, $fin !== false ? $fin - $inicio : 4000);
         };
-        $r = $pedir();
-        $bloque = $tarjeta($r['body']);
-        $check($r['status'] === 200 && $bloque !== '' && str_contains($bloque, 'statistic card') && !str_contains($bloque, 'data-type="errors-alerts-0"'), 'e3 el inicio de root pinta la tarjeta de errores plegada, sin ninguna cifra', "HTTP {$r['status']}");
-        $check(preg_match('/class="extra content">\s*<a href="[^"]+">/', $bloque) === 1 && str_contains($bloque, 'data-dashboard-card-toggle="errors-alerts"') && str_contains($bloque, 'question circle icon'), 'e3b plegada pinta su botón, su ayuda y su pie con el enlace');
-        $check(preg_match('/<button type="button" class="ui right floated mini tertiary icon button" data-dashboard-card-toggle="errors-alerts"/', $bloque) === 1, 'e3c el botón de plegar va a la esquina con el estilo del tema (`right floated`), como la ayuda');
+        $sinInicioDeFabrica = \Terminal\ConfigConditions::unmet('factory-home:' . UsersModel::TYPE_USER_ROOT);
+        if ($sinInicioDeFabrica !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m e3, e3b y e3c: {$sinInicioDeFabrica}.");
+        } else {
+            $r = $pedir();
+            $bloque = $tarjeta($r['body']);
+            $check($r['status'] === 200 && $bloque !== '' && str_contains($bloque, 'statistic card') && !str_contains($bloque, 'data-type="errors-alerts-0"'), 'e3 el inicio de root pinta la tarjeta de errores plegada, sin ninguna cifra', "HTTP {$r['status']}");
+            $check(preg_match('/class="extra content">\s*<a href="[^"]+">/', $bloque) === 1 && str_contains($bloque, 'data-dashboard-card-toggle="errors-alerts"') && str_contains($bloque, 'question circle icon'), 'e3b plegada pinta su botón, su ayuda y su pie con el enlace');
+            $check(preg_match('/<button type="button" class="ui right floated mini tertiary icon button" data-dashboard-card-toggle="errors-alerts"/', $bloque) === 1, 'e3c el botón de plegar va a la esquina con el estilo del tema (`right floated`), como la ayuda');
+        }
         $check(DashboardCardRegistry::setCollapsed('errors-alerts', $root, false), 'e4 se despliega para ese usuario');
-        $r = $pedir();
-        $check($r['status'] === 200 && str_contains($tarjeta($r['body']), 'data-type="errors-alerts-0"'), 'e5 CANARIO: desplegada, sí enseña sus cifras', "HTTP {$r['status']}");
-        $seccion = (string) strstr((string) strstr($r['body'], 'data-dashboard '), '</section>', true);
-        $sinBotones = (string) preg_replace('#<button\b.*?</button>#s', '', $seccion);
-        $check(str_contains($seccion, 'statistic card') && str_contains($seccion, '<button') && !str_contains($sinBotones, '<i '), 'e6 las tarjetas del inicio no llevan iconos fuera de sus botones (ni en las cifras ni en el acceso directo)');
+        if ($sinInicioDeFabrica !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m e5 y e6: {$sinInicioDeFabrica}.");
+        } else {
+            $r = $pedir();
+            $check($r['status'] === 200 && str_contains($tarjeta($r['body']), 'data-type="errors-alerts-0"'), 'e5 CANARIO: desplegada, sí enseña sus cifras', "HTTP {$r['status']}");
+            $seccion = (string) strstr((string) strstr($r['body'], 'data-dashboard '), '</section>', true);
+            $sinBotones = (string) preg_replace('#<button\b.*?</button>#s', '', $seccion);
+            $check(str_contains($seccion, 'statistic card') && str_contains($seccion, '<button') && !str_contains($sinBotones, '<i '), 'e6 las tarjetas del inicio no llevan iconos fuera de sus botones (ni en las cifras ni en el acceso directo)');
+        }
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
     } finally {

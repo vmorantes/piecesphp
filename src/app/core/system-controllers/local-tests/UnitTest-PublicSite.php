@@ -21,6 +21,7 @@ use PiecesPHP\PublicSite\SiteImporter;
 use PiecesPHP\PublicSite\SiteRenderer;
 use PiecesPHP\Settings\Controllers\SettingsController;
 use PiecesPHP\SystemStatus\SystemAlertRegistry;
+use PiecesPHP\SystemStatus\SystemHealth;
 use PiecesPHP\SystemStatus\SystemStatusRoutes;
 use PiecesPHP\Terminal\CliActions;
 
@@ -351,7 +352,11 @@ HTML;
         $outNew = "{$root}/out/k-nuevo";
         $newExport = (new SiteExporter($newSite, $outNew, false, $kit, "{$viewRoot}/{$newSite}", "{$staticsRoot}/{$newSite}", repositoryRoot: $repo))->export();
         $newManifest = json_decode((string) @file_get_contents("{$outNew}/pcs.json"), true);
-        $check($newExport['ok'] && @file_get_contents("{$outNew}/site/index.html") === file_get_contents(DesignerKit::KIT_DIRECTORY . '/example/site/index.html') && ($newManifest['name'] ?? null) === $newSite, 'ex10 un site= no importado y sin from sale del ejemplo del kit, con ese nombre', (string) json_encode($newExport['problems'], JSON_UNESCAPED_UNICODE));
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m ex10: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el ejemplo del kit pide el recurso publications.");
+        } else {
+            $check($newExport['ok'] && @file_get_contents("{$outNew}/site/index.html") === file_get_contents(DesignerKit::KIT_DIRECTORY . '/example/site/index.html') && ($newManifest['name'] ?? null) === $newSite, 'ex10 un site= no importado y sin from sale del ejemplo del kit, con ese nombre', (string) json_encode($newExport['problems'], JSON_UNESCAPED_UNICODE));
+        }
 
         $designOut = "{$repo}/files/design/adaptado";
         $toDesign = (new SiteExporter($site, $designOut, false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", repositoryRoot: $repo))->export();
@@ -362,7 +367,11 @@ HTML;
         $inside = (new SiteExporter($site, "{$repo}/otra/paquete", false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", repositoryRoot: $repo))->export();
         $check(!$inside['ok'] && !file_exists("{$repo}/otra/paquete") && str_contains((string) json_encode($inside['problems'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'files/design'), 'ex12 dentro del proyecto fuera de files/design/ falla y no deja nada', (string) json_encode($inside['problems'], JSON_UNESCAPED_UNICODE));
 
-        $check(str_contains((string) ($newExport['origin'] ?? ''), 'ejemplo del kit') && str_contains((string) ($fromExport['origin'] ?? ''), $package), 'ex14 el resultado dice de qué origen salió (el ejemplo, la carpeta)', (string) json_encode([$newExport['origin'] ?? null, $fromExport['origin'] ?? null], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m ex14: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el ejemplo del kit pide el recurso publications.");
+        } else {
+            $check(str_contains((string) ($newExport['origin'] ?? ''), 'ejemplo del kit') && str_contains((string) ($fromExport['origin'] ?? ''), $package), 'ex14 el resultado dice de qué origen salió (el ejemplo, la carpeta)', (string) json_encode([$newExport['origin'] ?? null, $fromExport['origin'] ?? null], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        }
 
         //Las carpetas de origen que no valen y las guardas de enlaces (LEY 24: cada una, su caso).
         $badFrom = "{$root}/k-carpetas";
@@ -457,12 +466,16 @@ HTML;
 
         //La importación lee folder= relativo desde la raíz, como la exportación; el aviso de estimados cambia de versión.
         $check(\Terminal\Tasks\PublicSiteImportTask::resolveFolder('files/design/adaptado', '/r') === '/r/files/design/adaptado' && \Terminal\Tasks\PublicSiteImportTask::resolveFolder('/abs/x', '/r') === '/abs/x', 'ex29 folder= relativo se resuelve contra la raíz del repositorio; absoluto, tal cual');
-        $relativeRun = [];
-        $relativeCode = 1;
-        //RETORNO-IGNORADO: la salida llega por $relativeRun y lo que decide es $relativeCode.
-        exec('cd ' . escapeshellarg(dirname(rtrim(basepath(), '/'))) . ' && bin/cli public-site-import folder=src/app/classes/PiecesPHP/PublicSite/kit/example site=zz-relativa check=yes 2>&1', $relativeRun, $relativeCode);
-        $relativeText = implode("\n", $relativeRun);
-        $check($relativeCode === 0 && !str_contains($relativeText, 'No encuentro la carpeta site/') && !is_dir(basepath('app/view/zz-relativa')), 'ex30 la orden real, con folder= relativo y check=yes, encuentra el paquete y no escribe nada', mb_substr($relativeText, -400));
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m ex30: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el ejemplo del kit pide el recurso publications.");
+        } else {
+            $relativeRun = [];
+            $relativeCode = 1;
+            //RETORNO-IGNORADO: la salida llega por $relativeRun y lo que decide es $relativeCode.
+            exec('cd ' . escapeshellarg(dirname(rtrim(basepath(), '/'))) . ' && bin/cli public-site-import folder=src/app/classes/PiecesPHP/PublicSite/kit/example site=zz-relativa check=yes 2>&1', $relativeRun, $relativeCode);
+            $relativeText = implode("\n", $relativeRun);
+            $check($relativeCode === 0 && !str_contains($relativeText, 'No encuentro la carpeta site/') && !is_dir(basepath('app/view/zz-relativa')), 'ex30 la orden real, con folder= relativo y check=yes, encuentra el paquete y no escribe nada', mb_substr($relativeText, -400));
+        }
         $v1 = \PiecesPHP\SystemStatus\SystemStatusRoutes::estimatedNagVersion(['b', 'a']);
         $check($v1 === \PiecesPHP\SystemStatus\SystemStatusRoutes::estimatedNagVersion(['a', 'b']) && $v1 !== \PiecesPHP\SystemStatus\SystemStatusRoutes::estimatedNagVersion(['a']) && preg_match('/^[0-9a-f]{12}$/', $v1) === 1, 'ex31 la versión del aviso de datos estimados no depende del orden y cambia con un recurso nuevo');
 
@@ -682,10 +695,14 @@ HTML;
         }
         $check($alertStates === ['on' => true, 'noEstimated' => false, 'noSite' => false] && str_contains($alertMessage, 'zz-estimated') && $estimatedAlert?->isDismissible() === true && $estimatedAlert->audience() === [\PiecesPHP\UserSystem\ORM\UsersModel::TYPE_USER_ROOT, \PiecesPHP\UserSystem\ORM\UsersModel::TYPE_USER_ADMIN_GRAL], 'l3 el aviso de datos estimados: encendido con sitio activo y un estimado (y los nombra); apagado sin estimados y sin sitio; descartable, para root y administración general', (string) json_encode([$alertStates, $alertMessage], JSON_UNESCAPED_UNICODE));
         $check(get_config(PublicSite::CONFIG_KEY) === $savedPublicSite && !file_exists($estimatedView), 'l4 la configuración y la carpeta de vista de la prueba quedan como estaban');
-        $publications = ResourceRegistry::get('publications');
-        $publicationsValues = $publications === null ? [] : array_merge(array_column($publications->fields, 'example'), ...array_map('array_values', $publications->exampleRows()));
-        $fakeValues = array_filter($publicationsValues, fn (mixed $v): bool => $v === '#' || str_contains((string) $v, 'placehold.co'));
-        $check($publications !== null && $publicationsValues !== [] && $fakeValues === [] && ($publications->fields['image']['example'] ?? '') === '.pcs/example.svg' && is_file(DesignerKit::KIT_DIRECTORY . '/pcs/example.svg'), 'l5 los ejemplos de publications no fingen: ni «#» ni placehold.co; la imagen es .pcs/example.svg, que el kit trae', (string) json_encode($fakeValues, JSON_UNESCAPED_UNICODE));
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m l5: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el recurso publications no existe.");
+        } else {
+            $publications = ResourceRegistry::get('publications');
+            $publicationsValues = $publications === null ? [] : array_merge(array_column($publications->fields, 'example'), ...array_map('array_values', $publications->exampleRows()));
+            $fakeValues = array_filter($publicationsValues, fn (mixed $v): bool => $v === '#' || str_contains((string) $v, 'placehold.co'));
+            $check($publications !== null && $publicationsValues !== [] && $fakeValues === [] && ($publications->fields['image']['example'] ?? '') === '.pcs/example.svg' && is_file(DesignerKit::KIT_DIRECTORY . '/pcs/example.svg'), 'l5 los ejemplos de publications no fingen: ni «#» ni placehold.co; la imagen es .pcs/example.svg, que el kit trae', (string) json_encode($fakeValues, JSON_UNESCAPED_UNICODE));
+        }
         $check(is_file("{$out}/site/.pcs/example.svg") && isset($exportManifest['protected']['site/.pcs/example.svg']), 'l6 la exportación copia example.svg con el lector a site/.pcs/, y pcs.json lo protege');
         echoTerminal(' ');
 
@@ -788,6 +805,152 @@ HTML;
                 $property->setValue(null, $savedMetaTags[$index]);
             }
         }
+        //─── n · La poda de los respaldos (H550, H557) ───────────────────────────────────────────────────
+        echoTerminal('[n] Tras una importación buena quedan los ' . SiteImporter::BACKUPS_KEPT . ' respaldos más recientes de cada sitio, y solo se toca lo suyo');
+        $pruneSite = 'zz-poda';
+        //Fechas relativas a ahora: ni un reloj atrasado ni una corrida a otra hora cambian el orden.
+        $stamp = fn (int $seconds): string => date('YmdHis', time() + $seconds);
+        $day = 86400;
+        $fakeBackup = function (string $root, string $name) use ($write): string {
+            $write("{$root}/{$name}/view/pages/index.html", 'zz');
+            return "{$root}/{$name}";
+        };
+        $listBackups = function (string $root): array {
+            $names = array_values(array_diff(scandir($root) ?: [], ['.', '..']));
+            sort($names, \SORT_STRING);
+            return $names;
+        };
+        //La carpeta de antes, también propia: la de la instalación no se lee.
+        $importInto = fn (string $backups, string $folder): array => (new SiteImporter($folder, $pruneSite, $viewRoot, $staticsRoot, $backups, "{$root}/sin-carpeta-vieja"))->import();
+        $notesWith = fn (array $result, string $text): array => array_values(array_filter($result['problems'], fn (array $p): bool => $p['level'] === 'aviso' && str_contains($p['message'], $text)));
+
+        //n1 y n2: cinco del sitio, de otros sitios de nombre parecido y carpetas que no casan.
+        $pruneRoot = "{$root}/backups-poda";
+        $ownBackups = [];
+        foreach ([10, 9, 8, 7, 6] as $daysAgo) {
+            $ownBackups[] = basename($fakeBackup($pruneRoot, "{$pruneSite}-" . $stamp(-$daysAgo * $day) . '-' . sprintf('%06x', $daysAgo)));
+        }
+        $notOwn = [
+            basename($fakeBackup($pruneRoot, "{$pruneSite}-b-" . $stamp(-9 * $day) . '-00000a')),
+            basename($fakeBackup($pruneRoot, "otro-{$pruneSite}-" . $stamp(-9 * $day) . '-00000c')),
+            basename($fakeBackup($pruneRoot, "{$pruneSite}-copia-a-mano")),
+            basename($fakeBackup($pruneRoot, "{$pruneSite}-" . $stamp(-1 * $day) . '-00000f-copia')),
+        ];
+        $failedImport = $importInto($pruneRoot, $broken);
+        $check(!$failedImport['ok'] && $failedImport['pruned'] === [] && array_values(array_intersect($listBackups($pruneRoot), $ownBackups)) === $ownBackups, 'n1 una importación que falla no borra ningún respaldo', (string) json_encode($listBackups($pruneRoot)));
+        $prunedImport = $importInto($pruneRoot, $package);
+        $expected = array_merge(array_slice($ownBackups, 2), $notOwn);
+        sort($expected, \SORT_STRING);
+        $expectedPruned = ["{$pruneRoot}/{$ownBackups[0]}", "{$pruneRoot}/{$ownBackups[1]}"];
+        $prunedReported = $prunedImport['pruned'];
+        sort($prunedReported, \SORT_STRING);
+        $check($prunedImport['ok'] && $listBackups($pruneRoot) === $expected, 'n2 con 5 respaldos del sitio quedan los 3 más recientes; los de otros sitios de nombre parecido y las carpetas que no casan siguen', (string) json_encode([$listBackups($pruneRoot), $prunedImport['problems']], JSON_UNESCAPED_UNICODE));
+        $check($prunedReported === $expectedPruned, 'n2b el resultado lista lo borrado, una ruta por respaldo', (string) json_encode($prunedImport['pruned']));
+
+        //n3: un respaldo antiguo que no se deja borrar. Se renombra a .pcs-borrando- y queda ahí, avisado.
+        $locked = "{$pruneRoot}/{$ownBackups[2]}";
+        $lockedDeleting = "{$pruneRoot}/" . SiteImporter::BACKUP_DELETING_PREFIX . $ownBackups[2];
+        if (!chmod("{$locked}/view/pages", 0555)) {
+            throw new \RuntimeException("No se pudo cerrar {$locked}/view/pages");
+        }
+        $lockedImport = $importInto($pruneRoot, $package);
+        foreach ([$locked, $lockedDeleting] as $reopen) {
+            if (is_dir("{$reopen}/view/pages") && !chmod("{$reopen}/view/pages", 0775)) {
+                throw new \RuntimeException("No se pudo reabrir {$reopen}/view/pages");
+            }
+        }
+        $check($lockedImport['ok'] && is_string($lockedImport['backup']) && is_dir($lockedImport['backup']) && is_dir($lockedDeleting) && count($notesWith($lockedImport, basename($lockedDeleting))) === 1 && $lockedImport['pruned'] === [], 'n3 un respaldo que no se deja borrar queda renombrado a ' . SiteImporter::BACKUP_DELETING_PREFIX . ', con su aviso; la importación sale bien y no lo lista como borrado', (string) json_encode([$listBackups($pruneRoot), $lockedImport['problems']], JSON_UNESCAPED_UNICODE));
+
+        //n4: el respaldo en curso no se borra aunque haya tres «más recientes» (de las próximas horas).
+        $currentRoot = "{$root}/backups-en-curso";
+        foreach ([1, 2, 3] as $hours) {
+            $fakeBackup($currentRoot, "{$pruneSite}-" . $stamp($hours * 3600) . "-0000a{$hours}");
+        }
+        $olderThanCurrent = basename($fakeBackup($currentRoot, "{$pruneSite}-" . $stamp(-$day) . '-0000b1'));
+        $currentImport = $importInto($currentRoot, $package);
+        $check($currentImport['ok'] && is_string($currentImport['backup']) && is_dir($currentImport['backup']) && !is_dir("{$currentRoot}/{$olderThanCurrent}"), 'n4 el respaldo en curso no se borra aunque tres falsos lo dejen cuarto; el más antiguo, sí', (string) json_encode([$listBackups($currentRoot), $currentImport['backup']], JSON_UNESCAPED_UNICODE));
+
+        //n5: una fecha de más de un día en el futuro no cuenta para el orden ni se borra.
+        $futureRoot = "{$root}/backups-futuro";
+        $pastFuture = [];
+        foreach ([4, 3, 2, 1] as $daysAgo) {
+            $pastFuture[$daysAgo] = basename($fakeBackup($futureRoot, "{$pruneSite}-" . $stamp(-$daysAgo * $day) . "-0000c{$daysAgo}"));
+        }
+        $future = basename($fakeBackup($futureRoot, "{$pruneSite}-" . $stamp(3 * $day) . '-0000d1'));
+        $futureImport = $importInto($futureRoot, $package);
+        $futureLeft = $listBackups($futureRoot);
+        $check($futureImport['ok'] && in_array($future, $futureLeft, true) && in_array($pastFuture[2], $futureLeft, true) && in_array($pastFuture[1], $futureLeft, true) && !in_array($pastFuture[3], $futureLeft, true) && !in_array($pastFuture[4], $futureLeft, true) && count($notesWith($futureImport, 'fecha futura')) === 1, 'n5 el de fecha futura queda, con su aviso, y no cuenta: quedan el en curso y los 2 más recientes de los demás', (string) json_encode([$futureLeft, $futureImport['problems']], JSON_UNESCAPED_UNICODE));
+
+        //n6: lo de otro dueño no se toca. Sin root no se puede crear un archivo de otro usuario: se simula el dueño
+        //con el que compara la poda, y así todo lo que hay en la carpeta es «de otro».
+        $foreignRoot = "{$root}/backups-otro-dueno";
+        $foreign = [];
+        foreach ([5, 4, 3, 2, 1] as $daysAgo) {
+            $foreign[] = basename($fakeBackup($foreignRoot, "{$pruneSite}-" . $stamp(-$daysAgo * $day) . "-0000e{$daysAgo}"));
+        }
+        SiteImporter::ownerForTesting((function_exists('posix_geteuid') ? posix_geteuid() : 0) + 1);
+        try {
+            $foreignImport = $importInto($foreignRoot, $package);
+        } finally {
+            SiteImporter::ownerForTesting(null);
+        }
+        $check($foreignImport['ok'] && $foreignImport['pruned'] === [] && array_values(array_intersect($listBackups($foreignRoot), $foreign)) === $foreign && count($notesWith($foreignImport, 'es de otro usuario')) >= 5, 'n6 los respaldos de otro dueño no se tocan y cada uno deja su aviso (dueño simulado: sin root no se puede crear uno real)', (string) json_encode([$listBackups($foreignRoot), $foreignImport['problems']], JSON_UNESCAPED_UNICODE));
+
+        //n7: un enlace con nombre de respaldo no se sigue ni se toca.
+        $linkRoot = "{$root}/backups-enlace";
+        $linkTarget = "{$root}/fuera-de-los-respaldos";
+        $write("{$linkTarget}/zz-no-borrar.txt", 'zz');
+        foreach ([3, 2, 1] as $daysAgo) {
+            $fakeBackup($linkRoot, "{$pruneSite}-" . $stamp(-$daysAgo * $day) . "-0000f{$daysAgo}");
+        }
+        $linkName = "{$pruneSite}-" . $stamp(-9 * $day) . '-0000f9';
+        if (!symlink($linkTarget, "{$linkRoot}/{$linkName}")) {
+            throw new \RuntimeException('No se pudo crear el enlace');
+        }
+        $linkImport = $importInto($linkRoot, $package);
+        $check($linkImport['ok'] && is_link("{$linkRoot}/{$linkName}") && is_file("{$linkTarget}/zz-no-borrar.txt"), 'n7 un enlace con nombre de respaldo sigue en su sitio, y lo que apunta, intacto', (string) json_encode([$listBackups($linkRoot), $linkImport['pruned']], JSON_UNESCAPED_UNICODE));
+        //n8: un enlace DENTRO de un respaldo podado no se sigue: el respaldo se va y lo enlazado queda.
+        $innerRoot = "{$root}/backups-enlace-dentro";
+        $innerTarget = "{$root}/fuera-dentro";
+        $write("{$innerTarget}/zz-no-borrar.txt", 'zz');
+        foreach ([3, 2, 1] as $daysAgo) {
+            $fakeBackup($innerRoot, "{$pruneSite}-" . $stamp(-$daysAgo * $day) . "-0001a{$daysAgo}");
+        }
+        $withInnerLink = basename($fakeBackup($innerRoot, "{$pruneSite}-" . $stamp(-9 * $day) . '-0001a9'));
+        if (!symlink($innerTarget, "{$innerRoot}/{$withInnerLink}/view/enlace")) {
+            throw new \RuntimeException('No se pudo crear el enlace interior');
+        }
+        $innerImport = $importInto($innerRoot, $package);
+        $check($innerImport['ok'] && in_array("{$innerRoot}/{$withInnerLink}", $innerImport['pruned'], true) && !file_exists("{$innerRoot}/{$withInnerLink}") && is_file("{$innerTarget}/zz-no-borrar.txt"), 'n8 un respaldo podado con un enlace dentro se borra entero y lo enlazado queda intacto', (string) json_encode([$listBackups($innerRoot), $innerImport['problems']], JSON_UNESCAPED_UNICODE));
+
+        //n9: sin poder lanzar rm (sin proc_open), no se poda, se avisa y la importación sale bien.
+        $noCommandRoot = "{$root}/backups-sin-rm";
+        foreach ([4, 3, 2, 1] as $daysAgo) {
+            $fakeBackup($noCommandRoot, "{$pruneSite}-" . $stamp(-$daysAgo * $day) . "-0002a{$daysAgo}");
+        }
+        SiteImporter::commandDeletionForTesting(false);
+        try {
+            $noCommandImport = $importInto($noCommandRoot, $package);
+        } finally {
+            SiteImporter::commandDeletionForTesting(null);
+        }
+        $leftDeleting = array_values(array_filter($listBackups($noCommandRoot), fn (string $name): bool => str_starts_with($name, SiteImporter::BACKUP_DELETING_PREFIX)));
+        $check($noCommandImport['ok'] && $noCommandImport['pruned'] === [] && count($notesWith($noCommandImport, 'No se pudo lanzar rm')) === 2 && count($leftDeleting) === 2, 'n9 sin poder lanzar rm no se borra nada: cada respaldo de sobra queda renombrado y avisado, y la importación sale bien', (string) json_encode([$listBackups($noCommandRoot), $noCommandImport['problems']], JSON_UNESCAPED_UNICODE));
+        //─── o · Los respaldos, fuera de lo que escribe la web (ADR 0094) ────────────────────────────────
+        echoTerminal('[o] Los respaldos van en su propia carpeta, solo del dueño, y de los de antes solo se avisa');
+        $privateRoot = "{$root}/zz-app/backups/public-site";
+        $legacyRoot = "{$root}/zz-cache-de-antes";
+        $legacyKept = basename($fakeBackup($legacyRoot, "{$pruneSite}-" . $stamp(-30 * $day) . '-0003a1'));
+        $privateImport = (new SiteImporter($package, $pruneSite, $viewRoot, $staticsRoot, $privateRoot, $legacyRoot))->import();
+        clearstatcache();
+        $modes = [is_dir($privateRoot) ? decoct(fileperms($privateRoot) & 0777) : null, is_string($privateImport['backup']) && is_dir($privateImport['backup']) ? decoct(fileperms($privateImport['backup']) & 0777) : null, decoct(fileperms(dirname($privateRoot)) & 0777)];
+        $check($privateImport['ok'] && $modes === ['700', '700', '700'], 'o1 la carpeta de respaldos, su carpeta de arriba y el respaldo nuevo, con modo 0700', (string) json_encode([$modes, $privateImport['backup']]));
+        $legacyNotes = $notesWith($privateImport, 'Quedan respaldos de importaciones anteriores');
+        $check(count($legacyNotes) === 1 && str_contains($legacyNotes[0]['message'], $legacyRoot) && is_dir("{$legacyRoot}/{$legacyKept}"), 'o2 de los respaldos de la carpeta de antes se avisa una vez, y siguen ahí: no se mueven ni se borran', (string) json_encode($legacyNotes, JSON_UNESCAPED_UNICODE));
+        $noLegacyImport = (new SiteImporter($package, $pruneSite, $viewRoot, $staticsRoot, $privateRoot, "{$root}/no-existe"))->import();
+        $check($noLegacyImport['ok'] && $notesWith($noLegacyImport, 'Quedan respaldos de importaciones anteriores') === [], 'o3 sin la carpeta de antes, ningún aviso');
+        $check(SiteImporter::BACKUP_DIRECTORY === 'app/backups/public-site' && !in_array('app/backups', SystemHealth::writableDirs(), true) && !in_array(SiteImporter::BACKUP_DIRECTORY, SystemHealth::writableDirs(), true), 'o4 la ruta de la instalación, app/backups/public-site, no está en writable-dirs.txt');
+        (new SiteRenderer($pruneSite))->clearCache();
         echoTerminal(' ');
 
     } catch (\Throwable $e) {

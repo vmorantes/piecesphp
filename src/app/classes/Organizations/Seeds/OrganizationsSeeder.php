@@ -7,6 +7,7 @@
 namespace Organizations\Seeds;
 
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\App\Locations\Mappers\CityMapper;
 use PiecesPHP\Core\Config;
 use PiecesPHP\UserSystem\ORM\UsersModel;
@@ -95,6 +96,16 @@ class OrganizationsSeeder extends ModuleSeeder
     public function defaultCount(): int
     {
         return 3;
+    }
+
+    /**
+     * Con Organizaciones apagado no siembra: su tabla no se toca (H381).
+     *
+     * @return bool
+     */
+    public function enabled(): bool
+    {
+        return OrganizationsRoutes::enabled();
     }
 
     /**

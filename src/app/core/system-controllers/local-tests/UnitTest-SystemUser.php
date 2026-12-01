@@ -278,15 +278,19 @@ CliActions::make('unit-tests:core/system-user', function ($args) {
         //─── f · Sin aprobación ───────────────────────────────────────────────────────────────────
         echoTerminal(' ');
         echoTerminal('[f] Sin aprobación');
-        \SystemApprovals\Util\SystemApprovalManager::init();
-        $aprobaciones = $database->prepare('SELECT COUNT(*) FROM `' . SystemApprovalsMapper::TABLE . "` WHERE referenceTable = ? AND referenceValue = ?");
-        //RETORNO-IGNORADO: lo que cuenta es el COUNT que sigue, y se comprueba.
-        $aprobaciones->execute([$tablaUsuarios, (string) $sistema]);
-        $delSistema = (int) $aprobaciones->fetchColumn();
-        $check($delSistema === 0, 'f1 tras init(), el usuario de sistema no tiene ninguna aprobación', "{$delSistema} fila(s)");
-        //RETORNO-IGNORADO: lo que cuenta es el COUNT que sigue, y se comprueba.
-        $aprobaciones->execute([$tablaUsuarios, (string) $root->id]);
-        $check((int) $aprobaciones->fetchColumn() === 1, 'f2 CANARIO: un usuario nuevo sí recibe la suya');
+        if (!\SystemApprovals\SystemApprovalsRoutes::enabled()) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m f1, f2: esta instalación tiene Aprobaciones apagado (SystemApprovalsRoutes::enabled()); sin el canario f2, f1 pasaría en vacío.");
+        } else {
+            \SystemApprovals\Util\SystemApprovalManager::init();
+            $aprobaciones = $database->prepare('SELECT COUNT(*) FROM `' . SystemApprovalsMapper::TABLE . "` WHERE referenceTable = ? AND referenceValue = ?");
+            //RETORNO-IGNORADO: lo que cuenta es el COUNT que sigue, y se comprueba.
+            $aprobaciones->execute([$tablaUsuarios, (string) $sistema]);
+            $delSistema = (int) $aprobaciones->fetchColumn();
+            $check($delSistema === 0, 'f1 tras init(), el usuario de sistema no tiene ninguna aprobación', "{$delSistema} fila(s)");
+            //RETORNO-IGNORADO: lo que cuenta es el COUNT que sigue, y se comprueba.
+            $aprobaciones->execute([$tablaUsuarios, (string) $root->id]);
+            $check((int) $aprobaciones->fetchColumn() === 1, 'f2 CANARIO: un usuario nuevo sí recibe la suya');
+        }
 
     } catch (\Throwable $e) {
         $check(false, 'sin excepciones', get_class($e) . ': ' . $e->getMessage());

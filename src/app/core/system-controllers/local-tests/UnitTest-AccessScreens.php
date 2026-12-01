@@ -259,9 +259,15 @@ CliActions::make('unit-tests:core/access-screens', function ($args) {
         $check(($b[1]['texto'] ?? '') === __('page404', 'Volver al inicio') && ($b[2]['texto'] ?? '') === __('page404', 'Reportar problema'), 'e3 después «Volver al inicio» y «Reportar problema»');
         $check(str_contains($sinSesion['body'], escape_html(__('page404', 'La dirección que buscas no existe o requiere que inicies sesión. Verifica el enlace o ingresa con tu usuario para continuar.'))), 'e4 y el texto del prototipo');
         $jwt = UserSessions::issueToken((int) $u->id);
-        $conSesion = $pedir($ruta404, $jwt);
-        $b = $botones($conSesion['body']);
-        $check(($b[0]['texto'] ?? '') === __('page404', 'Volver al inicio') && ($b[0]['principal'] ?? false) === true && !in_array(__('page404', 'Iniciar sesión'), array_column($b, 'texto'), true), 'e5 DISCRIMINANTE: con sesión, «Volver al inicio» es el principal y no se ofrece entrar', json_encode($b) ?: '');
+        //Con sesión, el 404 depende de la zona pública y del inicio de root: e5 y m2 se omiten si no son los de fábrica.
+        $sinInicioDeFabrica = \Terminal\ConfigConditions::unmet('public-pages') ?? \Terminal\ConfigConditions::unmet('factory-home:' . UsersModel::TYPE_USER_ROOT);
+        if ($sinInicioDeFabrica !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m e5: {$sinInicioDeFabrica}.");
+        } else {
+            $conSesion = $pedir($ruta404, $jwt);
+            $b = $botones($conSesion['body']);
+            $check(($b[0]['texto'] ?? '') === __('page404', 'Volver al inicio') && ($b[0]['principal'] ?? false) === true && !in_array(__('page404', 'Iniciar sesión'), array_column($b, 'texto'), true), 'e5 DISCRIMINANTE: con sesión, «Volver al inicio» es el principal y no se ofrece entrar', json_encode($b) ?: '');
+        }
 
         //─── m · Luna/sol en las pantallas sin sesión ────────────────────────────────────────────────
         echoTerminal(' ');
@@ -287,8 +293,12 @@ CliActions::make('unit-tests:core/access-screens', function ($args) {
         $esperadoLunaSol = ['script' => 1, 'botones' => 1, 'etiquetas' => [__(USER_LOGIN_LANG_GROUP, 'Cambiar a modo oscuro'), __(USER_LOGIN_LANG_GROUP, 'Cambiar a modo claro'), true]];
         $faltan = array_keys(array_filter(array_map(fn (string $ruta): bool => $lunaSol($pedir($ruta)['body']) !== $esperadoLunaSol, $pantallasLunaSol)));
         $check($faltan === [], 'm1 DISCRIMINANTE: sin sesión, en las siete pantallas, un script en el <head> y un botón (oculto hasta el script) con sus dos textos', implode(', ', $faltan));
-        $conSesionLunaSol = $lunaSol($pedir($ruta404, $jwt)['body']);
-        $check($conSesionLunaSol['script'] === 0 && $conSesionLunaSol['botones'] === 0, 'm2 DISCRIMINANTE: con sesión, el 404 no lleva ni el script ni el botón: manda la preferencia de la persona', json_encode($conSesionLunaSol) ?: '');
+        if ($sinInicioDeFabrica !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m m2: {$sinInicioDeFabrica}.");
+        } else {
+            $conSesionLunaSol = $lunaSol($pedir($ruta404, $jwt)['body']);
+            $check($conSesionLunaSol['script'] === 0 && $conSesionLunaSol['botones'] === 0, 'm2 DISCRIMINANTE: con sesión, el 404 no lleva ni el script ni el botón: manda la preferencia de la persona', json_encode($conSesionLunaSol) ?: '');
+        }
         $vista = (string) file_get_contents(app_basepath('view/panel/built-in/content/theme-toggle.php'));
         $incluyen = array_filter([
             'UserSystem/Views/usuarios/login.php', 'UserSystem/Views/usuarios/problems/problems-list.php', 'UserSystem/Views/usuarios/problems/user_forget.php',
@@ -310,13 +320,18 @@ CliActions::make('unit-tests:core/access-screens', function ($args) {
         $enIngles = fn (string $ruta): string => $pedir('en/' . ltrim($ruta, '/'))['body'];
         $titulos = fn (string $html): array => array_values(array_unique(array_map($texto, iterator_to_array($dom($html)->query('//div[contains(@class,"topbar")]//h1') ?: []))));
         $pasos = fn (string $html): array => array_map($texto, iterator_to_array($dom($html)->query('//*[contains(@class,"number-step")]') ?: []));
-        $olvido = $enIngles($ayuda['olvido']);
-        $check($titulos($olvido) === ['I do not remember my user'] && $pasos($olvido) === ['STEP 1', 'STEP 2'] && str_contains($olvido, 'placeholder="Enter the code"'), 't1 DISCRIMINANTE: «No recuerdo mi usuario» en inglés, con sus pasos y el placeholder', json_encode([$titulos($olvido), $pasos($olvido)]) ?: '');
-        $clave = $enIngles($ayuda['clave']);
-        $check($titulos($clave) === ['I do not remember my password'] && $pasos($clave) === ['STEP 1', 'STEP 2'], 't2 DISCRIMINANTE: «No recuerdo mi contraseña» en inglés', json_encode([$titulos($clave), $pasos($clave)]) ?: '');
-        $bloqueo = $enIngles($ayuda['bloqueo']);
-        $check($titulos($bloqueo) === ['User is locked', 'User Unlocked'] && $pasos($bloqueo) === ['STEP 1', 'STEP 2'], 't3 DISCRIMINANTE: «Usuario bloqueado» y «Usuario desbloqueado» en inglés', json_encode([$titulos($bloqueo), $pasos($bloqueo)]) ?: '');
-        $check(str_contains($clave, 'placeholder="Enter the code"') && str_contains($bloqueo, 'placeholder="Enter the code"'), 't5 DISCRIMINANTE: el placeholder del código, en inglés en «No recuerdo mi contraseña» y en «Usuario bloqueado» (H226)');
+        $sinIngles = \Terminal\ConfigConditions::unmet('lang:en');
+        if ($sinIngles !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m t1, t2, t3, t5: {$sinIngles}.");
+        } else {
+            $olvido = $enIngles($ayuda['olvido']);
+            $check($titulos($olvido) === ['I do not remember my user'] && $pasos($olvido) === ['STEP 1', 'STEP 2'] && str_contains($olvido, 'placeholder="Enter the code"'), 't1 DISCRIMINANTE: «No recuerdo mi usuario» en inglés, con sus pasos y el placeholder', json_encode([$titulos($olvido), $pasos($olvido)]) ?: '');
+            $clave = $enIngles($ayuda['clave']);
+            $check($titulos($clave) === ['I do not remember my password'] && $pasos($clave) === ['STEP 1', 'STEP 2'], 't2 DISCRIMINANTE: «No recuerdo mi contraseña» en inglés', json_encode([$titulos($clave), $pasos($clave)]) ?: '');
+            $bloqueo = $enIngles($ayuda['bloqueo']);
+            $check($titulos($bloqueo) === ['User is locked', 'User Unlocked'] && $pasos($bloqueo) === ['STEP 1', 'STEP 2'], 't3 DISCRIMINANTE: «Usuario bloqueado» y «Usuario desbloqueado» en inglés', json_encode([$titulos($bloqueo), $pasos($bloqueo)]) ?: '');
+            $check(str_contains($clave, 'placeholder="Enter the code"') && str_contains($bloqueo, 'placeholder="Enter the code"'), 't5 DISCRIMINANTE: el placeholder del código, en inglés en «No recuerdo mi contraseña» y en «Usuario bloqueado» (H226)');
+        }
         $espanol = $pedir($ayuda['olvido'])['body'];
         $check($pasos($espanol) === ['PASO 1', 'PASO 2'] && str_contains($espanol, 'placeholder="Ingrese el código"') && !str_contains($espanol, 'codigó'), 't4 en español, «PASO» y el placeholder sin la errata');
 

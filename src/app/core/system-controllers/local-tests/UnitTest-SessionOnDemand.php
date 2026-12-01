@@ -75,8 +75,13 @@ CliActions::make('unit-tests:core/session-on-demand', function ($args) {
     $conSesion = fn(array $r): bool => count(array_filter($r['setCookies'], fn(string $l): bool => str_starts_with($l, session_name() . '='))) > 0;
 
     echoTerminal('[1/2] Una primera visita, sin cookies');
-    $portada = $pedir('/');
-    $check($portada['status'] === 200 && !$conSesion($portada), 's1 la portada pública no abre una sesión', "HTTP {$portada['status']}, Set-Cookie: " . $nombres($portada));
+    $sinPublicas = \Terminal\ConfigConditions::unmet('public-pages');
+    if ($sinPublicas !== null) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m s1: {$sinPublicas}.");
+    } else {
+        $portada = $pedir('/');
+        $check($portada['status'] === 200 && !$conSesion($portada), 's1 la portada pública no abre una sesión', "HTTP {$portada['status']}, Set-Cookie: " . $nombres($portada));
+    }
     $acceso = UsersController::routeName('form-login', [], true);
     $acceso = str_contains($acceso, '://') ? (string) parse_url($acceso, \PHP_URL_PATH) : $acceso;
     $prefijo = rtrim((string) parse_url($base, \PHP_URL_PATH), '/');

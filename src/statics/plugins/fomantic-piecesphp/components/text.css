@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Text
+ * # Fomantic-UI 2.0.2 - Text
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -243,6 +243,19 @@ span.ui.disabled.text {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  
+/* Sitio para los descendentes: con el interlineado 1 que hereda de un header o una tarjeta, el overflow cortaba
+           p, g, q y j en las fuentes de glass-ios y material3 («aqomez», 2026-11-27). El margen negativo lo compensa: la
+           caja ocupa lo mismo */
+  padding-block: 0.15em;
+  margin-block: -0.15em;
+}
+
+/* La compensación, por encima del reinicio de márgenes de los hijos de `ui flex` (`.ui.ui.ui.ui.flex > *`): sin esto,
+       en un flex el texto crecía 0,3em (el usuario de la barra del panel de PiecesPHP, de 48 a 55,5px; medido comparando
+       con la 2.0.0 con heredar-cobertura.mjs, 2026-11-30) */
+.ui.ui.ui.ui.ui.truncated.text {
+  margin-block: -0.15em;
 }
 
 /* Fork: varias líneas con elipsis (`--lines`, 2 por defecto) y cifras de ancho fijo */

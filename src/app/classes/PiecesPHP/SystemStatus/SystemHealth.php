@@ -12,6 +12,7 @@ use PiecesPHP\Core\AppVersion;
 use PiecesPHP\Core\Crypto\AppKeyring;
 use PiecesPHP\Core\InstalledPackages;
 use PiecesPHP\Core\Statics\ProtectedUploads;
+use PiecesPHP\LocalizationSystem\Util\ProjectTranslations;
 use PiecesPHP\Settings\Controllers\SettingsController;
 use PiecesPHP\SystemStatus\Controllers\SystemStatusController;
 use PiecesPHP\Terminal\CronJobTask;
@@ -417,6 +418,17 @@ final class SystemHealth
             $rows[] = self::row(self::GROUP_SECURITY, self::t('Dominios permitidos'), self::t('Vacía: cualquier dominio'), is_local() ? self::STATE_INFO : self::STATE_WARNING, $origin, 'security-allowed-hosts');
         }
 
+        //Un .php en la carpeta de traducciones que escribe la web ya no se carga (ADR 0094): se dice cuál y adónde va.
+        $legacyTranslations = ProjectTranslations::legacyFiles();
+        $rows[] = self::row(
+            self::GROUP_SECURITY,
+            self::t('Traducciones en PHP en la carpeta que escribe la web'),
+            $legacyTranslations === [] ? self::t('Ninguna') : implode(' ', array_map(fn(string $file): string => ProjectTranslations::legacyMessage($file), $legacyTranslations)),
+            $legacyTranslations === [] ? self::STATE_OK : self::STATE_WARNING,
+            'ProjectTranslations::legacyFiles() · ' . ProjectTranslations::LEGACY_DIRECTORY,
+            'security-legacy-translations'
+        );
+
         $isLocal = AppEnvironment::get() === AppEnvironment::LOCAL;
         $rows[] = AppEnvironment::isConfigured()
             ? self::row(self::GROUP_SECURITY, self::t('Entorno'), $isLocal ? self::t('Local') : self::t('Producción'), self::STATE_INFO, 'AppEnvironment · ' . AppEnvironment::FILE_RELATIVE_PATH, 'security-environment')
@@ -532,6 +544,11 @@ final class SystemHealth
             'security-environment' => [
                 'measures' => self::t('Si la instalación está en local o en producción, según app/config/environment.php.'),
                 'ifWrong' => self::t('Sin environment.php se trata como producción: créalo.'),
+                'falseAlarm' => $none,
+            ],
+            'security-legacy-translations' => [
+                'measures' => self::t('Si quedan archivos .php en app/lang/dynamic-translations/, la carpeta de traducciones que escribe el servidor web. Ya no se cargan: las traducciones de proyecto en PHP van en app/lang/project-translations/<idioma>/.'),
+                'ifWrong' => self::t('Mueve cada archivo a la misma ruta dentro de app/lang/project-translations/ (con git mv si está versionado). Mientras tanto, sus textos se ven en el idioma por defecto.'),
                 'falseAlarm' => $none,
             ],
         ];

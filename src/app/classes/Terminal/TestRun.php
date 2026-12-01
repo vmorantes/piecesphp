@@ -82,4 +82,20 @@ class TestRun
         $headers[] = GenericHandler::TEST_RUN_HEADER . ': ' . $run;
         return $headers;
     }
+
+    /**
+     * Qué hacer si una suite cae porque la terminal no puede escribir donde escribe la web (H563, grupo G): un entorno mal
+     * montado se ve en rojo, pero con la salida dicha. Vacío si el error es otro.
+     *
+     * @param \Throwable $e
+     * @return string
+     */
+    public static function permissionHint(\Throwable $e): string
+    {
+        if (!str_contains($e->getMessage(), 'Permission denied')) {
+            return '';
+        }
+        return ' · La terminal no puede escribir donde escribe la web: corre las suites con el mismo usuario que el servidor web, o'
+            . ' deja las carpetas de app/config/writable-dirs.txt escribibles por los dos (el guion de permisos, permissions-and-property.sh).';
+    }
 }

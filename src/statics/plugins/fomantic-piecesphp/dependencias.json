@@ -1,10 +1,10 @@
 {
   "formato": 1,
   "tema": "piecesphp",
-  "commit": "b7432c01",
+  "commit": "f69e15a4",
   "fuenteSinCambios": true,
-  "build": "f0aa60c837a3",
-  "generado": "2026-11-27T15:35:57.426Z",
+  "build": "27c030921465",
+  "generado": "2026-11-30T21:36:28.654Z",
   "leyenda": {
     "css": "componentes cuyo CSS necesita el marcado normal del componente (casa en al menos la mitad de sus ejemplos del catálogo)",
     "js": "módulos sin los que su uso normal da errores",
@@ -3158,7 +3158,7 @@
         "necesidad": {
           "icon": "206 piezas cambian sin él (block-size, height, backface-visibility, display)",
           "table": "4651 piezas cambian sin él (-webkit-border-horizontal-spacing, -webkit-border-vertical-spacing, block-size, height)",
-          "popup": "2488 piezas cambian sin él (perspective-origin, transform-origin, inline-size, width)",
+          "popup": "2487 piezas cambian sin él (perspective-origin, transform-origin, inline-size, width)",
           "grid": "258 piezas cambian sin él (perspective-origin, transform-origin, inline-size, width)"
         },
         "sinEfecto": [
@@ -3167,18 +3167,18 @@
         "suelto": {
           "piezas": 4716,
           "propiedades": {
-            "accent-color": 4910,
-            "font-size": 4910,
-            "line-height": 4910,
-            "scrollbar-color": 4910,
-            "text-size-adjust": 4910,
-            "box-sizing": 4830,
+            "accent-color": 4908,
+            "font-size": 4908,
+            "line-height": 4908,
+            "scrollbar-color": 4908,
+            "text-size-adjust": 4908,
+            "box-sizing": 4828,
             "scrollbar-width": 4716,
-            "font-family": 4630,
-            "-webkit-font-smoothing": 4630,
-            "block-size": 4158,
-            "height": 4158,
-            "overflow-wrap": 3901
+            "font-family": 4628,
+            "-webkit-font-smoothing": 4628,
+            "block-size": 4157,
+            "height": 4157,
+            "overflow-wrap": 3899
           },
           "muestras": [
             "div.ui.calendar en div.: accent-color oklch(0.287803 0.199439 264.051) → auto",
@@ -3189,18 +3189,18 @@
         "sueltoBaseUi": {
           "piezas": 4698,
           "propiedades": {
-            "block-size": 4140,
-            "height": 4140,
-            "font-size": 3407,
-            "line-height": 3011,
-            "padding-block-end": 2318,
-            "padding-block-start": 2318,
-            "padding-bottom": 2318,
-            "padding-top": 2318,
-            "padding-inline-end": 2246,
-            "padding-inline-start": 2246,
-            "padding-left": 2246,
-            "padding-right": 2246
+            "block-size": 4139,
+            "height": 4139,
+            "font-size": 3405,
+            "line-height": 3010,
+            "padding-block-end": 2317,
+            "padding-block-start": 2317,
+            "padding-bottom": 2317,
+            "padding-top": 2317,
+            "perspective-origin": 2245,
+            "transform-origin": 2245,
+            "padding-inline-end": 2245,
+            "padding-inline-start": 2245
           },
           "muestras": [
             "div.ui.calendar en div.: block-size 40px → 45.7031px",

@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Card
+ * # Fomantic-UI 2.0.2 - Card
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -3252,6 +3252,22 @@ a.inverted.ui.card:hover,
 .ui.cards > .statistic.card > .content > .ui.statistic:not(.mini, .tiny, .small, .large, .big, .huge, .massive) > .value,
 .ui.statistic.card > .content > .ui.statistic:not(.mini, .tiny, .small, .large, .big, .huge, .massive) > .value {
   font-size: min(var(--statistic-value-size, 4rem), 16cqi);
+}
+
+/* Cifra y etiqueta con la alineación de su tarjeta (statistic las centra): en fomantic la estadística ocupa todo el ancho y
+   la cifra quedaba centrada con el título y la variación a la izquierda (tarjeta de resumen, 2026-11-27). En una tarjeta
+   `center aligned` siguen centradas */
+.ui.cards > .statistic.card > .content > .ui.statistic > :is(.value, .label),
+.ui.statistic.card > .content > .ui.statistic > :is(.value, .label) {
+  text-align: inherit;
+}
+
+/* Tarjetas de una fila con alturas iguales: solo crece el primer bloque de contenido. Con todos creciendo, una tarjeta de
+   descripción más corta repartía el sobrante y su segundo bloque (las etiquetas) subía 10px respecto a sus hermanas
+   (patrón tarjeta-listado en fluent, glass-ios, tinker y fomantic, 2026-11-27) */
+.ui.cards > .card > .content:not(.extra) ~ .content:not(.extra),
+.ui.card > .content:not(.extra) ~ .content:not(.extra) {
+  flex-grow: 0;
 }
 
 /* Descripción en Pequeño 12/16 (sin variable de tamaño) y meta con su interlineado */

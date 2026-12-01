@@ -57,7 +57,12 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
     //─── t · El tope del servidor (UPLOAD_ERR_INI_SIZE): en proceso, con un $_FILES simulado; PHP lo entrega sin archivo ───
     //En el terminal set_lang() no recarga los diccionarios: el inglés se mira en su diccionario (como g6 de login-attempts-organization).
     $check(Config::get_lang() === 'es' && SettingsController::megabytesText(2 * 1024 * 1024) === '2' && SettingsController::megabytesText(512 * 1024) === '0,5' && SettingsController::megabytesText((int) \PiecesPHP\Core\Forms\FileValidator::iniSizeToBytes('1G')) === '1024', 't1 DISCRIMINANTE: los MB del texto, con el decimal del idioma: «2M» da 2, «512K» da 0,5 en español y «1G» da 1024', SettingsController::megabytesText(512 * 1024));
-    $check(lang(SettingsController::LANG_GROUP, ',', 'en') === '.' && str_replace('.', lang(SettingsController::LANG_GROUP, ',', 'en'), '0.5') === '0.5', 't1b en inglés, el decimal es «.»: 0.5', lang(SettingsController::LANG_GROUP, ',', 'en'));
+    $sinIngles = \Terminal\ConfigConditions::unmet('lang:en');
+    if ($sinIngles !== null) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m t1b: {$sinIngles}.");
+    } else {
+        $check(lang(SettingsController::LANG_GROUP, ',', 'en') === '.' && str_replace('.', lang(SettingsController::LANG_GROUP, ',', 'en'), '0.5') === '0.5', 't1b en inglés, el decimal es «.»: 0.5', lang(SettingsController::LANG_GROUP, ',', 'en'));
+    }
     $topeServidor = \PiecesPHP\Core\Forms\FileValidator::iniSizeToBytes((string) ini_get('upload_max_filesize'));
     $esperadoTope = $topeServidor !== null ? strReplaceTemplate(__(SettingsController::LANG_GROUP, 'El archivo pesa más de lo que admite el servidor (${size} MB).'), ['${size}' => SettingsController::megabytesText($topeServidor)]) : null;
     $filesAntes = $_FILES;
@@ -276,7 +281,12 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
         echoTerminal(' ');
 
         $check(is_dir(dirname($raiz)), 'banco: existe la carpeta de subidas');
-        $check(count($fabricaAntes) > 10 && is_string($otro), 'banco: hay archivos de fábrica que vigilar y un segundo idioma', count($fabricaAntes) . ' · ' . var_export($otro, true));
+        if ($otro === null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m el segundo idioma del banco, y o1-o3: esta instalación admite un solo idioma (allowed_langs).");
+            $check(count($fabricaAntes) > 10, 'banco: hay archivos de fábrica que vigilar', (string) count($fabricaAntes));
+        } else {
+            $check(count($fabricaAntes) > 10 && is_string($otro), 'banco: hay archivos de fábrica que vigilar y un segundo idioma', count($fabricaAntes) . ' · ' . var_export($otro, true));
+        }
         $u = new UsersModel();
         $u->username = "{$prefijo}-root";
         $u->email = "{$prefijo}-root@example.invalid";

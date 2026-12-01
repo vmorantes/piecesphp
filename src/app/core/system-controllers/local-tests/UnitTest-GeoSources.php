@@ -519,7 +519,7 @@ CliActions::make('unit-tests:core/geo-sources', function ($args) {
             }
         }
     } catch (\Throwable $e) {
-        $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
+        $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . \Terminal\TestRun::permissionHint($e));
     } finally {
         echoTerminal(' ');
         echoTerminal('[z] Limpieza');

@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Menu
+ * # Fomantic-UI 2.0.2 - Menu
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -2989,8 +2989,8 @@ Floated Menu / Item
 
 /* `ui secondary N item menu` (patrón selector-segmentado): carril --g-100 de radio md con 2px de
    aire; opciones de 26px, radio sm, Pequeño 600. La activa es la superficie con sombra y texto
-   principal: neutro, nunca el acento. Solo con número de ítems (two…twelve), para no tocar el
-   `secondary menu` normal. */
+   principal (neutro); en un `role="radiogroup"`, la elegida (`aria-checked`) va con el acento por la regla de core
+   (WCAG 1.4.11, D109). Solo con número de ítems (two…twelve), para no tocar el `secondary menu` normal. */
 .ui.secondary.item.menu:is(.two, .three, .four, .five, .six, .seven, .eight, .nine, .ten, .eleven, .twelve):not(.pointing):not(.vertical):not(.inverted):not(.text) {
   gap: 0.14285714rem;
   min-height: 0;

@@ -90,6 +90,16 @@ abstract class ModuleSeeder
     }
 
     /**
+     * Si el módulo de este seeder está encendido: el de uno apagado no siembra (SeedPlanner::discover(), H381).
+     *
+     * @return bool
+     */
+    public function enabled(): bool
+    {
+        return true;
+    }
+
+    /**
      * Cuántas filas tiene sentido sembrar si no se pide otra cantidad.
      *
      * @return int

@@ -3772,6 +3772,10 @@
 }
 }
 
+.ui[class*="top attached"].segment + .ui.horizontal.scrolling.segment {
+  margin-top: 0;
+}
+
 :where(.ui, .dt-container):not(:where(.ui, .dt-container) *) {
   line-height: calc(1.42857143 * var(--font-size-base, 1rem));
   -webkit-font-smoothing: antialiased;

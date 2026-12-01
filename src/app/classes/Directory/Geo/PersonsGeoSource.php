@@ -95,10 +95,12 @@ class PersonsGeoSource implements GeoSource
      */
     public function filters(): array
     {
-        return [
-            new GeoFilter(self::FILTER_SEARCH, __(DirectoryLang::LANG_GROUP, 'Buscar'), GeoFilter::TYPE_TEXT),
-            new GeoFilter(self::FILTER_ORGANIZATIONS, __(DirectoryLang::LANG_GROUP, 'Organizaciones'), GeoFilter::TYPE_REMOTE_OPTIONS),
-        ];
+        $filters = [new GeoFilter(self::FILTER_SEARCH, __(DirectoryLang::LANG_GROUP, 'Buscar'), GeoFilter::TYPE_TEXT)];
+        //Con Organizaciones apagado no se filtra por ellas: sus opciones leerían su tabla (H381).
+        if (\Organizations\OrganizationsRoutes::enabled()) {
+            $filters[] = new GeoFilter(self::FILTER_ORGANIZATIONS, __(DirectoryLang::LANG_GROUP, 'Organizaciones'), GeoFilter::TYPE_REMOTE_OPTIONS);
+        }
+        return $filters;
     }
 
     /**
@@ -111,7 +113,7 @@ class PersonsGeoSource implements GeoSource
      */
     public function filterOptions(string $key, string $search, int $limit): array
     {
-        if ($key !== self::FILTER_ORGANIZATIONS) {
+        if ($key !== self::FILTER_ORGANIZATIONS || !\Organizations\OrganizationsRoutes::enabled()) {
             return [];
         }
         $having = GeoSourceSql::addIds(new HavingSegment([
@@ -164,7 +166,7 @@ class PersonsGeoSource implements GeoSource
         }
 
         $organization = null;
-        if ($row->organizationID !== null && (int) $row->organizationID !== OrganizationMapper::INITIAL_ID_GLOBAL) {
+        if (\Organizations\OrganizationsRoutes::enabled() && $row->organizationID !== null && (int) $row->organizationID !== OrganizationMapper::INITIAL_ID_GLOBAL) {
             $organizationModel = OrganizationMapper::model();
             $organizationModel->select(OrganizationMapper::fieldsToSelect());
             $organizationModel->having(new HavingSegment([
@@ -229,7 +231,7 @@ class PersonsGeoSource implements GeoSource
     protected static function applyFilters(ActiveRecordModel $model, GeoQuery $query): void
     {
         $search = GeoSourceSql::textFilter($query, self::FILTER_SEARCH);
-        $organizations = GeoSourceSql::idsFilter($query, self::FILTER_ORGANIZATIONS);
+        $organizations = \Organizations\OrganizationsRoutes::enabled() ? GeoSourceSql::idsFilter($query, self::FILTER_ORGANIZATIONS) : [];
 
         $having = static::visibleHaving();
         if ($search !== null) {

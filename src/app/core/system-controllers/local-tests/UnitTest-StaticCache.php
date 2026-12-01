@@ -77,7 +77,11 @@ CliActions::make('unit-tests:core/static-cache', function ($args) {
     echoTerminal('[canario] Lo que esta prueba da por hecho');
     $check($base !== '', 'c1 hay una base con la que pedir');
     $check(is_file(basepath('statics/core/css/ui-pcs.css')) && is_file(basepath('statics/images/favicon.png')), 'c2 existen statics/core/css/ui-pcs.css y statics/images/favicon.png');
-    $check($enlace !== '', 'c3 hay un enlace de server-delegated de Publications', $enlace);
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m c3: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE).");
+    } else {
+        $check($enlace !== '', 'c3 hay un enlace de server-delegated de Publications', $enlace);
+    }
     $check(is_file(basepath('app/classes/Publications/Statics/css/publications.css.map')), 'c4 existe un estático de módulo que PHP sirve entero (.map no se delega)');
     $check($panel !== '' && $panel !== '/', 'c5 se resuelve la ruta del panel', $panel);
     if ($failed > $fallosAntesDelCanario) {
@@ -125,6 +129,10 @@ CliActions::make('unit-tests:core/static-cache', function ($args) {
     ];
 
     echoTerminal('[1] Cada estático, su Cache-Control y UNA sola');
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 1 enlace de server-delegated y ruta PHP de Publications (con y sin cacheStamp): esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE).");
+        $casos = array_filter($casos, fn(string $nombre): bool => !str_starts_with($nombre, 'enlace de server-delegated') && !str_starts_with($nombre, 'ruta PHP'), ARRAY_FILTER_USE_KEY);
+    }
     foreach ($casos as $nombre => [$path, $estado, $esperado]) {
         $r = $cabeceras($path);
         $check($r['status'] === $estado && $r['cc'] === [$esperado], "1 {$nombre}: «{$esperado}»", "HTTP {$r['status']} · " . (string) json_encode($r['cc']));
@@ -132,12 +140,16 @@ CliActions::make('unit-tests:core/static-cache', function ($args) {
     echoTerminal(' ');
 
     echoTerminal('[2] La ruta PHP de un estático que se delega: redirige al enlace con su consulta, y con la regla');
-    $rutaModulo = ProjectStart::adminPath() . '/publications/statics/' . mb_substr($enlace, mb_strlen('statics/server-delegated/app/classes/Publications/Statics/'));
-    $r = $cabeceras($rutaModulo . '?cacheStamp=zzprueba');
-    $check($r['status'] === 302 && $r['cc'] === [$anual], '2a con cacheStamp: 302, un año e immutable', "HTTP {$r['status']} · " . (string) json_encode($r['cc']));
-    $check(str_ends_with($r['location'], $enlace . '?cacheStamp=zzprueba'), '2b y el enlace al que redirige conserva el cacheStamp', $r['location']);
-    $r = $cabeceras($rutaModulo);
-    $check($r['status'] === 302 && $r['cc'] === ['no-cache'], '2c sin cacheStamp: 302 y no-cache', "HTTP {$r['status']} · " . (string) json_encode($r['cc']));
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 2a, 2b, 2c: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); no hay enlace delegado de Publications.");
+    } else {
+        $rutaModulo = ProjectStart::adminPath() . '/publications/statics/' . mb_substr($enlace, mb_strlen('statics/server-delegated/app/classes/Publications/Statics/'));
+        $r = $cabeceras($rutaModulo . '?cacheStamp=zzprueba');
+        $check($r['status'] === 302 && $r['cc'] === [$anual], '2a con cacheStamp: 302, un año e immutable', "HTTP {$r['status']} · " . (string) json_encode($r['cc']));
+        $check(str_ends_with($r['location'], $enlace . '?cacheStamp=zzprueba'), '2b y el enlace al que redirige conserva el cacheStamp', $r['location']);
+        $r = $cabeceras($rutaModulo);
+        $check($r['status'] === 302 && $r['cc'] === ['no-cache'], '2c sin cacheStamp: 302 y no-cache', "HTTP {$r['status']} · " . (string) json_encode($r['cc']));
+    }
     echoTerminal(' ');
 
     echoTerminal('[3] Las páginas no ganan la Cache-Control de los estáticos');
@@ -168,9 +180,13 @@ CliActions::make('unit-tests:core/static-cache', function ($args) {
         $check($pantalla['status'] === 200 && count($pantalla['cc']) === 1 && !$esDeEstatico($pantalla['cc']), '3b una pantalla del panel: la suya, tampoco la de los estáticos', "HTTP {$pantalla['status']} · " . (string) json_encode($pantalla['cc']));
         //La respuesta que fija su Cache-Control (aquí, la ruta PHP de un estático versionado) lo conserva, uno solo, y no
         //hereda el Pragma ni el Expires de 1981 que el framework pone por omisión a una página (su propio Expires sí vale).
-        $propia = $cabeceras(ProjectStart::adminPath() . '/publications/statics/css/publications.css.map?cacheStamp=zzprueba');
-        $check($propia['status'] === 200 && $propia['cc'] === [$anual] && $propia['pragma'] === [] && !in_array('Thu, 19 Nov 1981 08:52:00 GMT', $propia['expires'], true),
-            '3c la que trae su Cache-Control lo conserva, uno solo, sin el Pragma ni el Expires por omisión', "HTTP {$propia['status']} · " . (string) json_encode($propia));
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 3c: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); su sujeto es una ruta PHP de Publications.");
+        } else {
+            $propia = $cabeceras(ProjectStart::adminPath() . '/publications/statics/css/publications.css.map?cacheStamp=zzprueba');
+            $check($propia['status'] === 200 && $propia['cc'] === [$anual] && $propia['pragma'] === [] && !in_array('Thu, 19 Nov 1981 08:52:00 GMT', $propia['expires'], true),
+                '3c la que trae su Cache-Control lo conserva, uno solo, sin el Pragma ni el Expires por omisión', "HTTP {$propia['status']} · " . (string) json_encode($propia));
+        }
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
     } finally {

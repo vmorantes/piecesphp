@@ -313,9 +313,14 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         }
         //El pie del menú ya no lo pinta (como el prototipo): que no vuelva crudo.
         $check($panel['status'] === 200 && !str_contains($panel['body'], $crudo('zzowner')), 'a1 menu.php: el propietario no sale crudo en el panel', "HTTP {$panel['status']}");
-        //RETORNO-IGNORADO: cuenta la captura; si no casa, queda vacía y el caso falla.
-        preg_match('#<div class="copy">(.*?)\|#s', $publicaPagina['body'], $enPie);
-        $check($publicaPagina['status'] === 200 && trim($enPie[1] ?? '') === $esc($m('zzowner')), 'a2 footer.php: el propietario del pie público sale escapado', "HTTP {$publicaPagina['status']}, " . var_export(isset($enPie[1]), true));
+        $sinPublicas = \Terminal\ConfigConditions::unmet('public-pages');
+        if ($sinPublicas !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a2: {$sinPublicas}.");
+        } else {
+            //RETORNO-IGNORADO: cuenta la captura; si no casa, queda vacía y el caso falla.
+            preg_match('#<div class="copy">(.*?)\|#s', $publicaPagina['body'], $enPie);
+            $check($publicaPagina['status'] === 200 && trim($enPie[1] ?? '') === $esc($m('zzowner')), 'a2 footer.php: el propietario del pie público sale escapado', "HTTP {$publicaPagina['status']}, " . var_export(isset($enPie[1]), true));
+        }
         $check($problemas['status'] === 200 && str_contains($problemas['body'], $esc($m('zzowner'))) && !str_contains($problemas['body'], $crudo('zzowner')), 'a3 problems-list.php: el propietario sale escapado', "HTTP {$problemas['status']}");
 
         //──── [r] El canario del contenido enriquecido (P107) ───────────────────────────────
@@ -329,8 +334,12 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         $check(get_breadcrumbs(['Inicio' => ['url' => '/zz/'], 'Categorías']) === '<a href="/zz/">Inicio</a><i class="angle right icon"></i>Categorías', 'w3 CANARIO: unas migas con texto llano no se alteran: el mismo texto, la misma url y el separador');
 
         echoTerminal('[r] El contenido enriquecido de una publicación sale EXACTAMENTE como se guardó');
-        $check($publicaPagina['status'] === 200 && str_contains($publicaPagina['body'], $rico), 'r1 CANARIO: la página pública pinta el HTML del editor tal cual, sin escapar', "HTTP {$publicaPagina['status']}");
-        $check(!str_contains($publicaPagina['body'], $esc($rico)), 'r2 y no aparece escapado en ningún sitio');
+        if ($sinPublicas !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m r1, r2: {$sinPublicas}.");
+        } else {
+            $check($publicaPagina['status'] === 200 && str_contains($publicaPagina['body'], $rico), 'r1 CANARIO: la página pública pinta el HTML del editor tal cual, sin escapar', "HTTP {$publicaPagina['status']}");
+            $check(!str_contains($publicaPagina['body'], $esc($rico)), 'r2 y no aparece escapado en ningún sitio');
+        }
 
         //──── [b] El SEO ────────────────────────────────────────────────────────────────────
         echoTerminal('');
@@ -653,8 +662,12 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         $r = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-add', [], true)), $jwtRoot);
         $escapado($r['body'], 'zzpcat', 'l11 publications/forms/add.php: la categoría en su opción', $r['status']);
         //Antes de cambiar el título: con él cambia el slug y la página pública redirige.
-        $publica = $pedir($rutaPublica, null);
-        $escapado($publica['body'], 'zzpcat', 'l15 view/layout/menu.php: la categoría en el submenú Blog', $publica['status']);
+        if ($sinPublicas !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m l15: {$sinPublicas}.");
+        } else {
+            $publica = $pedir($rutaPublica, null);
+            $escapado($publica['body'], 'zzpcat', 'l15 view/layout/menu.php: la categoría en el submenú Blog', $publica['status']);
+        }
         $database->prepare('UPDATE `' . PublicationMapper::TABLE . '` SET title = ? WHERE id = ?')->execute([$m('zzptit'), $publicacionID]);
         $r = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $publicacionID], true)), $jwtRoot);
         $escapado($r['body'], 'zzptit', 'l12 publications/forms/edit.php: el título', $r['status']);

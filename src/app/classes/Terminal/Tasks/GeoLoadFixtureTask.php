@@ -132,7 +132,8 @@ class GeoLoadFixtureTask extends TerminalTaskAbstract
      */
     public static function split(int $count): array
     {
-        $organizations = intdiv($count, self::ORGANIZATIONS_EVERY);
+        //Con Organizaciones apagado solo personas, todas en la global (H381).
+        $organizations = \Organizations\OrganizationsRoutes::enabled() ? intdiv($count, self::ORGANIZATIONS_EVERY) : 0;
         return [$count - $organizations, $organizations];
     }
 
@@ -194,7 +195,10 @@ class GeoLoadFixtureTask extends TerminalTaskAbstract
                 'publicVisible' => 1,
             ];
         }
-        $types = UserTypes::profileTypes();
+        //Apagado Organizaciones, sin administradores de organización: en la global mandarían sobre todas las altas al
+        //encenderlo (H381, como UsersSeeder). Sin ningún tipo con perfil, ninguna persona.
+        $types = array_values(array_filter(UserTypes::profileTypes(), fn(int $type): bool => \Organizations\OrganizationsRoutes::enabled() || $type !== UsersModel::TYPE_USER_ADMIN_ORG));
+        $persons = $types === [] ? 0 : $persons;
         for ($i = 0; $i < $persons; $i++) {
             $number = str_pad((string) ($i + 1), 5, '0', STR_PAD_LEFT);
             [$lng, $lat] = self::position($i, 0);
@@ -245,7 +249,9 @@ class GeoLoadFixtureTask extends TerminalTaskAbstract
         $lines[] = "== Lo que se escribiría (nada se escribe): {$count} puntos en el encuadre " . implode(', ', self::BBOX) . ' (oeste, sur, este, norte)';
         $lines[] = sprintf('  %s: %d fila(s) (personas)', UsersModel::TABLE, $persons);
         $lines[] = sprintf('  %s: %d fila(s) (sus perfiles, completos y públicos)', UserProfileMapper::TABLE, $persons);
-        $lines[] = sprintf('  %s: %d fila(s)', OrganizationMapper::TABLE, $organizations);
+        if (\Organizations\OrganizationsRoutes::enabled()) {
+            $lines[] = sprintf('  %s: %d fila(s)', OrganizationMapper::TABLE, $organizations);
+        }
         $lines[] = sprintf('  %s: %d fila(s) (aprobadas)', SystemApprovalsMapper::TABLE, $persons + $organizations);
         $lines[] = '  (la ciudad, su país y el autor se leen de la base al escribir; aquí salen a 0, y `organization` es el índice de la organización)';
         foreach (['users', 'profiles', 'organizations'] as $kind) {
@@ -275,7 +281,7 @@ class GeoLoadFixtureTask extends TerminalTaskAbstract
         $refs = self::references();
         //Una sola contraseña para todos, aleatoria y no guardada: nadie entra con ellos.
         $rows = self::rows($count, $refs, password_hash(bin2hex(random_bytes(24)), \PASSWORD_DEFAULT));
-        $tables = [OrganizationMapper::TABLE, UsersModel::TABLE, UserProfileMapper::TABLE, SystemApprovalsMapper::TABLE];
+        $tables = array_merge(\Organizations\OrganizationsRoutes::enabled() ? [OrganizationMapper::TABLE] : [], [UsersModel::TABLE, UserProfileMapper::TABLE, SystemApprovalsMapper::TABLE]);
         $before = array_combine($tables, array_map([SeedPlanner::class, 'countRows'], $tables));
         $now = date('Y-m-d H:i:s');
 
@@ -289,8 +295,10 @@ class GeoLoadFixtureTask extends TerminalTaskAbstract
                 $codes[$code] = true;
                 $rows['organizations'][$index]['code'] = $code;
             }
-            $organizationIDs = self::insert(OrganizationMapper::class, $rows['organizations'], 'nit');
-            self::stampSlugs(OrganizationMapper::TABLE, $organizationIDs, [OrganizationMapper::class, 'getEncryptIDForSlug']);
+            $organizationIDs = $rows['organizations'] !== [] ? self::insert(OrganizationMapper::class, $rows['organizations'], 'nit') : [];
+            if ($organizationIDs !== []) {
+                self::stampSlugs(OrganizationMapper::TABLE, $organizationIDs, [OrganizationMapper::class, 'getEncryptIDForSlug']);
+            }
 
             foreach ($rows['users'] as $index => $row) {
                 $organization = $row['organization'];
@@ -347,7 +355,7 @@ class GeoLoadFixtureTask extends TerminalTaskAbstract
     {
         $database = self::database();
         $userIDs = self::idsLike(UsersModel::TABLE, 'username');
-        $organizationIDs = self::idsLike(OrganizationMapper::TABLE, 'nit');
+        $organizationIDs = \Organizations\OrganizationsRoutes::enabled() ? self::idsLike(OrganizationMapper::TABLE, 'nit') : [];
         $referencing = [];
         foreach ([UsersModel::TABLE => $userIDs, OrganizationMapper::TABLE => $organizationIDs] as $table => $ids) {
             $statement = $database->prepare('SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = ? AND REFERENCED_COLUMN_NAME = ? ORDER BY TABLE_NAME, COLUMN_NAME');
@@ -356,13 +364,14 @@ class GeoLoadFixtureTask extends TerminalTaskAbstract
                 if (preg_match('/^\w+$/', (string) $referencingTable) !== 1 || preg_match('/^\w+$/', (string) $column) !== 1) {
                     throw new \RuntimeException("«{$referencingTable}.{$column}» no es un nombre de tabla o columna válido");
                 }
-                //Los usuarios de la carga se borran antes que sus organizaciones: su referencia ya no cuenta.
-                if ($referencingTable !== UsersModel::TABLE) {
+                //Los usuarios de la carga se borran antes que sus organizaciones: su referencia ya no cuenta. Apagado
+                //Organizaciones, su tabla no se toca (H381).
+                if ($referencingTable !== UsersModel::TABLE && ($referencingTable !== OrganizationMapper::TABLE || \Organizations\OrganizationsRoutes::enabled())) {
                     $referencing[] = [(string) $referencingTable, (string) $column, $ids];
                 }
             }
         }
-        $tables = array_values(array_unique(array_merge([SystemApprovalsMapper::TABLE], array_column($referencing, 0), [UsersModel::TABLE, OrganizationMapper::TABLE])));
+        $tables = array_values(array_unique(array_merge([SystemApprovalsMapper::TABLE], array_column($referencing, 0), [UsersModel::TABLE], \Organizations\OrganizationsRoutes::enabled() ? [OrganizationMapper::TABLE] : [])));
         $before = array_combine($tables, array_map([SeedPlanner::class, 'countRows'], $tables));
 
         $database->beginTransaction();
@@ -523,7 +532,7 @@ class GeoLoadFixtureTask extends TerminalTaskAbstract
      */
     public static function existingCount(): int
     {
-        return count(self::idsLike(UsersModel::TABLE, 'username')) + count(self::idsLike(OrganizationMapper::TABLE, 'nit'));
+        return count(self::idsLike(UsersModel::TABLE, 'username')) + (\Organizations\OrganizationsRoutes::enabled() ? count(self::idsLike(OrganizationMapper::TABLE, 'nit')) : 0);
     }
 
     /**

@@ -158,7 +158,11 @@ CliActions::make('unit-tests:core/gates-area-selection', function ($args) {
     $routes = get_routes();
     $repoRoot = rtrim(str_replace('\\', '/', basepath('..')), '/');
     $modules = GatesTask::routeModules(is_array($routes) ? $routes : [], $repoRoot);
-    $check(($modules['publications-admin-list'] ?? 'falta') === 'src/app/classes/Publications/', 'b5 publications-admin-list es de Publications/', (string) ($modules['publications-admin-list'] ?? 'falta'));
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m b5: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE).");
+    } else {
+        $check(($modules['publications-admin-list'] ?? 'falta') === 'src/app/classes/Publications/', 'b5 publications-admin-list es de Publications/', (string) ($modules['publications-admin-list'] ?? 'falta'));
+    }
     //AdminPanelController vive en PiecesPHP/AdminPanel/, que no es un módulo de la lista.
     $check(array_key_exists('admin', $modules) && $modules['admin'] === null, 'b6 admin no cae en ningún módulo: null', json_encode($modules['admin'] ?? 'falta') ?: '');
 

@@ -386,7 +386,7 @@ function LocationsAdapter(attributes = {
 						for (let option of options) {
 							option = $(option)
 							if (option.is(':selected') && option.attr('value').length > 0) {
-								$(currentStateDropdown.simulatorNode).append(`<option value="${option.attr('value')}" selected></option>`)
+								$(currentStateDropdown.simulatorNode).append($('<option selected></option>').val(option.attr('value')))
 							}
 						}
 						currentStateDropdown.dropdown('clear')
@@ -597,7 +597,7 @@ function LocationsAdapter(attributes = {
 						for (let option of options) {
 							option = $(option)
 							if (option.is(':selected') && option.attr('value').length > 0) {
-								$(currentCityDropdown.simulatorNode).append(`<option value="${option.attr('value')}" selected></option>`)
+								$(currentCityDropdown.simulatorNode).append($('<option selected></option>').val(option.attr('value')))
 							}
 						}
 						currentCityDropdown.dropdown('clear')
@@ -808,7 +808,7 @@ function LocationsAdapter(attributes = {
 						for (let option of options) {
 							option = $(option)
 							if (option.is(':selected') && option.attr('value').length > 0) {
-								$(currentPointDropdown.simulatorNode).append(`<option value="${option.attr('value')}" selected></option>`)
+								$(currentPointDropdown.simulatorNode).append($('<option selected></option>').val(option.attr('value')))
 							}
 						}
 						currentPointDropdown.dropdown('clear')
@@ -1098,7 +1098,7 @@ function LocationsAdapter(attributes = {
 						for (let option of options) {
 							option = $(option)
 							if (option.is(':selected') && option.attr('value').length > 0) {
-								$(currentCityDropdown.simulatorNode).append(`<option value="${option.attr('value')}" selected></option>`)
+								$(currentCityDropdown.simulatorNode).append($('<option selected></option>').val(option.attr('value')))
 							}
 						}
 						currentCityDropdown.dropdown('clear')

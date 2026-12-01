@@ -1,5 +1,5 @@
 /*
- * # Fomantic UI - 2.0.1
+ * # Fomantic UI - 2.0.2
  * https://github.com/fomantic/Fomantic-UI
  * https://fomantic-ui.com/
  *
@@ -9,7 +9,7 @@
  *
  */
 /*!
- * # Fomantic-UI 2.0.1 - Site
+ * # Fomantic-UI 2.0.2 - Site
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -513,7 +513,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Form Validation
+ * # Fomantic-UI 2.0.2 - Form Validation
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -2713,7 +2713,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Accordion
+ * # Fomantic-UI 2.0.2 - Accordion
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -3363,7 +3363,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Calendar
+ * # Fomantic-UI 2.0.2 - Calendar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -5515,7 +5515,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.1 - Chat
+ * # Fomantic-UI 2.0.2 - Chat
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -6262,7 +6262,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Checkbox
+ * # Fomantic-UI 2.0.2 - Checkbox
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -7154,7 +7154,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.1 - Colorpicker
+ * # Fomantic-UI 2.0.2 - Colorpicker
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -9528,7 +9528,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Dimmer
+ * # Fomantic-UI 2.0.2 - Dimmer
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -10261,7 +10261,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Dropdown
+ * # Fomantic-UI 2.0.2 - Dropdown
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -14937,7 +14937,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Embed
+ * # Fomantic-UI 2.0.2 - Embed
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -15650,7 +15650,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Flyout
+ * # Fomantic-UI 2.0.2 - Flyout
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -17218,7 +17218,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.1 - Loadbar
+ * # Fomantic-UI 2.0.2 - Loadbar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -17667,7 +17667,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Modal
+ * # Fomantic-UI 2.0.2 - Modal
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -19350,7 +19350,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Nag
+ * # Fomantic-UI 2.0.2 - Nag
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -19918,7 +19918,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.1 - Pin
+ * # Fomantic-UI 2.0.2 - Pin
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -20510,7 +20510,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Popup
+ * # Fomantic-UI 2.0.2 - Popup
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -22118,7 +22118,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Progress
+ * # Fomantic-UI 2.0.2 - Progress
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -23122,7 +23122,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Slider
+ * # Fomantic-UI 2.0.2 - Slider
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -24764,7 +24764,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Rating
+ * # Fomantic-UI 2.0.2 - Rating
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -25370,7 +25370,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Search
+ * # Fomantic-UI 2.0.2 - Search
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -27110,7 +27110,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Shape
+ * # Fomantic-UI 2.0.2 - Shape
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -27897,7 +27897,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Sidebar
+ * # Fomantic-UI 2.0.2 - Sidebar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -29029,7 +29029,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.1 - Shell
+ * # Fomantic-UI 2.0.2 - Shell
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -29827,7 +29827,7 @@
 
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 2.0.1 - Slideshow
+ * # Fomantic-UI 2.0.2 - Slideshow
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -30614,7 +30614,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Sticky
+ * # Fomantic-UI 2.0.2 - Sticky
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -31543,7 +31543,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Tab
+ * # Fomantic-UI 2.0.2 - Tab
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -32574,7 +32574,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Toast
+ * # Fomantic-UI 2.0.2 - Toast
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -33539,7 +33539,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Transition
+ * # Fomantic-UI 2.0.2 - Transition
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -34565,7 +34565,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - API
+ * # Fomantic-UI 2.0.2 - API
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -35791,7 +35791,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - State
+ * # Fomantic-UI 2.0.2 - State
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -36489,7 +36489,7 @@
 })(jQuery, window, document);
 
 /*!
- * # Fomantic-UI 2.0.1 - Visibility
+ * # Fomantic-UI 2.0.2 - Visibility
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

@@ -161,16 +161,26 @@ CliActions::make('unit-tests:core/restricted-users', function ($args) {
         $perfil = $camino(UsersController::routeName('form-profile', [], true));
 
         echoTerminal('[a] Activo: su rol completo');
-        $r = $pedir($listado, $activo);
-        $check($r['status'] === 200, 'a1 CANARIO: un activo del mismo tipo abre el listado de publicaciones', "HTTP {$r['status']}");
+        //Sin Publicaciones no hay listado que abrir ni que negar: a1 y los x2 se omiten.
+        $conPublicaciones = \Publications\PublicationsRoutes::ENABLE;
+        if (!$conPublicaciones) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a1: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE).");
+        } else {
+            $r = $pedir($listado, $activo);
+            $check($r['status'] === 200, 'a1 CANARIO: un activo del mismo tipo abre el listado de publicaciones', "HTTP {$r['status']}");
+        }
 
         foreach (['b' => ['pendiente', $pendiente], 'c' => ['rechazado', $rechazado]] as $letra => [$quien, $jwt]) {
             echoTerminal('');
             echoTerminal("[{$letra}] " . ucfirst($quien) . ': entra, pero solo a lo suyo');
             $r = $pedir($perfil, $jwt);
             $check($r['status'] === 200, "{$letra}1 abre su perfil", "HTTP {$r['status']}");
-            $r = $pedir($listado, $jwt);
-            $check($r['status'] === 403, "{$letra}2 NO abre el listado de publicaciones, que su rol completo sí tiene", "HTTP {$r['status']}");
+            if (!$conPublicaciones) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m {$letra}2: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE).");
+            } else {
+                $r = $pedir($listado, $jwt);
+                $check($r['status'] === 403, "{$letra}2 NO abre el listado de publicaciones, que su rol completo sí tiene", "HTTP {$r['status']}");
+            }
             $login = $pedir($camino(UsersController::routeName('login-request', [], true)), null, ['username' => "{$prefijo}-{$quien}", 'password' => $claves[$quien]]);
             $datos = json_decode($login['body'], true);
             $check(is_array($datos) && ($datos['auth'] ?? false) === true, "{$letra}3 inicia sesión", "HTTP {$login['status']}");
@@ -183,8 +193,12 @@ CliActions::make('unit-tests:core/restricted-users', function ($args) {
         $rechazadoGlobal->update();
         $r = $pedir($perfil, $rechazado);
         $check($r['status'] === 200, 'f1 abre su perfil', "HTTP {$r['status']}");
-        $r = $pedir($listado, $rechazado);
-        $check($r['status'] === 403, 'f2 NO abre el listado de publicaciones', "HTTP {$r['status']}");
+        if (!$conPublicaciones) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m f2: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE).");
+        } else {
+            $r = $pedir($listado, $rechazado);
+            $check($r['status'] === 403, 'f2 NO abre el listado de publicaciones', "HTTP {$r['status']}");
+        }
         $check($estadoDe('rechazado') === UsersModel::STATUS_USER_REJECTED, 'f3 y sigue rechazado: navegar no lo reactiva', 'estado ' . $estadoDe('rechazado'));
 
         echoTerminal('');

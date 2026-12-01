@@ -14,8 +14,10 @@ use PiecesPHP\Core\Route;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Core\Utilities\Helpers\StructuredData;
+use PiecesPHP\LocalizationSystem\Util\ProjectTranslations;
 use PiecesPHP\PublicSite\SiteExporter;
 use PiecesPHP\SystemStatus\SystemAlertRegistry;
+use PiecesPHP\SystemStatus\SystemHealth;
 use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\Terminal\LoadFailures;
@@ -272,7 +274,11 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         71 => ['bin/censo-scss', self::SCSS_CENSUS_BASELINE_RELATIVE_PATH],
         72 => [self::SHOWCASES_RELATIVE_PATH, '.git'],
         74 => [self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH],
+        77 => [self::WRITABLE_INCLUDES_RELATIVE_PATH],
     ];
+
+    /** Los include con ruta dinámica, revisados a mano con su motivo (comprobación 77, ADR 0094). */
+    const WRITABLE_INCLUDES_RELATIVE_PATH = 'files/dev/writable-includes-reviewed.json';
 
     /** La línea base del censo de SCSS, relativa a la raíz (comprobación 71). */
     const SCSS_CENSUS_BASELINE_RELATIVE_PATH = 'files/dev/scss-census-baseline.json';
@@ -620,6 +626,12 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //──── 75. El conmutador de prueba de los módulos solo se llama en las suites ─────
         $testingSwitchFailures = self::checkTestingSwitchCalls();
 
+        //──── 76. Ningún .php de traducciones en la carpeta que escribe la web (ADR 0094) ─
+        $legacyTranslationFailures = array_map(fn(string $file): string => ProjectTranslations::legacyMessage($file), ProjectTranslations::legacyFiles());
+
+        //──── 77. Ningún include puede cargar código de una carpeta que escribe la web (ADR 0094) ─
+        $writableIncludeFailures = Distribution::applies('77', self::DISTRIBUTION_REQUIREMENTS[77]) ? self::checkWritableIncludes() : [];
+
         //──── 56. La matriz de permisos y lo declarado dicen lo mismo ───────────────────
         $matrixFailures = Distribution::applies('56', ['files/dev/permissions-matrix.json', 'files/dev/permissions-declared.json', self::PERMISSIONS_MATRIX_EXCEPTIONS_RELATIVE_PATH])
             ? self::checkPermissionsMatrixAgainstDeclared() : [];
@@ -663,7 +675,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
          + count($inlineStyleFailures) + count($publicSecurityFailures) + count($manualFailures) + count($versionDateFailures) + count($mailSenderFailures)
          + count($editorFailures) + count($apiDocFailures) + count($mcpToolFailures) + count($userTypeListFailures) + count($userTypesFileFailures)
          + count($structuredDataFailures) + count($formFieldFailures) + count($scssCensusFailures) + count($showcaseFailures)
-         + count($deprecationGateFailures) + count($atlasFailures) + count($testingSwitchFailures);
+         + count($deprecationGateFailures) + count($atlasFailures) + count($testingSwitchFailures)
+         + count($legacyTranslationFailures) + count($writableIncludeFailures);
 
         foreach ($cloneFailures as $line) {
             echoTerminal("\e[31mLÍNEA BASE DEL CLON:\e[39m {$line}");
@@ -727,6 +740,12 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         foreach ($testingSwitchFailures as $line) {
             echoTerminal("\e[31mCONMUTADOR DE PRUEBA:\e[39m {$line}");
+        }
+        foreach ($legacyTranslationFailures as $line) {
+            echoTerminal("\e[31mTRADUCCIONES EN PHP:\e[39m {$line}");
+        }
+        foreach ($writableIncludeFailures as $line) {
+            echoTerminal("\e[31mCÓDIGO DESDE CARPETA ESCRIBIBLE:\e[39m {$line}");
         }
         foreach ($looseColorFailures as $line) {
             echoTerminal("\e[31mCOLOR SUELTO:\e[39m {$line}");
@@ -2361,8 +2380,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
                         if ($t === '' || str_starts_with($t, '<reference') || str_starts_with($t, '@ts-')) {
                             continue;
                         }
-                        //@areas y @requires-module solo en local-tests/: son declaraciones que leen la 53 y GatesTask.
-                        if ($isSuite && (str_starts_with($t, '@areas ') || str_starts_with($t, '@requires-module '))) {
+                        //@areas, @requires-module y @requires-config solo en local-tests/: son declaraciones que leen la 53 y GatesTask.
+                        if ($isSuite && (str_starts_with($t, '@areas ') || str_starts_with($t, '@requires-module ') || str_starts_with($t, '@requires-config '))) {
                             continue;
                         }
                         $prosa++;
@@ -7746,7 +7765,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
     }
 
     /**
-     * 68. `src/app/config/user-types.php` se aplica entero (con un error rigen los de fábrica, y aquí cae), ningún tipo
+     * 68. `src/app/config/user-types.php` se aplica entero (con un error, el tipo afectado se queda en su última versión buena, y aquí cae), ningún tipo
      * retirado lo sigue asignando un módulo encendido y ningún tipo trae en `routes` una ruta solo de root (ADR 0090). Lo que solo conviene revisar (una prioridad desde 400, una
      * etiqueta o una descripción sin traducción a un idioma permitido) se imprime como aviso y no falla.
      *
@@ -7756,7 +7775,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
     {
         $failures = [];
         foreach (UserTypes::errors() as $error) {
-            $failures[] = "src/app/config/user-types.php: {$error}; rigen los tipos de fábrica";
+            $failures[] = "src/app/config/user-types.php: {$error}; ese tipo no se aplica y se queda en su última versión buena (UserTypes::fallbacks())";
         }
         //Sin rutas registradas, rootOnlyRoutes() no puede mirar: eso es un fallo, no un verde.
         if (!is_array(get_routes())) {
@@ -9072,6 +9091,146 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             }
         }
         return $found;
+    }
+
+    /**
+     * 77. Ningún include ni require de src/ (sin vendor/ ni local-tests/) puede cargar código de una carpeta de
+     * app/config/writable-dirs.txt (ADR 0094). Por tokens: el que solo lleva literales (con __DIR__, dirname(), basepath(),
+     * app_basepath() o realpath()) se juzga solo, y falla si un literal nombra una carpeta escribible; el que lleva una
+     * variable o una llamada tiene que estar revisado en WRITABLE_INCLUDES_RELATIVE_PATH, con su motivo y su número de
+     * apariciones. Una entrada que ya no casa falla: la lista no se pudre. Lo de vendor/ no se mira.
+     *
+     * @param array<string,string>|null $sources Ruta relativa a src/ => código; null lee src/ del árbol.
+     * @param array<int,array{file:string,expression:string,count:int,kind:string,motive:string}>|null $reviewed null lee el JSON.
+     * @param string[]|null $writable Las carpetas escribibles; null, las de writable-dirs.txt.
+     * @return string[]
+     */
+    protected static function checkWritableIncludes(?array $sources = null, ?array $reviewed = null, ?array $writable = null): array
+    {
+        $fromTree = $sources === null;
+        $writable ??= SystemHealth::writableDirs();
+        if ($sources === null) {
+            $base = rtrim(str_replace('\\', '/', basepath('')), '/');
+            $sources = [];
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base, \RecursiveDirectoryIterator::SKIP_DOTS));
+            foreach ($iterator as $file) {
+                $relative = ltrim(substr(str_replace('\\', '/', (string) $file->getPathname()), strlen($base)), '/');
+                if (!$file->isFile() || strtolower($file->getExtension()) !== 'php' || str_starts_with($relative, 'vendor/') || str_contains($relative, '/local-tests/') || str_contains('/' . $relative, '/node_modules/')) {
+                    continue;
+                }
+                //Lo que hay DENTRO de una carpeta escribible son datos (restos de pruebas, vistas compiladas): no es el código que se mira.
+                foreach ($writable as $directory) {
+                    if (str_starts_with($relative, rtrim($directory, '/') . '/')) {
+                        continue 2;
+                    }
+                }
+                $sources[$relative] = (string) @file_get_contents((string) $file->getPathname());
+            }
+            ksort($sources);
+        }
+        if ($reviewed === null) {
+            $json = json_decode((string) @file_get_contents(dirname(rtrim(str_replace('\\', '/', basepath('')), '/')) . '/' . self::WRITABLE_INCLUDES_RELATIVE_PATH), true);
+            $reviewed = is_array($json) && is_array($json['reviewed'] ?? null) ? $json['reviewed'] : null;
+            if ($reviewed === null) {
+                return [self::WRITABLE_INCLUDES_RELATIVE_PATH . ' no existe o no es JSON con «reviewed»: sin la revisión, los include dinámicos no se pueden juzgar'];
+            }
+        }
+        $safeCalls = ['dirname', 'basepath', 'app_basepath', 'realpath'];
+        $failures = [];
+        $found = [];
+        $includes = 0;
+        $literal = 0;
+        foreach ($sources as $relative => $code) {
+            if (stripos($code, 'include') === false && stripos($code, 'require') === false) {
+                continue;
+            }
+            $tokens = \PhpToken::tokenize($code);
+            $total = count($tokens);
+            foreach ($tokens as $i => $token) {
+                if (!$token->is([T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE])) {
+                    continue;
+                }
+                $includes++;
+                //La expresión llega hasta el ; o el cierre del paréntesis que la contiene.
+                $expression = [];
+                $depth = 0;
+                for ($j = $i + 1; $j < $total; $j++) {
+                    $part = $tokens[$j];
+                    if ($part->text === '(' || $part->text === '[') {
+                        $depth++;
+                    } elseif ($part->text === ')' || $part->text === ']') {
+                        if ($depth === 0) {
+                            break;
+                        }
+                        $depth--;
+                    }
+                    if ($depth === 0 && in_array($part->text, [';', ',', '?', ':'], true)) {
+                        break;
+                    }
+                    if (!$part->is([T_COMMENT, T_DOC_COMMENT])) {
+                        $expression[] = $part;
+                    }
+                }
+                $text = trim((string) preg_replace('/\s+/', ' ', implode('', array_map(fn(\PhpToken $part): string => $part->text, $expression))));
+                $literals = '';
+                $dynamic = false;
+                //Lista blanca: solo literales y números, __DIR__/__FILE__, el punto, la coma, los paréntesis y las llamadas de $safeCalls. Cualquier
+                //otro token (una variable, una constante, una función con espacio de nombres, eval…) hace la ruta dinámica.
+                foreach ($expression as $part) {
+                    if ($part->is(T_CONSTANT_ENCAPSED_STRING)) {
+                        $literals .= ' ' . str_replace('\\', '/', substr($part->text, 1, -1));
+                    } elseif ($part->is(T_STRING) && in_array(strtolower($part->text), $safeCalls, true)) {
+                        continue;
+                    } elseif (!$part->is([T_DIR, T_FILE, T_WHITESPACE, T_LNUMBER]) && !in_array($part->text, ['.', '(', ')', ','], true)) {
+                        $dynamic = true;
+                    }
+                }
+                $hit = null;
+                foreach ($writable as $directory) {
+                    if (preg_match('#(^|[\s/])' . preg_quote($directory, '#') . '(/|$|\s)#', $literals) === 1) {
+                        $hit = $directory;
+                        break;
+                    }
+                }
+                if ($hit !== null || $dynamic) {
+                    $found[$relative . "\0" . $text][] = ['line' => $token->line, 'hit' => $hit];
+                } else {
+                    $literal++;
+                }
+            }
+        }
+        $declared = [];
+        foreach ($reviewed as $entry) {
+            $declared[($entry['file'] ?? '') . "\0" . ($entry['expression'] ?? '')] = $entry;
+        }
+        foreach ($found as $key => $occurrences) {
+            [$relative, $text] = explode("\0", $key, 2);
+            $entry = $declared[$key] ?? null;
+            $lines = implode(', ', array_column($occurrences, 'line'));
+            $hit = $occurrences[0]['hit'];
+            if ($entry === null) {
+                $failures[] = $hit !== null
+                    ? "src/{$relative}:{$lines} incluye «{$text}», que nombra {$hit}, una carpeta que escribe la web: el código va fuera de ella"
+                    : "src/{$relative}:{$lines} incluye «{$text}», una ruta que no se puede juzgar sin ejecutarla: revisa de dónde sale y decláralo en " . self::WRITABLE_INCLUDES_RELATIVE_PATH . ' con su motivo';
+            } elseif ((int) ($entry['count'] ?? 0) !== count($occurrences)) {
+                $failures[] = "src/{$relative}: «{$text}» aparece " . count($occurrences) . " vez/veces (líneas {$lines}) y " . self::WRITABLE_INCLUDES_RELATIVE_PATH . " dice {$entry['count']}: revisa la nueva y ajusta la cuenta";
+            } elseif ($hit !== null && ($entry['kind'] ?? '') !== 'excepcion') {
+                $failures[] = "src/{$relative}:{$lines} incluye «{$text}», que nombra {$hit}, y su revisión no es una excepción";
+            }
+            unset($declared[$key]);
+        }
+        foreach ($declared as $entry) {
+            $failures[] = self::WRITABLE_INCLUDES_RELATIVE_PATH . ": «{$entry['expression']}» en src/{$entry['file']} ya no existe: quita la entrada";
+        }
+        //El canario (LEY 16): en el árbol, sin include que mirar o sin la excepción del sitio público, el instrumento no ve.
+        if ($fromTree && ($includes === 0 || $writable === [] || !isset($found["app/classes/PiecesPHP/PublicSite/SiteRenderer.php\0\$pcsViewFile"]))) {
+            $failures[] = "CANARIO: la comprobación 77 no vio ningún include, ni la lista de writable-dirs.txt, o no vio el de la caché del sitio público (SiteRenderer): el instrumento no mide";
+        }
+        if ($fromTree && $failures === []) {
+            $exceptions = count(array_filter($reviewed, fn(array $entry): bool => ($entry['kind'] ?? '') === 'excepcion'));
+            echoTerminal("\e[94mINFO:\e[39m 77 código desde carpetas escribibles: " . count($sources) . " archivo(s) PHP de src/ (sin vendor/ ni local-tests/); {$includes} include/require: {$literal} solo con literales, juzgados aquí; " . ($includes - $literal) . ' con variable o llamada, revisados a mano en ' . self::WRITABLE_INCLUDES_RELATIVE_PATH . " ({$exceptions} excepción(es) con su motivo).");
+        }
+        return $failures;
     }
 
     /**

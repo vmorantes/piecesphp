@@ -99,7 +99,7 @@ class UsersImportDefinition extends ImportDefinition
      */
     public function columns(): array
     {
-        return [
+        $columns = [
             new Column('username', __(self::LANG_GROUP, 'Usuario'), true, ['user', 'nombre de usuario']),
             new Column('email', __(self::LANG_GROUP, 'Correo'), true, ['correo electrónico', 'e-mail'], function (?string $value) {
                 //Validator::isEmail() consulta el MX por DNS: aquí solo el formato.
@@ -127,6 +127,9 @@ class UsersImportDefinition extends ImportDefinition
                 return self::organizationID($value) !== null ? null : sprintf(__(self::LANG_GROUP, 'Organización: «%s» no es el código ni el id de ninguna organización.'), $value);
             }),
         ];
+        //Con Organizaciones apagado no hay columna de organización (la que traiga el archivo se ignora): todos van a la
+        //global, como en el alta (P384 a, H381). La exportación sale de estas mismas columnas.
+        return \Organizations\OrganizationsRoutes::enabled() ? $columns : array_values(array_filter($columns, fn(Column $column): bool => $column->key() !== 'organization'));
     }
 
     /**
@@ -140,13 +143,13 @@ class UsersImportDefinition extends ImportDefinition
         $errors = [];
         $seenUsernames = [];
         $seenEmails = [];
-        $importerOrganization = self::importerOrganizationID();
+        $importerOrganization = \Organizations\OrganizationsRoutes::enabled() ? self::importerOrganizationID() : OrganizationMapper::INITIAL_ID_GLOBAL;
         foreach ($rows as $row) {
             $position = $row->position();
             //La fila que se CITA es la del archivo (la 1 son los títulos); position cuenta las de datos.
             $fileRow = $position + 1;
 
-            //P62: ya no se cae en la organización global. La fila la trae, la hereda de quien importa, o falla.
+            //P62: encendido no se cae en la global; la fila la trae, la hereda de quien importa, o falla. Apagado, la global.
             $type = $this->resolveType($row->get('type')) ?? UsersModel::TYPE_USER_GENERAL;
             if (
                 UserTypes::requiresOrganization((int) $type)
@@ -186,7 +189,7 @@ class UsersImportDefinition extends ImportDefinition
      */
     public function persist(array $rows): ?ImportArtifacts
     {
-        $importerOrganization = self::importerOrganizationID();
+        $importerOrganization = \Organizations\OrganizationsRoutes::enabled() ? self::importerOrganizationID() : OrganizationMapper::INITIAL_ID_GLOBAL;
 
         $pdo = UsersModel::model()::getDb(Config::app_db('default')['db']);
         if ($pdo === null) {
@@ -218,9 +221,11 @@ class UsersImportDefinition extends ImportDefinition
                 $user->createdAt = new \DateTime();
                 $user->modifiedAt = $user->createdAt;
 
-                //Misma regla que el alta por formulario, y sin caída a la organización global (P62): la fila trae su
-                //código, o hereda la de quien importa, o no se guarda. La validación ya lo dijo; esto lo hace cumplir.
-                if (UserTypes::requiresOrganization((int) $type)) {
+                //Misma regla que el alta por formulario: apagado, la global (P384 a); encendido, sin caer en ella (P62): la fila
+                //trae su código, o hereda la de quien importa, o no se guarda.
+                if (UserTypes::requiresOrganization((int) $type) && !\Organizations\OrganizationsRoutes::enabled()) {
+                    $user->organization = OrganizationMapper::INITIAL_ID_GLOBAL;
+                } elseif (UserTypes::requiresOrganization((int) $type)) {
                     $cell = $row->get('organization');
                     $given = self::organizationID($cell);
                     //Lo que la fila TRAE no se sustituye por lo heredado: si no resuelve, es un dato malo, no una falta.

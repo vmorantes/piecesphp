@@ -7,6 +7,7 @@
 namespace PiecesPHP\UserSystem\Authentication;
 
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\SessionToken;
@@ -181,7 +182,8 @@ final class Impersonation
      */
     public static function organizationAllowsSession($organizationID): bool
     {
-        if ($organizationID === null) {
+        //Con Organizaciones apagado no se lee su tabla (H381): statusAllowsSession() dice que sí.
+        if ($organizationID === null || !OrganizationsRoutes::enabled()) {
             return true;
         }
         $organization = OrganizationMapper::getBy($organizationID, 'id');

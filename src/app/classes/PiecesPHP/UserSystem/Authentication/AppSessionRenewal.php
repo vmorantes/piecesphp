@@ -8,6 +8,7 @@ namespace PiecesPHP\UserSystem\Authentication;
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Crypto\Sealed;
@@ -178,7 +179,8 @@ final class AppSessionRenewal
             return false;
         }
         $organizationID = $user['organization'] ?? null;
-        $found = $organizationID !== null ? OrganizationMapper::getBy($organizationID, 'id') : null;
+        //Con Organizaciones apagado no se lee su tabla (H381).
+        $found = OrganizationsRoutes::enabled() && $organizationID !== null ? OrganizationMapper::getBy($organizationID, 'id') : null;
         $organization = $found instanceof \stdClass ? OrganizationMapper::objectToMapper($found) : null;
         return OrganizationMapper::statusAllowsSession($organization);
     }

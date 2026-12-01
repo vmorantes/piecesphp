@@ -165,7 +165,7 @@ CliActions::make('unit-tests:core/static-versions', function ($args) {
         $sinMarca404 = array_filter($hojas($html404), fn(string $h) => !str_contains($h, 'cacheStamp='));
         $check($base !== '' && $estado === 404 && count($hojas($html404)) > 0 && count($sinMarca404) === 0, '4 404 (por HTTP): sus hojas de statics/ con cacheStamp', "HTTP {$estado} " . (string) json_encode($hojas($html404)));
     } catch (\Throwable $e) {
-        $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
+        $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . \Terminal\TestRun::permissionHint($e));
     } finally {
         set_config('cache_stamp_render_files', $interruptorPrevio);
         $retirado = !is_dir($dir) || rmdir($dir);

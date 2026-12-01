@@ -1,7 +1,7 @@
 <?php
 
-//Los tipos de usuario (UserTypes, ADR 0078 y 0090): fábrica, alias, roles, jerarquía, perfiles con la lista vacía y
-//los de fábrica ajustables. En proceso; escribe solo en una transacción que se deshace (j11-j13).
+//Los tipos de usuario (UserTypes, ADR 0078, 0090 y 0093). En proceso; escribe solo en una transacción que se deshace
+//(j11-j13) y en una carpeta temporal propia (k), nunca en la foto de src/app/cache/.
 //@areas nucleo
 
 use Directory\Controllers\AllProfilesController;
@@ -89,6 +89,14 @@ CliActions::make('unit-tests:core/user-types', function ($args) {
     $segmentosReales = is_array($roles) ? ($roles['baseInitialSegmentedPermissions'] ?? null) : null;
     $rolesCargados = is_array($segmentosReales) ? UserTypes::roles($segmentosReales) : null;
     $cargados = ['labels' => UserTypes::labels(), 'errors' => UserTypes::errors()];
+    //Desde aquí, el archivo y la foto son los de una carpeta temporal: la foto de la instalación no se lee ni se escribe.
+    $tmpDirectory = sys_get_temp_dir() . '/zz-suite-user-types-' . getmypid();
+    $tmpFile = $tmpDirectory . '/user-types.php';
+    $tmpSnapshot = $tmpDirectory . '/' . UserTypes::SNAPSHOT_FILE;
+    if (!is_dir($tmpDirectory) && !mkdir($tmpDirectory, 0700, true)) {
+        throw new \RuntimeException("No se pudo crear {$tmpDirectory}");
+    }
+    UserTypes::useFiles($tmpFile, $tmpDirectory);
     UserTypes::fromArray([]);
 
     //──── c) Los métodos, para los siete tipos ──────────────────────────────────────────────────
@@ -190,7 +198,7 @@ CliActions::make('unit-tests:core/user-types', function ($args) {
 
     //──── g) Las reglas de user-types.php, una por una ──────────────────────────────────────────
     echoTerminal('');
-    echoTerminal("\e[36m g) Cada regla de user-types.php: con un error no se aplica nada y rigen los de fábrica\e[39m");
+    echoTerminal("\e[36m g) Cada regla de user-types.php: lo que falla se aparta y, sin foto, rige el de fábrica (el propio, ninguno)\e[39m");
 
     $own = ['id' => 5, 'label' => 'zz-Telemarketing', 'priority' => 3];
     //Regla => [contenido, un trozo del error que la nombra].
@@ -219,13 +227,13 @@ CliActions::make('unit-tests:core/user-types', function ($args) {
     foreach ($rules as $name => [$data, $fragment]) {
         UserTypes::fromArray($data);
         $errors = implode(' | ', UserTypes::errors());
-        $check(str_contains($errors, $fragment) && UserTypes::labels() === UserTypes::CORE_LABELS && UserTypes::retired() === [], "{$name}: se rechaza y rigen los de fábrica", $errors);
+        $check(str_contains($errors, $fragment) && UserTypes::labels() === UserTypes::CORE_LABELS && UserTypes::retired() === [], "{$name}: se rechaza y, sin foto, rigen los de fábrica", $errors);
     }
     UserTypes::fromArray(['types' => [['priority' => 450] + $own]]);
     $check(UserTypes::errors() === [] && str_contains(implode(' | ', UserTypes::warnings()), 'priority 450') && UserTypes::priority(5) === 450, 'g21 prioridad desde 400: se aplica, con aviso', implode(' | ', UserTypes::errors()));
-    //Lo bueno de un archivo con un error tampoco se aplica: nada a medias.
+    //Lo bueno de un archivo con un error se aplica (ADR 0093): solo se aparta lo que falla.
     UserTypes::fromArray(['types' => [$own, ['id' => 3, 'creatable' => false]], 'retire' => [0]]);
-    $check(!in_array(5, UserTypes::codes(), true) && UserTypes::isCreatable(3), 'g22 con un error, tampoco se aplica lo bueno del mismo archivo');
+    $check(in_array(5, UserTypes::codes(), true) && !UserTypes::isCreatable(3) && in_array(0, UserTypes::codes(), true) && str_contains(implode(' | ', UserTypes::errors()), 'el tipo 0 está protegido: no se retira'), 'g22 con un error, lo bueno del mismo archivo se aplica y lo que falla (retirar root) no', implode(' | ', UserTypes::errors()));
 
     //──── h) Lo que se aplica ───────────────────────────────────────────────────────────────────
     echoTerminal('');
@@ -443,11 +451,258 @@ CliActions::make('unit-tests:core/user-types', function ($args) {
     $leftover = $pdo->query("SELECT COUNT(*) FROM `" . UsersModel::TABLE . "` WHERE username = 'zz-agente-suite-perfil'")->fetchColumn();
     $check((int) $leftover === 0, 'j13 la transacción se deshizo: no queda el usuario de la prueba');
 
-    //Vuelta al archivo: lo que corra después en este proceso ve los tipos de verdad.
-    UserTypes::reload();
+    //──── k) La última versión buena (ADR 0093) ─────────────────────────────────────────────────
+    echoTerminal('');
+    echoTerminal("\e[36m k) Un error no deja al proyecto sin sus tipos: rige la última versión buena, tipo a tipo\e[39m");
+
+    $writeFile = function (string $php) use ($tmpFile): void {
+        if (file_put_contents($tmpFile, $php) === false) {
+            throw new \RuntimeException("No se pudo escribir {$tmpFile}");
+        }
+        //El require del archivo pasa por opcache: sin esto, leería la versión anterior dentro del mismo segundo.
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate($tmpFile, true);
+        }
+    };
+    $asFile = fn(array $data): string => "<?php\nreturn " . var_export($data, true) . ";\n";
+    $readSnapshot = function () use ($tmpSnapshot): ?array {
+        $raw = is_file($tmpSnapshot) ? file_get_contents($tmpSnapshot) : false;
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        return is_array($data) ? $data : null;
+    };
+    $writeSnapshot = function (array $snapshot) use ($tmpSnapshot): void {
+        if (file_put_contents($tmpSnapshot, json_encode($snapshot, \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR)) === false) {
+            throw new \RuntimeException("No se pudo escribir {$tmpSnapshot}");
+        }
+    };
+    $removeFile = function (string $path): void {
+        if (is_file($path) && !unlink($path)) {
+            throw new \RuntimeException("No se pudo borrar {$path}");
+        }
+    };
+    $dropSnapshot = function () use ($tmpSnapshot): void {
+        if (is_file($tmpSnapshot) && !unlink($tmpSnapshot)) {
+            throw new \RuntimeException("No se pudo borrar {$tmpSnapshot}");
+        }
+    };
+    $applyFile = function (string $php) use ($writeFile, $tmpFile, $tmpDirectory): void {
+        $writeFile($php);
+        UserTypes::useFiles($tmpFile, $tmpDirectory);
+        UserTypes::errors();
+    };
+    $goodData = [
+        'types' => [
+            ['id' => 5, 'label' => 'zz-Telemarketing', 'priority' => 3, 'routes' => ['zz-ruta-a']],
+            ['id' => 6, 'label' => 'zz-Supervisión', 'priority' => 7],
+            ['id' => 3, 'label' => 'zz-Investigación'],
+        ],
+        'retire' => [4],
+    ];
+    $goodFile = $asFile($goodData);
+
+    //k1: un archivo bueno escribe la foto, con su huella y su definición efectiva.
+    $dropSnapshot();
+    $applyFile($goodFile);
+    $snapshot = $readSnapshot();
+    $snapshotCodes = is_array($snapshot) ? array_column((array) ($snapshot['types'] ?? []), 'code') : [];
+    $check(UserTypes::errors() === [] && is_array($snapshot) && ($snapshot['fileHash'] ?? null) === sha1(serialize($goodData)) && $snapshotCodes === [0, 1, 12, 2, 3, 50, 5, 6] && ($snapshot['retired'] ?? null) === [4], 'k1 el archivo bueno escribe la foto: su huella, los tipos efectivos en su orden y los retirados', $show([$snapshot['fileHash'] ?? null, $snapshotCodes, $snapshot['retired'] ?? null]));
+
+    //k2: con la misma huella no se reescribe; con otra, sí.
+    if (is_array($snapshot)) {
+        $snapshot['savedAt'] = 'zz-marca';
+        $writeSnapshot($snapshot);
+    }
+    $applyFile($goodFile);
+    $check(($readSnapshot()['savedAt'] ?? null) === 'zz-marca', 'k2 con la misma huella, la foto no se reescribe');
+    $applyFile($goodFile . "//zz-mismo-contenido\n");
+    $check(($readSnapshot()['savedAt'] ?? null) === 'zz-marca', 'k2b la huella es la del contenido: otro texto con los mismos datos no la reescribe');
+    $otherData = $goodData;
+    $otherData['types'][1]['priority'] = 8;
+    $applyFile($asFile($otherData));
+    $rewritten = $readSnapshot();
+    $check(($rewritten['savedAt'] ?? null) !== 'zz-marca' && ($rewritten['fileHash'] ?? null) === sha1(serialize($otherData)), 'k2c con otro contenido, sí', $show($rewritten['savedAt'] ?? null));
+    $applyFile($goodFile);
+    $snapshotDate = (string) ($readSnapshot()['savedAt'] ?? '');
+
+    //k3: un tipo malo con foto: rige su versión buena y los demás aplican lo nuevo.
+    $badFive = $goodData;
+    $badFive['types'][0]['priority'] = 'zz';
+    $badFive['types'][1]['label'] = 'zz-Supervisión nueva';
+    $badFive['types'][2] = ['id' => 3, 'creatable' => false];
+    $applyFile($asFile($badFive));
+    $fallbacks = implode(' | ', UserTypes::fallbacks());
+    $check(str_contains(implode(' | ', UserTypes::errors()), 'el tipo 5: priority') && (UserTypes::labels()[5] ?? null) === 'zz-Telemarketing' && UserTypes::priority(5) === 3, 'k3 un tipo malo con foto: rige su última versión buena', implode(' | ', UserTypes::errors()));
+    $check((UserTypes::labels()[6] ?? null) === 'zz-Supervisión nueva' && !UserTypes::isCreatable(3) && UserTypes::labels()[3] === 'Institucional' && UserTypes::retired() === [4], 'k3b y los demás aplican lo nuevo: la etiqueta del 6, el 3 sin crearse y sin su etiqueta de antes, el 4 retirado', $show(UserTypes::labels()));
+    $check(str_contains($fallbacks, 'el tipo 5 no se aplica') && str_contains($fallbacks, "rige su última versión buena, del {$snapshotDate}") && $snapshotDate !== '', 'k3c fallbacks() nombra el tipo, su error y la fecha de la versión buena', $fallbacks);
+    $check(($readSnapshot()['fileHash'] ?? null) === sha1(serialize($goodData)), 'k3d un archivo con errores no toca la foto');
+
+    //k4: un tipo malo sin foto: uno propio desaparece; uno de fábrica se queda en el de fábrica.
+    $dropSnapshot();
+    $badFive['types'][] = ['id' => 2, 'priority' => 'zz'];
+    $applyFile($asFile($badFive));
+    $fallbacks = implode(' | ', UserTypes::fallbacks());
+    $check(!in_array(5, UserTypes::codes(), true) && (UserTypes::labels()[6] ?? null) === 'zz-Supervisión nueva' && str_contains($fallbacks, 'el tipo 5 no se aplica') && str_contains($fallbacks, 'no rige ninguna versión'), 'k4 un tipo propio malo sin foto: no existe, y los demás aplican lo nuevo', $fallbacks);
+    $check(UserTypes::priority(2) === 1 && UserTypes::labels()[2] === 'Usuario general' && str_contains($fallbacks, 'rige el de fábrica'), 'k4b uno de fábrica malo sin foto: rige el de fábrica, que siempre fue válido', $fallbacks);
+    $check(!is_file($tmpSnapshot), 'k4c un archivo con errores no crea la foto');
+
+    //k5: archivo ilegible con foto: rige la foto entera; sin foto, los de fábrica.
+    $applyFile($goodFile);
+    $goodLabels = UserTypes::labels();
+    foreach (['no devuelve un array' => "<?php\nreturn 'zz';\n", 'no se pudo leer' => "<?php\nreturn [\n"] as $fragment => $php) {
+        $applyFile($php);
+        $fallbacks = implode(' | ', UserTypes::fallbacks());
+        $check(str_contains(implode(' | ', UserTypes::errors()), $fragment) && UserTypes::labels() === $goodLabels && UserTypes::retired() === [4] && str_contains($fallbacks, 'rige entera la última versión buena'), "k5 el archivo {$fragment}, con foto: rige la foto entera", $fallbacks);
+    }
+    $dropSnapshot();
+    $applyFile("<?php\nreturn 'zz';\n");
+    $check(UserTypes::labels() === UserTypes::CORE_LABELS && UserTypes::retired() === [] && str_contains(implode(' | ', UserTypes::fallbacks()), 'rigen los tipos de fábrica'), 'k5b y sin foto, los de fábrica (como antes)');
+    $applyFile($asFile(['tipos' => $goodData['types']]));
+    $check(UserTypes::labels() === UserTypes::CORE_LABELS, 'k5c una clave de primer nivel desconocida es de forma: rige entero lo bueno (aquí, sin foto, los de fábrica)');
+
+    //k6 a k8: cada caso lleva un cambio bueno en el 3 que solo se ve si se aplica tipo a tipo (con la foto entera, el 3
+    //seguiría como en ella); y en k6 y k8 el 5 que queda tiene un cambio que delata quién ganó.
+    $goodThree = ['id' => 3, 'creatable' => false];
+    $threeApplied = fn(): bool => (UserTypes::labels()[3] ?? null) === 'Institucional' && !UserTypes::isCreatable(3);
+    $applyFile($goodFile);
+    $applyFile($asFile(['types' => [['priority' => 9] + $goodData['types'][0], ['label' => 'zz-Otra'] + $goodData['types'][0], $goodData['types'][1], $goodThree], 'retire' => [4]]));
+    $check(str_contains(implode(' | ', UserTypes::errors()), 'el tipo 5 está declarado dos veces') && (UserTypes::labels()[5] ?? null) === 'zz-Telemarketing' && UserTypes::priority(5) === 3 && $threeApplied(), 'k6 E6: las dos entradas del 5 se apartan (ni la primera gana) y rige su versión buena; el 3 aplica lo nuevo', implode(' | ', UserTypes::errors()));
+    $applyFile($asFile(['types' => [$goodData['types'][0], ['id' => 6, 'label' => 'zz-Supervisión nueva', 'priority' => 7], $goodThree], 'retire' => [4, 6]]));
+    $check(str_contains(implode(' | ', UserTypes::errors()), 'el tipo 6 está en types y en retire a la vez') && (UserTypes::labels()[6] ?? null) === 'zz-Supervisión' && !in_array(6, UserTypes::retired(), true) && $threeApplied(), 'k7 E23: el 6 no se retira ni toma lo nuevo; rige su versión buena; el 3 aplica lo nuevo', $show(UserTypes::retired()));
+    $applyFile($asFile(['types' => [$goodData['types'][0], ['id' => 4, 'label' => 'zz-Comunicaciones'], $goodThree], 'retire' => [4]]));
+    $check(in_array(4, UserTypes::retired(), true) && !in_array(4, UserTypes::codes(), true) && str_contains(implode(' | ', UserTypes::fallbacks()), 'en la que está retirado') && $threeApplied(), 'k7b E23 con el tipo retirado en la versión buena: sigue retirado; el 3 aplica lo nuevo', implode(' | ', UserTypes::fallbacks()));
+
+    //k8: la etiqueta repetida aparta la nueva y deja la que coincide con la foto, con su cambio de prioridad.
+    $applyFile($asFile(['types' => [['priority' => 4] + $goodData['types'][0], ['id' => 6, 'label' => 'ZZ-telemarketing', 'priority' => 7], $goodThree], 'retire' => [4]]));
+    $check(str_contains(implode(' | ', UserTypes::errors()), 'se repite') && (UserTypes::labels()[5] ?? null) === 'zz-Telemarketing' && UserTypes::priority(5) === 4 && (UserTypes::labels()[6] ?? null) === 'zz-Supervisión' && $threeApplied(), 'k8 E24: el 5 (etiqueta como en la foto) se queda con su prioridad nueva, el 6 vuelve a su versión buena y el 3 aplica lo nuevo', $show([UserTypes::labels(), UserTypes::priority(5)]));
+
+    //k8b (H547 2): una retirada mal escrita no reactiva lo que la foto tenía retirado.
+    $applyFile($asFile(['types' => [$goodData['types'][0], $goodData['types'][1], $goodThree], 'retire' => ['4']]));
+    $check(in_array(4, UserTypes::retired(), true) && !in_array(4, UserTypes::codes(), true) && $threeApplied(), 'k8b retire con «4» en texto: el 4, retirado en la foto, sigue retirado; el 3 aplica lo nuevo', $show([UserTypes::retired(), UserTypes::codes()]));
+
+    //k8c (H547 4): la mezcla que invierte la autoridad avisa, y lo que rige no cambia.
+    $applyFile($asFile(['types' => [['id' => 5, 'label' => 'zz-A', 'priority' => 100], ['id' => 6, 'label' => 'zz-B', 'priority' => 200]]]));
+    $applyFile($asFile(['types' => [['id' => 5, 'label' => 'zz-A', 'priority' => 300], ['id' => 6, 'label' => 'zz-B', 'priority' => 350, 'zz' => 1]]]));
+    $inversions = UserTypes::authorityInversions();
+    $warningsAlert = \PiecesPHP\SystemStatus\SystemAlertRegistry::get(UserTypesAlert::KEY_WARNINGS);
+    $warningMessage = $warningsAlert !== null && $warningsAlert->evaluateActive() ? $warningsAlert->message() : '';
+    $check(UserTypes::priority(5) === 300 && UserTypes::priority(6) === 200 && count($inversions) === 1 && str_contains($inversions[0], 'el tipo 6') && str_contains($inversions[0], 'el tipo 5') && str_contains($warningMessage, $inversions[0]), 'k8c foto 5=100 y 6=200, archivo 5=300 y 6=350 con el 6 malo: rige 5=300 y 6=200, y el aviso nombra los dos', $show($inversions));
+    $applyFile($asFile(['types' => [['id' => 5, 'label' => 'zz-A', 'priority' => 150], ['id' => 6, 'label' => 'zz-B', 'priority' => 350, 'zz' => 1]]]));
+    $check(UserTypes::authorityInversions() === [], 'k8d sin inversión (5=150 bajo el 6, como pide el archivo), ningún aviso', $show(UserTypes::authorityInversions()));
+    $applyFile($goodFile);
+
+    //k9: una entrada sin id válido: los tipos que el archivo ya no nombra se quedan en su versión buena.
+    $applyFile($asFile(['types' => [['id' => '6', 'label' => 'zz-Supervisión', 'priority' => 7], $goodData['types'][0]], 'retire' => [4]]));
+    $check(str_contains(implode(' | ', UserTypes::errors()), 'id tiene que ser un entero') && (UserTypes::labels()[6] ?? null) === 'zz-Supervisión' && (UserTypes::labels()[3] ?? null) === 'zz-Investigación', 'k9 con una entrada sin id, el 6 y el 3 (que ya no se nombran) se quedan como en la foto', $show(UserTypes::labels()));
+
+    //k9b: la etiqueta repetida que no se resuelve tipo a tipo (el 3 vuelve al de fábrica y choca con el 5, que no cambia): rige entera la foto.
+    $applyFile($asFile(['types' => [['id' => 3, 'label' => 'zz-Investigación'], ['id' => 5, 'label' => 'Institucional', 'priority' => 3]]]));
+    $applyFile($asFile(['types' => [['id' => 5, 'label' => 'Institucional', 'priority' => 3]]]));
+    $check(str_contains(implode(' | ', UserTypes::errors()), 'se repite') && str_contains(implode(' | ', UserTypes::fallbacks()), 'rige entera') && (UserTypes::labels()[3] ?? null) === 'zz-Investigación', 'k9b E24 sin solución tipo a tipo: rige entera la versión buena', implode(' | ', UserTypes::fallbacks()));
+
+    //k10: una foto que cambia lo fijo de root no se usa.
+    $tampered = $readSnapshot();
+    if (is_array($tampered)) {
+        $tampered['types'][0]['priority'] = 9;
+        $writeSnapshot($tampered);
+    }
+    $applyFile($asFile($badFive));
+    $check(!in_array(5, UserTypes::codes(), true) && UserTypes::priority(0) === 500, 'k10 una foto con la prioridad de root cambiada no vale: el 5 malo no tiene versión buena', implode(' | ', UserTypes::fallbacks()));
+    //k10b (H547 7): la foto pasa la validación del archivo. Con una foto que valiera, el 5 malo tomaría su versión de ella.
+    $applyFile($goodFile);
+    $validSnapshot = $readSnapshot();
+    $positionOf = fn(array $snapshot, int $code): int => (int) array_search($code, array_column((array) $snapshot['types'], 'code'), true);
+    $tamperings = [
+        'prioridad 450 en el 2, de fábrica' => fn(array $snap): array => array_replace_recursive($snap, ['types' => [$positionOf($snap, 2) => ['priority' => 450]]]),
+        'etiqueta numérica en el 5' => fn(array $snap): array => array_replace_recursive($snap, ['types' => [$positionOf($snap, 5) => ['label' => '7']]]),
+        'etiqueta repetida (el 6 como el 5)' => fn(array $snap): array => array_replace_recursive($snap, ['types' => [$positionOf($snap, 6) => ['label' => 'ZZ-Telemarketing']]]),
+        'label null en el 1' => fn(array $snap): array => array_replace_recursive($snap, ['types' => [$positionOf($snap, 1) => ['label' => null]]]),
+        'el 50 retirado' => fn(array $snap): array => ['retired' => array_merge($snap['retired'], [50])] + $snap,
+        'el 99 retirado' => fn(array $snap): array => ['retired' => array_merge($snap['retired'], [99])] + $snap,
+        'root ausente' => fn(array $snap): array => ['types' => array_values(array_filter($snap['types'], fn(array $type): bool => $type['code'] !== 0))] + $snap,
+    ];
+    foreach ($tamperings as $case => $tamper) {
+        if (is_array($validSnapshot)) {
+            $writeSnapshot($tamper($validSnapshot));
+        }
+        $applyFile($asFile($badFive));
+        $check(!in_array(5, UserTypes::codes(), true), "k10b foto con {$case}: no vale, y el 5 malo no tiene versión buena", implode(' | ', UserTypes::fallbacks()));
+    }
+    if (is_array($validSnapshot)) {
+        $writeSnapshot($validSnapshot);
+    }
+    $applyFile($asFile($badFive));
+    $check(in_array(5, UserTypes::codes(), true), 'k10c el canario: con la foto sin tocar, el 5 malo sí toma su versión buena');
+
+    //k11: la alerta de root nombra el tipo, su error y la fecha; las rutas que no existen son aviso, no error.
+    $applyFile($goodFile);
+    $snapshotDate = (string) ($readSnapshot()['savedAt'] ?? '');
+    $applyFile($asFile($badFive));
+    $errorsAlert = \PiecesPHP\SystemStatus\SystemAlertRegistry::get(UserTypesAlert::KEY_ERRORS);
+    $message = $errorsAlert !== null && $errorsAlert->evaluateActive() ? $errorsAlert->message() : '';
+    $check(str_contains($message, 'el tipo 5 no se aplica') && str_contains($message, 'priority') && str_contains($message, $snapshotDate) && $snapshotDate !== '', 'k11 la alerta de errores nombra el tipo, su error y la fecha de su versión buena', $message);
+    UserTypes::fromArray(['types' => [['id' => 2, 'routes' => ['zz-ruta-inexistente', 'users-edit-request']]]]);
+    $warningsAlert = \PiecesPHP\SystemStatus\SystemAlertRegistry::get(UserTypesAlert::KEY_WARNINGS);
+    $warningMessage = $warningsAlert !== null && $warningsAlert->evaluateActive() ? $warningsAlert->message() : '';
+    $check(UserTypes::errors() === [] && UserTypes::unknownRoutes() === ['el tipo 2 trae en routes «zz-ruta-inexistente», que no existe'] && str_contains($warningMessage, 'zz-ruta-inexistente'), 'k11b una ruta que no existe: aviso (con la que existe, nada), y no error', $show(UserTypes::unknownRoutes()));
+
+    //k12: fuera de local, una línea por error en el registro, una vez por huella; en local, ninguna.
+    $report = new \ReflectionMethod(UserTypes::class, 'report');
+    $applyFile($asFile($badFive));
+    $logged = [];
+    $collect = function (string $line) use (&$logged): void {
+        $logged[] = $line;
+    };
+    $reportedMarker = $tmpDirectory . '/' . UserTypes::REPORTED_FILE;
+    $removeFile($reportedMarker);
+    $inLocal = $report->invoke(null, true, $collect);
+    $first = $report->invoke(null, false, $collect);
+    $second = $report->invoke(null, false, $collect);
+    $check($inLocal === 0 && $first === count(UserTypes::errors()) && $first > 0 && $second === 0 && str_starts_with($logged[0] ?? '', 'src/app/config/user-types.php: '), "k12 en local 0 líneas; fuera, {$first} (una por error) y después 0 con la misma huella", $show([$inLocal, $first, $second]));
+
+    $softType = new \ReflectionMethod(UserTypes::class, 'softType');
+    $types = array_map(fn(string $line): string => $softType->invoke(null, $line), $logged);
+    $check(count(array_unique($types)) === count(array_unique($logged)) && $softType->invoke(null, $logged[0] ?? '') === ($types[0] ?? null), 'k12b cada línea distinta se anota con su propio tipo: el registro agrupa por tipo, archivo y línea, y no se comen entre ellas', $show($types));
+
+    //k12c (H547 6): con el archivo bueno, la marca de errores anotados se borra; y una nota repetida se agrupa en una
+    //sola entrada del día (logSoft agrupa por tipo, y el tipo sale del texto).
+    $markerBefore = is_file($reportedMarker);
+    $applyFile($goodFile);
+    $check($markerBefore && !is_file($reportedMarker), 'k12c la marca de errores anotados existía y se borra cuando el archivo vuelve a estar bueno');
+    $logDirectory = $tmpDirectory . '/zz-registro';
+    $note = 'no se pudo guardar la última versión buena de src/app/config/user-types.php en zz-prueba';
+    foreach ([$note, $note, $note . ' (otra)'] as $line) {
+        \PiecesPHP\Core\CustomErrorsHandlers\GenericHandler::logSoft(new \ErrorException($line, 0, \E_USER_NOTICE, __FILE__, __LINE__), $softType->invoke(null, $line), [], $logDirectory);
+    }
+    $counters = glob($logDirectory . '/*/*/*') ?: [];
+    $dots = array_map(fn(string $counter): int => substr_count((string) file_get_contents($counter), '.'), $counters);
+    sort($dots);
+    $check(count($counters) === 2 && $dots === [1, 2], 'k12d la misma nota dos veces es una entrada con su contador (2); otra nota, su propia entrada', $show([$counters, $dots]));
+    $removeTree = function (string $path) use (&$removeTree, $removeFile): void {
+        foreach (glob($path . '/*') ?: [] as $child) {
+            if (is_dir($child)) {
+                $removeTree($child);
+            } else {
+                $removeFile($child);
+            }
+        }
+        if (is_dir($path) && !rmdir($path)) {
+            throw new \RuntimeException("No se pudo borrar {$path}");
+        }
+    };
+    $removeTree($logDirectory);
+
+    foreach (glob($tmpDirectory . '/*') ?: [] as $leftover) {
+        $removeFile($leftover);
+    }
+
+    //Vuelta al archivo y a la foto de la instalación: lo que corra después en este proceso ve los tipos de verdad.
+    UserTypes::useFiles(null, null);
+    $check(rmdir($tmpDirectory) && !is_dir($tmpDirectory), 'k13 la carpeta temporal de la suite se borra');
     $check(UserTypes::errors() === $cargados['errors'] && UserTypes::labels() === $cargados['labels'], 'h16 reload(): de vuelta al archivo del proyecto, el mismo que se cargó al empezar');
     //En el framework, el archivo de serie no declara nada: sin errores y con las etiquetas de fábrica.
-    if (!\Terminal\Distribution::isDistribution()) {
+    if (\Terminal\Distribution::isDistribution()) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m h17: solo aplica en el repositorio del framework, no en un clon ni en la distribución.");
+    } else {
         $check(UserTypes::errors() === [] && UserTypes::labels() === UserTypes::CORE_LABELS, 'h17 en el framework, user-types.php es el de serie: sin errores y con las etiquetas de fábrica');
     }
 
@@ -458,4 +713,4 @@ CliActions::make('unit-tests:core/user-types', function ($args) {
         : "\e[31m BALANCE FINAL: {$passed}/{$total} PASADAS, {$failed} FALLIDAS \e[39m");
     return ['success' => $failed === 0 && $total > 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('Los tipos de usuario (UserTypes): los valores de fábrica, los alias de UsersModel, los roles, la jerarquía por prioridad, los perfiles con la lista vacía, las reglas y lo que aplica user-types.php, y los tipos de fábrica ajustables (ADR 0090).')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('Los tipos de usuario (UserTypes): los valores de fábrica, los alias de UsersModel, los roles, la jerarquía por prioridad, los perfiles con la lista vacía, las reglas y lo que aplica user-types.php, los tipos de fábrica ajustables (ADR 0090) y la última versión buena (ADR 0093).')->setEffects([CliActions::EFFECT_DATABASE])->register();

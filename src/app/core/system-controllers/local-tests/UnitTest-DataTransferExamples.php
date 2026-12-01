@@ -153,14 +153,26 @@ CliActions::make('unit-tests:core/data-transfer-examples', function ($args) {
         $principal = $libro->getSheet(0);
         $resumen = $libro->getSheet(1);
         $check($filas === 2 && $libro->getSheetNames() === ['Informe de usuarios (ejemplo)', 'Resumen por tipo'], 'c1 dos hojas y 2 filas en la principal (paginando de 1 en 1)', (string) json_encode([$filas, $libro->getSheetNames()], JSON_UNESCAPED_UNICODE));
-        $check((string) $principal->getCell('A1')->getValue() === 'Informe de usuarios (ejemplo)' && str_starts_with((string) $principal->getCell('A2')->getValue(), 'Filtros: Tipos: Usuario general; Activo: Sí; Usuario o correo contiene: ' . $marca), 'c2 título y filtros aplicados con sus etiquetas', (string) $principal->getCell('A2')->getValue());
+        if (($sinEtiqueta = \Terminal\ConfigConditions::unmet('factory-label:' . \PiecesPHP\UserSystem\ORM\UsersModel::TYPE_USER_GENERAL)) !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c2: {$sinEtiqueta}.");
+        } else {
+            $check((string) $principal->getCell('A1')->getValue() === 'Informe de usuarios (ejemplo)' && str_starts_with((string) $principal->getCell('A2')->getValue(), 'Filtros: Tipos: Usuario general; Activo: Sí; Usuario o correo contiene: ' . $marca), 'c2 título y filtros aplicados con sus etiquetas', (string) $principal->getCell('A2')->getValue());
+        }
         $dibujos = $principal->getDrawingCollection();
         $check(count($dibujos) === 1 && ($dibujos[0] ?? null) !== null && $dibujos[0]->getCoordinates() === 'F1', 'c3 imagen en F1');
         //Filas: 1 título, 2 filtros, 3 fecha, 4 vacía, 5 encabezado, 6-7 datos, 8 total.
         $check($principal->getCell('A8')->getValue() === '=COUNTA(A6:A7)' && (int) $principal->getCell('A8')->getCalculatedValue() === 2, 'c4 total COUNT como fórmula', (string) $principal->getCell('A8')->getValue());
-        $check((string) $principal->getCell('A6')->getValue() === $uno && (string) $principal->getCell('C6')->getValue() === 'Ana María Pérez Gómez' && (string) $principal->getCell('D6')->getValue() === 'Usuario general' && (string) $principal->getCell('E6')->getValue() === 'Sí' && $principal->getCell('F6')->getDataType() === DataType::TYPE_NUMERIC, 'c5 transform, etiqueta de tipo, booleano y fecha como número de Excel');
+        if (($sinEtiqueta = \Terminal\ConfigConditions::unmet('factory-label:' . \PiecesPHP\UserSystem\ORM\UsersModel::TYPE_USER_GENERAL)) !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c5: {$sinEtiqueta}.");
+        } else {
+            $check((string) $principal->getCell('A6')->getValue() === $uno && (string) $principal->getCell('C6')->getValue() === 'Ana María Pérez Gómez' && (string) $principal->getCell('D6')->getValue() === 'Usuario general' && (string) $principal->getCell('E6')->getValue() === 'Sí' && $principal->getCell('F6')->getDataType() === DataType::TYPE_NUMERIC, 'c5 transform, etiqueta de tipo, booleano y fecha como número de Excel');
+        }
         //Resumen: 1 título, 2 vacía, 3 encabezado, 4 datos, 5 total.
-        $check((string) $resumen->getCell('A4')->getValue() === 'Usuario general' && (int) $resumen->getCell('B4')->getValue() === 2 && abs((float) $resumen->getCell('C4')->getValue() - 1.0) < 1e-9 && $resumen->getCell('B5')->getValue() === '=SUM(B4:B4)', 'c6 resumen por tipo: cantidad, porcentaje calculado en PHP y SUM', (string) json_encode([$resumen->getCell('A4')->getValue(), $resumen->getCell('B4')->getValue(), $resumen->getCell('C4')->getValue(), $resumen->getCell('B5')->getValue()]));
+        if (($sinEtiqueta = \Terminal\ConfigConditions::unmet('factory-label:' . \PiecesPHP\UserSystem\ORM\UsersModel::TYPE_USER_GENERAL)) !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c6: {$sinEtiqueta}.");
+        } else {
+            $check((string) $resumen->getCell('A4')->getValue() === 'Usuario general' && (int) $resumen->getCell('B4')->getValue() === 2 && abs((float) $resumen->getCell('C4')->getValue() - 1.0) < 1e-9 && $resumen->getCell('B5')->getValue() === '=SUM(B4:B4)', 'c6 resumen por tipo: cantidad, porcentaje calculado en PHP y SUM', (string) json_encode([$resumen->getCell('A4')->getValue(), $resumen->getCell('B4')->getValue(), $resumen->getCell('C4')->getValue(), $resumen->getCell('B5')->getValue()]));
+        }
         $csv = "{$dir}/informe.csv";
         (new SpreadsheetExportWriter())->toCsv($informeDef, $contexto, $csv);
         $lineas = file($csv, FILE_IGNORE_NEW_LINES) ?: [];

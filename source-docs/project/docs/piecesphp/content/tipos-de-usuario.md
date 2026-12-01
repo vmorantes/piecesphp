@@ -75,7 +75,7 @@ módulos. No llames a `__()` ni a otros ayudantes, ni uses constantes de módulo
 
 ### Ajustar un tipo de fábrica
 
-Los que se pueden retirar (2, 3, 4, 12 y 50) admiten **todas las claves de la tabla salvo `id`**, con las mismas reglas
+Los que se pueden ajustar (2, 3, 4, 12 y el 50, que viene apagado) admiten **todas las claves de la tabla salvo `id`**, con las mismas reglas
 que un tipo propio, más una: su `priority` tiene que quedar por debajo de 400. Lo que no declares conserva su valor de
 fábrica.
 
@@ -122,18 +122,29 @@ tipo desde el panel. Y un tipo con `profile` aparece en el Directorio y en el ge
 
 - **`creatable => false`** cierra la puerta: el tipo ya no se ofrece al crear usuarios (ni en la pantalla ni en el
   envío), pero los que ya lo tienen siguen entrando como siempre. Es lo que hay que usar si el tipo tiene usuarios.
-- **`retire`** hace que el tipo deje de existir. Sus usuarios **no se borran**, pero ya no pueden entrar (su sesión se
+- **`retire`** hace que el tipo deje de existir. Se pueden retirar el 2, el 3, el 4 y el 12; **el 50 y el 99 no**: están
+  reservados (el 50 viene apagado, así que para no usarlo basta con no declararlo), y retirarlos es un error. Sus usuarios **no se borran**, pero ya no pueden entrar (su sesión se
   cierra con «Tu cuenta no tiene un tipo de usuario válido») y root ve el aviso «N usuarios tienen un tipo que ya no
   existe». Retira un tipo solo
   cuando ya no tenga usuarios activos. Un código retirado no se puede volver a declarar.
 
 ### Si el archivo tiene un error
 
-Si el archivo no se puede leer o algo no cumple las reglas de arriba, **no se aplica nada de él**: el sitio sigue con
-los tipos de fábrica, root ve un aviso con el error y `bin/cli verify-integrity` falla. En local, además, las páginas se
-paran con el error a la vista; la terminal sigue, y `bin/cli verify-integrity` lo enseña. Sin traducción a un idioma
-permitido, `verify-integrity` solo avisa. No se aplica a medias: aceptar las entradas buenas y tirar las malas daría un reparto que
-nadie escribió.
+Un error en el archivo **no deja al proyecto sin sus tipos**. Lo que está bien se aplica, y lo que falla se aparta:
+
+- **Un tipo con error se queda como estaba la última vez que el archivo fue bueno.** Cada vez que el archivo se aplica
+  sin ningún error, el framework guarda lo que rige en `src/app/cache/user-types-last-good.json` (no se versiona;
+  `bin/cli clean-cache` no lo borra). Si un tipo no aparece ahí —nunca fue válido—, no existe; un tipo de fábrica
+  siempre lo fue, así que vuelve a su forma de fábrica.
+- **Un error de estructura** (el archivo no se puede leer, no devuelve un array, o `types` o `retire` no son listas) hace
+  que rija entera la última versión buena; sin ella, los de fábrica.
+- **Una retirada con error** no se aplica, y los tipos que la versión buena tenía retirados siguen retirados.
+- **Un nombre de `routes` que no existe** es un aviso, no un error.
+
+Root ve un aviso que nombra cada tipo apartado, su error y si rige su versión buena (con la fecha) o ninguna, y fuera de
+local queda una línea por error en el registro de errores. **`bin/cli verify-integrity` sigue fallando con cualquier
+error**, y **en local las páginas se paran con el error a la vista**: el fallback es para que producción no deje a nadie
+fuera, no para dejar el error puesto. Sin traducción a un idioma permitido, `verify-integrity` solo avisa.
 
 ## Los permisos de un tipo
 

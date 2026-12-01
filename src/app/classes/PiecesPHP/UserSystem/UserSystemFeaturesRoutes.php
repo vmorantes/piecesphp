@@ -67,6 +67,8 @@ class UserSystemFeaturesRoutes
             LoginAttemptsController::registerDashboardCard();
             //Los usuarios cuyo tipo ya no es un rol (P290, fase 1): no entran ni se borran, y root lo ve en un aviso.
             InvalidTypeUsersAlert::register();
+            //Los nombres de usuario y correos de antes de la regla de caracteres (P427 d): se respetan, y root lo ve.
+            InvalidIdentityUsersAlert::register();
             //Los errores de user-types.php y los tipos retirados que un módulo sigue asignando (ADR 0078).
             UserTypesAlert::register();
             //La contraseña de un uso, en el catálogo de correos.

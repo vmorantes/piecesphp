@@ -57,6 +57,16 @@ class OrganizationsAssignCodesTask extends TerminalTaskAbstract
     }
 
     /**
+     * Por qué la tarea no tiene nada que hacer, o null: con Organizaciones apagado, su tabla no se lee (H381).
+     *
+     * @return string|null
+     */
+    public static function unavailableReason(): ?string
+    {
+        return \Organizations\OrganizationsRoutes::enabled() ? null : 'Organizaciones está apagado en esta instalación: no hay códigos que asignar.';
+    }
+
+    /**
      * @param RequestRoute|null $requestRoute
      * @param ResponseRoute|null $responseRoute
      * @param array|null $parameters
@@ -64,6 +74,11 @@ class OrganizationsAssignCodesTask extends TerminalTaskAbstract
      */
     public static function main(?RequestRoute $requestRoute = null, ?ResponseRoute $responseRoute = null, ?array $parameters = []): void
     {
+        $unavailable = self::unavailableReason();
+        if ($unavailable !== null) {
+            echoTerminal($unavailable);
+            return;
+        }
         $resultado = self::assign();
 
         foreach ($resultado['fallos'] as $fallo) {

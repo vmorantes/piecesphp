@@ -351,4 +351,9 @@ return [
     'Documento interno: describe esta instalación (versiones, configuración y estado). No lo publiques.' => 'Internal document: it describes this installation (versions, configuration and status). Do not publish it.',
     'Ese bloque no existe en la salud de la instalación.' => 'That block does not exist in the installation health.',
     'la vista entera' => 'the whole view',
+    'Traducciones en PHP en la carpeta que escribe la web' => 'PHP translations in the folder the web server writes',
+    'Ninguna' => 'None',
+    '%s ya no se carga: las traducciones de proyecto en PHP van en %s/<idioma>/. Muévelo a %s (con git mv si está versionado).' => '%s is no longer loaded: project translations in PHP go in %s/<language>/. Move it to %s (with git mv if it is versioned).',
+    'Si quedan archivos .php en app/lang/dynamic-translations/, la carpeta de traducciones que escribe el servidor web. Ya no se cargan: las traducciones de proyecto en PHP van en app/lang/project-translations/<idioma>/.' => 'Whether .php files remain in app/lang/dynamic-translations/, the translations folder the web server writes. They are no longer loaded: project translations in PHP go in app/lang/project-translations/<language>/.',
+    'Mueve cada archivo a la misma ruta dentro de app/lang/project-translations/ (con git mv si está versionado). Mientras tanto, sus textos se ven en el idioma por defecto.' => 'Move each file to the same path inside app/lang/project-translations/ (with git mv if it is versioned). Meanwhile, its texts are shown in the default language.',
 ];

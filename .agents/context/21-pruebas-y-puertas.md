@@ -595,3 +595,12 @@ nombre desde la constante `TABLE` del mapper, así que la reflexión no sirve pa
   corren por terminal, cada una en su proceso: hoy no aplica.
 - Lo que depende de una CONSTANTE (`NewsRoutes::ENABLE`) no se puede cambiar en proceso: se vigila estático, por tokens
   (`UnitTest-NewsOffBoot.php`, `PublicationsOffBoot`).
+
+## «Eliminado» en el panel suele ser un borrado lógico (JPU y JPY, 2026-11-27)
+
+Publicaciones y tipos de documento, entre otros, «eliminan» poniendo un estado (`INACTIVE`, `status = 0`): el listado
+lo oculta y la fila se queda. Un registro de prueba creado por la aplicación **no está borrado porque el aviso diga
+«eliminado» ni porque el listado quede vacío**: se comprueba en la base. Si queda, `gates` lo cuenta como resto y la
+ENTERA «parte SUCIA» y no avala una etiqueta. Pasó dos veces el 27 (la publicación 37043 de JPU y el tipo de documento
+11220 del censo funcional de JPY), y hubo que borrarlos por una acción temporal con `bin/cli db-backup` antes. Quien
+firma un censo funcional enumera lo creado **con su comprobación en la base**.

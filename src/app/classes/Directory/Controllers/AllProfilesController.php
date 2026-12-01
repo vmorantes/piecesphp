@@ -138,7 +138,8 @@ class AllProfilesController extends AdminPanelController
         $selectForOrganizations = "SELECT {$selectFieldsOrganizations} " . " FROM ({$selectForOrganizations}) " . "AS {$tableOrganization}";
 
         $table = 'derivatedTable';
-        $mainSQL = "{$selectForUserProfiles} UNION ALL {$selectForOrganizations}";
+        //Con Organizaciones apagado el directorio son solo las personas: su tabla no se lee (H381).
+        $mainSQL = \Organizations\OrganizationsRoutes::enabled() ? "{$selectForUserProfiles} UNION ALL {$selectForOrganizations}" : $selectForUserProfiles;
 
         $selectFields = [
             'id',

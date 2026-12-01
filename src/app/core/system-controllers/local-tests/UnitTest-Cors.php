@@ -59,59 +59,63 @@ CliActions::make('unit-tests:core/cors', function ($args) {
     }
     $base = rtrim($base, '/');
     $check($base !== '', 'c1 canario: hay una base con la que pedir');
-    $datos = get_route('publications-ajax-all', [], true);
-    $datos = is_string($datos) && str_contains($datos, '://') ? (string) parse_url($datos, \PHP_URL_PATH) : (string) $datos;
-    $check($datos !== '', 'c2 canario: existe la ruta pública de datos publications-ajax-all');
-    if ($base === '' || $datos === '') {
-        return ['success' => false, 'message' => "{$passed}/" . ($passed + $failed)];
-    }
-    $pedir = function (string $metodo, string $origen, array $extra = []) use ($base, $datos): array {
-        $cabeceras = [];
-        $pedidas = $origen !== '' ? ["Origin: {$origen}"] : [];
-        foreach ($extra as $linea) {
-            if (is_string($linea)) {
-                $pedidas[] = $linea;
-            }
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m c2-2h: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el sujeto HTTP es publications-ajax-all.");
+    } else {
+        $datos = get_route('publications-ajax-all', [], true);
+        $datos = is_string($datos) && str_contains($datos, '://') ? (string) parse_url($datos, \PHP_URL_PATH) : (string) $datos;
+        $check($datos !== '', 'c2 canario: existe la ruta pública de datos publications-ajax-all');
+        if ($base === '' || $datos === '') {
+            return ['success' => false, 'message' => "{$passed}/" . ($passed + $failed)];
         }
-        $handle = \Terminal\TestRun::curlInit();
-        \Terminal\TestRun::curlSetoptArray($handle, [
-            CURLOPT_URL => $base . '/' . ltrim($datos, '/'),
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_SSL_VERIFYHOST => 0,
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_TIMEOUT => 30,
-            CURLOPT_CUSTOMREQUEST => $metodo === 'OPTIONS' ? 'OPTIONS' : 'GET',
-            CURLOPT_HTTPHEADER => $pedidas,
-            CURLOPT_HEADERFUNCTION => function (\CurlHandle $h, string $linea) use (&$cabeceras): int {
-                $partes = explode(':', $linea, 2);
-                if (count($partes) === 2) {
-                    $cabeceras[mb_strtolower(trim($partes[0]))] = trim($partes[1]);
+        $pedir = function (string $metodo, string $origen, array $extra = []) use ($base, $datos): array {
+            $cabeceras = [];
+            $pedidas = $origen !== '' ? ["Origin: {$origen}"] : [];
+            foreach ($extra as $linea) {
+                if (is_string($linea)) {
+                    $pedidas[] = $linea;
                 }
-                return strlen($linea);
-            },
-        ]);
-        //RETORNO-IGNORADO: el cuerpo no se mira; lo que se mide son las cabeceras, que recoge HEADERFUNCTION.
-        curl_exec($handle);
-        $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-        //Sin curl_close(): deprecado desde PHP 8.5, y aquí una deprecación aborta.
-        return ['status' => $status, 'h' => $cabeceras];
-    };
-    $propioHTTP = url_origin($base);
-    $ajeno = $pedir('GET', 'https://ajeno.test');
-    $check(($ajeno['h']['access-control-allow-origin'] ?? null) === 'https://ajeno.test', '2a origen ajeno: Allow-Origin presente', (string) json_encode($ajeno['h']['access-control-allow-origin'] ?? null));
-    $check(!array_key_exists('access-control-allow-credentials', $ajeno['h']), '2b y SIN Allow-Credentials (ni «false»: no se envía)', (string) json_encode($ajeno['h']['access-control-allow-credentials'] ?? null));
-    $propia = $pedir('GET', $propioHTTP);
-    $check(($propia['h']['access-control-allow-credentials'] ?? null) === 'true', "2c el propio origen ({$propioHTTP}): Allow-Credentials true", (string) json_encode($propia['h']['access-control-allow-credentials'] ?? null));
-    $prefijo = $pedir('GET', $propioHTTP . '.malo.net');
-    $check(!array_key_exists('access-control-allow-credentials', $prefijo['h']), '2d el propio host como prefijo de otro: sin credenciales');
-    $sinOrigen = $pedir('GET', '');
-    $check(($sinOrigen['h']['access-control-allow-origin'] ?? null) === '*' && !array_key_exists('access-control-allow-credentials', $sinOrigen['h']), '2e sin Origin: «*» y sin credenciales');
-    $cabeceraToken = mb_strtolower(SessionToken::headerName());
-    $preflight = $pedir('OPTIONS', 'https://ajeno.test', ['Access-Control-Request-Method: GET', "Access-Control-Request-Headers: {$cabeceraToken}"]);
-    $check($preflight['status'] === 204, '2f preflight de un origen ajeno pidiendo la cabecera del token: 204', 'HTTP ' . $preflight['status']);
-    $check(!array_key_exists('access-control-allow-credentials', $preflight['h']) && str_contains(mb_strtolower($preflight['h']['access-control-allow-headers'] ?? ''), $cabeceraToken), '2g sin credenciales y con esa cabecera permitida', (string) json_encode($preflight['h']));
-    $check(str_contains($ajeno['h']['vary'] ?? '', 'Origin'), '2h Vary: Origin, igual que antes', (string) ($ajeno['h']['vary'] ?? ''));
+            }
+            $handle = \Terminal\TestRun::curlInit();
+            \Terminal\TestRun::curlSetoptArray($handle, [
+                CURLOPT_URL => $base . '/' . ltrim($datos, '/'),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => 0,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_TIMEOUT => 30,
+                CURLOPT_CUSTOMREQUEST => $metodo === 'OPTIONS' ? 'OPTIONS' : 'GET',
+                CURLOPT_HTTPHEADER => $pedidas,
+                CURLOPT_HEADERFUNCTION => function (\CurlHandle $h, string $linea) use (&$cabeceras): int {
+                    $partes = explode(':', $linea, 2);
+                    if (count($partes) === 2) {
+                        $cabeceras[mb_strtolower(trim($partes[0]))] = trim($partes[1]);
+                    }
+                    return strlen($linea);
+                },
+            ]);
+            //RETORNO-IGNORADO: el cuerpo no se mira; lo que se mide son las cabeceras, que recoge HEADERFUNCTION.
+            curl_exec($handle);
+            $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+            //Sin curl_close(): deprecado desde PHP 8.5, y aquí una deprecación aborta.
+            return ['status' => $status, 'h' => $cabeceras];
+        };
+        $propioHTTP = url_origin($base);
+        $ajeno = $pedir('GET', 'https://ajeno.test');
+        $check(($ajeno['h']['access-control-allow-origin'] ?? null) === 'https://ajeno.test', '2a origen ajeno: Allow-Origin presente', (string) json_encode($ajeno['h']['access-control-allow-origin'] ?? null));
+        $check(!array_key_exists('access-control-allow-credentials', $ajeno['h']), '2b y SIN Allow-Credentials (ni «false»: no se envía)', (string) json_encode($ajeno['h']['access-control-allow-credentials'] ?? null));
+        $propia = $pedir('GET', $propioHTTP);
+        $check(($propia['h']['access-control-allow-credentials'] ?? null) === 'true', "2c el propio origen ({$propioHTTP}): Allow-Credentials true", (string) json_encode($propia['h']['access-control-allow-credentials'] ?? null));
+        $prefijo = $pedir('GET', $propioHTTP . '.malo.net');
+        $check(!array_key_exists('access-control-allow-credentials', $prefijo['h']), '2d el propio host como prefijo de otro: sin credenciales');
+        $sinOrigen = $pedir('GET', '');
+        $check(($sinOrigen['h']['access-control-allow-origin'] ?? null) === '*' && !array_key_exists('access-control-allow-credentials', $sinOrigen['h']), '2e sin Origin: «*» y sin credenciales');
+        $cabeceraToken = mb_strtolower(SessionToken::headerName());
+        $preflight = $pedir('OPTIONS', 'https://ajeno.test', ['Access-Control-Request-Method: GET', "Access-Control-Request-Headers: {$cabeceraToken}"]);
+        $check($preflight['status'] === 204, '2f preflight de un origen ajeno pidiendo la cabecera del token: 204', 'HTTP ' . $preflight['status']);
+        $check(!array_key_exists('access-control-allow-credentials', $preflight['h']) && str_contains(mb_strtolower($preflight['h']['access-control-allow-headers'] ?? ''), $cabeceraToken), '2g sin credenciales y con esa cabecera permitida', (string) json_encode($preflight['h']));
+        $check(str_contains($ajeno['h']['vary'] ?? '', 'Origin'), '2h Vary: Origin, igual que antes', (string) ($ajeno['h']['vary'] ?? ''));
+    }
 
     echoTerminal(' ');
     $total = $passed + $failed;

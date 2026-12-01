@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 2.0.1 - Accordion
+ * # Fomantic-UI 2.0.2 - Accordion
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

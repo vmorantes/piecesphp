@@ -27,7 +27,7 @@ Las siguientes rutas requieren permisos de escritura para el funcionamiento del 
 | :--- | :--- |
 | `app/logs` | Registros de errores y depuración. |
 | `app/cache` | Archivos temporales de caché de rutas, vistas, etc. |
-| `app/lang/dynamic-translations` | Traducciones editables desde el panel. |
+| `app/lang/dynamic-translations` | Las traducciones automáticas, como datos (JSON). Ningún `.php` se carga desde aquí. |
 | `app/lang/missing-lang-messages` | Registro de etiquetas de idioma faltantes. |
 | `tmp` | Archivos temporales generales. |
 | `dumps` | Volcados de base de datos o exportaciones. |

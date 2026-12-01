@@ -424,7 +424,11 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     $phpParts = \PiecesPHP\PublicSite\DesignerKit::partsScript($sampleParts, ['index', 'about-zz']);
     $sortedRegistered = $registered;
     sort($sortedRegistered, SORT_STRING);
-    $check($registered !== [] && ($partsRun['parts'] ?? null) === $phpParts && str_contains($phpParts, "\nwindow.PCS_RESOURCES = " . \PiecesPHP\PublicSite\DesignerKit::literal($sortedRegistered) . "\n"), 'e7 parts.js trae PCS_RESOURCES (los recursos con data/) y sale igual byte a byte de PHP y de CHECK');
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m e7: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el registro no tiene el recurso publications.");
+    } else {
+        $check($registered !== [] && ($partsRun['parts'] ?? null) === $phpParts && str_contains($phpParts, "\nwindow.PCS_RESOURCES = " . \PiecesPHP\PublicSite\DesignerKit::literal($sortedRegistered) . "\n"), 'e7 parts.js trae PCS_RESOURCES (los recursos con data/) y sale igual byte a byte de PHP y de CHECK');
+    }
     $placement = [
         'site/bien.html' => '<!DOCTYPE html><html><head><title>t</title><script type="application/ld+json">{}</script><script src=".pcs/pcs.js"></script></head><body><script>var a = 1</script></body></html>',
         'site/antes.html' => '<!DOCTYPE html><html><head><title>t</title><script>var a = 1</script><script src=".pcs/pcs.js"></script></head><body></body></html>',

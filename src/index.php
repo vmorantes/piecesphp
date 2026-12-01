@@ -3,6 +3,7 @@
 use App\Controller\PublicAreaController;
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\Core\BaseController;
 use PiecesPHP\Core\BaseEventDispatcher;
 use PiecesPHP\Core\BaseToken;
@@ -583,7 +584,8 @@ $app->add(function (RequestRoute $request, RequestHandlerInterface $handler) use
             //Verificar status de la organización si aplica
             $organizationID = $user->organization;
             // Verifica que si un usuario pertenece a una organización, dicha entidad tenga al menos un estatus ACTIVO/PENDIENTE.
-            $organizationMapper = $organizationID !== null ?OrganizationMapper::objectToMapper(OrganizationMapper::getBy($organizationID, 'id')) : null;
+            //Con Organizaciones apagado ni se lee su tabla ni cierra la sesión (P384 a, H381).
+            $organizationMapper = OrganizationsRoutes::enabled() && $organizationID !== null ? OrganizationMapper::objectToMapper(OrganizationMapper::getBy($organizationID, 'id')) : null;
             if (!OrganizationMapper::statusAllowsSession($organizationMapper)) {
                 $isActiveSession = false;
             }

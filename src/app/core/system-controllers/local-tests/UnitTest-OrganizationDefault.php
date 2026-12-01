@@ -112,40 +112,45 @@ CliActions::make('unit-tests:core/organization-default', function ($args) {
 
         //─── a2 · El tipo que SÍ la requiere ────────────────────────────────────────────────────────────
         echoTerminal('[a2] Un tipo que la requiere, con null, tampoco la recibe, y queda el registro');
-        $tamanoLog = is_file($rutaLog) ? (int) filesize($rutaLog) : 0;
-        $requiriendo = $crearUsuario(UsersModel::TYPE_USER_GENERAL, null, 'a2');
-        $idA2 = (int) $requiriendo->id;
-        $navegar($idA2);
-        [$existeA2, $orgA2] = $organizacionDe($idA2);
-        $nuevoLogA2 = $logDesde($tamanoLog);
-        $check(UserTypes::requiresOrganization(UsersModel::TYPE_USER_GENERAL), 'a2 el tipo elegido SÍ requiere organización');
-        $check($existeA2 && $orgA2 === null, 'a2 tras navegar, su organización sigue siendo null: nadie le pone el -10', 'organización: ' . var_export($orgA2, true));
-        $check(
-            str_contains($nuevoLogA2, (string) $idA2) && str_contains($nuevoLogA2, 'defecto de datos (P61)'),
-            'a2 el defecto queda anotado en error.plain.log, con el id del usuario',
-            mb_substr($nuevoLogA2, 0, 200)
-        );
-        echoTerminal(' ');
+        $sinOrganizacion = \Terminal\ConfigConditions::unmet('general-organization');
+        if ($sinOrganizacion !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a2 y a2b: {$sinOrganizacion}.");
+        } else {
+            $tamanoLog = is_file($rutaLog) ? (int) filesize($rutaLog) : 0;
+            $requiriendo = $crearUsuario(UsersModel::TYPE_USER_GENERAL, null, 'a2');
+            $idA2 = (int) $requiriendo->id;
+            $navegar($idA2);
+            [$existeA2, $orgA2] = $organizacionDe($idA2);
+            $nuevoLogA2 = $logDesde($tamanoLog);
+            $check(UserTypes::requiresOrganization(UsersModel::TYPE_USER_GENERAL), 'a2 el tipo elegido SÍ requiere organización');
+            $check($existeA2 && $orgA2 === null, 'a2 tras navegar, su organización sigue siendo null: nadie le pone el -10', 'organización: ' . var_export($orgA2, true));
+            $check(
+                str_contains($nuevoLogA2, (string) $idA2) && str_contains($nuevoLogA2, 'defecto de datos (P61)'),
+                'a2 el defecto queda anotado en error.plain.log, con el id del usuario',
+                mb_substr($nuevoLogA2, 0, 200)
+            );
+            echoTerminal(' ');
 
-        //─── a2b · Una vez por sesión ───────────────────────────────────────────────────────────────────
-        echoTerminal('[a2b] Con sesión activa, se anota UNA vez, no una por petición');
-        $rutaSesiones = sys_get_temp_dir() . '/pcsphp-zz-p61-sesiones';
-        $rutaSesionesPrevia = (string) ini_get('session.save_path');
-        //RETORNO-IGNORADO: si la carpeta ya existe da false y da igual; lo que decide es si session_start() abre.
-        @mkdir($rutaSesiones, 0700, true);
-        //RETORNO-IGNORADO: devuelve el valor anterior, que ya se guardó arriba en $rutaSesionesPrevia.
-        ini_set('session.save_path', $rutaSesiones);
-        $sesionAbierta = session_status() === PHP_SESSION_ACTIVE ? true : @session_start();
-        $tamanoLog = is_file($rutaLog) ? (int) filesize($rutaLog) : 0;
-        $navegar($idA2);
-        $navegar($idA2);
-        $navegar($idA2);
-        $nuevoLogSesion = $logDesde($tamanoLog);
-        $vecesAnotado = mb_substr_count($nuevoLogSesion, 'defecto de datos (P61)');
-        $check($sesionAbierta && session_status() === PHP_SESSION_ACTIVE, 'a2b hay sesión activa para la prueba', 'estado ' . session_status());
-        $check($vecesAnotado === 1, 'a2b tres visitas, UNA sola anotación', "anotaciones: {$vecesAnotado}");
-        [, $orgA2Sesion] = $organizacionDe($idA2);
-        $check($orgA2Sesion === null, 'a2b y sigue sin organización tras las tres visitas', 'organización: ' . var_export($orgA2Sesion, true));
+            //─── a2b · Una vez por sesión ───────────────────────────────────────────────────────────────────
+            echoTerminal('[a2b] Con sesión activa, se anota UNA vez, no una por petición');
+            $rutaSesiones = sys_get_temp_dir() . '/pcsphp-zz-p61-sesiones';
+            $rutaSesionesPrevia = (string) ini_get('session.save_path');
+            //RETORNO-IGNORADO: si la carpeta ya existe da false y da igual; lo que decide es si session_start() abre.
+            @mkdir($rutaSesiones, 0700, true);
+            //RETORNO-IGNORADO: devuelve el valor anterior, que ya se guardó arriba en $rutaSesionesPrevia.
+            ini_set('session.save_path', $rutaSesiones);
+            $sesionAbierta = session_status() === PHP_SESSION_ACTIVE ? true : @session_start();
+            $tamanoLog = is_file($rutaLog) ? (int) filesize($rutaLog) : 0;
+            $navegar($idA2);
+            $navegar($idA2);
+            $navegar($idA2);
+            $nuevoLogSesion = $logDesde($tamanoLog);
+            $vecesAnotado = mb_substr_count($nuevoLogSesion, 'defecto de datos (P61)');
+            $check($sesionAbierta && session_status() === PHP_SESSION_ACTIVE, 'a2b hay sesión activa para la prueba', 'estado ' . session_status());
+            $check($vecesAnotado === 1, 'a2b tres visitas, UNA sola anotación', "anotaciones: {$vecesAnotado}");
+            [, $orgA2Sesion] = $organizacionDe($idA2);
+            $check($orgA2Sesion === null, 'a2b y sigue sin organización tras las tres visitas', 'organización: ' . var_export($orgA2Sesion, true));
+        }
         echoTerminal(' ');
 
         //─── a3 · El que sí la tiene ────────────────────────────────────────────────────────────────────

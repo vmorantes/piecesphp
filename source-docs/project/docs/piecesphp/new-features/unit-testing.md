@@ -81,6 +81,43 @@ a un proyecto:
 
 El repositorio del framework no tiene ese archivo, y `verify-integrity` falla si aparece en él.
 
+## `gates` en un proyecto: lo que no aplica a su configuración
+
+`bin/cli gates` corre las suites del framework también en un proyecto. Una suite que comprueba algo que el proyecto ha
+apagado o cambiado (la zona pública, la traducción con IA, un segundo idioma, los tipos de usuario de fábrica, el inicio
+de fábrica, un módulo) **no se da por fallida: se mide y se dice**. El resumen lleva tres cuentas aparte, y ninguna
+cuenta como pasada:
+
+- «N omitidas por un módulo apagado»: la cabecera `//@requires-module <Clase>Routes` y su `ENABLE`;
+- «N que no aplican a la configuración de esta instalación»: la cabecera `//@requires-config <condición> […]`, con una
+  línea `[NO APLICA A LA CONFIGURACIÓN] <suite> <condición>: <motivo>`;
+- «N omisión(es) dentro de suites que pasaron»: casos sueltos que una suite salta con `[OMITIDA] <casos>: <motivo>`.
+
+Las condiciones se miden en el momento (`Terminal\ConfigConditions::unmet()`), nunca se leen de una lista:
+si el proyecto vuelve a encender algo, la suite vuelve a correr sola. Son `public-pages`, `public-data`,
+`ai:<capacidad>`, `lang:<código>`, `general-organization`, `general-profile`, `type:<n>`, `creatable:<n>`,
+`factory-home:<n>`, `factory-label:<n>` y `constant:<NOMBRE>`. Una condición mal escrita es un fallo («[SIN
+DECLARAR]»).
+
+En una suite propia, la regla es la misma: **una omisión solo cubre lo que depende de la condición**, y lo demás se
+sigue probando.
+
+```php
+//@requires-config public-pages
+//(la suite entera solo tiene sentido si el proyecto sirve sus páginas públicas)
+
+$motivo = \Terminal\ConfigConditions::unmet('lang:en');
+if ($motivo !== null) {
+    echo "[OMITIDA] t4-t10: {$motivo}\n";   // solo los casos que necesitan el inglés
+} else {
+    // … los casos en inglés
+}
+```
+
+**Lo que sigue en rojo a propósito**: una suite que no puede escribir en una carpeta de `app/config/writable-dirs.txt`.
+Es una instalación mal montada, y el mensaje dice qué hacer (correr las suites con el usuario del servidor web, o dejar
+esas carpetas escribibles por los dos con `permissions-and-property.sh`).
+
 ## 🛠️ Creación de Nuevas Suite de Pruebas
 
 Las pruebas unitarias se definen como **Acciones CLI** y se encuentran típicamente en `src/app/core/system-controllers/local-tests/`.

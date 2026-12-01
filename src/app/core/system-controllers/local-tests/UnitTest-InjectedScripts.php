@@ -164,17 +164,29 @@ CliActions::make('unit-tests:core/injected-scripts', function ($args) {
         $panel = $pedir('GET', $rutas['panel'], $root)['body'];
         $portada = $pedir('GET', '/')['body'];
         $acceso = $pedir('GET', $rutas['acceso'])['body'];
-        $check(str_contains($panel, '</body>') && str_contains($portada, '</body>') && str_contains($acceso, '</body>'), 'a1 banco: el panel, la portada y el acceso responden con su documento entero');
+        $sinPublicas = \Terminal\ConfigConditions::unmet('public-pages');
+        if ($sinPublicas !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a1 (la portada), a3, a4, a7 (la portada): {$sinPublicas}.");
+            $check(str_contains($panel, '</body>') && str_contains($acceso, '</body>'), 'a1 banco: el panel y el acceso responden con su documento entero');
+        } else {
+            $check(str_contains($panel, '</body>') && str_contains($portada, '</body>') && str_contains($acceso, '</body>'), 'a1 banco: el panel, la portada y el acceso responden con su documento entero');
+        }
         $antesDeCerrar = $entre($panel, '/*zz-cf-panel-end*/</script>', '</body>');
         $check($antesDeCerrar === '<!-- Close Extra scripts -->', 'a2 panel·body_end aparece en el panel JUSTO antes de </body>', var_export($antesDeCerrar, true));
-        $check(!str_contains($portada, 'zz-cf-panel-end'), 'a3 y NO en la portada');
-        $trasAbrir = preg_match('/<body[^>]*>\s*' . preg_quote($delimitado('zz-cf-public-start'), '/') . '/', $portada) === 1;
-        $check($trasAbrir, 'a4 public·body_start aparece en la portada JUSTO tras <body>');
+        if ($sinPublicas === null) {
+            $check(!str_contains($portada, 'zz-cf-panel-end'), 'a3 y NO en la portada');
+            $trasAbrir = preg_match('/<body[^>]*>\s*' . preg_quote($delimitado('zz-cf-public-start'), '/') . '/', $portada) === 1;
+            $check($trasAbrir, 'a4 public·body_start aparece en la portada JUSTO tras <body>');
+        }
         $check(!str_contains($panel, 'zz-cf-public-start'), 'a5 y NO en el panel');
         $check(!str_contains($panel . $portada . $acceso, 'zz-cf-off'), 'a6 una inactiva, en ninguna');
         $cabeceraPanel = $entre($panel, '<head>', '</head>') ?? '';
         $cabeceraPortada = $entre($portada, '<head>', '</head>') ?? '';
-        $check(str_contains($cabeceraPanel, 'zz-cf-both-head') && str_contains($cabeceraPortada, 'zz-cf-both-head'), 'a7 both·head en la cabecera del panel y en la de la portada');
+        if ($sinPublicas !== null) {
+            $check(str_contains($cabeceraPanel, 'zz-cf-both-head'), 'a7 both·head en la cabecera del panel');
+        } else {
+            $check(str_contains($cabeceraPanel, 'zz-cf-both-head') && str_contains($cabeceraPortada, 'zz-cf-both-head'), 'a7 both·head en la cabecera del panel y en la de la portada');
+        }
         $check(!str_contains($acceso, 'zz-cf-'), 'a8 y NADA en la pantalla de acceso: ahí un script leería la contraseña');
         $vista = $pedir('GET', $rutas['vista'], $root)['body'];
         $selectZona = preg_match('#<select[^>]*id="script-zone-0"[^>]*>(.*?)</select>#s', $vista, $m) === 1 ? $m[1] : '';

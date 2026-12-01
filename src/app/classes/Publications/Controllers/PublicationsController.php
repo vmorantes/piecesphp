@@ -2038,7 +2038,8 @@ class PublicationsController extends AdminPanelController
         $saver = getLoggedFrameworkUserOrFail();
         if ($valid && OrganizationsRoutes::enabled() && !in_array((int) $saver->type, PublicationMapper::CAN_EDIT_ALL)) {
             $organizationOf = fn ($organization): ?int => is_numeric($organization) ? (int) $organization : null;
-            $valid = $organizationOf($author->organization) === $organizationOf($saver->organization);
+            //Sin organización no hay a quién ofrecer: el selector filtra «organization = NULL», que no casa con nadie.
+            $valid = $organizationOf($saver->organization) !== null && $organizationOf($author->organization) === $organizationOf($saver->organization);
         }
         if (!$valid) {
             throw new SafeException(__(self::LANG_GROUP, 'El autor elegido no es válido para esta publicación.'));

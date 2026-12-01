@@ -169,6 +169,8 @@ CliActions::make('unit-tests:core/org-admin-publications', function ($args) {
             'autorX2' => $crearUsuario('autor-x-2', UsersModel::TYPE_USER_INSTITUCIONAL, $orgX),
             'autorCambia' => $crearUsuario('autor-que-cambia', UsersModel::TYPE_USER_COMUNICACIONES, $orgX),
             'creadorCambia' => $crearUsuario('creador-que-cambia', UsersModel::TYPE_USER_COMUNICACIONES, $orgX),
+            'sinOrg' => $crearUsuario('sin-organizacion', UsersModel::TYPE_USER_COMUNICACIONES, null),
+            'sinOrg2' => $crearUsuario('sin-organizacion-2', UsersModel::TYPE_USER_INSTITUCIONAL, null),
         ];
         $database->prepare('UPDATE `' . UsersModel::TABLE . '` SET status = ? WHERE id = ?')->execute([UsersModel::STATUS_USER_INACTIVE, $ids['autorXInactivo']]);
         $modeloX = new OrganizationMapper($orgX);
@@ -370,6 +372,10 @@ CliActions::make('unit-tests:core/org-admin-publications', function ($args) {
             $check(!$autorValido('encargado', $ids['autorY']), '4g CANARIO: encendido, el encargado de X con un autor de Y → rechazo');
             OrganizationsRoutes::swapEnabledForTesting(false);
             $check($autorValido('encargado', $ids['autorY']), '4h con Organizaciones apagado, el encargado con un autor de Y → pasa (no hay frontera)');
+            $check($autorValido('sinOrg', $ids['sinOrg2']), '4r.0 CANARIO: apagado, quien no tiene organización pone de autor a otro sin ella');
+            OrganizationsRoutes::swapEnabledForTesting(true);
+            $check(!$autorValido('sinOrg', $ids['sinOrg2']), '4r DISCRIMINANTE: encendido, quien guarda sin organización no asigna autor, ni a otro sin ella (el selector no le ofrece a nadie)');
+            OrganizationsRoutes::swapEnabledForTesting(false);
             $check(!$autorValido('encargado', $ids['generalX']), '4i y apagado, un autor de un tipo que no es de autor sigue sin valer');
             //Figurar como autor concede mientras se sea de un tipo de autor: si pasa a 12 (no encargado), lo pierde.
             OrganizationsRoutes::swapEnabledForTesting(null);

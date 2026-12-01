@@ -1,6 +1,7 @@
 <?php
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\Core\Utilities\Helpers\StatusLabel;
 use PiecesPHP\UserSystem\ORM\AvatarModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
@@ -11,7 +12,8 @@ use SystemApprovals\SystemApprovalsLang;
  */;
 
 $canModifyAll = OrganizationMapper::canModifyAnyOrganization(getLoggedFrameworkUserOrFail()->type);
-$organizationMapper = $mapper->organization !== null ? OrganizationMapper::objectToMapper(OrganizationMapper::getBy($mapper->organization, 'id')) : null;
+//Con Organizaciones apagado no se lee su tabla (H381); la tarjeta solo la pinta con el módulo encendido.
+$organizationMapper = OrganizationsRoutes::enabled() && $mapper->organization !== null ? OrganizationMapper::objectToMapper(OrganizationMapper::getBy($mapper->organization, 'id')) : null;
 $statusColors = [
     UsersModel::STATUS_USER_ACTIVE => StatusLabel::POSITIVE,
     UsersModel::STATUS_USER_APPROVED_PENDING => StatusLabel::WARNING,
@@ -25,7 +27,7 @@ if ((int) $mapper->status === UsersModel::STATUS_USER_ATTEMPTS_BLOCK) {
 $userTypeText = UsersModel::getTypeUserName($mapper->type) ?? __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Tipo desconocido');
 $isBaseOrganization = $organizationMapper !== null && $organizationMapper->id == OrganizationMapper::INITIAL_ID_GLOBAL;
 if ($mapper->type == UsersModel::TYPE_USER_GENERAL) {
-    if ($isBaseOrganization && ORGANIZATIONS_MODULE) {
+    if ($isBaseOrganization) {
         $userTypeText = __(SystemApprovalsLang::LANG_GROUP, 'Usuario independiente');
     }
 }
@@ -34,7 +36,7 @@ $avatar = AvatarModel::getAvatar($mapper->id);
 //Pieza compartida: sin permiso de edición, routeName() da '' y el enlace no se pinta.
 $editURL = \PiecesPHP\UserSystem\Controllers\UsersController::routeName('form-edit', ['id' => $mapper->id]);
 $editText = __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Editar');
-$organizationName = $canModifyAll && $organizationMapper !== null && ORGANIZATIONS_MODULE ? (string) $organizationMapper->currentLangData('name') : '';
+$organizationName = $canModifyAll && $organizationMapper !== null ? (string) $organizationMapper->currentLangData('name') : '';
 ?>
 <article class="card" aria-label="<?= escape_html($fullName); ?>">
     <div class="ui vertical relaxed flex content">

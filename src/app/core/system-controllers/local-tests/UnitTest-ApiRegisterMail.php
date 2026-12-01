@@ -4,6 +4,7 @@
 //§«Envío de correo»), así que esta mitad declara `email` y sale de `gates`. 309.
 //@areas src/app/classes/API/
 //@areas src/app/classes/Organizations/
+//@requires-module Organizations\OrganizationsRoutes
 
 use API\Controllers\APIController;
 use Organizations\Controllers\OrganizationsController;

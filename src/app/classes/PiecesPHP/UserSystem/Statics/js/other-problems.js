@@ -14,6 +14,8 @@ $(document).ready(function (e) {
 	} else {
 		systemMail = 'sample@sample.com'
 	}
+	//Va dentro del HTML del aviso: escapado, porque el correo del sitio lo escribe un administrador.
+	systemMail = systemMail.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
 	let containerForm = container.find('[claim]')
 	let finishContainer = container.find('[finish]')

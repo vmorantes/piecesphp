@@ -278,7 +278,8 @@ class SystemApprovalsMapper extends EntityMapperExtensible
         $referenceUserFirstLastNameSegment = "(SELECT {$tableUsers}.firstLastname FROM {$tableUsers} WHERE {$tableUsers}.id = (SELECT referenceCreatedBy))";
         $referenceUserSecondNameSegment = "(SELECT IF({$tableUsers}.secondname IS NOT NULL, CONCAT(' ', {$tableUsers}.secondname), '') FROM {$tableUsers} WHERE {$tableUsers}.id = (SELECT referenceCreatedBy))";
         $referenceUserSecondLastNameSegment = "(SELECT IF({$tableUsers}.secondLastname IS NOT NULL, CONCAT(' ', {$tableUsers}.secondLastname), '') FROM {$tableUsers} WHERE {$tableUsers}.id = (SELECT referenceCreatedBy))";
-        $referenceOrganizationAdministrator = "(SELECT JSON_UNQUOTE(JSON_EXTRACT({$tableOrganizations}.meta, '$.administrator')) FROM {$tableOrganizations} WHERE {$tableOrganizations}.id = (SELECT referenceOrganization))";
+        //Apagado, el encargado no existe y su tabla no se lee (H381).
+        $referenceOrganizationAdministrator = \Organizations\OrganizationsRoutes::enabled() ? "(SELECT JSON_UNQUOTE(JSON_EXTRACT({$tableOrganizations}.meta, '$.administrator')) FROM {$tableOrganizations} WHERE {$tableOrganizations}.id = (SELECT referenceOrganization))" : 'NULL';
         $referenceOrtanizationApprovalValue = "(SELECT subMain.status FROM {$table} AS subMain WHERE subMain.referenceTable = '{$tableOrganizations}' AND subMain.referenceValue = (SELECT referenceOrganization))";
 
         //Literal hexadecimal: la etiqueta es del SERVIDOR, pero editable por traducción dinámica (ADR 0009, T2 de #040).

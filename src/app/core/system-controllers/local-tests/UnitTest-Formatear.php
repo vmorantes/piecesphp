@@ -173,38 +173,43 @@ CliActions::make('unit-tests:core/formatear', function ($args) {
         $ajustesEditor = json_decode((string) file_get_contents("{$raiz}/.vscode/settings.json"), true);
         $phpBin = (string) ($ajustesEditor['phpfmt.php_bin'] ?? '');
         $argumentosEditor = '--psr2 --indent_with_space=4 --passes=' . implode(',', (array) ($ajustesEditor['phpfmt.passes'] ?? []));
-        $muestrasEditor = [
-            'vista' => 'src/app/classes/Publications/Views/publications/forms/edit.php',
-            'anulables' => 'src/app/core/Utilities.php',
-            'anonima' => 'src/app/core/system-controllers/local-tests/UnitTest-EscapeHtml.php',
-            'firma' => 'src/app/classes/News/Controllers/NewsController.php',
-            'approval' => 'src/app/classes/SystemApprovals/Views/forms/approval-publications.php',
-        ];
-        $temporalEditor = sys_get_temp_dir() . "/{$prefijo}-editor";
-        $creadoEditor = is_dir($temporalEditor) || mkdir($temporalEditor, 0700, true);
-        $distintos = [];
-        foreach ($muestrasEditor as $clave => $real) {
-            $contenido = (string) file_get_contents("{$raiz}/{$real}");
-            $enUniverso = "{$carpeta}/zz-e5-{$clave}.php";
-            $deEditor = "{$temporalEditor}/temp-zzprueba-" . basename($real);
-            $creadoEditor = $creadoEditor && file_put_contents($enUniverso, $contenido) !== false && file_put_contents($deEditor, $contenido) !== false;
-            $correr(escapeshellarg($enUniverso));
-            $salidaEditor = [];
-            $codigoEditor = 0;
-            //RETORNO-IGNORADO: el resultado es el temporal que deja; el código, en $codigoEditor.
-            exec('cd ' . escapeshellarg(dirname("{$raiz}/{$real}")) . ' && ' . $phpBin . ' ' . escapeshellarg("{$raiz}/bin/tools/phpfmt/fmt.stub.php") . " {$argumentosEditor} " . escapeshellarg($deEditor) . ' 2>&1', $salidaEditor, $codigoEditor);
-            if ($codigoEditor !== 0 || (string) file_get_contents($enUniverso) !== (string) file_get_contents($deEditor)) {
-                $distintos[] = "{$clave} (rc {$codigoEditor})";
+        //En otra máquina (un clon) el PHP del editor del PO no existe: e1 no tiene con qué comparar.
+        if (\Terminal\Distribution::isDistribution() && ($phpBin === '' || !is_executable(strtok($phpBin, ' ') ?: ''))) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m e1: el PHP del editor del PO (phpfmt.php_bin de .vscode/settings.json) no está en esta máquina.");
+        } else {
+            $muestrasEditor = [
+                'vista' => 'src/app/classes/Publications/Views/publications/forms/edit.php',
+                'anulables' => 'src/app/core/Utilities.php',
+                'anonima' => 'src/app/core/system-controllers/local-tests/UnitTest-EscapeHtml.php',
+                'firma' => 'src/app/classes/News/Controllers/NewsController.php',
+                'approval' => 'src/app/classes/SystemApprovals/Views/forms/approval-publications.php',
+            ];
+            $temporalEditor = sys_get_temp_dir() . "/{$prefijo}-editor";
+            $creadoEditor = is_dir($temporalEditor) || mkdir($temporalEditor, 0700, true);
+            $distintos = [];
+            foreach ($muestrasEditor as $clave => $real) {
+                $contenido = (string) file_get_contents("{$raiz}/{$real}");
+                $enUniverso = "{$carpeta}/zz-e5-{$clave}.php";
+                $deEditor = "{$temporalEditor}/temp-zzprueba-" . basename($real);
+                $creadoEditor = $creadoEditor && file_put_contents($enUniverso, $contenido) !== false && file_put_contents($deEditor, $contenido) !== false;
+                $correr(escapeshellarg($enUniverso));
+                $salidaEditor = [];
+                $codigoEditor = 0;
+                //RETORNO-IGNORADO: el resultado es el temporal que deja; el código, en $codigoEditor.
+                exec('cd ' . escapeshellarg(dirname("{$raiz}/{$real}")) . ' && ' . $phpBin . ' ' . escapeshellarg("{$raiz}/bin/tools/phpfmt/fmt.stub.php") . " {$argumentosEditor} " . escapeshellarg($deEditor) . ' 2>&1', $salidaEditor, $codigoEditor);
+                if ($codigoEditor !== 0 || (string) file_get_contents($enUniverso) !== (string) file_get_contents($deEditor)) {
+                    $distintos[] = "{$clave} (rc {$codigoEditor})";
+                }
             }
-        }
-        $check($creadoEditor && $phpBin !== '' && $distintos === [], 'e1 la orden del editor sobre una vista, anulables, una clase anónima, una firma multilínea y approval-publications da lo mismo, byte a byte, que bin/formatear', implode(', ', $distintos));
-        foreach (glob("{$temporalEditor}/*") ?: [] as $archivo) {
-            //RETORNO-IGNORADO: lo comprueba z1.
-            unlink($archivo);
-        }
-        if (is_dir($temporalEditor)) {
-            //RETORNO-IGNORADO: lo comprueba z1.
-            rmdir($temporalEditor);
+            $check($creadoEditor && $phpBin !== '' && $distintos === [], 'e1 la orden del editor sobre una vista, anulables, una clase anónima, una firma multilínea y approval-publications da lo mismo, byte a byte, que bin/formatear', implode(', ', $distintos));
+            foreach (glob("{$temporalEditor}/*") ?: [] as $archivo) {
+                //RETORNO-IGNORADO: lo comprueba z1.
+                unlink($archivo);
+            }
+            if (is_dir($temporalEditor)) {
+                //RETORNO-IGNORADO: lo comprueba z1.
+                rmdir($temporalEditor);
+            }
         }
 
         echoTerminal('');

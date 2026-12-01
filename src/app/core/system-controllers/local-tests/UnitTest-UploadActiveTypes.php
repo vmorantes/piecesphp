@@ -170,7 +170,7 @@ CliActions::make('unit-tests:core/upload-active-types', function ($args) {
             $check($e['status'] === 200 && !$tieneSandbox($e) && $e['content-disposition'] === [] && str_starts_with($e['content-type'][0] ?? '', 'image/svg+xml'), 'E1 sin sandbox ni descarga, como image/svg+xml', $resumen($e));
         }
     } catch (\Throwable $e) {
-        $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
+        $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . \Terminal\TestRun::permissionHint($e));
     } finally {
         echoTerminal(' ');
         echoTerminal('[z] Limpieza');

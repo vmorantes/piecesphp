@@ -90,7 +90,12 @@ CliActions::make('unit-tests:core/users-register-profile', function ($args) {
         $modelo->select()->where(['username' => $nombre])->execute();
         $fila = ((array) $modelo->result())[0] ?? null;
         $check($idRoot > 0 && ($cuerpo['success'] ?? null) === true && $fila !== null, 'a1 el alta responde success y el usuario existe', mb_substr((string) $respuesta->getBody(), 0, 160));
-        $check($fila !== null && UserProfileMapper::getProfile((int) $fila->id) !== null, 'a2 y tiene perfil');
+        $sinPerfil = \Terminal\ConfigConditions::unmet('general-profile');
+        if ($sinPerfil !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a2: {$sinPerfil}.");
+        } else {
+            $check($fila !== null && UserProfileMapper::getProfile((int) $fila->id) !== null, 'a2 y tiene perfil');
+        }
 
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));

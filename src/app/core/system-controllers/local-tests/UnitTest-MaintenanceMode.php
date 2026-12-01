@@ -130,7 +130,7 @@ CliActions::make('unit-tests:core/maintenance-mode', function ($args) {
         //UN NOMBRE MAL ESCRITO EN ESA LISTA ES UNA PUERTA QUE NO SE ABRE (el sitio, muerto), y una ruta que desaparezca la
         //deja mintiendo. Se mira en las rutas del proceso: el inventario de files/dev/ no viaja a los clones.
         $nombres = array_map('strval', array_keys((array) get_routes()));
-        $check(count($nombres) > 300, 'e2 las rutas registradas en este proceso se pudieron leer', count($nombres) . ' rutas');
+        $check(in_array('users-login-request', $nombres, true) && in_array('admin', $nombres, true), 'e2 las rutas registradas en este proceso se pudieron leer', count($nombres) . ' rutas');
         foreach (MaintenanceMode::ALWAYS_ALLOWED as $nombre) {
             $check(in_array($nombre, $nombres, true), 'e3 y existe como ruta registrada: ' . $nombre);
         }
