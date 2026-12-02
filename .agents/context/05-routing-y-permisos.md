@@ -467,6 +467,16 @@ Y el helper global `getLoggedFrameworkUser()` devuelve el usuario en sesión
   como root. `?asUser=` ya no hace nada. `RootOriginalID` y `RootIsLoggedAsUser` en configuración, como antes. La revocación
   por usuario (`sessionsValidFrom`) se salta mientras root suplanta (JB, `4184b273`): el token es de root y su marca ya
   se miró antes (P160 a); cerrar las sesiones del suplantado no echa a root ni corta la suplantación.
+- **Buscar una cuenta por lo que escribe una persona** (H542, P442): solo con `UserIdentity::resolveByIdentifier()`
+  (acceso, recuperación, OTP, problemas de acceso), que no distingue mayúsculas y prefiere la coincidencia exacta y, si
+  ninguna lo es, la más antigua, y lo anota. **Una edición que solo cambia mayúsculas no puede trasladar a quién nombra
+  un texto**: si pasarlo a minúsculas lo haría coincidir con otra cuenta, se conserva lo guardado (JQY; `a12`-`a13` de
+  `core/identity-collisions`). La edición por la API reenvía lo guardado, así que esa rama corre en cada edición de una
+  cuenta antigua. `pcsphp_users` es `utf8mb4_bin` y **sin índice
+  único** en `username` ni `email`: los duplicados los frena `UserIdentity::identifierTaken()` en el alta, la edición y
+  la importación, que guardan en minúsculas. **No pases a minúsculas en `UsersModel::save()`/`update()`**: los llama
+  cualquier actualización de la fila y reescribiría una cuenta antigua, quizá en un duplicado exacto. Buscar por un valor
+  copiado de la propia fila (`getByEmail($problems->email)`) puede seguir exacto.
 - Intentos de login: `LoginAttemptsModel` / tabla `login_attempts`, reporte en el
   panel (`LoginAttemptsController`).
 - **El freno del acceso** (IL, `9e19aa52`): `OTPRateLimiter::loginSecondsToUnlock()` frena una IP con 5 fallos

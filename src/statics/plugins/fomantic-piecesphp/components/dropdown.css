@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Dropdown
+ * # Fomantic-UI 3.1.1 - Dropdown
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -50,7 +50,7 @@
   text-align: left;
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
   z-index: 20;
   will-change: transform, opacity;
@@ -224,7 +224,7 @@
   left: 100%;
   right: auto;
   margin: 0 -0.5em !important;
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
   z-index: 21 !important;
 }
 
@@ -336,10 +336,10 @@
   min-width: 100%;
 }
 .ui.dropdown.button:not(.pointing):not(.floating).active {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.dropdown.button:not(.pointing):not(.floating) > .menu {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 
@@ -374,7 +374,7 @@ select.ui.dropdown {
   color: var(--theme-text);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.selection.dropdown.visible,
@@ -428,7 +428,7 @@ select.ui.dropdown {
 }
 .ui.selection.dropdown:not(.pointing):not(.floating) > .menu {
   border-top-width: 0;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.selection.dropdown .menu::after,
 .ui.selection.dropdown .menu::before {
@@ -601,13 +601,13 @@ select.ui.dropdown {
 
 /* Connecting Border */
 .ui.active.selection.dropdown:not(.pointing):not(.floating) {
-  border-bottom-left-radius: var(--r-md, 8px) !important;
-  border-bottom-right-radius: var(--r-md, 8px) !important;
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
+  border-bottom-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Empty Connecting Border */
 .ui.active.empty.selection.dropdown {
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3))) !important;
 }
 .ui.active.empty.selection.dropdown .menu {
@@ -967,7 +967,7 @@ select.ui.dropdown {
 .ui.inline.dropdown .menu {
   cursor: auto;
   margin-top: 0.21428571em;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 
@@ -1029,7 +1029,7 @@ select.ui.dropdown {
   margin: -0.64285714em 0 0 -0.64285714em;
   width: 1.28571429em;
   height: 1.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   border: 0.2em solid var(--theme-border);
 }
 .ui.loading.dropdown > i.icon::after {
@@ -1043,7 +1043,7 @@ select.ui.dropdown {
   height: 1.28571429em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* Fork: en inverted, pista y arco de la superficie oscura; con la pista clara de la página el
@@ -1341,7 +1341,7 @@ select.ui.dropdown {
 .ui.dropdown .menu .right.menu {
   left: 100% !important;
   right: auto !important;
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Leftward Opening Menu */
@@ -1354,7 +1354,7 @@ select.ui.dropdown {
   left: auto;
   right: 100%;
   margin: 0 -0.5em 0 0 !important;
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 .ui.dropdown .item .left.dropdown.icon,
 .ui.dropdown .left.menu .item .dropdown.icon {
@@ -1394,15 +1394,15 @@ select.ui.dropdown {
 /* Active Upward */
 .ui.simple.upward.active.dropdown,
 .ui.simple.upward.dropdown:hover {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Button */
 .ui.upward.dropdown.button:not(.pointing):not(.floating).active {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.upward.dropdown.button:not(.pointing):not(.floating) > .menu {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 /* Selection */
@@ -1410,7 +1410,7 @@ select.ui.dropdown {
   border-top-width: 1px;
   border-bottom-width: 0;
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.upward.selection.dropdown:hover {
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
@@ -1418,7 +1418,7 @@ select.ui.dropdown {
 
 /* Active Upward */
 .ui.active.upward.selection.dropdown:not(.pointing):not(.floating) {
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Visible Upward */
@@ -1426,7 +1426,7 @@ select.ui.dropdown {
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
 .ui.upward.selection.dropdown.visible:not(.pointing):not(.floating) {
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Visible Hover Upward */
@@ -1457,7 +1457,7 @@ select.ui.dropdown {
   position: static;
   border: none;
   box-shadow: none !important;
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px) !important;
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
   margin: 0 !important;
   border-top: 1px solid var(--theme-border);
 }
@@ -1677,7 +1677,7 @@ select.ui.dropdown {
   left: 0;
   right: auto;
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3))) !important;
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 .ui:not(.upward).floating.dropdown > .menu {
   margin-top: 0.28571429rem;
@@ -1692,7 +1692,7 @@ select.ui.dropdown {
 .ui.pointing.dropdown > .menu {
   top: 100%;
   margin-top: 0.78571429rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.pointing.dropdown > .menu:not(.hidden)::after {
   display: block;
@@ -1855,7 +1855,7 @@ select.ui.dropdown {
   top: auto !important;
   bottom: 100% !important;
   margin: 0 0 0.78571429rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.pointing.upward.dropdown > .menu::after,
 .ui.top.pointing.upward.dropdown > .menu::after {
@@ -1895,13 +1895,13 @@ select.ui.dropdown {
 }
 .ui.floating.dropdown .menu .item:first-child,
 .ui.pointing.dropdown .menu .item:first-child {
-  border-top-left-radius: var(--r-md, 8px);
-  border-top-right-radius: var(--r-md, 8px);
+  border-top-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-top-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.floating.dropdown .menu .item:last-child,
 .ui.pointing.dropdown .menu .item:last-child {
-  border-bottom-left-radius: var(--r-md, 8px);
-  border-bottom-right-radius: var(--r-md, 8px);
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* --------------------
@@ -2273,7 +2273,7 @@ select.ui.dropdown {
 
 /* Ítems con radio 6px dentro del padding de 4px del menú */
 .ui.dropdown .menu > .item {
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
 }
 
 /* El ítem elegido conserva su tinte de acento al pasar por encima o con el teclado */
@@ -2342,12 +2342,12 @@ select.ui.dropdown {
   background-color: var(--accent-50);
   box-shadow: 0 0 0 1px var(--accent-200) inset;
   color: var(--accent-text);
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   font-weight: 600;
   line-height: 1;
 }
 .ui.multiple.dropdown > .label > .delete.icon {
-  border-radius: 0.28571429rem;
+  border-radius: calc(0.28571429rem * var(--radius-scale, 1));
   color: light-dark(#99a1af, #737c8c);
 }
 .ui.multiple.dropdown > .label > .delete.icon:hover {
@@ -2419,7 +2419,7 @@ select.ui.dropdown {
   font: inherit;
   color: var(--theme-text);
   background-color: var(--theme-surface);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   cursor: pointer;
   transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);

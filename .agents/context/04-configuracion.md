@@ -36,18 +36,28 @@ Configuración maestra. Contiene:
   (ver [09-frontend-assets.md](./09-frontend-assets.md)), y lo de fábrica no se publica. `main_brand_color` la lee además
   el correo por PHP; `meta_theme_color` sale en la meta `theme-color` por PHP. Las edita una sola acción,
   `configurations-appearance-colors-save`, que valida todo antes de escribir.
-- **Secretos**: `app_key` (usada por `BaseToken` y `BaseHashEncryption`),
-  `CronJobKey`, `mailjet`, `OpenAIApiKey`, `MistralAIApiKey`, `GroqAPIKey`,
-  `Azure`, `osTicketAPI(Key)`, `LabsMobileAPIKey`.
-  En el repo están como `TODO:secret` / placeholders.
+- **Secretos**: `app_key` (usada por `BaseToken` y `BaseHashEncryption`), `CronJobKey` (solo de `secure-keys/`), `Azure`,
+  `LabsMobileAPIKey`. En el repo están como `TODO:secret` / placeholders.
+- **Lo que tiene pantalla no va en la plantilla** (PO, 2026-12-01, P444; JQV): salen `OpenAIApiKey`, `MistralAIApiKey`,
+  `GroqAPIKey`, `translationAI`, `modelOpenAI`, `modelMistral` (su fábrica, `AIGateway::LEGACY_DEFAULT_MODEL_*`; los leen `AIGateway.php:171-172`, la traducción por
+  API, que los devuelve, `APIController.php:621-622`, y `AIProviderRegistry.php:287`),
+  `osTicketAPI(Key)`, `mailjet`, `hide_app_key_warning` y `accessibility_*` (fábrica en
+  `SettingsController::ACCESSIBILITY_FACTORY`). **Se quedan** las visibles de fábrica (`title_app`, `owner`,
+  `description`, `keywords`, los colores, `theme_font*`, `theme_radius`) y dos de comportamiento que no pueden salir:
+  `check_aud_on_auth` y `translationAIEnable`, porque `get_config()` da `false` tanto si no existe como si se guardó
+  `false` (no se distingue la ausencia de un «apagado» del panel). Un clon que conserve las salientes las sigue leyendo.
+- **Sin pantalla y sin lector en el framework, útiles para un clon** (PO, 2026-12-01: «no usarse hoy no significa
+  inútil»): `LabsMobileAPIKey` y `LabsMobileSendInLocal` (el adaptador `APILabsMobileSMS`, que el framework no llama) y
+  `GEO_IP.custom_directory` con su `ini_set`, para la extensión `geoip` (`LogsMapper.php:525`, solo si existe). **Hoy
+  GeoIP no funciona aquí**: `php8.5 -m` no la carga y `src/geoip` no existe (H587).
 - **Destinatarios de formularios públicos**: `contact_form_recipients` (formulario de contacto) y
   `other_problems_recipients` (correo de «otros problemas» cuando osTicket falta o falla). Lista de
   direcciones, **vacía en el repositorio**. Vacía, no lista o con una dirección inválida: no se envía y queda
   en el log (`ContactFormsController::recipients()`, `UserProblemsController::otherProblemsRecipients()`).
   Nunca una dirección en el código: todo clon la hereda (ruptura 28 del `CHANGELOG`).
 - `statics_path` → `src/statics`.
-- `GEO_IP.custom_directory`.
-- Un listener de ejemplo sobre `BaseEventDispatcher::EVENT_INIT_ROUTES_NAME`.
+- Un listener de ejemplo sobre `BaseEventDispatcher::EVENT_INIT_ROUTES_NAME`, vacío: se despacha en cada arranque
+  (`index.php:924`) y no hace nada.
 
 ### `database.php`
 Perfiles de conexión multi-grupo:
@@ -63,7 +73,7 @@ importantes:
 
 | Constante | Módulo/uso |
 | :-- | :-- |
-| `APP_CONFIGURATION_MODULE` | Configuraciones editables desde BD/panel |
+| `APP_CONFIGURATION_MODULE` | Solo las pantallas de Configuración (`SettingsController.php:5437`, `:5729`): la siembra, el volcado y el aviso de lo no declarado en `index.php` corren siempre (P429 a, JQU) |
 | `LOCATIONS_ENABLED`, `LOCATIONS_LANG_GROUP` | Ubicaciones |
 | `IMPORTS_MODULE_ENABLED` | Importadores |
 | `PIECES_PHP_DYNAMIC_IMAGES_ENABLE` | Imágenes dinámicas |

@@ -9,6 +9,7 @@ namespace PiecesPHP\Core;
 use PiecesPHP\Core\Helpers\Directories\DirectoryObject;
 use PiecesPHP\Core\Route as PiecesRoute;
 use PiecesPHP\Core\RouteGroup as PiecesRouteGroup;
+use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\LoadFailures;
 use \PiecesPHP\Core\Routing\RequestRoute as Request;
 use \PiecesPHP\Core\Routing\ResponseRoute as Response;
@@ -28,6 +29,12 @@ class Test
     /** @ignore */
     public function __construct()
     {}
+
+    /** Si se incluyen las suites de local-tests/: solo en terminal o en una instalación local (P432). */
+    public static function shouldLoadLocalTests(bool $isTerminal, bool $isLocal): bool
+    {
+        return $isTerminal || $isLocal;
+    }
 
     /**
      * Genera una imagen de placeholder con las dimensiones especificadas
@@ -242,16 +249,19 @@ class Test
             ]);
         }
 
-        //Incluye archivos que sirven para pruebas locales
-        $localTestsDirectory = new DirectoryObject(append_to_path_system(dirname(__FILE__), 'local-tests'));
-        $localTestsDirectory->process();
-        $localTestsFiles = $localTestsDirectory->getFiles();
-        if (!empty($localTestsFiles)) {
-            foreach ($localTestsFiles as $localTestsFile) {
-                if ($localTestsFile->getExists()) {
-                    if (mb_strtolower($localTestsFile->getExtension()) == 'php') {
-                        //Una suite rota no tumba bin/cli, pero queda anotada: gates la cuenta como fallo.
-                        LoadFailures::includeFile($localTestsFile->getPath(), LoadFailures::TYPE_SUITE);
+        //Solo en terminal o en local (P432): en producción, una petición web no incluye ninguna suite.
+        if (self::shouldLoadLocalTests(TerminalData::getInstance()->isTerminal() === true, is_local())) {
+            //Incluye archivos que sirven para pruebas locales
+            $localTestsDirectory = new DirectoryObject(append_to_path_system(dirname(__FILE__), 'local-tests'));
+            $localTestsDirectory->process();
+            $localTestsFiles = $localTestsDirectory->getFiles();
+            if (!empty($localTestsFiles)) {
+                foreach ($localTestsFiles as $localTestsFile) {
+                    if ($localTestsFile->getExists()) {
+                        if (mb_strtolower($localTestsFile->getExtension()) == 'php') {
+                            //Una suite rota no tumba bin/cli, pero queda anotada: gates la cuenta como fallo.
+                            LoadFailures::includeFile($localTestsFile->getPath(), LoadFailures::TYPE_SUITE);
+                        }
                     }
                 }
             }

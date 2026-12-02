@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Accordion
+ * # Fomantic-UI 3.1.1 - Accordion
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -118,7 +118,7 @@
 }
 .ui.styled.accordion,
 .ui.styled.accordion .accordion {
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   box-shadow: 0 0 0 1px var(--theme-border);
 }
@@ -403,7 +403,7 @@
   gap: 0.85714286rem;
   margin: 0.28571429rem 0;
   padding: 0.71428571rem 0.57142857rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   font-weight: 600;
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -439,7 +439,7 @@
   padding: 0;
   line-height: 1;
   font-size: 1rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Texto que ocupa el hueco; contador a su tamaño; la flecha al final, hacia abajo cerrado y
@@ -477,7 +477,7 @@
   align-items: center;
   min-height: 2.57142857rem;
   padding: 0 0.71428571rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.accordion:not(.styled) > .title:has(> i.bordered.icon) + .content > .ui.link.list > .item:hover {
@@ -534,7 +534,7 @@
   gap: 0.85714286rem;
   margin: 0.28571429rem 0;
   padding: 0.71428571rem 0.57142857rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   color: var(--theme-text);
   font-weight: 600;
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -577,7 +577,7 @@
   line-height: 1;
   font-size: 1rem;
   background: light-dark(#f5f7fa, #20242d);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px var(--theme-border) inset;
   color: var(--theme-text-muted);
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -620,7 +620,7 @@
   align-items: center;
   min-height: 2.57142857rem;
   padding: 0 0.71428571rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }

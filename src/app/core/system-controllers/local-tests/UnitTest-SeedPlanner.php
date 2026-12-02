@@ -6,6 +6,7 @@
 use Newsletter\Mappers\NewsletterSuscriberMapper;
 use News\Mappers\NewsMapper;
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\App\Locations\Mappers\CityMapper;
 use PiecesPHP\App\Locations\Mappers\CountryMapper;
 use PiecesPHP\App\Locations\Mappers\PointMapper;
@@ -113,13 +114,28 @@ CliActions::make('unit-tests:core/seed-planner', function ($args) {
     $reference = array_values(array_filter($seeders, static fn (ModuleSeeder $s): bool => in_array($s->mapper(), [OrganizationMapper::class, UsersModel::class, CountryMapper::class, StateMapper::class, CityMapper::class], true)));
 
     echoTerminal('[canario] El instrumento ve');
-    $check($classes === $expected, 'c1 el descubrimiento encuentra los ' . count($expected) . ' seeders esperados, y solo esos', implode(', ', $classes) ?: 'ninguno');
+    //La lista fija sigue siendo el canario: solo se descuenta lo que existe y está apagado; una clase que falta la rompe (H584).
+    $missingClasses = array_values(array_filter($expected, static fn (string $c): bool => !class_exists($c)));
+    $expectedEnabled = array_values(array_filter($expected, static fn (string $c): bool => class_exists($c) && (new $c())->enabled()));
+    $discounted = count($expected) - count($expectedEnabled) - count($missingClasses);
+    $check(
+        $missingClasses === [] && $classes === $expectedEnabled,
+        'c1 el descubrimiento encuentra los ' . count($expectedEnabled) . ' seeders esperados de ' . count($expected) . ' (' . $discounted . ' descontado(s) por módulo apagado), y solo esos',
+        ($missingClasses !== [] ? 'no existe(n): ' . implode(', ', $missingClasses) . ' · descubiertos: ' : '') . (implode(', ', $classes) ?: 'ninguno')
+    );
     $check(SeedPlanner::canary($seeders) === null, 'c2 el canario del propio sembrador pasa');
     echoTerminal(' ');
 
+    //1a, 3b, 3d y 3e cuentan con el seeder de organizaciones: se omiten con la misma fuente que decide su descubrimiento.
+    $withoutOrganizations = OrganizationsRoutes::enabled() ? null : 'esta instalación tiene el módulo de organizaciones apagado (OrganizationsRoutes::enabled())';
+
     echoTerminal('[1] El orden respeta las dependencias');
     $order = array_values(array_filter(array_map(static fn (ModuleSeeder $s): string => $s->mapper(), SeedPlanner::order(array_reverse($reference))), static fn (string $mapper): bool => in_array($mapper, [OrganizationMapper::class, UsersModel::class], true)));
-    $check($order === [OrganizationMapper::class, UsersModel::class], '1a las organizaciones van antes que los usuarios, aunque se pasen al revés', implode(' -> ', $order));
+    if ($withoutOrganizations !== null) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 1a: {$withoutOrganizations}.");
+    } else {
+        $check($order === [OrganizationMapper::class, UsersModel::class], '1a las organizaciones van antes que los usuarios, aunque se pasen al revés', implode(' -> ', $order));
+    }
     $locations = array_values(array_filter($seeders, static fn (ModuleSeeder $s): bool => in_array($s->mapper(), [CountryMapper::class, StateMapper::class, CityMapper::class, PointMapper::class], true)));
     $chain = array_map(static fn (ModuleSeeder $s): string => $s->mapper(), SeedPlanner::order(array_reverse($locations)));
     $check($chain === [CountryMapper::class, StateMapper::class, CityMapper::class, PointMapper::class], '1b país -> región -> ciudad -> punto, aunque se pasen al revés', implode(' -> ', $chain));
@@ -145,11 +161,19 @@ CliActions::make('unit-tests:core/seed-planner', function ($args) {
     $check(array_sum(array_map('count', $empty)) === 0, '3a con cantidad=0 no genera ninguna fila');
     $rows = SeedPlanner::simulate(SeedPlanner::order($seeders), 2, $context);
     $users = $rows[UsersModel::class] ?? [];
-    $check(count($rows[OrganizationMapper::class] ?? []) === 2 && count($users) === 2, '3b con cantidad=2 genera dos filas por tabla');
+    if ($withoutOrganizations !== null) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 3b: {$withoutOrganizations}.");
+    } else {
+        $check(count($rows[OrganizationMapper::class] ?? []) === 2 && count($users) === 2, '3b con cantidad=2 genera dos filas por tabla');
+    }
     $check(($users[0]['password'] ?? null) === '<hash>', '3c la contraseña es el marcador <hash>, nunca un valor');
-    $prefixed = array_filter([$users[0]['username'] ?? '', $users[0]['firstname'] ?? '', $rows[OrganizationMapper::class][0]['name'] ?? ''], static fn ($v): bool => str_starts_with((string) $v, ModuleSeeder::PREFIX));
-    $check(count($prefixed) === 3, '3d los textos llevan el prefijo ' . ModuleSeeder::PREFIX);
-    $check(($users[1]['organization'] ?? null) === '<id de ' . OrganizationMapper::class . ' #2>', '3e la referencia a la organización es un marcador de una fila sembrada, no un id inventado', var_export($users[1]['organization'] ?? null, true));
+    if ($withoutOrganizations !== null) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 3d y 3e: {$withoutOrganizations}.");
+    } else {
+        $prefixed = array_filter([$users[0]['username'] ?? '', $users[0]['firstname'] ?? '', $rows[OrganizationMapper::class][0]['name'] ?? ''], static fn ($v): bool => str_starts_with((string) $v, ModuleSeeder::PREFIX));
+        $check(count($prefixed) === 3, '3d los textos llevan el prefijo ' . ModuleSeeder::PREFIX);
+        $check(($users[1]['organization'] ?? null) === '<id de ' . OrganizationMapper::class . ' #2>', '3e la referencia a la organización es un marcador de una fila sembrada, no un id inventado', var_export($users[1]['organization'] ?? null, true));
+    }
     //Una organización sin `nit`: el ORM no la guardaría, así que la simulación tiene que pararla.
     $withoutNit = new class extends ModuleSeeder {
         public function mapper(): string

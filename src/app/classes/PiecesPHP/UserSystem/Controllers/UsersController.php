@@ -1141,7 +1141,7 @@ class UsersController extends AdminPanelController
                     return OTPRateLimiter::lockedLoginResponse($response, OTPRateLimiter::VIA_LOGIN_PASSWORD, (string) $username, $secondsToUnlockIP);
                 }
 
-                //Una sola cuenta aunque el texto nombre a dos (la más antigua): la contraseña y el segundo factor se miran en ELLA.
+                //Una sola cuenta aunque el texto nombre a dos (resolveByIdentifier, la exacta primero): la contraseña y el segundo factor se miran en ELLA.
                 $user = UserIdentity::resolveByIdentifier((string) $username);
                 //El usuario de sistema no entra nunca: se responde como a uno que no existe, antes de mirar contraseña u OTP.
                 if ($user instanceof \stdClass && UsersModel::isSystemUser((int) $user->id)) {
@@ -2255,8 +2255,18 @@ class UsersController extends AdminPanelController
                 $result->setMessage(__(self::LANG_GROUP, 'El correo no es válido: sin comillas, espacios ni los signos < y >.'));
                 return $response->withJson($result);
             }
-            //Idéntico al guardado: una pareja de antes sigue editándose (P442). Si solo cambian mayúsculas, el cruce exacto; si cambia, el completo.
-            $crossDuplicate = fn(string $new, string $stored): bool => $new !== $stored && (mb_strtolower($new) === mb_strtolower($stored) ? UserIdentity::identifierTakenExactly($new, $id) : UserIdentity::identifierTaken($new, $id));
+            //Idéntico al guardado: una pareja de antes sigue editándose (P442). Si cambia de verdad, el cruce completo.
+            $caseOnly = fn(string $new, string $stored): bool => $new !== $stored && mb_strtolower($new) === mb_strtolower($stored);
+            $crossDuplicate = fn(string $new, string $stored): bool => $new !== $stored && !$caseOnly($new, $stored) && UserIdentity::identifierTaken($new, $id);
+            //Solo mayúsculas: si otra cuenta es dueña del texto, se conserva lo guardado (no traslada a quién nombra).
+            $keepStored = fn(string $new, string $stored): bool => $caseOnly($new, $stored) && UserIdentity::identifierTaken($new, $id);
+            if ($keepStored((string) $username, (string) $userMapper->username)) {
+                $username = (string) $userMapper->username;
+            }
+            if ($keepStored((string) $email, (string) $userMapper->email)) {
+                $email = (string) $userMapper->email;
+            }
+            //Sobre el valor final: con lo guardado conservado, una pareja «Admin»/«admin» sigue editándose.
             $username_duplicate = UsersModel::isDuplicateUsername($username, $id) || $crossDuplicate((string) $username, (string) $userMapper->username);
             $email_duplicate = UsersModel::isDuplicateEmail($email, $id) || $crossDuplicate((string) $email, (string) $userMapper->email);
 

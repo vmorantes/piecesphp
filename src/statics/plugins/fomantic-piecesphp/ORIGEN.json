@@ -1,19 +1,20 @@
 {
     "origen": "/var/www/html/vicsen/Fomantic-UI/dist-temas/piecesphp",
-    "commit": "a4bc0c28",
+    "commit": "1927bf1f",
     "sin_commitear": 0,
-    "fecha": "2026-12-01T10:15:23",
+    "fecha": "2026-12-02T14:21:53",
     "sha1": {
-        "semantic.min.css": "ee1b4d813a2988d6f9d9be2715f74aba454c165f",
-        "semantic.min.js": "242e2146afe4f77402d1471f766c01b2f9388fe9"
+        "semantic.min.css": "00a74d30b0ae5518206d8297ac9ac6c72087acf0",
+        "semantic.min.js": "3db9505ffdb5bf449e5f20e00ae19a12185e6265"
     },
-    "archivos": 384,
-    "sha1_conjunto": "7303f1ba98fe8e0befcfdf4c8f5491e02b120db0",
+    "archivos": 258,
+    "sha1_conjunto": "27e7545d0d56297527fca129fca5a4c3619bd9b8",
     "version": {
-        "version": "3.0.0",
+        "version": "3.1.1",
         "fomantic": "2.9.4",
-        "commit": "a4bc0c28",
+        "commit": "1927bf1f",
         "sinCommitear": false
     },
-    "punta": "b7021a5d6"
+    "excluidos_rtl": 126,
+    "punta": "405dabf01"
 }

@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Item
+ * # Fomantic-UI 3.1.1 - Item
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -82,7 +82,7 @@
   display: block;
   width: 100%;
   height: auto;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   border: none;
 }
 .ui.items > .item > .image:only-child > img {
@@ -154,7 +154,7 @@
 .ui.items > .item .avatar img {
   width: "";
   height: "";
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* --------------

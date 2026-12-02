@@ -80,12 +80,9 @@ $config['data_color_5'] = "";
 $config['theme_font'] = "atkinson-hyperlegible-next";
 $config['theme_font_size'] = 14;
 $config['theme_radius'] = 8;
-$config['accessibility_text_size'] = 'normal';
-$config['accessibility_theme_mode'] = 'auto';
 
 //Varios
-$config['osTicketAPI'] = "";
-$config['osTicketAPIKey'] = "";
+
 //Destinatarios del formulario de contacto, del correo de «otros problemas» (si osTicket falta o falla) y del formulario
 //de soporte del panel. Vacíos: no se envía. Nunca una dirección real en el código: todo clon la heredaría.
 $config['contact_form_recipients'] = [];
@@ -109,7 +106,6 @@ $config['app_key'] = 'TODO:secret';
 //sesiones abiertas. Lo propone y lo escribe `bin/cli session-name` (@codigo-comentado: la plantilla, debajo).
 //$config['session_token_name'] = 'JWTAuth';
 $config['check_aud_on_auth'] = true;
-$config['hide_app_key_warning'] = false;
 //Orígenes exactos —esquema, host y puerto, como `https://app.ejemplo.com:8443`— que reciben CORS CON credenciales.
 //Cada uno recibe las cookies del usuario en sus peticiones: el propio de la instalación ya va incluido.
 $config['cors_credentials_origins'] = [];
@@ -143,26 +139,13 @@ $config['protected_uploads_suffix'] = '.protected';
 //── Del clon ──
 //──── Extras ────────────────────────────────────────────────────────────────────────────
 
-$config['mailjet'] = [
-    'email' => 'correo@correo.com',
-    'name' => 'Name',
-    'apiKey' => 'API_KEY',
-    'secretKey' => 'SECRET_KEY',
-];
-
 //Claves de reCAPTCHA v3 de PRUEBA del propietario: solo valen en sus dominios de prueba y en localhost.
 //En producción, las reales van en las claves seguras (ver api-keys.php), que tienen prioridad.
 $config['GoogleReCaptchaV3TestSiteKey'] = '6Le1Zb8tAAAAAOmAjR_AV6Pinr4D3OTRqAh_7ws-';
 $config['GoogleReCaptchaV3TestSecretKey'] = '6Le1Zb8tAAAAACveNPehd0WXtX6NkK7P915giuWG';
 
 //Inteligencia artificial
-$config['OpenAIApiKey'] = "";
-$config['MistralAIApiKey'] = "";
-$config['GroqAPIKey'] = "";
-$config['translationAI'] = "";
 $config['translationAIEnable'] = true;
-$config['modelOpenAI'] = "gpt-3.5-turbo-0125";
-$config['modelMistral'] = "mistral-medium";
 
 //──── Azure ─────────────────────────────────────────────────────────────────────────────
 $config['Azure'] = [

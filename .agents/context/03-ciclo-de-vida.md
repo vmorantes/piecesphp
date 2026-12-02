@@ -114,10 +114,10 @@ En orden:
    **`forbiddenHandler`**, **`staticRouteModulesResolver`**, **`params`**, **`cors`**.
 4. Si `control_access_login`, añade los JS globales de sesión
    (`statics/core/js/user-system/*`).
-5. Si `APP_CONFIGURATION_MODULE`: `AppConfigModel::initializateConfigurations()` con
+5. **Siempre** (desde JQU, P429 a; antes, solo con `APP_CONFIGURATION_MODULE`): `SettingsModel::initializateConfigurations()` con
    valores por defecto (favicon, logo, backgrounds, mail, meta_theme_color…), y luego
    **sobrescribe la configuración desde la base de datos** con
-   `AppConfigModel::getConfigurations()`. → *Las configuraciones de BD ganan sobre
+   `SettingsModel::getConfigurations()`, tras `RouteGroup::initRoutes()` (`index.php:886`). → *Las configuraciones de BD ganan sobre
    `config.php`.*
    **Desde JAT (ADR 0055, segunda versión)** solo se aplica lo declarado: `ConfigOptions::applyDeclared()`
    (`src/index.php:907`); lo no declarado se avisa una vez por nombre (`app/cache/config-options-warned.json`: solo lo

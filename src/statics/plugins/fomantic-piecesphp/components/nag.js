@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Nag
+ * # Fomantic-UI 3.1.1 - Nag
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

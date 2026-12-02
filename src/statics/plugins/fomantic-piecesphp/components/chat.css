@@ -105,7 +105,7 @@
   box-sizing: border-box;
   max-width: 85%;
   padding: 0.75em 1em;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: color-mix(in srgb, currentColor 7%, transparent);
   color: var(--theme-text);
   overflow-wrap: anywhere;
@@ -254,7 +254,7 @@
 /* Nunca más alto que su bloque contenedor (la ventana en una página; el marco, si lo hay) */
   max-height: calc(100% - 2 * 1rem);
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   overflow: hidden;
   transform: translateY(1.5rem);
 }

@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Feed
+ * # Fomantic-UI 3.1.1 - Feed
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -70,7 +70,7 @@
 .ui.feed > .event > .label img {
   width: 100%;
   height: auto;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 .ui.feed > .event > .label > .text {
   display: block;
@@ -144,7 +144,7 @@
   width: auto;
   height: 10em;
   margin: -0.25em 0.25em 0 0;
-  border-radius: 0.25em;
+  border-radius: calc(0.25em * var(--radius-scale, 1));
   vertical-align: middle;
 }
 
@@ -313,7 +313,7 @@
   
 /* Fork: texto según el relleno (D36): con el blanco fijo, las iniciales daban 1,92:1 sobre el gris de tinker y lumen */
   color: color(from light-dark(#eef1f5, #262b36) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
-  border-radius: 50%;
+  border-radius: calc(50% * var(--radius-scale, 1));
   padding-top: 0.6em;
   position: relative;
   display: block;
@@ -1103,7 +1103,7 @@
   place-items: center;
   width: 2.28571429rem;
   height: 2.28571429rem;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   background: var(--accent-100);
   box-shadow: inset 0 0 0 1px var(--accent-200);
   color: var(--accent-700);

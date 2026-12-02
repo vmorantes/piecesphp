@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Toast
+ * # Fomantic-UI 3.1.1 - Toast
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -113,7 +113,7 @@
   margin-bottom: 0.71428571rem;
   
 /* Fork: el radio del toast, no el global (las acciones adjuntas ya usaban @toastBorderRadius) */
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   cursor: default;
   
 /* Fork: sin `will-change` permanente: crea una capa que anula el `backdrop-filter` del toast
@@ -332,8 +332,8 @@
   border-bottom-right-radius: 0;
 }
 .ui.vertical.attached:not(.left).actions {
-  border-top-right-radius: var(--r-lg, 12px);
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-top-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.vertical.attached:not(.left).actions .button:first-child,
 .ui.vertical.attached:not(.left).actions .button:last-child {
@@ -342,7 +342,7 @@
 }
 .ui.vertical.attached:not(.left).message {
   border-top-right-radius: 0;
-  border-bottom-left-radius: var(--r-lg, 12px);
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.vertical.attached.left.card > .image > img {
   border-top-left-radius: 0;
@@ -357,8 +357,8 @@
   border-bottom-left-radius: 0;
 }
 .ui.vertical.attached.left.actions {
-  border-top-left-radius: var(--r-lg, 12px);
-  border-bottom-left-radius: var(--r-lg, 12px);
+  border-top-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.vertical.attached.left.actions .button:first-child,
 .ui.vertical.attached.left.actions .button:last-child {
@@ -366,28 +366,28 @@
   border-bottom-right-radius: 0;
 }
 .ui.vertical.attached.left.message.message.message {
-  border-top-right-radius: var(--r-lg, 12px);
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-top-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.attached:not(.vertical):not(.top).actions {
-  border-bottom-left-radius: var(--r-lg, 12px);
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.attached:not(.vertical):not(.top).actions .button:first-child {
-  border-bottom-left-radius: var(--r-lg, 12px);
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.attached:not(.vertical):not(.top).actions .button:last-child {
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.attached:not(.vertical).top.actions {
-  border-top-left-radius: var(--r-lg, 12px);
-  border-top-right-radius: var(--r-lg, 12px);
+  border-top-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-top-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.attached:not(.vertical).top.actions .button:first-child {
-  border-top-left-radius: var(--r-lg, 12px);
+  border-top-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.attached:not(.vertical).top.actions .button:last-child {
-  border-top-right-radius: var(--r-lg, 12px);
+  border-top-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 
@@ -399,7 +399,7 @@
   display: none;
   
 /* Fork: radio del toast, no el global */
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   padding: 0.85714286rem 3.14285714rem 0.85714286rem 0.85714286rem;
   margin: 0 -1px -0.01em;
   color: var(--theme-text);
@@ -532,8 +532,8 @@
 .ui.toast.ui.ui.ui.image > .ui.image {
   
 /* Fork: la imagen sigue el radio del toast */
-  border-top-left-radius: var(--r-lg, 12px);
-  border-bottom-left-radius: var(--r-lg, 12px);
+  border-top-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.toast.ui.ui.ui.image > .ui.image.mini {
   min-width: calc(0.6428571428571429em + 35px);
@@ -883,7 +883,7 @@
 /* Caja: radio lg, borde line y sombra lg; recorta la barra de progreso en las esquinas */
 .ui.toast-container .toast-box,
 .ui.toast {
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.toast-container .toast-box {
   overflow: hidden;
@@ -940,7 +940,7 @@
   margin: 0;
   line-height: 2;
   text-align: center;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background-color: var(--theme-fill);
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
 }
@@ -1000,7 +1000,7 @@
   font-size: 1rem;
   line-height: 1.71428571;
   text-align: center;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   color: light-dark(#99a1af, #737c8c);
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }

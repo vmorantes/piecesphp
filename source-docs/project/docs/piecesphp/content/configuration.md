@@ -74,11 +74,14 @@ En cada petición, el arranque lee la tabla de opciones (la que edita el panel e
   `keywords` o `meta_theme_color` en el archivo después del primer arranque **no tiene efecto** mientras la opción siga
   en la base.
 - **`config.php` solo siembra la tabla cuando está vacía**, y solo estas claves: `title_app`, `mail`, `owner`,
-  `description`, `keywords`, `meta_theme_color`, `check_aud_on_auth`, `osTicketAPI` y `osTicketAPIKey`, más las
+  `description`, `keywords`, `meta_theme_color` y `check_aud_on_auth` (y `osTicketAPI` y `osTicketAPIKey` si el
+  `config.php` de tu proyecto aún las trae: desde la `10.77.0` la plantilla ya no), más las
   imágenes por defecto (`favicon`, `favicon-back`, `logo`, `backgrounds`, `backgoundProblems`, `partners`,
   `partnersVertical`, `open_graph_image`). Una instalación con la tabla ya poblada no recibe claves nuevas por esta vía.
 
-Esto se apaga con la constante `APP_CONFIGURATION_MODULE` (ver [`constants.php`](#constantsphp)).
+Esto ocurre **siempre**, también con la constante `APP_CONFIGURATION_MODULE` apagada (ver [`constants.php`](#constantsphp)):
+esa constante solo oculta las pantallas de Configuración. El correo, la marca, la seguridad, el mantenimiento y «cerrar
+todas las sesiones» dependen de lo guardado en esta tabla, y apagar las pantallas no los desactiva.
 
 ### Las opciones que la base puede dar se declaran
 
@@ -173,7 +176,7 @@ La zona pública y las páginas de error no leen estas opciones. La zona públic
 | `app_key` | `string` | `'TODO:secret'` | **Solo de respaldo** desde la 9.0.0: la fuente es el llavero `secure-keys/app-key.json`. Ver [La clave de la aplicación](../new-features/clave-de-la-aplicacion.md). |
 | `session_token_name` | `string` | comentada (`'JWTAuth'`) | Nombre de la sesión (cookie y cabecera). `/^[A-Za-z0-9_]{1,64}$/`; uno inválido se ignora, se registra un error una vez y se usa `JWTAuth`. **Cambiarlo cierra todas las sesiones.** Lo escribe `bin/cli session-name`. |
 | `check_aud_on_auth` | `bool` | `true` | La comprobación de origen del token de sesión al iniciar sesión. El panel la llama «Usar IP del usuario para encriptar el token de sesión». |
-| `hide_app_key_warning` | `bool` | `false` | Marca antigua que oculta el aviso de `app_key` de relleno; se gestiona desde Avisos del sistema ([ver](../new-features/system-status.md)). |
+| `hide_app_key_warning` | `bool` | no está en `config.php` desde la `10.77.0` (sin valor, `false`) | Marca antigua que oculta el aviso de `app_key` de relleno; se gestiona desde Avisos del sistema ([ver](../new-features/system-status.md)). |
 | `cors_credentials_origins` | `string[]` | `[]` | Orígenes exactos (esquema, host y puerto: `https://app.ejemplo.com:8443`) que reciben CORS **con** credenciales. El propio origen de la instalación va incluido. |
 | `otp_security` | `array` | ver abajo | Límite de intentos del OTP, del segundo factor y de la contraseña del acceso. |
 | `allowed_hosts` | `string[]` | `[]` | Los dominios que sirven esta instalación. Vacía, cualquiera. Ver abajo. |
@@ -261,12 +264,13 @@ sin tocar el servidor web:
 | `contact_form_recipients` | `string[]` | `[]` | Destinatarios del formulario de contacto. |
 | `other_problems_recipients` | `string[]` | `[]` | Destinatarios del correo de «otros problemas» (si osTicket falta o falla). |
 | `support_form_recipients` | `string[]` | `['help@example.org']` | Destinatarios del formulario de soporte del panel (Ayuda › Contactar a soporte). De fábrica, una dirección de **ejemplo** (dominio reservado: nadie la recibe), para que el botón se vea; mientras siga ahí, root ve un aviso que pide cambiarla. Vacío a propósito, el botón no sale. La respuesta va a quien escribe, tomado de su sesión. |
-| `osTicketAPI`, `osTicketAPIKey` | `string` | `""` | URL y llave de osTicket. Vacías, no se usa. Desde la `10.1.2` solo la usa «otros problemas»; sale del framework en la `11.0.0`. |
+| `osTicketAPI`, `osTicketAPIKey` | `string` | no están en `config.php` desde la `10.77.0`: se guardan en Configuración | URL y llave de osTicket. Sin valor, no se usa. Desde la `10.1.2` solo la usa «otros problemas»; sale del framework en la `11.0.0`. |
 | `CronJobKey` | `string` | no está en `config.php` | La pone **solo** la llave segura `cronjob` de `secure-keys/` (`core/extensions/api-keys.php`). Sin ella, la ruta del cron rechaza toda llave. |
-| `mailjet` | `array` | `email`, `name`, `apiKey`, `secretKey` de relleno | Valores de relleno: la configuración real de Mailjet se guarda **cifrada** en la opción `mailjet` (ver [La clave de la aplicación](../new-features/clave-de-la-aplicacion.md)). |
+| `mailjet` | `array` | no está en `config.php` desde la `10.77.0` (traía un relleno falso) | La configuración de Mailjet se guarda **cifrada** en la opción `mailjet` (ver [La clave de la aplicación](../new-features/clave-de-la-aplicacion.md)). |
 | `GoogleReCaptchaV3TestSiteKey`, `GoogleReCaptchaV3TestSecretKey` | `string` | claves de prueba del propietario del framework | Se usan **solo si faltan las reales** (`recaptcha-v3-site`, `recaptcha-v3-secret` en `secure-keys/`). |
-| `OpenAIApiKey`, `MistralAIApiKey`, `GroqAPIKey` | `string` | `""` | Las sustituye `secure-keys/` si hay llave. |
-| `translationAI`, `translationAIEnable`, `modelOpenAI`, `modelMistral` | `string`, `bool`, `string`, `string` | `""`, `true`, `"gpt-3.5-turbo-0125"`, `"mistral-medium"` | Traducción automática. Si `translationAI` queda vacío, el framework lo pone en OpenAI. |
+| `OpenAIApiKey`, `MistralAIApiKey`, `GroqAPIKey` | `string` | no están en `config.php` desde la `10.77.0` | Se guardan en Configuración › IA; las sustituye `secure-keys/` si hay llave. |
+| `translationAIEnable` | `bool` | `true` | Traducción automática encendida. Se queda en `config.php`: sin valor contaría como apagada. |
+| `translationAI`, `modelOpenAI`, `modelMistral` | `string` | no están en `config.php` desde la `10.77.0`; los modelos, sin valor, `gpt-3.5-turbo-0125` y `mistral-medium` (`AIGateway::LEGACY_DEFAULT_MODEL_*`) | Traducción automática, en Configuración › IA. Si `translationAI` queda vacío, el framework lo pone en OpenAI. |
 | `translationAIUserTypes` | `int[]` | no está en `config.php`: sin valor, los seis tipos | Quién puede traducir con IA. Solo la escribe el panel (Configuración › IA). Root siempre puede; un tipo desconocido se descarta. Regla en `APIController::translationUserTypes()`. |
 | `Azure` | `array` | vacío salvo `SPEECH_REGION` = `'eastus'` | `BASE_STORAGE_ACCOUNT_NAME`, `BASE_STORAGE_ACCOUNT_KEY`, `BASE_STORAGE_ACCESS_QUERY_PARAMS`, `SPEECH_SUBSCRIPTION_KEY`, `SPEECH_REGION`. |
 | `GEO_IP` | `array` | `custom_directory` = `realpath()` de `src/geoip` | Se aplica a `geoip.custom_directory` de PHP. `realpath()` da `false` si esa carpeta no existe. |
@@ -285,11 +289,12 @@ $config['support_form_recipients'] = ['soporte@tu-dominio.example'];
 producción pon las reales en `secure-keys/` (ver arriba); tienen prioridad. Con las dos vacías, el formulario no crea el
 adaptador de reCAPTCHA.
 
-!!! warning "Claves que ningún código lee"
-    `LabsMobileAPIKey`, `LabsMobileSendInLocal` y `developer` están en `config.php`, pero **ningún código
-    de `src/` (fuera de `vendor/`) las consulta** (búsqueda en el repositorio del 2026-10-23, por nombre de clave).
-    Rellenarlas no activa nada. `Azure` sí tiene consumidor; `mailjet` solo se lee para volver a guardar
-    cifrada la configuración de antes de la 9 (`MailjetConfig`): **ningún correo sale por Mailjet**.
+!!! note "Piezas para tu proyecto"
+    `LabsMobileAPIKey` y `LabsMobileSendInLocal` son para tu proyecto: el adaptador de SMS `APILabsMobileSMS`
+    existe, pero el framework no lo llama. `GEO_IP` sirve a la extensión `geoip` de PHP, que solo se usa si está
+    instalada (el registro de eventos añade el país). **Lo que ya se configura en el panel no está en `config.php`**
+    (desde la `10.77.0`), salvo lo que se ve de fábrica: el título, el dueño, la descripción, las palabras clave, los
+    colores y la tipografía.
 
 ### Un listener a la medida
 
@@ -833,7 +838,7 @@ Casi todo son banderas de módulos, en `true` o `false`. Cada módulo las lee en
 | `API_TRANSLATION_MODULE`, `API_AI_TRANSLATIONS_ACTIVE` | La traducción automática de los formularios. |
 | `ACTIVE_TIMER` | El temporizador en la barra superior del panel. |
 | `HOME_IMAGE_BANNER` | Una ruta de edición de `GenericContentController` (el banner de inicio). |
-| `APP_CONFIGURATION_MODULE` | La pantalla de Configuración **y** la lectura de las opciones de la base (ver arriba). |
+| `APP_CONFIGURATION_MODULE` | Las pantallas de Configuración. Lo guardado en la base se aplica igual (ver arriba). |
 | `PUBLIC_AREA_VIEWS` | La portada, el contacto, la **baja de suscripción** y las vistas genéricas de la zona pública. Apagarla se lleva por delante el enlace de baja de los correos. |
 | `PUBLIC_AREA_CONTACT_FORMS` | El envío del formulario de contacto. |
 

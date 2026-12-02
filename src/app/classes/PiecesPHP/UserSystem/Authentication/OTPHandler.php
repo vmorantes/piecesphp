@@ -287,7 +287,7 @@ class OTPHandler
         if (trim($username) === '') {
             return null;
         }
-        //Por marcador y con un solo dueño aunque el texto nombre a dos cuentas (la más antigua).
+        //Por marcador y con un solo dueño aunque el texto nombre a dos cuentas: resolveByIdentifier, sin distinguir mayúsculas, la exacta primero.
         return UserIdentity::resolveByIdentifier($username);
     }
 

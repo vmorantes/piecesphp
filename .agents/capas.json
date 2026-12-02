@@ -74,6 +74,7 @@
         ".agents/docs/roadmap-posterior/*",
         ".agents/docs/inspiraciones/*",
         ".agents/docs/planes/*",
+        ".agents/docs/migraciones/*",
         ".agents/docs/diseno/*",
         ".agents/docs/aportes-al-andamiaje.md",
         ".agents/docs/bitacora/*",

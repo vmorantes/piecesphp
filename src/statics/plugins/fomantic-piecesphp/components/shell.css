@@ -143,7 +143,7 @@
   padding: 0;
   border: 1px solid var(--theme-border);
   border-left: none;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
   background: var(--theme-surface);
   box-shadow: 2px 1px 3px -1px light-dark(rgba(20, 28, 45, 0.07), rgba(0, 0, 0, 0.4));
   color: light-dark(#99a1af, #737c8c);
@@ -223,7 +223,7 @@
   min-height: 2.57142857rem;
   margin: 0 0 0.14285714rem;
   padding: 0 0.71428571rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.shell > .navigation > .ui.menu .item > .content .item {
   min-height: 2.28571429rem;
@@ -356,7 +356,7 @@
   width: 40px;
   height: 40px;
   border: 1px solid var(--theme-border);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--radius-scale, 1));
   background: var(--logo-surface, var(--theme-surface));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
@@ -507,7 +507,7 @@
   min-width: 0;
   max-width: 240px;
   padding: 0.28571429rem 0.57142857rem 0.28571429rem 0.28571429rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   cursor: pointer;
 }
 .ui.shell > .main > .bar > .right > .ui.dropdown:hover {
@@ -563,7 +563,7 @@
   box-sizing: border-box;
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--radius-scale, 1));
   color: var(--theme-text-muted);
   font-family: inherit;
   font-size: 0.78571429rem;
@@ -731,7 +731,7 @@
     margin: 0;
     padding: 0.42857143rem;
     border: 1px solid var(--theme-border);
-    border-radius: var(--r-lg, 12px);
+    border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
     background: var(--theme-surface);
     box-shadow: var(--shadow-lg, 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)));
     opacity: 0;

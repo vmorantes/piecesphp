@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Search
+ * # Fomantic-UI 3.1.1 - Search
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -34,7 +34,7 @@
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.search .prompt {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* --------------
@@ -59,16 +59,16 @@
   background: var(--theme-surface);
   margin-top: 0.57142857rem;
   width: 31.42857143rem;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-lg, 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)));
   border: 1px solid var(--theme-border);
   z-index: 998;
 }
 .ui.search > .results > :first-child {
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.search > .results > :last-child {
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* --------------
@@ -95,7 +95,7 @@
   background: none;
   width: 5em;
   height: 3em;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
 }
 .ui.search > .results .result .image img {
   display: block;
@@ -156,7 +156,7 @@
   height: 28px;
   background: light-dark(#f5f7fa, #20242d);
   border: 1px solid var(--theme-border);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--radius-scale, 1));
   color: var(--theme-text-muted);
 }
 .ui.search > .results .result .icon.image > i.icon {
@@ -187,7 +187,7 @@
   caption-side: bottom;
   border: 1px solid var(--theme-border);
   border-top: none;
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.search > .results > .footer > * {
   margin-right: 16px;
@@ -208,7 +208,7 @@
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
   border-bottom-width: 2px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--radius-scale, 1));
 }
 
 /* View All Results */
@@ -248,7 +248,7 @@
   margin: -0.64285714em 0 0 -0.64285714em;
   width: 1.28571429em;
   height: 1.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   border: 0.2em solid var(--theme-border);
 }
 .ui.loading.search .input > i.icon::after {
@@ -261,7 +261,7 @@
   height: 1.28571429em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
 }
 
@@ -384,10 +384,10 @@
 
 /* First / Last */
 .ui.category.search > .results .category:first-child .name + .result {
-  border-radius: 0 var(--r-lg, 12px) 0 0;
+  border-radius: 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.category.search > .results .category:last-child .result:last-child {
-  border-radius: 0 0 var(--r-lg, 12px) 0;
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0;
 }
 
 /* Category Result Name */
@@ -623,7 +623,7 @@
 .ui.search:not(.category) > .results .result,
 .ui.search:not(.category) > .results > .result:first-child,
 .ui.search:not(.category) > .results > .result:last-child {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Coincidencias sin fondo, en --accent-600 y 600 (el default solo las pinta con la variación

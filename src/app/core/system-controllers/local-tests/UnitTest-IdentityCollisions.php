@@ -247,20 +247,24 @@ CliActions::make('unit-tests:core/identity-collisions', function ($args) {
         $parejaA = $crear(mb_strtoupper("{$prefijo}-ana@example.com"), "{$prefijo}-ana-a@example.com", $clave);
         $crear("{$prefijo}-ana-b", "{$prefijo}-ana@example.com", $clave);
         $r = $sinError(fn () => $editarCuenta($parejaA, "{$prefijo}-ana@example.com", "{$prefijo}-ana-a@example.com"));
-        $check($r['ok'] && ($r['valor']['success'] ?? null) !== true && str_contains((string) ($r['valor']['message'] ?? ''), 'nombre de usuario'), 'a12 edición: pasar a minúsculas un usuario que así sería el correo exacto de otra cuenta → rechazado', $r['error'] ?: (string) ($r['valor']['message'] ?? ''));
-        //Solo mayúsculas y sin coincidencia EXACTA: se guarda (el cruce sin mayúsculas lo rechazaría de más).
+        $guardadoA12 = (string) $database->query('SELECT username FROM `' . UsersModel::TABLE . '` WHERE id = ' . (int) $parejaA)->fetchColumn();
+        $check($r['ok'] && ($r['valor']['success'] ?? null) === true && $guardadoA12 === mb_strtoupper("{$prefijo}-ana@example.com"), 'a12 edición: un usuario que en minúsculas sería el correo exacto de otra cuenta se guarda CONSERVANDO sus mayúsculas (no se vuelve una colisión exacta)', $r['error'] ?: (string) ($r['valor']['message'] ?? '') . " · guardado {$guardadoA12}");
+        //Solo mayúsculas y otra cuenta dueña del texto sin mayúsculas: se guarda, conservando lo guardado.
         $otroMayus = mb_strtoupper("{$prefijo}-otro@example.com");
         $crear("{$prefijo}-otro-x", $otroMayus, $clave);
         $y = $crear($otroMayus, "{$prefijo}-otro-y@example.com", $clave);
         $r = $sinError(fn () => $editarCuenta($y, "{$prefijo}-otro@example.com", "{$prefijo}-otro-y@example.com"));
-        $check($r['ok'] && ($r['valor']['success'] ?? null) === true, 'a13 edición: pasar a minúsculas un usuario que solo casa sin mayúsculas con el correo de otra cuenta se guarda (cruce exacto)', $r['error'] ?: (string) ($r['valor']['message'] ?? ''));
+        $guardadoA13 = (string) $database->query('SELECT username FROM `' . UsersModel::TABLE . '` WHERE id = ' . (int) $y)->fetchColumn();
+        $check($r['ok'] && ($r['valor']['success'] ?? null) === true && $guardadoA13 === $otroMayus, 'a13 edición: un usuario que solo casa sin mayúsculas con el correo de otra cuenta se guarda conservando lo guardado', $r['error'] ?: (string) ($r['valor']['message'] ?? '') . " · guardado {$guardadoA13}");
 
         //El usuario de sistema no resuelve por ningún camino, y no tapa a una cuenta real «system» de antes.
         if (is_object($sistema)) {
             $database->exec('INSERT INTO `' . UsersModel::TABLE . '` (username, email, password, firstname, secondname, firstLastname, secondLastname, type, status, failedAttempts, organization, createdAt, modifiedAt) VALUES (' . implode(',', array_map(fn($v) => $database->quote((string) $v), [(string) $sistema->username, "{$prefijo}-realsys@example.com", 'x', 'Zz', '', 'Real', '', UsersModel::TYPE_USER_GENERAL, UsersModel::STATUS_USER_ACTIVE, 0, OrganizationMapper::INITIAL_ID_GLOBAL])) . ',NOW(),NOW())');
             $real = UserIdentity::resolveByIdentifier((string) $sistema->username);
             $check($real !== null && (int) $real->id !== UsersModel::SYSTEM_USER_ID && (string) $real->email === "{$prefijo}-realsys@example.com", 'a14 una cuenta real con el nombre del usuario de sistema resuelve a ella, no al -10');
-            $check(UserIdentity::resolveByIdentifier((string) $sistema->email) === null, 'a14 el correo del usuario de sistema no resuelve a nadie');
+            //c2 sembró «-sys3» con el correo del usuario de sistema en mayúsculas: sin distinguir mayúsculas (P442) es suyo.
+            $porCorreo = UserIdentity::resolveByIdentifier((string) $sistema->email);
+            $check($porCorreo !== null && (int) $porCorreo->id !== UsersModel::SYSTEM_USER_ID && (string) $porCorreo->username === "{$prefijo}-sys3", 'a14 el correo del usuario de sistema no resuelve al -10, sino a la cuenta real que lo tiene con mayúsculas (-sys3, de c2)', $porCorreo !== null ? (string) $porCorreo->id . ' ' . $porCorreo->username : 'null');
         } else {
             echoTerminal("   \e[33m[OMITIDA]\e[39m a14: esta instalación no tiene el usuario de sistema.");
         }
@@ -448,6 +452,121 @@ CliActions::make('unit-tests:core/identity-collisions', function ($args) {
         $check(($errores[5] ?? '') === '', 'a6 importación: una fila cuyo usuario es su propio correo es válida', $errores[5] ?? '');
         $check(str_contains($errores[6] ?? '', 'Usuario: «') && str_contains($errores[6] ?? '', 'se repite en la fila 4'), 'a6 importación: dentro del archivo, un usuario que es el correo de otra fila → «se repite»', $errores[6] ?? '');
         $check(str_contains($errores[4] ?? '', 'se repite en la fila 4'), 'a6 importación: dentro del archivo, un correo que es el usuario de otra fila → «se repite»', $errores[4] ?? '');
+
+        echoTerminal('');
+        echoTerminal('[m] P442: el acceso no distingue mayúsculas, y la coincidencia exacta gana');
+        //Al final, después de [C]: la pareja de m4 podría contar en la cifra que [C] mide por diferencia.
+        //Guardadas con mayúsculas por el mapper, saltando los Parameter, como las cuentas de antes de la regla.
+        $m1Usuario = "{$prefijo}-m1";
+        $m1Correo = "{$prefijo}-m1@example.com";
+        $m1 = $crear(mb_strtoupper($m1Usuario), mb_strtoupper($m1Correo), $clave);
+        $r = $sinError(fn () => $entrar($m1Usuario, $clave));
+        $check($r['ok'] && ($r['valor']['auth'] ?? null) === true, 'm1 una cuenta guardada con mayúsculas entra escribiendo su usuario en minúsculas', $r['error'] ?: mb_substr(json_encode($r['valor']) ?: '', 0, 160));
+        $r = $sinError(fn () => $entrar($m1Correo, $clave));
+        $check($r['ok'] && ($r['valor']['auth'] ?? null) === true, 'm1 y también escribiendo su correo en minúsculas', $r['error'] ?: mb_substr(json_encode($r['valor']) ?: '', 0, 160));
+        $mixto = fn (string $texto): string => implode('', array_map(fn (string $letra, int $i): string => $i % 2 === 0 ? mb_strtoupper($letra) : $letra, mb_str_split($texto), array_keys(mb_str_split($texto))));
+        foreach (['mayúsculas' => mb_strtoupper($m1Usuario), 'minúsculas' => $m1Usuario, 'mezclado' => $mixto($m1Usuario), 'correo mezclado' => $mixto($m1Correo)] as $como => $texto) {
+            $hallada = UserIdentity::resolveByIdentifier($texto);
+            $check($hallada !== null && (int) $hallada->id === $m1, "m2 resolveByIdentifier encuentra la cuenta con el texto en {$como}", $hallada !== null ? (string) $hallada->id : 'null');
+        }
+        $recuperada = (new \PiecesPHP\UserSystem\Controllers\RecoveryPasswordController())->resolveUser($m1Usuario);
+        $check($recuperada !== null && (int) $recuperada->id === $m1, 'm3 la recuperación resuelve esa cuenta con el texto en minúsculas', $recuperada !== null ? (string) $recuperada->id : 'null');
+
+        //Una pareja que solo se distingue por las mayúsculas: la antigua con mayúsculas, la nueva en minúsculas.
+        $m4Texto = "{$prefijo}-m4";
+        $m4Antigua = $crear(mb_strtoupper($m4Texto), "{$prefijo}-m4-antigua@example.com", $clave);
+        $m4Nueva = $crear($m4Texto, "{$prefijo}-m4-nueva@example.com", $claveB);
+        $check($m4Antigua > 0 && $m4Nueva > $m4Antigua, 'm4 precondición: las dos cuentas existen y la de mayúsculas es la más antigua', "antigua {$m4Antigua}, nueva {$m4Nueva}");
+        $hallada = UserIdentity::resolveByIdentifier($m4Texto);
+        $check($hallada !== null && (int) $hallada->id === $m4Nueva, 'm4 DISCRIMINANTE: el texto en minúsculas resuelve la NUEVA, que coincide exacta', $hallada !== null ? (string) $hallada->id : 'null');
+        $hallada = UserIdentity::resolveByIdentifier(mb_strtoupper($m4Texto));
+        $check($hallada !== null && (int) $hallada->id === $m4Antigua, 'm4 el texto en mayúsculas resuelve la ANTIGUA, que coincide exacta', $hallada !== null ? (string) $hallada->id : 'null');
+        //Un suave se anota una vez por corrida (lo escribió b1) y sus repeticiones solo suben su contador (ADR 0060).
+        $claveSuave = null;
+        clearstatcache();
+        foreach (array_reverse(is_file($errorLog) ? (file($errorLog) ?: []) : []) as $linea) {
+            $entrada = json_decode($linea, true);
+            if (is_array($entrada) && str_contains((string) ($entrada['message'] ?? ''), 'nombra a más de una cuenta') && is_string($entrada['softKey'] ?? null)) {
+                $claveSuave = $entrada['softKey'];
+                break;
+            }
+        }
+        $repeticiones = fn (): int => $claveSuave === null ? -1 : (int) (\PiecesPHP\Core\CustomErrorsHandlers\GenericHandler::softCounter((string) constant('LOG_ERRORS_PATH'), $claveSuave)['count'] ?? -1);
+        $repeticionesAntes = $repeticiones();
+        $m4Mixto = 'Zz' . mb_substr($m4Texto, 2);
+        $hallada = UserIdentity::resolveByIdentifier($m4Mixto);
+        $check($hallada !== null && (int) $hallada->id === $m4Antigua, 'm4 un texto mezclado, sin coincidencia exacta, resuelve la más antigua', $hallada !== null ? (string) $hallada->id : 'null');
+        $check($claveSuave !== null && $repeticionesAntes > 0 && $repeticiones() === $repeticionesAntes + 1, 'm4 y queda anotado: la anotación de b1 suma una repetición', "clave {$claveSuave}, {$repeticionesAntes} → " . $repeticiones());
+        //Lo que llega a login tras su mb_strtolower: la cuenta es la nueva.
+        $r = $sinError(fn () => $entrar($m4Texto, $claveB));
+        $check($r['ok'] && ($r['valor']['auth'] ?? null) === true, 'm5 DISCRIMINANTE: el acceso con el texto de la pareja entra con la contraseña de la NUEVA', $r['error'] ?: mb_substr(json_encode($r['valor']) ?: '', 0, 160));
+        $r = $sinError(fn () => $entrar($m4Texto, $clave));
+        $check($r['ok'] && ($r['valor']['auth'] ?? null) !== true, 'm5 y con la de la antigua no entra', $r['error'] ?: mb_substr(json_encode($r['valor']) ?: '', 0, 160));
+
+        //Sin m6-m7, guardar la nueva de una pareja por mayúsculas le quitaría a la antigua el texto en minúsculas.
+        $comoRaiz();
+        $usuarioDe = fn (int $id): string => (string) $database->query('SELECT username FROM `' . UsersModel::TABLE . '` WHERE id = ' . $id)->fetchColumn();
+        $correoDe = fn (int $id): string => (string) $database->query('SELECT email FROM `' . UsersModel::TABLE . '` WHERE id = ' . $id)->fetchColumn();
+        $m6Texto = "{$prefijo}-m6";
+        $m6A = $crear(mb_strtoupper($m6Texto), "{$prefijo}-m6-a@example.com", $clave);
+        $m6C = $crear('Zz' . mb_substr($m6Texto, 2), "{$prefijo}-m6-c@example.com", $claveB);
+        $r = $sinError(fn () => $editarCuenta($m6C, 'Zz' . mb_substr($m6Texto, 2), "{$prefijo}-m6-c@example.com"));
+        $hallada = UserIdentity::resolveByIdentifier($m6Texto);
+        $check($r['ok'] && ($r['valor']['success'] ?? null) === true, 'm6 editar la nueva de una pareja por mayúsculas, con su mismo usuario, responde success', $r['error'] ?: (string) ($r['valor']['message'] ?? ''));
+        $check($usuarioDe($m6C) === 'Zz' . mb_substr($m6Texto, 2), 'm6 DISCRIMINANTE: conserva su usuario «Zz-…» tal cual, sin pasarlo a minúsculas', $usuarioDe($m6C));
+        $check($hallada !== null && (int) $hallada->id === $m6A, 'm6 DISCRIMINANTE: el texto en minúsculas sigue resolviendo la antigua (A)', $hallada !== null ? (string) $hallada->id : 'null');
+
+        $m7Correo = "{$prefijo}-m7@example.com";
+        $m7A = $crear("{$prefijo}-m7-a", mb_strtoupper($m7Correo), $clave);
+        $m7C = $crear("{$prefijo}-m7-c", 'Zz' . mb_substr($m7Correo, 2), $claveB);
+        $r = $sinError(fn () => $editarCuenta($m7C, "{$prefijo}-m7-c", 'Zz' . mb_substr($m7Correo, 2)));
+        $hallada = UserIdentity::resolveByIdentifier($m7Correo);
+        $check($r['ok'] && ($r['valor']['success'] ?? null) === true, 'm7 lo mismo con el correo: editar la nueva con su mismo correo responde success', $r['error'] ?: (string) ($r['valor']['message'] ?? ''));
+        $check($correoDe($m7C) === 'Zz' . mb_substr($m7Correo, 2), 'm7 DISCRIMINANTE: conserva su correo «Zz-…» tal cual', $correoDe($m7C));
+        $check($hallada !== null && (int) $hallada->id === $m7A, 'm7 DISCRIMINANTE: el correo en minúsculas sigue resolviendo la antigua (A)', $hallada !== null ? (string) $hallada->id : 'null');
+
+        $m8Texto = "{$prefijo}-m8-sola";
+        $m8 = $crear(mb_strtoupper($m8Texto), "{$prefijo}-m8@example.com", $clave);
+        $r = $sinError(fn () => $editarCuenta($m8, mb_strtoupper($m8Texto), "{$prefijo}-m8@example.com"));
+        $check($r['ok'] && ($r['valor']['success'] ?? null) === true && $usuarioDe($m8) === $m8Texto, 'm8 una cuenta antigua sin pareja, editada con su usuario, queda en minúsculas', ($r['error'] ?: (string) ($r['valor']['message'] ?? '')) . ' · ' . $usuarioDe($m8));
+        $r = $sinError(fn () => $entrar($m8Texto, $clave));
+        $check($r['ok'] && ($r['valor']['auth'] ?? null) === true, 'm8 y entra con el texto en minúsculas', $r['error'] ?: mb_substr(json_encode($r['valor']) ?: '', 0, 160));
+
+        //Fuera de ASCII LOWER() de la base y mb_strtolower() difieren (medido: «İ» da «i» y «i̇»); el texto tal cual la encuentra.
+        $m9Texto = "{$prefijo}-m9-İ";
+        $m9 = $crear($m9Texto, "{$prefijo}-m9@example.com", $clave);
+        $hallada = UserIdentity::resolveByIdentifier($m9Texto);
+        $check($hallada !== null && (int) $hallada->id === $m9, 'm9 DISCRIMINANTE: una cuenta antigua con «İ» en el usuario se resuelve escribiéndolo tal cual', $hallada !== null ? (string) $hallada->id : 'null');
+
+        //Los duplicados se miran sobre el valor final: con lo guardado conservado, la antigua de «ZZ-…»/«zz-…» sigue
+        //guardándose, y dos «ZZ-…» exactas reciben su «ya existe» (sin esto: un error interno con el usuario, nada con el correo).
+        $sembrar = function (string $usuario, string $correo) use ($database, $clave): int {
+            $database->prepare('INSERT INTO `' . UsersModel::TABLE . '` (username, email, password, firstname, secondname, firstLastname, secondLastname, type, status, failedAttempts, organization, createdAt, modifiedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())')
+                ->execute([$usuario, $correo, password_hash($clave, \PASSWORD_DEFAULT), 'Zz', '', 'Colision', '', UsersModel::TYPE_USER_GENERAL, UsersModel::STATUS_USER_ACTIVE, 0, OrganizationMapper::INITIAL_ID_GLOBAL]);
+            return (int) $database->lastInsertId();
+        };
+        $casos = [
+            'usuario' => fn (string $n): array => [mb_strtoupper("{$prefijo}-{$n}"), "{$prefijo}-{$n}-x@example.com", $n],
+            'correo' => fn (string $n): array => ["{$prefijo}-{$n}-x", mb_strtoupper("{$prefijo}-{$n}@example.com"), $n],
+        ];
+        foreach ($casos as $columna => $datos) {
+            $leer = $columna === 'usuario' ? $usuarioDe : $correoDe;
+            $mensaje = $columna === 'usuario' ? $mensajeUsuario : $mensajeCorreo;
+            //m10: la antigua con mayúsculas y otra con la minúscula EXACTA en la misma columna.
+            [$u10, $c10] = $datos("m10{$columna[0]}");
+            $antigua = $sembrar($u10, $c10);
+            $columna === 'usuario' ? $sembrar(mb_strtolower($u10), "{$prefijo}-m10u-y@example.com") : $sembrar("{$prefijo}-m10c-y", mb_strtolower($c10));
+            $r = $sinError(fn () => $editarCuenta($antigua, $u10, $c10));
+            $guardado = $leer($antigua);
+            $esperado = $columna === 'usuario' ? $u10 : $c10;
+            $check($r['ok'] && ($r['valor']['success'] ?? null) === true && $guardado === $esperado, "m10 DISCRIMINANTE ({$columna}): la antigua de una pareja con la minúscula exacta en la misma columna se guarda y conserva sus mayúsculas", ($r['error'] ?: (string) ($r['valor']['message'] ?? '')) . " · guardado {$guardado}");
+            //m11: dos exactas con mayúsculas (de antes de que save() lo vetara).
+            [$u11, $c11] = $datos("m11{$columna[0]}");
+            $primera = $sembrar($u11, $c11);
+            $columna === 'usuario' ? $sembrar($u11, "{$prefijo}-m11u-y@example.com") : $sembrar("{$prefijo}-m11c-y", $c11);
+            $r = $sinError(fn () => $editarCuenta($primera, $u11, $c11));
+            $check($r['ok'] && ($r['valor']['success'] ?? null) !== true && ($r['valor']['message'] ?? '') === $mensaje, "m11 DISCRIMINANTE ({$columna}): editar una de dos cuentas con el mismo texto exacto responde «ya existe», no el error genérico", $r['error'] ?: (string) ($r['valor']['message'] ?? ''));
+        }
     } catch (\Throwable $e) {
         $check(false, 'c0 la prueba corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @ ' . basename($e->getFile()) . ':' . $e->getLine());
     } finally {
@@ -470,4 +589,4 @@ CliActions::make('unit-tests:core/identity-collisions', function ($args) {
         : "\e[31m BALANCE FINAL: {$passed}/{$total} PASADAS, {$failed} FALLIDAS \e[39m");
     return ['success' => $failed === 0 && $total > 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('Un nombre de usuario o un correo nombra a una sola cuenta: el alta, la edición y la importación rechazan el cruce entre columnas y mayúsculas; el acceso, la recuperación y el código de un uso resuelven la más antigua y lo anotan; la cifra de los pares.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('Un nombre de usuario o un correo nombra a una sola cuenta: el alta, la edición y la importación rechazan el cruce entre columnas y mayúsculas; el acceso, la recuperación y el código de un uso resuelven sin distinguir mayúsculas, con la coincidencia exacta y si no la más antigua, y lo anotan; la cifra de los pares.')->setEffects([CliActions::EFFECT_DATABASE])->register();

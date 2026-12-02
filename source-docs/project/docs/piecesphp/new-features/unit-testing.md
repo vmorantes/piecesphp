@@ -122,6 +122,10 @@ esas carpetas escribibles por los dos con `permissions-and-property.sh`).
 
 Las pruebas unitarias se definen como **Acciones CLI** y se encuentran típicamente en `src/app/core/system-controllers/local-tests/`.
 
+Esa carpeta solo se carga al usar la terminal (`bin/cli`) o en una instalación local: en una petición web de producción
+no se incluye ningún archivo de ella. Por eso una suite no puede definir nada que el sitio necesite al servir una página;
+lo que haga falta fuera de las pruebas va en su módulo.
+
 ### Estructura de un Test Sugerida:
 
 ```php

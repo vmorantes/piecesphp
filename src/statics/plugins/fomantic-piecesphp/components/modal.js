@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Modal
+ * # Fomantic-UI 3.1.1 - Modal
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

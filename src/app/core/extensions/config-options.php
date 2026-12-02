@@ -18,7 +18,7 @@ CliActions::make('config-options', function ($args) {
     }
 
     //Solo los NOMBRES de las filas: un valor puede ser un secreto, y aquí no se imprime nunca.
-    $rows = APP_CONFIGURATION_MODULE ? array_keys(SettingsModel::getConfigurations()) : [];
+    $rows = array_keys(SettingsModel::getConfigurations());
     $undeclared = ConfigOptions::undeclared($rows);
     echoTerminal('');
     echoTerminal("\e[33mFilas de la base: " . count($rows) . '; sin declarar: ' . count($undeclared) . "\e[39m (no se aplican: segunda versión)");

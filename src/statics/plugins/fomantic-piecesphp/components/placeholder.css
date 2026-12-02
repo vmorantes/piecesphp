@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Placeholder
+ * # Fomantic-UI 3.1.1 - Placeholder
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -260,6 +260,6 @@ body {
 
 /* Bloque con radio sm (tokens.md §5) y barrido con la curva del tema, como pp-shine */
 .ui.placeholder {
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }

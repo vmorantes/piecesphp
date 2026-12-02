@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Breadcrumb
+ * # Fomantic-UI 3.1.1 - Breadcrumb
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -147,7 +147,7 @@
 .ui.breadcrumb a.section {
   color: var(--theme-text-muted);
   text-decoration: none;
-  border-radius: var(--r-xs, 4px);
+  border-radius: calc(var(--r-xs, 4px) * var(--radius-scale, 1));
 }
 .ui.breadcrumb a.section:hover {
   color: var(--accent-text);

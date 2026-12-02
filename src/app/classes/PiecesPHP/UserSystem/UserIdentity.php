@@ -67,28 +67,9 @@ final class UserIdentity
     }
 
     /**
-     * Como identifierTaken(), pero exacto (lo que compara el acceso): para un cambio que solo toca mayúsculas.
-     *
-     * @param string $value
-     * @param int $exceptID
-     * @return bool
-     * @throws \RuntimeException sin conexión
-     */
-    public static function identifierTakenExactly(string $value, int $exceptID): bool
-    {
-        $pdo = UsersModel::model()->getDatabase();
-        if ($pdo === null) {
-            throw new \RuntimeException('Sin conexión a la base para comprobar el nombre de usuario o el correo.');
-        }
-        $statement = $pdo->prepare('SELECT 1 FROM `' . UsersModel::TABLE . '` WHERE (username = ? OR email = ?) AND id != ? LIMIT 1');
-        $statement->execute([$value, $value, $exceptID]);
-        return $statement->fetchColumn() !== false;
-    }
-
-    /**
-     * La cuenta que nombra un texto (su nombre de usuario o su correo, exactos, como siempre). Si nombra a más de una
-     * (cuentas de antes de identifierTaken()), gana la más antigua y queda anotado con los ids, sin el texto. Nunca el
-     * usuario de sistema.
+     * La cuenta que nombra un texto (su nombre de usuario o su correo), sin distinguir mayúsculas; la coincidencia exacta
+     * primero, luego la más antigua. Si nombra a más de una (cuentas de antes de identifierTaken()), queda anotado con
+     * los ids, sin el texto. Nunca el usuario de sistema.
      *
      * @param string $text
      * @return \stdClass|null La fila entera de la cuenta
@@ -106,11 +87,13 @@ final class UserIdentity
             return null;
         }
         //El usuario de sistema no entra ni recupera por ningún camino: así tampoco tapa a una cuenta real con su texto.
-        $statement = $pdo->prepare('SELECT * FROM `' . UsersModel::TABLE . '` WHERE (username = ? OR email = ?) AND id != ? ORDER BY id ASC LIMIT 2');
-        $statement->execute([$text, $text, UsersModel::SYSTEM_USER_ID]);
+        //La exacta primero («admin» sigue entrando en la suya) y el texto tal cual: LOWER() y mb_strtolower() difieren fuera de ASCII.
+        $statement = $pdo->prepare('SELECT * FROM `' . UsersModel::TABLE . '` WHERE (LOWER(username) = ? OR LOWER(email) = ? OR username = ? OR email = ?) AND id != ? ORDER BY (username = ? OR email = ?) DESC, id ASC LIMIT 2');
+        $lowercase = mb_strtolower($text);
+        $statement->execute([$lowercase, $lowercase, $text, $text, UsersModel::SYSTEM_USER_ID, $text, $text]);
         $rows = $statement->fetchAll(\PDO::FETCH_OBJ);
         if (count($rows) > 1) {
-            log_soft_error('Un nombre de usuario o correo nombra a más de una cuenta; se usa la más antigua.', ['ids' => array_map(fn($row) => (int) $row->id, $rows)]);
+            log_soft_error('Un nombre de usuario o correo nombra a más de una cuenta; se usa la coincidencia exacta o, sin ella, la más antigua.', ['ids' => array_map(fn($row) => (int) $row->id, $rows)]);
         }
         return $rows[0] ?? null;
     }

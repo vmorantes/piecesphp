@@ -196,6 +196,13 @@
   --theme-text-muted: light-dark(#687181, #a1a9b7);
   --theme-border: light-dark(#e7eaf0, #2c323e);
   --theme-fill: light-dark(#eef1f5, #262b36);
+  --shadow-xs: 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
+  --shadow-sm: 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
+  --shadow-md: 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
+  --shadow-lg: 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4));
+  --shadow-xl: 0 24px 60px light-dark(rgba(17, 21, 30, 0.28), rgba(0, 0, 0, 0.6));
+  --shadow-modal: var(--shadow-xl);
+  --radius-scale: 1;
 }
 
 html {
@@ -482,10 +489,6 @@ html {
   --r-lg: 12px;
   --r-xl: 16px;
   --r-full: 999px;
-  --shadow-xs: 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
-  --shadow-md: 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
-  --shadow-lg: 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4));
-  --shadow-modal: 0 24px 60px light-dark(rgba(17, 21, 30, 0.28), rgba(0, 0, 0, 0.6));
 }
 
 :root[data-contrast="more"],

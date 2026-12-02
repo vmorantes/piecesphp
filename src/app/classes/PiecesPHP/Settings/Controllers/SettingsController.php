@@ -2109,18 +2109,14 @@ class SettingsController extends AdminPanelController
 
                 try {
 
-                    $url = new SettingsModel('osTicketAPI');
-                    $key = new SettingsModel('osTicketAPIKey');
-
-                    $url->value = $expectedParameters->getValue('url');
                     $newKey = $expectedParameters->getValue('key');
 
-                    $successUrl = $url->id !== null ? $url->update() : $url->save();
+                    //setConfigValue() crea la fila si falta: una instalación nueva no las siembra (P444).
+                    $successUrl = SettingsModel::setConfigValue(self::OS_TICKET_URL_CONFIG, $expectedParameters->getValue('url'));
                     //Vacía conserva la guardada: el formulario no la pinta.
                     $successKey = true;
                     if ($newKey !== '') {
-                        $key->value = ConfigOptions::valueToStore(self::OS_TICKET_KEY_CONFIG, $newKey);
-                        $successKey = $key->id !== null ? $key->update() : $key->save();
+                        $successKey = SettingsModel::setConfigValue(self::OS_TICKET_KEY_CONFIG, ConfigOptions::valueToStore(self::OS_TICKET_KEY_CONFIG, $newKey));
                     }
                     //Éxito solo si se guardó todo lo que había que guardar.
                     $success = $successUrl && $successKey;

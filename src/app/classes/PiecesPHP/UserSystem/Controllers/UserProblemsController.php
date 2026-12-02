@@ -288,7 +288,7 @@ class UserProblemsController extends UsersController
      */
     private function generateCodeAfterResponse($username, $type): void
     {
-        //Un solo dueño aunque el texto nombre a dos cuentas (la más antigua), con el mismo criterio exacto que la recuperación.
+        //Un solo dueño aunque el texto nombre a dos cuentas: resolveByIdentifier, sin distinguir mayúsculas, la exacta primero.
         $usuario = UserIdentity::resolveByIdentifier((string) $username);
         //El usuario de sistema no pide códigos, y un eliminado tampoco (P380): para quien pide, no existen.
         if ($usuario !== null && (UsersModel::isSystemUser((int) $usuario->id) || (int) $usuario->status === UsersModel::STATUS_USER_DELETED)) {

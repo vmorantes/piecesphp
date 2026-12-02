@@ -70,7 +70,7 @@ CliActions::make('unit-tests:core/traer-tema-check', function ($args) {
             unlink($ruta);
         }
     };
-    $correr = function (array $entorno) use ($herramienta): array {
+    $correr = function (array $entorno, string $opcion = ' --check') use ($herramienta): array {
         $prefijo = '';
         foreach ($entorno as $variable => $valor) {
             $prefijo .= $variable . '=' . escapeshellarg($valor) . ' ';
@@ -78,7 +78,7 @@ CliActions::make('unit-tests:core/traer-tema-check', function ($args) {
         $salida = [];
         $codigo = 0;
         //RETORNO-IGNORADO: lo que se mira es $salida entera y $codigo.
-        exec($prefijo . escapeshellarg($herramienta) . ' --check 2>&1', $salida, $codigo);
+        exec($prefijo . escapeshellarg($herramienta) . $opcion . ' 2>&1', $salida, $codigo);
         return ['codigo' => $codigo, 'texto' => implode("\n", $salida)];
     };
 
@@ -100,6 +100,9 @@ CliActions::make('unit-tests:core/traer-tema-check', function ($args) {
             $mapa = [];
             if (is_dir($origen)) {
                 foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($origen, \FilesystemIterator::SKIP_DOTS)) as $archivo) {
+                    if (str_contains((string) $archivo->getFilename(), '.rtl.')) {
+                        continue;
+                    }
                     $mapa[substr((string) $archivo->getPathname(), strlen($origen) + 1)] = (string) $archivo->getPathname();
                 }
             }
@@ -140,6 +143,38 @@ CliActions::make('unit-tests:core/traer-tema-check', function ($args) {
         }
         $r = $correr(['PCSPHP_TEMA_DESTINO' => $temporal, 'PCSPHP_TEMA_REPO' => "{$temporal}/zz-sin-origen"]);
         $check($r['codigo'] === 1 && str_contains($r['texto'], 'NO se puede comprobar'), 't4 sin ORIGEN.json, falla en vez de dar por buena la carpeta', $r['texto']);
+
+        //t5 (P440): traer desde un origen de prueba con dos archivos de derecha a izquierda; ninguno llega al destino.
+        $origenRtl = "{$temporal}/zz-origen-rtl";
+        $destinoRtl = "{$temporal}/zz-destino-rtl";
+        $piezas = [
+            'LICENSE.md' => 'zz-licencia',
+            'dist-temas/piecesphp/semantic.min.css' => '/* zz-css */',
+            'dist-temas/piecesphp/semantic.min.js' => '/* zz-js */',
+            'dist-temas/piecesphp/x.rtl.css' => '/* zz-rtl */',
+            'dist-temas/piecesphp/components/y.min.css' => '/* zz-componente */',
+            'dist-temas/piecesphp/components/y.rtl.min.css' => '/* zz-componente-rtl */',
+        ];
+        foreach ($piezas as $relativa => $contenido) {
+            $ruta = "{$origenRtl}/{$relativa}";
+            if ((!is_dir(dirname($ruta)) && !mkdir(dirname($ruta), 0775, true)) || file_put_contents($ruta, $contenido) === false) {
+                throw new \RuntimeException("No se pudo escribir {$relativa} en el origen de prueba.");
+            }
+        }
+        $r = $correr(['PCSPHP_TEMA_DESTINO' => $destinoRtl, 'PCSPHP_TEMA_REPO' => $origenRtl], '');
+        $registroRtl = is_file("{$destinoRtl}/ORIGEN.json") ? json_decode((string) file_get_contents("{$destinoRtl}/ORIGEN.json"), true) : null;
+        $check(
+            $r['codigo'] === 0
+                && is_file("{$destinoRtl}/semantic.min.css") && is_file("{$destinoRtl}/components/y.min.css")
+                && !file_exists("{$destinoRtl}/x.rtl.css") && !file_exists("{$destinoRtl}/components/y.rtl.min.css")
+                && is_array($registroRtl) && ($registroRtl['excluidos_rtl'] ?? null) === 2 && ($registroRtl['archivos'] ?? null) === 4
+                && str_contains($r['texto'], '2 excluido(s) por derecha a izquierda'),
+            't5 DISCRIMINANTE: los *.rtl.* del origen no se traen y ORIGEN.json los cuenta en excluidos_rtl (2)',
+            $r['texto']
+        );
+        //El mismo origen de prueba: --check compara con el mapa sin los *.rtl.*, sin depender del repositorio real del tema.
+        $r = $correr(['PCSPHP_TEMA_DESTINO' => $destinoRtl, 'PCSPHP_TEMA_REPO' => $origenRtl]);
+        $check($r['codigo'] === 0 && !str_contains($r['texto'], 'el origen está en'), 't5b --check sobre ese destino pasa sin avisar de archivos distintos en el origen', $r['texto']);
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
     } finally {

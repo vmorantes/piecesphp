@@ -472,6 +472,52 @@ CliActions::make('unit-tests:core/view-escapes', function ($args) {
         $pagina = $pedir($rutaOs, $jwtRoot, null, false, false);
         $check($pagina['status'] === 200 && !str_contains($pagina['body'], '"><script>zzOs()') && str_contains($pagina['body'], escape_html($urlMala)), 'f8 la URL de osTicket guardada sale escapada en su pantalla', "HTTP {$guardar['status']} / {$pagina['status']}");
 
+        //f9: una instalación nueva no siembra las filas de osTicket (P444); guardar tiene que crearlas, no fallar.
+        $crudoOs = [];
+        foreach (['osTicketAPI', 'osTicketAPIKey'] as $nombre) {
+            $consulta = $database->prepare("SELECT value FROM `{$tablaOpciones}` WHERE name = ?");
+            $consulta->execute([$nombre]);
+            $crudo = $consulta->fetchColumn();
+            $crudoOs[$nombre] = $crudo === false ? null : (string) $crudo;
+        }
+        $huellaOs = sha1((string) json_encode($crudoOs));
+        $existe = function (string $nombre) use ($database, $tablaOpciones): bool {
+            $consulta = $database->prepare("SELECT COUNT(*) FROM `{$tablaOpciones}` WHERE name = ?");
+            $consulta->execute([$nombre]);
+            return (int) $consulta->fetchColumn() > 0;
+        };
+        try {
+            $database->prepare("DELETE FROM `{$tablaOpciones}` WHERE name IN ('osTicketAPI', 'osTicketAPIKey')")->execute();
+            echoTerminal('   tocado: filas osTicketAPI y osTicketAPIKey de ' . $tablaOpciones . ' borradas (se reponen al terminar el caso)');
+            $urlSinFila = 'https://zz-osticket-sin-fila.example';
+            $guardar = $pedir($rutaOs, $jwtRoot, ['url' => $urlSinFila, 'key' => "{$falsa}-osticket-sin-fila"]);
+            $check(
+                $existe('osTicketAPI') && $existe('osTicketAPIKey') && (json_decode($guardar['body'], true)['success'] ?? null) === true
+                    && SettingsModel::getConfigValue('osTicketAPI') === $urlSinFila && $guardadaAbierta('osTicketAPIKey') === "{$falsa}-osticket-sin-fila",
+                'f9 DISCRIMINANTE: guardar osTicket sin sus filas en la base las crea, con la clave sellada',
+                "HTTP {$guardar['status']}"
+            );
+        } finally {
+            foreach ($crudoOs as $nombre => $crudo) {
+                if ($crudo === null) {
+                    $database->prepare("DELETE FROM `{$tablaOpciones}` WHERE name = ?")->execute([$nombre]);
+                } elseif ($existe($nombre)) {
+                    $database->prepare("UPDATE `{$tablaOpciones}` SET value = ? WHERE name = ?")->execute([$crudo, $nombre]);
+                } else {
+                    $database->prepare("INSERT INTO `{$tablaOpciones}` (name, value) VALUES (?, ?)")->execute([$nombre, $crudo]);
+                }
+            }
+            $despuesOs = [];
+            foreach (array_keys($crudoOs) as $nombre) {
+                $consulta = $database->prepare("SELECT value FROM `{$tablaOpciones}` WHERE name = ?");
+                $consulta->execute([$nombre]);
+                $crudo = $consulta->fetchColumn();
+                $despuesOs[$nombre] = $crudo === false ? null : (string) $crudo;
+            }
+            echoTerminal('   restaurado: osTicketAPI y osTicketAPIKey a su valor de antes del caso (comparado por sha1, sin imprimirlo)');
+            $check(sha1((string) json_encode($despuesOs)) === $huellaOs, 'f9b las dos filas vuelven a su valor de antes del caso');
+        }
+
         //──── [g] El boletín, por marcador; el nombre; y las credenciales, solo del principal ──
         echoTerminal('');
         echoTerminal('[g] Un correo con comilla se guarda y se reconoce por marcador; el nombre sale escapado; las credenciales, solo del principal');
@@ -835,7 +881,11 @@ CliActions::make('unit-tests:core/view-escapes', function ($args) {
                 if ($crudo === null) {
                     $database->prepare("DELETE FROM `{$tablaOpciones}` WHERE name = ?")->execute([$nombre]);
                 } else {
-                    $database->prepare("UPDATE `{$tablaOpciones}` SET value = ? WHERE name = ?")->execute([$crudo, $nombre]);
+                    //INSERT si falta: f9 borra filas que existían, y un fallo a medias no puede dejarlas borradas.
+                    $consulta = $database->prepare("SELECT COUNT(*) FROM `{$tablaOpciones}` WHERE name = ?");
+                    $consulta->execute([$nombre]);
+                    $sql = (int) $consulta->fetchColumn() > 0 ? "UPDATE `{$tablaOpciones}` SET value = ? WHERE name = ?" : "INSERT INTO `{$tablaOpciones}` (value, name) VALUES (?, ?)";
+                    $database->prepare($sql)->execute([$crudo, $nombre]);
                 }
             }
             $database->exec("DELETE FROM `{$tablaOpciones}` WHERE name LIKE 'zz_clave_prueba%'");

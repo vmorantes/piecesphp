@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Statistic
+ * # Fomantic-UI 3.1.1 - Statistic
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -720,7 +720,7 @@
   align-self: stretch;
   width: 4px;
   margin: 0.18em 0;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--radius-scale, 1));
   background: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
 }
 .ui.marked.statistic > .label {

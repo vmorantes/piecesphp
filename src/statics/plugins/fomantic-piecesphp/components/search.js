@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Search
+ * # Fomantic-UI 3.1.1 - Search
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

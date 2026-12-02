@@ -618,8 +618,11 @@ class APIController extends AdminPanelController
                     $asHTMLProperties = $expectedParameters->getValue('asHTMLProperties');
 
                     $translationAI = get_config('translationAI');
+                    $translationAI = is_string($translationAI) ? $translationAI : '';
                     $modelOpenAI = get_config('modelOpenAI');
+                    $modelOpenAI = is_string($modelOpenAI) && trim($modelOpenAI) !== '' ? $modelOpenAI : AIGateway::LEGACY_DEFAULT_MODEL_OPENAI;
                     $modelMistral = get_config('modelMistral');
+                    $modelMistral = is_string($modelMistral) && trim($modelMistral) !== '' ? $modelMistral : AIGateway::LEGACY_DEFAULT_MODEL_MISTRAL;
                     $aiUnavailable = null;
                     try {
                         $aiHandler = AIGateway::translator();
@@ -755,6 +758,7 @@ class APIController extends AdminPanelController
 
                     if (count($pending) > 0) {
                         $translationAI = get_config('translationAI');
+                        $translationAI = is_string($translationAI) ? $translationAI : '';
                         $aiUnavailable = null;
                         try {
                             $aiHandler = AIGateway::translator();
@@ -1303,7 +1307,7 @@ class APIController extends AdminPanelController
             }
             $userCreated = false;
             if ($creationSuccess) {
-                $userByUsername = UsersModel::getBy($username, 'username', [], null, true);
+                $userByUsername = UsersModel::getBy(is_string($username) ? mb_strtolower($username) : '', 'username', [], null, true);
                 if ($userByUsername !== null) {
                     $userCreated = true;
                     //Viene de registrar al usuario justo arriba: garantizar su perfil aquí es

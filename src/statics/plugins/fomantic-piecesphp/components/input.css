@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Input
+ * # Fomantic-UI 3.1.1 - Input
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -43,7 +43,7 @@
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
   color: var(--theme-text);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
@@ -141,7 +141,7 @@
   margin: -0.64285714em 0 0 -0.64285714em;
   width: 1.28571429em;
   height: 1.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   border: 0.2em solid var(--theme-border);
 }
 .ui.ui.loading.input > i.icon::after {
@@ -154,7 +154,7 @@
   height: 1.28571429em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
 }
 
@@ -414,7 +414,7 @@
   height: 100%;
   width: 2.52857143em;
   opacity: 1;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
   transition: opacity 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.icon.input > i.icon:not(.link) {
@@ -445,7 +445,7 @@
 .ui[class*="left icon"].input > i.icon {
   right: auto;
   left: 1px;
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui[class*="left icon"].input > i.circular.icon {
   right: auto;
@@ -470,7 +470,7 @@
 .ui[class*="left icon"].input > i.icon ~ i.icon {
   right: 1px;
   left: auto;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 .ui.ui.ui.ui[class*="left icon"]:not(.corner).input:has(> i.icon ~ i.icon) > input {
   padding-right: 2.52857143em;
@@ -531,18 +531,18 @@
   top: 1px;
   right: 1px;
   font-size: 0.64285714em;
-  border-radius: 0 var(--r-md, 8px) 0 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 /* Fork: el triángulo es casi tan alto como el campo y su punta inferior asomaba por la
        esquina redondeada de abajo; el de la izquierda, además, redondeaba la esquina contraria. */
 .ui.labeled.input .corner.label,
 .ui.labeled.input .corner.label::after {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 .ui.labeled.input .left.corner.label,
 .ui.labeled.input .left.corner.label::after {
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Fork: tamaño propio del triángulo; con el de la etiqueta (4em) era más alto que los campos
@@ -827,7 +827,7 @@
 .ui.action.input > .dropdown:first-child,
 .ui.action.input > .button:first-child,
 .ui.action.input > .buttons:first-child > .button {
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.action.input > .dropdown:not(:first-child),
 .ui.action.input > .button:not(:first-child),
@@ -837,7 +837,7 @@
 .ui.action.input > .dropdown:last-child,
 .ui.action.input > .button:last-child,
 .ui.action.input > .buttons:last-child > .button {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 /* Input Focus */
@@ -1909,11 +1909,11 @@ input[type="file"].ui.black.file.input::file-selector-button:hover,
 }
 .ui.input > input[type="color"]::-webkit-color-swatch {
   border: 1px solid var(--theme-border);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--radius-scale, 1));
 }
 .ui.input > input[type="color"]::-moz-color-swatch {
   border: 1px solid var(--theme-border);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--radius-scale, 1));
 }
 
 

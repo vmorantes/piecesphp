@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Site
+ * # Fomantic-UI 3.1.1 - Site
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -309,7 +309,7 @@ body ::-webkit-scrollbar-track {
 }
 body ::-webkit-scrollbar-thumb {
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--radius-scale, 1));
   background: light-dark(#cfd5de, #3a4150);
   -webkit-transition: color 0.2s ease;
   transition: color 0.2s ease;
@@ -421,6 +421,18 @@ input::selection {
   --theme-text-muted: light-dark(#687181, #a1a9b7);
   --theme-border: light-dark(#e7eaf0, #2c323e);
   --theme-fill: light-dark(#eef1f5, #262b36);
+  
+/* Sombras de elevación (D178): los componentes las leen con var(--shadow-N, reserva); cámbialas aquí, en :root
+       (--shadow-modal se resuelve en :root: un cambio de --shadow-xl en un subárbol no llega al modal). */
+  --shadow-xs: 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
+  --shadow-sm: 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
+  --shadow-md: 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
+  --shadow-lg: 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4));
+  --shadow-xl: 0 24px 60px light-dark(rgba(17, 21, 30, 0.28), rgba(0, 0, 0, 0.6));
+  --shadow-modal: var(--shadow-xl);
+  
+/* Escala de radio (D178): 1 = los radios del tema. Publicada para que el host y el theme roller la lean; cámbiala aquí. */
+  --radius-scale: 1;
 }
 
 /* Acentos y tipografía por defecto del tema publicados como variables, para que var(--accent-N)
@@ -532,7 +544,7 @@ small {
 mark {
   background: var(--accent-100);
   color: var(--accent-text);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--radius-scale, 1));
   padding: 0 1px;
 }
 
@@ -4255,10 +4267,6 @@ html {
   --r-lg: 12px;
   --r-xl: 16px;
   --r-full: 999px;
-  --shadow-xs: 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
-  --shadow-md: 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
-  --shadow-lg: 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4));
-  --shadow-modal: 0 24px 60px light-dark(rgba(17, 21, 30, 0.28), rgba(0, 0, 0, 0.6));
 }
 
 /* Con contraste reforzado, los mismos matices con la cota de tinta del modo (core la pone en 0,34 y 0,86, unos 7:1):

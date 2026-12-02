@@ -1,6 +1,6 @@
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 3.0.0 - Colorpicker
+ * # Fomantic-UI 3.1.1 - Colorpicker
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

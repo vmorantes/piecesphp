@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Icon
+ * # Fomantic-UI 3.1.1 - Icon
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -7283,7 +7283,7 @@ i.icon:is(.angle, .chevron, .arrow, .caret):is(.left, .right) {
 /* Ícono bordered = la baldosa del diseño (pp-stat-tile, tarjeta de acción): radio md; con color,
    fondo tintado del propio color y borde suave en vez del aro sólido. */
 i.bordered.icon {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 i.bordered.icon:not(.inverted):is(.primary, .secondary, .accent-1, .accent-2, .accent-3, .red, .orange, .yellow, .olive, .green, .teal, .blue, .violet, .purple, .pink, .brown, .grey, .black) {
   background-color: color-mix(in srgb, currentColor 9%, var(--theme-surface));

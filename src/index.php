@@ -106,54 +106,52 @@ if (get_config('control_access_login') === true) {
  * Inicializa los parámetros visuales (favicons, logos) y valores por
  * defecto como correos y títulos de la aplicación.
  */
-if (APP_CONFIGURATION_MODULE) {
+//Siempre: el interruptor solo oculta las pantallas (P429).
+$default_configurations_values = [
+    'favicon' => 'statics/images/favicon.png',
+    'favicon-back' => 'statics/images/favicon-back.png',
+    'logo' => 'statics/images/logo.png',
+    'backgrounds' => [
+        'statics/login-and-recovery/images/login/bg1.jpg',
+        'statics/login-and-recovery/images/login/bg2.jpg',
+        'statics/login-and-recovery/images/login/bg3.jpg',
+        'statics/login-and-recovery/images/login/bg4.jpg',
+        'statics/login-and-recovery/images/login/bg5.jpg',
+    ],
+    'backgoundProblems' => 'statics/login-and-recovery/images/login/problems-background.jpg',
+    'partners' => 'statics/images/partners.png',
+    'partnersVertical' => 'statics/images/partners-vertical.png',
+    'open_graph_image' => 'statics/images/open_graph.jpg',
+];
 
-    $default_configurations_values = [
-        'favicon' => 'statics/images/favicon.png',
-        'favicon-back' => 'statics/images/favicon-back.png',
-        'logo' => 'statics/images/logo.png',
-        'backgrounds' => [
-            'statics/login-and-recovery/images/login/bg1.jpg',
-            'statics/login-and-recovery/images/login/bg2.jpg',
-            'statics/login-and-recovery/images/login/bg3.jpg',
-            'statics/login-and-recovery/images/login/bg4.jpg',
-            'statics/login-and-recovery/images/login/bg5.jpg',
-        ],
-        'backgoundProblems' => 'statics/login-and-recovery/images/login/problems-background.jpg',
-        'partners' => 'statics/images/partners.png',
-        'partnersVertical' => 'statics/images/partners-vertical.png',
-        'open_graph_image' => 'statics/images/open_graph.jpg',
-    ];
-
-    $default_configurations_values['title_app'] = get_config('title_app');
-    $default_configurations_values['mail'] = get_config('mail');
-    $default_configurations_values['mail'] = $default_configurations_values['mail'] !== false ? $default_configurations_values['mail'] : [
-        'auto_tls' => true,
-        'protocol' => 'ssl',
-        'host' => 'smtp.zoho.com',
-        'auth' => true,
-        'user' => 'correo@correo.com',
-        'password' => '123456',
-        'port' => 465,
-    ];
-    $default_configurations_values['owner'] = get_config('owner') !== false ? get_config('owner') : '';
-    $default_configurations_values['description'] = get_config('description') !== false ? get_config('description') : 'Descripción de la página.';
-    if (get_config('osTicketAPI') !== false) {
-        $default_configurations_values['osTicketAPI'] = get_config('osTicketAPI');
-    }
-    if (get_config('osTicketAPIKey') !== false) {
-        //Sellada como la guarda el panel (ConfigOptions::SHAPE_SECRET): aquí aún no la ha declarado nadie.
-        $default_configurations_values['osTicketAPIKey'] = is_string(get_config('osTicketAPIKey')) ? ConfigOptions::sealSecret(get_config('osTicketAPIKey')) : get_config('osTicketAPIKey');
-    }
-    $default_configurations_values['meta_theme_color'] = get_config('meta_theme_color') !== false ? get_config('meta_theme_color') : '#13436C';
-    $default_configurations_values['keywords'] = get_config('keywords') !== false ? get_config('keywords') : [
-        'Website',
-    ];
-    $default_configurations_values['check_aud_on_auth'] = get_config('check_aud_on_auth') !== false ? get_config('check_aud_on_auth') : true;
-
-    ksort($default_configurations_values);
-    SettingsModel::initializateConfigurations($default_configurations_values);
+$default_configurations_values['title_app'] = get_config('title_app');
+$default_configurations_values['mail'] = get_config('mail');
+$default_configurations_values['mail'] = $default_configurations_values['mail'] !== false ? $default_configurations_values['mail'] : [
+    'auto_tls' => true,
+    'protocol' => 'ssl',
+    'host' => 'smtp.zoho.com',
+    'auth' => true,
+    'user' => 'correo@correo.com',
+    'password' => '123456',
+    'port' => 465,
+];
+$default_configurations_values['owner'] = get_config('owner') !== false ? get_config('owner') : '';
+$default_configurations_values['description'] = get_config('description') !== false ? get_config('description') : 'Descripción de la página.';
+if (get_config('osTicketAPI') !== false) {
+    $default_configurations_values['osTicketAPI'] = get_config('osTicketAPI');
 }
+if (get_config('osTicketAPIKey') !== false) {
+    //Sellada como la guarda el panel (ConfigOptions::SHAPE_SECRET): aquí aún no la ha declarado nadie.
+    $default_configurations_values['osTicketAPIKey'] = is_string(get_config('osTicketAPIKey')) ? ConfigOptions::sealSecret(get_config('osTicketAPIKey')) : get_config('osTicketAPIKey');
+}
+$default_configurations_values['meta_theme_color'] = get_config('meta_theme_color') !== false ? get_config('meta_theme_color') : '#13436C';
+$default_configurations_values['keywords'] = get_config('keywords') !== false ? get_config('keywords') : [
+    'Website',
+];
+$default_configurations_values['check_aud_on_auth'] = get_config('check_aud_on_auth') !== false ? get_config('check_aud_on_auth') : true;
+
+ksort($default_configurations_values);
+SettingsModel::initializateConfigurations($default_configurations_values);
 
 //La carga de las opciones de la base va tras RouteGroup::initRoutes(false): hasta registrar las rutas ningún módulo ha
 //declarado sus opciones, y sin declarar no se aplican (ADR 0055, segunda versión).
@@ -894,27 +892,26 @@ RouteGroup::initRoutes(false);
  * Carga y aplica los ajustes de sistema guardados en tiempo real
  * y configura el módulo de correos y título principal.
  */
-if (APP_CONFIGURATION_MODULE) {
-    //Configuraciones de la aplicación tomadas desde la base de datos
-    $configurations = SettingsModel::getConfigurations();
+//Siempre: el interruptor solo oculta las pantallas (P429).
+//Configuraciones de la aplicación tomadas desde la base de datos
+$configurations = SettingsModel::getConfigurations();
 
-    //ADR 0081: las órdenes que la terminal despacha sin usuario no sellan lo de antes; la misma regla que su gancho, más abajo.
-    $sealLegacy = PHP_SAPI !== 'cli' || \Terminal\SessionlessDatabaseTasks::sealsSecretsOnBoot(PHP_SAPI, TerminalData::getInstance()->isTerminal() === true, $actionName ?? '', get_route_info(TerminalController::routeID($actionName ?? '')));
+//ADR 0081: las órdenes que la terminal despacha sin usuario no sellan lo de antes; la misma regla que su gancho, más abajo.
+$sealLegacy = PHP_SAPI !== 'cli' || \Terminal\SessionlessDatabaseTasks::sealsSecretsOnBoot(PHP_SAPI, TerminalData::getInstance()->isTerminal() === true, $actionName ?? '', get_route_info(TerminalController::routeID($actionName ?? '')));
 
-    //Solo lo declarado (ADR 0055, segunda versión); $configurations sigue entero para el aviso de lo no declarado.
-    ConfigOptions::applyDeclared($configurations, $sealLegacy);
+//Solo lo declarado (ADR 0055, segunda versión); $configurations sigue entero para el aviso de lo no declarado.
+ConfigOptions::applyDeclared($configurations, $sealLegacy);
 
-    //Configuración de correo
-    (function ($config) {
-        if (!is_scalar($config)) {
-            set_config('mail', (new MailConfig)->toArray());
-        }
-    })(get_config('mail'));
-
-    //Configuración del título
-    if (mb_strlen(get_title()) == 0) {
-        set_title(SettingsModel::getConfigValue('title_app'));
+//Configuración de correo
+(function ($config) {
+    if (!is_scalar($config)) {
+        set_config('mail', (new MailConfig)->toArray());
     }
+})(get_config('mail'));
+
+//Configuración del título
+if (mb_strlen(get_title()) == 0) {
+    set_title(SettingsModel::getConfigValue('title_app'));
 }
 
 set_config('AppRoutesInit', true);
@@ -1154,7 +1151,7 @@ $errorMiddleware->setErrorHandler([
 
 //Aquí y no al cargarlas: hasta registrar las rutas no ha declarado nadie. Lo no declarado ya no se aplica (applyDeclared);
 //aquí solo se avisa, una vez por nombre.
-if (APP_CONFIGURATION_MODULE && isset($configurations) && is_array($configurations)) {
+if (isset($configurations) && is_array($configurations)) {
     ConfigOptions::warnUndeclared(array_keys($configurations));
 }
 

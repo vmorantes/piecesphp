@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Shape
+ * # Fomantic-UI 3.1.1 - Shape
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Button
+ * # Fomantic-UI 3.1.1 - Button
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -32,7 +32,7 @@
   font-style: normal;
   text-align: center;
   text-decoration: none;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent inset, var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   -webkit-user-select: none;
       -ms-user-select: none;
@@ -126,7 +126,7 @@
   margin: -0.64285714em 0 0 -0.64285714em;
   width: 1.28571429em;
   height: 1.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   border: 0.2em solid rgba(0, 0, 0, 0.15);
 }
 .ui.loading.button::after {
@@ -137,7 +137,7 @@
   margin: -0.64285714em 0 0 -0.64285714em;
   width: 1.28571429em;
   height: 1.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   animation: loader 0.6s infinite linear;
   border: 0.2em solid currentColor;
   color: #fff;
@@ -629,14 +629,14 @@
   }
   .ui.stackable.buttons .button:first-child {
     border-bottom-left-radius: 0;
-    border-top-right-radius: var(--r-md, 8px);
+    border-top-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   }
   .ui.stackable.buttons .button:last-child {
-    border-bottom-left-radius: var(--r-md, 8px);
+    border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
     border-top-right-radius: 0;
   }
   .ui.stackable.buttons .button:only-child {
-    border-radius: var(--r-md, 8px);
+    border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   }
 }
 
@@ -760,7 +760,7 @@
   background: var(--theme-surface);
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
   font-weight: 600;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   text-transform: none;
   text-shadow: none !important;
   box-shadow: 0 0 0 1px light-dark(#d8dde5, #3a4150) inset, var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
@@ -768,7 +768,7 @@
 .ui.basic.buttons {
   box-shadow: none;
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   border-right: none;
 }
 .ui.basic.buttons .button {
@@ -951,20 +951,20 @@
   border-radius: 0;
 }
 .ui.labeled.icon.buttons .button:first-child > .icon {
-  border-top-left-radius: var(--r-md, 8px);
-  border-bottom-left-radius: var(--r-md, 8px);
+  border-top-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.labeled.icon.buttons .button:last-child > .icon {
-  border-top-right-radius: var(--r-md, 8px);
-  border-bottom-right-radius: var(--r-md, 8px);
+  border-top-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.vertical.labeled.icon.buttons .button:first-child > .icon {
   border-radius: 0;
-  border-top-left-radius: var(--r-md, 8px);
+  border-top-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.vertical.labeled.icon.buttons .button:last-child > .icon {
   border-radius: 0;
-  border-bottom-left-radius: var(--r-md, 8px);
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Loading Icon in Labeled Button */
@@ -999,7 +999,7 @@
     --------------- */
 .ui.ui.circular.buttons .button,
 .ui.ui.ui.ui.circular.button {
-  border-radius: 10em;
+  border-radius: calc(10em * var(--radius-scale, 1));
   min-width: 2.5em;
 }
 .ui.circular.buttons .button > .icon,
@@ -1035,7 +1035,7 @@
 .ui.buttons .or::before {
   position: absolute;
   text-align: center;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   content: "or";
   top: 50%;
   left: 50%;
@@ -1078,10 +1078,10 @@
 
 /* Top / Bottom */
 .ui.attached.top.button {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.attached.bottom.button {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Left / Right */
@@ -1090,13 +1090,13 @@
   border-left: none;
   text-align: right;
   padding-right: 0.75em;
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.right.attached.button {
   display: inline-block;
   text-align: left;
   padding-left: 0.75em;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 /* Plural */
@@ -1122,23 +1122,23 @@
 /* Top / Bottom */
 .ui[class*="top attached"].buttons {
   margin-bottom: 0;
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 .ui[class*="top attached"].buttons .button:first-child {
-  border-radius: var(--r-md, 8px) 0 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 0;
 }
 .ui[class*="top attached"].buttons .button:last-child {
-  border-radius: 0 var(--r-md, 8px) 0 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 .ui[class*="bottom attached"].buttons {
   margin-top: -1px;
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui[class*="bottom attached"].buttons .button:first-child {
-  border-radius: 0 0 0 var(--r-md, 8px);
+  border-radius: 0 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui[class*="bottom attached"].buttons .button:last-child {
-  border-radius: 0 0 var(--r-md, 8px) 0;
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 /* Left / Right */
@@ -1146,29 +1146,29 @@
   display: inline-flex;
   margin-right: 0;
   margin-left: -1px;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 .ui[class*="left attached"].buttons .button:first-child {
   margin-left: -1px;
-  border-radius: 0 var(--r-md, 8px) 0 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 .ui[class*="left attached"].buttons .button:last-child {
   margin-left: -1px;
-  border-radius: 0 0 var(--r-md, 8px) 0;
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 .ui[class*="right attached"].buttons {
   display: inline-flex;
   margin-left: 0;
   margin-right: -1px;
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui[class*="right attached"].buttons .button:first-child {
   margin-left: -1px;
-  border-radius: var(--r-md, 8px) 0 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 0;
 }
 .ui[class*="right attached"].buttons .button:last-child {
   margin-left: -1px;
-  border-radius: 0 0 0 var(--r-md, 8px);
+  border-radius: 0 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Fork: las esquinas de arriba son para un grupo vertical; en uno horizontal salía una escalera. Ahí van en el lado
@@ -5512,12 +5512,12 @@
 .ui.buttons .button:first-child {
   border-left: none;
   margin-left: 0;
-  border-top-left-radius: var(--r-md, 8px);
-  border-bottom-left-radius: var(--r-md, 8px);
+  border-top-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.buttons .button:last-child {
-  border-top-right-radius: var(--r-md, 8px);
-  border-bottom-right-radius: var(--r-md, 8px);
+  border-top-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Vertical Style */
@@ -5536,16 +5536,16 @@
   box-shadow: none;
 }
 .ui.vertical.buttons .button:first-child {
-  border-top-left-radius: var(--r-md, 8px);
-  border-top-right-radius: var(--r-md, 8px);
+  border-top-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-top-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.vertical.buttons .button:last-child {
   margin-bottom: 0;
-  border-bottom-left-radius: var(--r-md, 8px);
-  border-bottom-right-radius: var(--r-md, 8px);
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.vertical.buttons .button:only-child {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.vertical.buttons .basic.button:not(:first-child) {
   border-top: none;
@@ -5573,22 +5573,22 @@
 /* Fork: un botón solo en el grupo va redondeado entero, como en vertical y stackable */
 }
 .ui.wrapped.buttons:not(.spaced) .button:first-child {
-  border-radius: var(--r-md, 8px) 0 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 0;
 }
 .ui.wrapped.buttons:not(.spaced) .button:last-child {
-  border-radius: 0 0 var(--r-md, 8px) 0;
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 .ui.wrapped.buttons:not(.spaced) .button:only-child {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.wrapped[class*="top attached"].buttons {
-  border-radius: var(--r-md, 8px) 0 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 0;
 }
 .ui.wrapped[class*="top attached"].buttons .button:last-child {
   border-radius: 0;
 }
 .ui.wrapped[class*="bottom attached"].buttons {
-  border-radius: 0 0 0 var(--r-md, 8px);
+  border-radius: 0 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.wrapped[class*="bottom attached"].buttons .button:first-child {
   border-radius: 0;
@@ -5596,7 +5596,7 @@
 .ui.spaced.buttons .ui.button {
   margin-bottom: 1em;
   margin-right: 1em;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.spaced.basic.buttons {
   border: none;
@@ -6143,7 +6143,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
 }
 .ui.icon.buttons:not(.basic):not(.inverted) {
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.icon.buttons:not(.vertical) > .button:not(:first-child) {
   margin-left: -1px;
@@ -6177,7 +6177,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
 }
 .ui.tertiary.button,
 .ui.tertiary.button:active {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* -------------------
