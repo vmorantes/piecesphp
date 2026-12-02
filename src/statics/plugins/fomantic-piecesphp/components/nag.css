@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Nag
+ * # Fomantic-UI 3.1.1 - Nag
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -613,7 +613,7 @@ a.ui.nag {
   height: 1.71428571rem;
   line-height: 1.71428571;
   text-align: center;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   color: light-dark(#99a1af, #737c8c);
   translate: none;
   

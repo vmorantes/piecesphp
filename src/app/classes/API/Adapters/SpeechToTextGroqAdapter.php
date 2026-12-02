@@ -120,6 +120,7 @@ class SpeechToTextGroqAdapter
      */
     public static function init()
     {
-        SpeechToTextGroqAdapter::$BASE_API_KEY = get_config('GroqAPIKey');
+        $key = get_config('GroqAPIKey');
+        SpeechToTextGroqAdapter::$BASE_API_KEY = is_string($key) ? $key : '';
     }
 }

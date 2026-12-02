@@ -17,6 +17,7 @@ use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use Slim\Psr7\Factory\StreamFactory;
 use Slim\Psr7\Factory\UriFactory;
 use Slim\Psr7\Headers;
@@ -174,6 +175,23 @@ CliActions::make('unit-tests:core/api-register-mail', function ($args) {
         if ($usuarioR2 !== null) { $creados['usuarios'][] = (string) $usuarioR2->username; }
         $check(($cuerpoR2['success'] ?? null) === true && $usuarioR2 !== null, 'r2 responde success y el usuario existe', mb_substr($textoR2, 0, 200));
         $check($usuarioR2 !== null && (int) $usuarioR2->type === UsersModel::TYPE_USER_GENERAL, 'r2 DISCRIMINANTE: queda como usuario general, no con el tipo del cuerpo', $usuarioR2 !== null ? 'tipo ' . $usuarioR2->type : 'sin usuario');
+        echoTerminal(' ');
+
+        //─── u1 · P442: el usuario llega con mayúsculas ─────────────────────────────────────────────────
+        echoTerminal('[u1] Un alta con mayúsculas en el usuario guarda minúsculas y completa su perfil');
+        //El usuario sale del correo; el alta lo guarda en minúsculas y el paso siguiente tiene que encontrarlo así.
+        [$cuerpoU1, $textoU1] = $alta([
+            '__sufijo' => 'u1',
+            'email' => mb_strtoupper("{$marca}-u1") . '@Example.com',
+            'phoneNumber' => '3001234567',
+            'organizationID' => BaseHashEncryption::encryptBidirectionalHash((string) ($organizacionPrevia !== null ? $organizacionPrevia->id : '')),
+            'userType' => BaseHashEncryption::encryptBidirectionalHash((string) UsersModel::TYPE_USER_GENERAL),
+        ]);
+        $usuarioU1 = $usuario('u1');
+        if ($usuarioU1 !== null) { $creados['usuarios'][] = (string) $usuarioU1->username; }
+        $check(($cuerpoU1['success'] ?? null) === true && $usuarioU1 !== null, 'u1 responde success y el usuario existe, guardado en minúsculas', mb_substr($textoU1, 0, 200));
+        $perfilU1 = $usuarioU1 !== null ? UserProfileMapper::getProfile((int) $usuarioU1->id) : null;
+        $check($perfilU1 !== null && (string) $perfilU1->phoneNumber === '3001234567', 'u1 DISCRIMINANTE: su perfil existe y guarda el teléfono del alta', $perfilU1 !== null ? 'teléfono ' . var_export($perfilU1->phoneNumber, true) : 'sin perfil');
 
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . basename($e->getFile()) . ':' . $e->getLine());
@@ -197,12 +215,12 @@ CliActions::make('unit-tests:core/api-register-mail', function ($args) {
     }
 
     echoTerminal(' ');
-    echoTerminal('[z2] Esta mitad ENVÍA: tres correos, uno por cada alta que sale bien, al sumidero local; y los retira');
+    echoTerminal('[z2] Esta mitad ENVÍA: cuatro correos, uno por cada alta que sale bien, al sumidero local; y los retira');
     //CANARIO: un mensaje AJENO, sembrado por la API de Mailpit, tiene que seguir ahí después de retirar lo propio.
     $ajeno = 'demo-ajeno-' . bin2hex(random_bytes(3)) . '@localhost.test';
     $sembrado = $pedirMailpit('POST', '/send', ['From' => ['Email' => 'demo-remitente@localhost.test'], 'To' => [['Email' => $ajeno]], 'Subject' => 'Ajeno a core/api-register-mail', 'Text' => 'canario']);
     $propios = $idsCon($marca);
-    $check(count($propios) === 3, 'z2a los tres correos de las altas llegaron al sumidero', count($propios) . ' de 3');
+    $check(count($propios) === 4, 'z2a los cuatro correos de las altas llegaron al sumidero', count($propios) . ' de 4');
     if ($propios !== []) {
         //RETORNO-IGNORADO: quien dice si se borraron es z2b.
         $pedirMailpit('DELETE', '/messages', ['IDs' => $propios]);
@@ -221,4 +239,4 @@ CliActions::make('unit-tests:core/api-register-mail', function ($args) {
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('P37: las altas por API que salen bien, con organización nueva y con organización existente, y un tipo sin cifrar que no cuenta. ENVÍA TRES CORREOS, uno por alta: el aviso de «a la espera de aprobación» sale dentro del flujo del alta y no hay forma de ejercitarla sin que salga.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_EMAIL])->register();
+})->setDescription('P37: las altas por API que salen bien, con organización nueva y con organización existente, un tipo sin cifrar que no cuenta y un usuario con mayúsculas que completa su perfil (P442). ENVÍA CUATRO CORREOS, uno por alta: el aviso de «a la espera de aprobación» sale dentro del flujo del alta y no hay forma de ejercitarla sin que salga.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_EMAIL])->register();

@@ -1,5 +1,5 @@
 /*
- * # Fomantic UI - 3.0.0
+ * # Fomantic UI - 3.1.1
  * https://github.com/fomantic/Fomantic-UI
  * https://fomantic-ui.com/
  *
@@ -9,7 +9,7 @@
  *
  */
 /*!
- * # Fomantic-UI 3.0.0 - Reset
+ * # Fomantic-UI 3.1.1 - Reset
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -426,7 +426,7 @@ template {
   display: none;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Site
+ * # Fomantic-UI 3.1.1 - Site
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -763,7 +763,7 @@ body ::-webkit-scrollbar-track {
 
 body ::-webkit-scrollbar-thumb {
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--radius-scale, 1));
   background: light-dark(#cfd5de, #3a4150);
   -webkit-transition: color 0.2s ease;
   transition: color 0.2s ease;
@@ -877,6 +877,16 @@ input::selection {
   --theme-text-muted: light-dark(#687181, #a1a9b7);
   --theme-border: light-dark(#e7eaf0, #2c323e);
   --theme-fill: light-dark(#eef1f5, #262b36);
+  /* Sombras de elevación (D178): los componentes las leen con var(--shadow-N, reserva); cámbialas aquí, en :root
+       (--shadow-modal se resuelve en :root: un cambio de --shadow-xl en un subárbol no llega al modal). */
+  --shadow-xs: 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
+  --shadow-sm: 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
+  --shadow-md: 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
+  --shadow-lg: 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4));
+  --shadow-xl: 0 24px 60px light-dark(rgba(17, 21, 30, 0.28), rgba(0, 0, 0, 0.6));
+  --shadow-modal: var(--shadow-xl);
+  /* Escala de radio (D178): 1 = los radios del tema. Publicada para que el host y el theme roller la lean; cámbiala aquí. */
+  --radius-scale: 1;
 }
 
 /* Acentos y tipografía por defecto del tema publicados como variables, para que var(--accent-N)
@@ -1002,7 +1012,7 @@ small {
 mark {
   background: var(--accent-100);
   color: var(--accent-text);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--radius-scale, 1));
   padding: 0 1px;
 }
 
@@ -5039,10 +5049,6 @@ html {
   --r-lg: 12px;
   --r-xl: 16px;
   --r-full: 999px;
-  --shadow-xs: 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
-  --shadow-md: 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3));
-  --shadow-lg: 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4));
-  --shadow-modal: 0 24px 60px light-dark(rgba(17, 21, 30, 0.28), rgba(0, 0, 0, 0.6));
 }
 
 /* Con contraste reforzado, los mismos matices con la cota de tinta del modo (core la pone en 0,34 y 0,86, unos 7:1):
@@ -5269,7 +5275,7 @@ strong {
   accent-color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
 }
 /*!
- * # Fomantic-UI 3.0.0 - Button
+ * # Fomantic-UI 3.1.1 - Button
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -5301,7 +5307,7 @@ strong {
   font-style: normal;
   text-align: center;
   text-decoration: none;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent inset, var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   -webkit-user-select: none;
   -ms-user-select: none;
@@ -5403,7 +5409,7 @@ strong {
   margin: -0.64285714em 0 0 -0.64285714em;
   width: 1.28571429em;
   height: 1.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   border: 0.2em solid rgba(0, 0, 0, 0.15);
 }
 
@@ -5415,7 +5421,7 @@ strong {
   margin: -0.64285714em 0 0 -0.64285714em;
   width: 1.28571429em;
   height: 1.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   animation: loader 0.6s infinite linear;
   border: 0.2em solid currentColor;
   color: #fff;
@@ -5979,16 +5985,16 @@ strong {
 
   .ui.stackable.buttons .button:first-child {
     border-bottom-left-radius: 0;
-    border-top-right-radius: var(--r-md, 8px);
+    border-top-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   }
 
   .ui.stackable.buttons .button:last-child {
-    border-bottom-left-radius: var(--r-md, 8px);
+    border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
     border-top-right-radius: 0;
   }
 
   .ui.stackable.buttons .button:only-child {
-    border-radius: var(--r-md, 8px);
+    border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   }
 }
 
@@ -6130,7 +6136,7 @@ strong {
   background: var(--theme-surface);
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
   font-weight: 600;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   text-transform: none;
   text-shadow: none !important;
   box-shadow: 0 0 0 1px light-dark(#d8dde5, #3a4150) inset, var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
@@ -6139,7 +6145,7 @@ strong {
 .ui.basic.buttons {
   box-shadow: none;
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   border-right: none;
 }
 
@@ -6351,23 +6357,23 @@ strong {
 }
 
 .ui.labeled.icon.buttons .button:first-child > .icon {
-  border-top-left-radius: var(--r-md, 8px);
-  border-bottom-left-radius: var(--r-md, 8px);
+  border-top-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.labeled.icon.buttons .button:last-child > .icon {
-  border-top-right-radius: var(--r-md, 8px);
-  border-bottom-right-radius: var(--r-md, 8px);
+  border-top-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.labeled.icon.buttons .button:first-child > .icon {
   border-radius: 0;
-  border-top-left-radius: var(--r-md, 8px);
+  border-top-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.labeled.icon.buttons .button:last-child > .icon {
   border-radius: 0;
-  border-bottom-left-radius: var(--r-md, 8px);
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Loading Icon in Labeled Button */
@@ -6405,7 +6411,7 @@ strong {
 
 .ui.ui.circular.buttons .button,
 .ui.ui.ui.ui.circular.button {
-  border-radius: 10em;
+  border-radius: calc(10em * var(--radius-scale, 1));
   min-width: 2.5em;
 }
 
@@ -6449,7 +6455,7 @@ strong {
 .ui.buttons .or::before {
   position: absolute;
   text-align: center;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   content: "or";
   top: 50%;
   left: 50%;
@@ -6497,11 +6503,11 @@ strong {
 /* Top / Bottom */
 
 .ui.attached.top.button {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.attached.bottom.button {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Left / Right */
@@ -6511,14 +6517,14 @@ strong {
   border-left: none;
   text-align: right;
   padding-right: 0.75em;
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.right.attached.button {
   display: inline-block;
   text-align: left;
   padding-left: 0.75em;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 /* Plural */
@@ -6549,28 +6555,28 @@ strong {
 
 .ui[class*="top attached"].buttons {
   margin-bottom: 0;
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui[class*="top attached"].buttons .button:first-child {
-  border-radius: var(--r-md, 8px) 0 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 0;
 }
 
 .ui[class*="top attached"].buttons .button:last-child {
-  border-radius: 0 var(--r-md, 8px) 0 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui[class*="bottom attached"].buttons {
   margin-top: -1px;
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui[class*="bottom attached"].buttons .button:first-child {
-  border-radius: 0 0 0 var(--r-md, 8px);
+  border-radius: 0 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui[class*="bottom attached"].buttons .button:last-child {
-  border-radius: 0 0 var(--r-md, 8px) 0;
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 /* Left / Right */
@@ -6579,34 +6585,34 @@ strong {
   display: inline-flex;
   margin-right: 0;
   margin-left: -1px;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 .ui[class*="left attached"].buttons .button:first-child {
   margin-left: -1px;
-  border-radius: 0 var(--r-md, 8px) 0 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui[class*="left attached"].buttons .button:last-child {
   margin-left: -1px;
-  border-radius: 0 0 var(--r-md, 8px) 0;
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 .ui[class*="right attached"].buttons {
   display: inline-flex;
   margin-left: 0;
   margin-right: -1px;
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui[class*="right attached"].buttons .button:first-child {
   margin-left: -1px;
-  border-radius: var(--r-md, 8px) 0 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 0;
 }
 
 .ui[class*="right attached"].buttons .button:last-child {
   margin-left: -1px;
-  border-radius: 0 0 0 var(--r-md, 8px);
+  border-radius: 0 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Fork: las esquinas de arriba son para un grupo vertical; en uno horizontal salía una escalera. Ahí van en el lado
@@ -11332,13 +11338,13 @@ strong {
 .ui.buttons .button:first-child {
   border-left: none;
   margin-left: 0;
-  border-top-left-radius: var(--r-md, 8px);
-  border-bottom-left-radius: var(--r-md, 8px);
+  border-top-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.buttons .button:last-child {
-  border-top-right-radius: var(--r-md, 8px);
-  border-bottom-right-radius: var(--r-md, 8px);
+  border-top-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Vertical Style */
@@ -11361,18 +11367,18 @@ strong {
 }
 
 .ui.vertical.buttons .button:first-child {
-  border-top-left-radius: var(--r-md, 8px);
-  border-top-right-radius: var(--r-md, 8px);
+  border-top-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-top-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.buttons .button:last-child {
   margin-bottom: 0;
-  border-bottom-left-radius: var(--r-md, 8px);
-  border-bottom-right-radius: var(--r-md, 8px);
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.buttons .button:only-child {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.buttons .basic.button:not(:first-child) {
@@ -11408,19 +11414,19 @@ strong {
 }
 
 .ui.wrapped.buttons:not(.spaced) .button:first-child {
-  border-radius: var(--r-md, 8px) 0 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 0;
 }
 
 .ui.wrapped.buttons:not(.spaced) .button:last-child {
-  border-radius: 0 0 var(--r-md, 8px) 0;
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 .ui.wrapped.buttons:not(.spaced) .button:only-child {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.wrapped[class*="top attached"].buttons {
-  border-radius: var(--r-md, 8px) 0 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 0;
 }
 
 .ui.wrapped[class*="top attached"].buttons .button:last-child {
@@ -11428,7 +11434,7 @@ strong {
 }
 
 .ui.wrapped[class*="bottom attached"].buttons {
-  border-radius: 0 0 0 var(--r-md, 8px);
+  border-radius: 0 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.wrapped[class*="bottom attached"].buttons .button:first-child {
@@ -11438,7 +11444,7 @@ strong {
 .ui.spaced.buttons .ui.button {
   margin-bottom: 1em;
   margin-right: 1em;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.spaced.basic.buttons {
@@ -12068,7 +12074,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
 
 .ui.icon.buttons:not(.basic):not(.inverted) {
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.icon.buttons:not(.vertical) > .button:not(:first-child) {
@@ -12109,7 +12115,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
 
 .ui.tertiary.button,
 .ui.tertiary.button:active {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* -------------------
@@ -12742,7 +12748,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
   aspect-ratio: 1;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Container
+ * # Fomantic-UI 3.1.1 - Container
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -13119,7 +13125,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Divider
+ * # Fomantic-UI 3.1.1 - Divider
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -13462,7 +13468,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
   }
 }
 /*!
- * # Fomantic-UI 3.0.0 - Emoji
+ * # Fomantic-UI 3.1.1 - Emoji
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -32582,7 +32588,7 @@ em[data-emoji="regional_indicator_a"]::before {
              Emojis
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Flag
+ * # Fomantic-UI 3.1.1 - Flag
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -34221,7 +34227,7 @@ i.flag.united.nations::before {
          Flex Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Header
+ * # Fomantic-UI 3.1.1 - Header
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -35216,7 +35222,7 @@ a.ui.inverted.black.header.header.header:hover {
   padding: 0.78571429rem 1rem;
   box-shadow: none;
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.block.header:not(h1):not(h2):not(h3):not(h4):not(h5):not(h6) {
@@ -35273,11 +35279,11 @@ a.ui.inverted.black.header.header.header:hover {
 }
 
 .ui.top.attached.header {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.bottom.attached.header {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.seamless.attached:not(.bottom).header {
@@ -35464,7 +35470,7 @@ h1.ui.header:not(:last-child) {
   color: light-dark(oklch(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) min(l, var(--ink-light-max, 0.42)) c h), oklch(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) max(l, var(--ink-dark-min, 0.78)) min(c, 0.14) h));
 }
 /*!
- * # Fomantic-UI 3.0.0 - Icon
+ * # Fomantic-UI 3.1.1 - Icon
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -44767,7 +44773,7 @@ i.icon:is(.angle, .chevron, .arrow, .caret):is(.left, .right) {
    fondo tintado del propio color y borde suave en vez del aro sólido. */
 
 i.bordered.icon {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 i.bordered.icon:not(.inverted):is(.primary, .secondary, .accent-1, .accent-2, .accent-3, .red, .orange, .yellow, .olive, .green, .teal, .blue, .violet, .purple, .pink, .brown, .grey, .black) {
@@ -44821,7 +44827,7 @@ i.huge.bordered.primary.icon.icon.icon.icon.icon.icon:not(.inverted) {
   box-shadow: inset 0 0 0 1px var(--accent-200);
 }
 /*!
- * # Fomantic-UI 3.0.0 - Image
+ * # Fomantic-UI 3.1.1 - Image
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -44941,7 +44947,7 @@ img.ui.image {
 .ui.rounded.image,
 .ui.rounded.images .image > *,
 .ui.rounded.image > * {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* --------------
@@ -44970,7 +44976,7 @@ img.ui.bordered.image {
 .ui.circular.image,
 .ui.circular.images .image > *,
 .ui.circular.image > * {
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* --------------
@@ -45002,7 +45008,7 @@ img.ui.bordered.image {
   display: inline-block;
   width: 2.28571429em;
   height: 2.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* -------------------
@@ -45215,7 +45221,7 @@ img.ui.bordered.image {
   width: 40px;
   height: 40px;
   border: 1px solid var(--theme-border);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--radius-scale, 1));
   background: var(--logo-surface, var(--theme-surface));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
@@ -45242,7 +45248,7 @@ svg.ui.avatar.image,
   box-shadow: 0 0 0 1px var(--theme-border);
 }
 /*!
- * # Fomantic-UI 3.0.0 - Input
+ * # Fomantic-UI 3.1.1 - Input
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -45284,7 +45290,7 @@ svg.ui.avatar.image,
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
   color: var(--theme-text);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
@@ -45394,7 +45400,7 @@ svg.ui.avatar.image,
   margin: -0.64285714em 0 0 -0.64285714em;
   width: 1.28571429em;
   height: 1.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   border: 0.2em solid var(--theme-border);
 }
 
@@ -45408,7 +45414,7 @@ svg.ui.avatar.image,
   height: 1.28571429em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
 }
 
@@ -45725,7 +45731,7 @@ svg.ui.avatar.image,
   height: 100%;
   width: 2.52857143em;
   opacity: 1;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
   transition: opacity 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -45762,7 +45768,7 @@ svg.ui.avatar.image,
 .ui[class*="left icon"].input > i.icon {
   right: auto;
   left: 1px;
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui[class*="left icon"].input > i.circular.icon {
@@ -45792,7 +45798,7 @@ svg.ui.avatar.image,
 .ui[class*="left icon"].input > i.icon ~ i.icon {
   right: 1px;
   left: auto;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 .ui.ui.ui.ui[class*="left icon"]:not(.corner).input:has(> i.icon ~ i.icon) > input {
@@ -45864,7 +45870,7 @@ svg.ui.avatar.image,
   top: 1px;
   right: 1px;
   font-size: 0.64285714em;
-  border-radius: 0 var(--r-md, 8px) 0 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 /* Fork: el triángulo es casi tan alto como el campo y su punta inferior asomaba por la
@@ -45872,12 +45878,12 @@ svg.ui.avatar.image,
 
 .ui.labeled.input .corner.label,
 .ui.labeled.input .corner.label::after {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 .ui.labeled.input .left.corner.label,
 .ui.labeled.input .left.corner.label::after {
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Fork: tamaño propio del triángulo; con el de la etiqueta (4em) era más alto que los campos
@@ -46213,7 +46219,7 @@ svg.ui.avatar.image,
 .ui.action.input > .dropdown:first-child,
 .ui.action.input > .button:first-child,
 .ui.action.input > .buttons:first-child > .button {
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.action.input > .dropdown:not(:first-child),
@@ -46225,7 +46231,7 @@ svg.ui.avatar.image,
 .ui.action.input > .dropdown:last-child,
 .ui.action.input > .button:last-child,
 .ui.action.input > .buttons:last-child > .button {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 /* Input Focus */
@@ -47520,12 +47526,12 @@ input[type="file"].ui.black.file.input::file-selector-button:hover,
 
 .ui.input > input[type="color"]::-webkit-color-swatch {
   border: 1px solid var(--theme-border);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--radius-scale, 1));
 }
 
 .ui.input > input[type="color"]::-moz-color-swatch {
   border: 1px solid var(--theme-border);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--radius-scale, 1));
 }
 
 /*******************************
@@ -47642,7 +47648,7 @@ input:not([size]):is(:not([type]),
   contain-intrinsic-inline-size: 15.57em;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Label
+ * # Fomantic-UI 3.1.1 - Label
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -47667,7 +47673,7 @@ input:not([size]):is(:not([type]),
   text-transform: none;
   font-weight: 400;
   border: 0 solid transparent;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -47883,7 +47889,7 @@ a.ui.label {
   text-transform: none;
   background: light-dark(#eef1f5, #262b36);
   padding: 0.41666667em 0.66666667em 0.41666667em 0.5em;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   box-shadow: none;
 }
 
@@ -47905,7 +47911,7 @@ a.ui.label {
   vertical-align: top;
   height: 1.83333333em;
   margin: -0.41666667em 0.5em -0.41666667em -0.5em;
-  border-radius: var(--r-sm, 6px) 0 0 var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1));
 }
 
 .ui.image.labels .label .detail,
@@ -47913,7 +47919,7 @@ a.ui.label {
   background: rgba(0, 0, 0, 0.1);
   margin: -0.41666667em -0.66666667em -0.41666667em 0.5em;
   padding: 0.41666667em 0.66666667em;
-  border-radius: 0 var(--r-sm, 6px) var(--r-sm, 6px) 0;
+  border-radius: 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1)) calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0;
 }
 
 .ui.bottom.attached.image.label:not(.right) > img,
@@ -47936,7 +47942,7 @@ a.ui.label {
   position: relative;
   padding-left: 1.5em;
   padding-right: 1.5em;
-  border-radius: 0 var(--r-sm, 6px) var(--r-sm, 6px) 0;
+  border-radius: 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1)) calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0;
   transition: none;
 }
 
@@ -47974,7 +47980,7 @@ a.ui.tag.label::before {
   width: 0.5em;
   height: 0.5em;
   box-shadow: 0 0 0 1px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4));
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 .ui.basic.tag.labels .label::before,
@@ -48103,7 +48109,7 @@ a.ui.tag.label::before {
   position: relative;
   margin: 0;
   min-width: max-content;
-  border-radius: 0 var(--r-sm, 6px) var(--r-sm, 6px) 0;
+  border-radius: 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1)) calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0;
   border-color: rgba(0, 0, 0, 0.15);
 }
 
@@ -48168,7 +48174,7 @@ a.ui.tag.label::before {
 .ui[class*="right ribbon"].label {
   text-align: left;
   transform: translateX(-100%);
-  border-radius: var(--r-sm, 6px) 0 0 var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1));
 }
 
 .ui[class*="right ribbon"].label::after {
@@ -48245,33 +48251,33 @@ a.ui.tag.label::before {
   top: 0;
   left: 0;
   padding: 0.75em 1em;
-  border-radius: 0.21428571rem 0.21428571rem 0 0;
+  border-radius: calc(0.21428571rem * var(--radius-scale, 1)) calc(0.21428571rem * var(--radius-scale, 1)) 0 0;
 }
 
 .ui[class*="bottom attached"].label {
   top: auto;
   bottom: 0;
-  border-radius: 0 0 0.21428571rem 0.21428571rem;
+  border-radius: 0 0 calc(0.21428571rem * var(--radius-scale, 1)) calc(0.21428571rem * var(--radius-scale, 1));
 }
 
 .ui[class*="top left attached"].label {
   width: auto;
   margin-top: 0;
-  border-radius: 0.21428571rem 0 var(--r-sm, 6px) 0;
+  border-radius: calc(0.21428571rem * var(--radius-scale, 1)) 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0;
 }
 
 .ui[class*="top right attached"].label {
   width: auto;
   left: auto;
   right: 0;
-  border-radius: 0 0.21428571rem 0 var(--r-sm, 6px);
+  border-radius: 0 calc(0.21428571rem * var(--radius-scale, 1)) 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1));
 }
 
 .ui[class*="bottom left attached"].label {
   width: auto;
   top: auto;
   bottom: 0;
-  border-radius: 0 var(--r-sm, 6px) 0 0.21428571rem;
+  border-radius: 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0 calc(0.21428571rem * var(--radius-scale, 1));
 }
 
 .ui[class*="bottom right attached"].label {
@@ -48280,7 +48286,7 @@ a.ui.tag.label::before {
   left: auto;
   right: 0;
   width: auto;
-  border-radius: var(--r-sm, 6px) 0 0.21428571rem 0;
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0 calc(0.21428571rem * var(--radius-scale, 1)) 0;
 }
 
 /*******************************
@@ -50261,7 +50267,7 @@ a.ui.ui.ui.inverted.basic.black.label:hover {
   padding: 0.41666667em 0.58333333em !important;
   line-height: 1em;
   text-align: center;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* Fork (WCAG 2.5.8): la que es un enlace mide al menos 24px, sin bajar del tamaño del tema (sustituirlo por 24px la
@@ -50416,13 +50422,13 @@ a.ui.ui.ui.empty.circular.label::after {
        con un radio pequeño. Con el radio de Fomantic (4px) no cambia nada. */
 
 .ui[class*="left pointing"].label {
-  border-top-left-radius: min(var(--r-sm, 6px), 0.4em);
-  border-bottom-left-radius: min(var(--r-sm, 6px), 0.4em);
+  border-top-left-radius: calc(min(var(--r-sm, 6px), 0.4em) * var(--radius-scale, 1));
+  border-bottom-left-radius: calc(min(var(--r-sm, 6px), 0.4em) * var(--radius-scale, 1));
 }
 
 .ui[class*="right pointing"].label {
-  border-top-right-radius: min(var(--r-sm, 6px), 0.4em);
-  border-bottom-right-radius: min(var(--r-sm, 6px), 0.4em);
+  border-top-right-radius: calc(min(var(--r-sm, 6px), 0.4em) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(min(var(--r-sm, 6px), 0.4em) * var(--radius-scale, 1));
 }
 
 /* Basic Pointing */
@@ -50471,7 +50477,7 @@ a.ui.ui.ui.empty.circular.label::after {
   font-weight: 600;
   line-height: 1;
   vertical-align: middle;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* ------------------
@@ -50533,7 +50539,7 @@ a.ui.ui.ui.empty.circular.label::after {
   color: var(--theme-text-muted);
   background: transparent;
   border: 1px solid var(--theme-border);
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: none;
   cursor: pointer;
   transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -50573,7 +50579,7 @@ a.ui.ui.ui.empty.circular.label::after {
   opacity: 1;
   color: var(--theme-text);
   background: color-mix(in srgb, currentColor 10%, transparent);
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 .ui.chip.labels > .active.label > .detail,
@@ -50745,22 +50751,22 @@ a.ui.ui.ui.empty.circular.label::after {
 }
 
 .ui.ui[class*="top left attached"].label {
-  border-radius: 0 0 var(--r-sm, 6px);
+  border-radius: 0 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   border-top-left-radius: inherit;
 }
 
 .ui.ui[class*="top right attached"].label {
-  border-radius: 0 0 0 var(--r-sm, 6px);
+  border-radius: 0 0 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   border-top-right-radius: inherit;
 }
 
 .ui.ui[class*="bottom left attached"].label {
-  border-radius: 0 var(--r-sm, 6px) 0 0;
+  border-radius: 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0 0;
   border-bottom-left-radius: inherit;
 }
 
 .ui.ui[class*="bottom right attached"].label {
-  border-radius: var(--r-sm, 6px) 0 0;
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0 0;
   border-bottom-right-radius: inherit;
 }
 
@@ -51184,7 +51190,7 @@ a.ui.ui.ui.basic.teal.label:hover {
   min-height: 2.28571429rem;
   margin: 0 0.57142857rem 0.57142857rem 0;
   padding: 0 0.78571429rem;
-  border-radius: var(--r-full, 999px);
+  border-radius: calc(var(--r-full, 999px) * var(--radius-scale, 1));
   font-size: 0.92857143rem;
   line-height: 1.38461538;
 }
@@ -51224,7 +51230,7 @@ a.ui.ui.ui.basic.teal.label:hover {
   box-shadow: inset 0 0 0 1px var(--accent-200);
 }
 /*!
- * # Fomantic-UI 3.0.0 - List
+ * # Fomantic-UI 3.1.1 - List
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -51769,7 +51775,7 @@ ol.ui.list ol li,
   padding: 0.57142857rem 0.71428571rem;
   margin: 0;
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   transition: 0.15s color cubic-bezier(0.2, 0.8, 0.2, 1), 0.15s padding-left cubic-bezier(0.2, 0.8, 0.2, 1), 0.15s background-color cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -52375,7 +52381,7 @@ ol.ui.suffixed.list li::before,
   gap: 0.57142857rem;
   min-height: 2.57142857rem;
   padding: 0.57142857rem 0.71428571rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.ui.link.list:not(.horizontal) > a.item:hover,
@@ -52402,7 +52408,7 @@ ol.ui.suffixed.list li::before,
   padding: 0;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Loader
+ * # Fomantic-UI 3.1.1 - Loader
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -52437,7 +52443,7 @@ ol.ui.suffixed.list li::before,
   left: 50%;
   width: 100%;
   height: 100%;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   border: 0.2em solid var(--theme-border);
 }
 
@@ -52452,7 +52458,7 @@ ol.ui.suffixed.list li::before,
   height: 100%;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
 }
 
@@ -53741,7 +53747,7 @@ ol.ui.suffixed.list li::before,
   border-color: rgba(255, 255, 255, 0.15);
 }
 /*!
- * # Fomantic-UI 3.0.0 - Placeholder
+ * # Fomantic-UI 3.1.1 - Placeholder
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -54043,11 +54049,11 @@ body {
 /* Bloque con radio sm (tokens.md §5) y barrido con la curva del tema, como pp-shine */
 
 .ui.placeholder {
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /*!
- * # Fomantic-UI 3.0.0 - Rail
+ * # Fomantic-UI 3.1.1 - Rail
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -54205,7 +54211,7 @@ body {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Reveal
+ * # Fomantic-UI 3.1.1 - Reveal
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -54512,7 +54518,7 @@ body {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Segment
+ * # Fomantic-UI 3.1.1 - Segment
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -54531,7 +54537,7 @@ body {
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   margin: 0 0 1.71428571rem;
   padding: 1.42857143rem 1.42857143rem;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   border: 1px solid var(--theme-border);
   /* Fork: el relleno publicado para lo que deba llegar al borde (la barra attached de un form) */
   --segment-vertical-padding: 1.42857143rem;
@@ -54609,7 +54615,7 @@ body {
 
 .ui.grid.segment {
   margin: 0 0 1.71428571rem;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* Table */
@@ -54913,7 +54919,7 @@ body {
   margin: 0 0 1.71428571rem;
   border: 1px solid var(--theme-border);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.segments:first-child {
@@ -54943,7 +54949,7 @@ body {
   border-top: none;
   margin-top: 0;
   margin-bottom: 0;
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 /* Bottom */
@@ -54954,13 +54960,13 @@ body {
   margin-top: 0;
   margin-bottom: 0;
   box-shadow: 0 2px 1px -1px var(--theme-border);
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* Only */
 
 .ui.segments:not(.horizontal) > .segment:only-child {
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* Nested Group */
@@ -54987,7 +54993,7 @@ body {
   padding: 0;
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   margin: 0 0 1.71428571rem;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   border: 1px solid var(--theme-border);
 }
 
@@ -55041,11 +55047,11 @@ body {
 }
 
 .ui.horizontal.segments > .segment:first-child {
-  border-radius: var(--r-lg, 12px) 0 0 var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.horizontal.segments > .segment:last-child {
-  border-radius: 0 var(--r-lg, 12px) var(--r-lg, 12px) 0;
+  border-radius: 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0;
 }
 
 /* Equal Width */
@@ -55097,7 +55103,7 @@ body {
   background: color-mix(in srgb, var(--theme-surface) 80%, transparent);
   width: 100%;
   height: 100%;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   z-index: 100;
 }
 
@@ -55112,7 +55118,7 @@ body {
   height: 3em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
   visibility: visible;
   z-index: 101;
@@ -55670,7 +55676,7 @@ body {
   margin-bottom: 0;
   top: 0;
   margin-top: 1.71428571rem;
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.segment[class*="top attached"]:first-child {
@@ -55689,7 +55695,7 @@ body {
   top: 0;
   margin-bottom: 1.71428571rem;
   box-shadow: 0 2px 1px -1px var(--theme-border);
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.segment[class*="bottom attached"]:last-child {
@@ -55983,7 +55989,7 @@ body {
   background: light-dark(#fafbfc, #161920);
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: none;
   /* pre-wrap y no break-spaces: con break-spaces, una línea partida empieza por el espacio del corte (« el color…»,
            hoja de diseño de PiecesPHP a 390, 2026-11-27). Con pre-wrap los espacios del corte cuelgan al final de la línea,
@@ -56027,7 +56033,7 @@ body {
   border: none;
   outline: 1px solid var(--theme-border);
   outline-offset: -1px;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: none;
 }
 
@@ -56230,7 +56236,7 @@ body {
   width: 4rem;
   height: 4rem;
   margin: 0 auto 1rem;
-  border-radius: var(--r-xl, 16px);
+  border-radius: calc(var(--r-xl, 16px) * var(--radius-scale, 1));
   background: var(--accent-50);
   color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
   font-size: 1.64285714rem;
@@ -56283,7 +56289,7 @@ body {
   color-scheme: inherit;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Step
+ * # Fomantic-UI 3.1.1 - Step
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -56304,7 +56310,7 @@ body {
   background: "";
   box-shadow: none;
   line-height: 1.14285714em;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   border: 1px solid var(--theme-border);
 }
 
@@ -56376,13 +56382,13 @@ body {
 
 .ui.steps:not(.circular) .step:first-child {
   padding-left: 2em;
-  border-radius: var(--r-lg, 12px) 0 0 var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* Last Step */
 
 .ui.steps:not(.circular) .step:last-child {
-  border-radius: 0 var(--r-lg, 12px) var(--r-lg, 12px) 0;
+  border-radius: 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0;
   border-right: none;
   margin-right: 0;
 }
@@ -56390,7 +56396,7 @@ body {
 /* Only Step */
 
 .ui.steps:not(.circular) .step:only-child {
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /*******************************
@@ -56687,16 +56693,16 @@ body {
 
 .ui.vertical.steps:not(.circular) .step:first-child {
   padding: 1.14285714em 2em;
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.vertical.steps:not(.circular) .step:last-child {
   border-bottom: none;
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.steps:not(.circular) .step:only-child {
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* Arrow */
@@ -56807,11 +56813,11 @@ body {
 
   .ui.steps:not(.unstackable):not(.circular) .step:first-child {
     padding: 1.14285714em 2em;
-    border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+    border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
   }
 
   .ui.steps:not(.unstackable):not(.circular) .step:last-child {
-    border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+    border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
     border-bottom: none;
   }
 
@@ -56980,11 +56986,11 @@ body {
 
   .ui[class*="tablet stackable"].steps:not(.circular) .step:first-child {
     padding: 1.14285714em 2em;
-    border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+    border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
   }
 
   .ui[class*="tablet stackable"].steps:not(.circular) .step:last-child {
-    border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+    border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
     border-bottom: none;
   }
 
@@ -57032,30 +57038,30 @@ body {
   width: calc(100% + 2px) !important;
   margin: 0 -1px 0;
   max-width: calc(100% + 2px);
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.attached.steps:not(.circular) .step:first-child {
-  border-radius: var(--r-lg, 12px) 0 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0 0;
 }
 
 .ui.attached.steps:not(.circular) .step:last-child {
-  border-radius: 0 var(--r-lg, 12px) 0 0;
+  border-radius: 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 /* Bottom */
 
 .ui.bottom.attached.steps:not(.circular) {
   margin: 0 -1px 0;
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.bottom.attached.steps:not(.circular) .step:first-child {
-  border-radius: 0 0 0 var(--r-lg, 12px);
+  border-radius: 0 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.bottom.attached.steps:not(.circular) .step:last-child {
-  border-radius: 0 0 var(--r-lg, 12px) 0;
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0;
 }
 
 /* -------------------
@@ -59736,7 +59742,7 @@ body {
   height: 24px;
   padding: 0;
   vertical-align: middle;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   background: var(--swatch, light-dark(#dededf, #454647));
   box-shadow: inset 0 0 0 1px var(--theme-border);
   /* Texto según el relleno de la muestra (D36, D79): el del tema si no se decide por luminancia */
@@ -59783,7 +59789,7 @@ body {
 .ui.mini.swatch {
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: calc(2px * var(--radius-scale, 1));
   box-shadow: none;
 }
 
@@ -59826,7 +59832,7 @@ body {
   width: 120px;
   height: 80px;
   padding: 0.57142857rem 0.71428571rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
 
@@ -59936,7 +59942,7 @@ body {
         Swatch Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Text
+ * # Fomantic-UI 3.1.1 - Text
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -60350,7 +60356,7 @@ span.ui.info.text {
   color: light-dark(oklch(from #0e7090 min(l, var(--ink-light-max, 1)) c h), oklch(from #67e3f9 max(l, var(--ink-dark-min, 0)) c h));
 }
 /*!
- * # Fomantic-UI 3.0.0 - Breadcrumb
+ * # Fomantic-UI 3.1.1 - Breadcrumb
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -60511,7 +60517,7 @@ span.ui.info.text {
 .ui.breadcrumb a.section {
   color: var(--theme-text-muted);
   text-decoration: none;
-  border-radius: var(--r-xs, 4px);
+  border-radius: calc(var(--r-xs, 4px) * var(--radius-scale, 1));
 }
 
 .ui.breadcrumb a.section:hover {
@@ -60645,7 +60651,7 @@ span.ui.info.text {
   appearance: none;
   padding: 0.64285714em 2.2em 0.64285714em 0.85714286em;
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background-color: var(--theme-surface);
   background-image: linear-gradient(45deg, transparent 50%, var(--theme-text-muted) 50%), linear-gradient(135deg, var(--theme-text-muted) 50%, transparent 50%);
   background-position: right 1.05em center, right 0.77em center;
@@ -61363,7 +61369,7 @@ table.dataTable td.dt-type-date {
   min-height: 2.57142857rem;
   padding: 0 2.14285714rem 0 0.85714286rem;
   border-color: light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
 
@@ -61384,7 +61390,7 @@ table.dataTable td.dt-type-date {
   height: 2.57142857rem;
   padding: 0 2.14285714rem 0 0.85714286rem;
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background-color: var(--theme-surface);
   background-image: linear-gradient(45deg, transparent 50%, var(--theme-text-muted) 50%), linear-gradient(135deg, var(--theme-text-muted) 50%, transparent 50%);
   background-position: right 1.07142857rem center, right 0.78571429rem center;
@@ -61421,7 +61427,7 @@ table.dataTable td.dt-type-date {
   height: 2.57142857rem;
   padding: 0 0.85714286rem 0 2.42857143rem;
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   color: var(--theme-text);
@@ -61584,7 +61590,7 @@ table.dataTable td.dt-type-date {
   }
 }
 /*!
- * # Fomantic-UI 3.0.0 - Form
+ * # Fomantic-UI 3.1.1 - Form
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -61707,7 +61713,7 @@ table.dataTable td.dt-type-date {
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
   color: var(--theme-text);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -61736,7 +61742,7 @@ table.dataTable td.dt-type-date {
   border: 1px solid light-dark(#d8dde5, #3a4150);
   outline: none;
   color: var(--theme-text);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
   font-size: 1em;
@@ -61868,7 +61874,7 @@ table.dataTable td.dt-type-date {
   align-items: center;
   width: auto;
   margin: 0;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 /* --------------------
@@ -61881,7 +61887,7 @@ table.dataTable td.dt-type-date {
   width: 100%;
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   padding: 0.64285714em 0.85714286em;
   color: var(--theme-text);
@@ -62099,7 +62105,7 @@ table.dataTable td.dt-type-date {
 .ui.form input[type="week"]:focus {
   color: var(--theme-text);
   border-color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
@@ -62147,7 +62153,7 @@ table.dataTable td.dt-type-date {
 .ui.form textarea:focus {
   color: var(--theme-text);
   border-color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   box-shadow: 0 0 0 3px var(--accent-ring);
   -webkit-appearance: none;
@@ -63494,7 +63500,7 @@ table.dataTable td.dt-type-date {
 }
 
 .ui.loading.form.segments::before {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.loading.form::after {
@@ -63507,7 +63513,7 @@ table.dataTable td.dt-type-date {
   height: 3em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
   visibility: visible;
   z-index: 101;
@@ -64030,7 +64036,7 @@ table.dataTable td.dt-type-date {
   margin: 0.57142857rem -1.42857143rem 0;
   padding: 1.14285714rem 1.42857143rem;
   background: light-dark(#fafbfc, #262b36);
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 @media only screen and (max-width: 767.98px) {
@@ -64172,7 +64178,7 @@ input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
 .ui.form .field .prompt.label {
   margin-top: 0.57142857rem;
   padding: 0.28571429rem 0.71428571rem;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   font-size: 0.85714286rem;
   line-height: 1.33333333;
   font-weight: 600;
@@ -64266,7 +64272,7 @@ input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
   padding-left: 0.85714286em;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Grid
+ * # Fomantic-UI 3.1.1 - Grid
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -66857,7 +66863,7 @@ input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
   }
 }
 /*!
- * # Fomantic-UI 3.0.0 - Menu
+ * # Fomantic-UI 3.1.1 - Menu
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -66882,7 +66888,7 @@ input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
   font-weight: 400;
   border: 1px solid var(--theme-border);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   min-height: 2.85714286em;
 }
 
@@ -66942,7 +66948,7 @@ input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
 }
 
 .ui.menu > .item:first-child {
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Border */
@@ -67066,7 +67072,7 @@ input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
 
 .ui.menu .dropdown.item .menu {
   min-width: calc(100% - 1px);
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: var(--theme-surface-strong);
   margin: 0 0 0;
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
@@ -67123,7 +67129,7 @@ input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
 
 .ui.secondary.menu .dropdown.item > .menu,
 .ui.text.menu .dropdown.item > .menu {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   margin-top: 0.35714286em;
 }
 
@@ -67155,7 +67161,7 @@ input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
   min-width: max-content;
   margin: 0 0 0 0;
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.menu .dropdown.item.upward .menu {
@@ -67423,11 +67429,11 @@ Floated Menu / Item
 }
 
 .ui.vertical.menu > .item:first-child {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.vertical.menu > .item:last-child {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* --- Label --- */
@@ -67517,15 +67523,15 @@ Floated Menu / Item
 }
 
 .ui.vertical.menu > .active.item:first-child {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.vertical.menu > .active.item:last-child {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.menu > .active.item:only-child {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.menu .active.item .menu .active.item {
@@ -67585,7 +67591,7 @@ Floated Menu / Item
   font-weight: 600;
   margin-bottom: -1px;
   box-shadow: none;
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0 !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 !important;
 }
 
 .ui.tabular.menu .active.item:hover {
@@ -67631,7 +67637,7 @@ Floated Menu / Item
   color: var(--theme-text);
   border-color: light-dark(#d8dde5, #3a4150);
   margin: -1px 0 0 0;
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px) !important;
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Vertical Tabular (Left) */
@@ -67657,7 +67663,7 @@ Floated Menu / Item
   color: var(--theme-text);
   border-color: light-dark(#d8dde5, #3a4150);
   margin: 0 -1px 0 0;
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Vertical Right Tabular */
@@ -67684,7 +67690,7 @@ Floated Menu / Item
   color: var(--theme-text);
   border-color: light-dark(#d8dde5, #3a4150);
   margin: 0 0 0 -1px;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0 !important;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 !important;
 }
 
 /* Dropdown */
@@ -67720,11 +67726,11 @@ Floated Menu / Item
 }
 
 .ui.pagination.menu .item:last-child {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 .ui.compact.menu .item:last-child {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 .ui.pagination.menu:not(.wrapping) .item:last-child::before {
@@ -67773,7 +67779,7 @@ Floated Menu / Item
   margin: 0 0.35714286em;
   background: none;
   transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* No Divider */
@@ -67811,7 +67817,7 @@ Floated Menu / Item
   box-shadow: none;
   background: var(--accent-50);
   color: var(--accent-text);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Active Hover */
@@ -67874,7 +67880,7 @@ Floated Menu / Item
 .ui.secondary.vertical.menu > .item {
   border: none;
   margin: 0 0 0.35714286em;
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 .ui.secondary.vertical.menu > .header.item {
@@ -69275,7 +69281,7 @@ Floated Menu / Item
 }
 
 .ui.compact.menu:not(.secondary) .item:last-child {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 .ui.compact.menu .item:last-child::before {
@@ -69632,7 +69638,7 @@ Floated Menu / Item
   margin-bottom: 0;
   top: 0;
   margin-top: 1rem;
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.menu[class*="top attached"]:first-child {
@@ -69647,7 +69653,7 @@ Floated Menu / Item
   top: 0;
   margin-bottom: 1rem;
   box-shadow: none;
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui[class*="bottom attached"].menu:last-child {
@@ -69657,11 +69663,11 @@ Floated Menu / Item
 /* Attached Menu Item */
 
 .ui.top.attached.menu > .item:first-child {
-  border-radius: var(--r-md, 8px) 0 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 0;
 }
 
 .ui.bottom.attached.menu > .item:first-child {
-  border-radius: 0 0 0 var(--r-md, 8px);
+  border-radius: 0 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Tabular Attached */
@@ -70038,7 +70044,7 @@ Floated Menu / Item
   height: 3rem;
   margin-bottom: -1px;
   border-bottom-width: 3px;
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
   line-height: 1.42857143;
   transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -70095,14 +70101,14 @@ Floated Menu / Item
   min-height: 2.28571429rem;
   padding: 0 0.57142857rem;
   border: 1px solid transparent;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   line-height: 1.42857143;
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
 }
 
 .ui.pagination.menu:not(.secondary):not(.text):not(.inverted) > .item:first-child,
 .ui.pagination.menu:not(.secondary):not(.text):not(.inverted) > .item:last-child {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.pagination.menu:not(.secondary):not(.text):not(.inverted) > .item::before {
@@ -70160,7 +70166,7 @@ Floated Menu / Item
 
 .ui.vertical.menu:not(.secondary):not(.text):not(.tabular):not(.inverted):not(.pointing):not(.ui.shell > .navigation > .menu) {
   padding: 0.42857143rem;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.menu:not(.secondary):not(.text):not(.tabular):not(.inverted):not(.pointing):not(.ui.shell > .navigation > .menu) > .item:not(:has(> .menu)),
@@ -70171,7 +70177,7 @@ Floated Menu / Item
   min-height: 2.57142857rem;
   margin: 0 0 0.14285714rem;
   padding: 0 0.71428571rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   line-height: 1.42857143;
 }
 
@@ -70302,7 +70308,7 @@ Floated Menu / Item
   min-height: 0;
   padding: 0.14285714rem;
   background: light-dark(#eef1f5, #262b36);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.secondary.item.menu:is(.two, .three, .four, .five, .six, .seven, .eight, .nine, .ten, .eleven, .twelve):not(.pointing):not(.vertical):not(.inverted):not(.text) > .item {
@@ -70311,7 +70317,7 @@ Floated Menu / Item
   min-height: 1.85714286rem;
   padding-top: 0;
   padding-bottom: 0;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   background: transparent;
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
   font-size: 0.85714286em;
@@ -70340,13 +70346,13 @@ Floated Menu / Item
 .ui.secondary.item.menu:is(.two, .three, .four, .five, .six, .seven, .eight, .nine, .ten, .eleven, .twelve):not(.pointing):not(.vertical):not(.inverted):not(.text).large {
   gap: 0.28571429rem;
   padding: 0.28571429rem;
-  border-radius: 0.71428571rem;
+  border-radius: calc(0.71428571rem * var(--radius-scale, 1));
   font-size: 1rem;
 }
 
 .ui.secondary.item.menu:is(.two, .three, .four, .five, .six, .seven, .eight, .nine, .ten, .eleven, .twelve):not(.pointing):not(.vertical):not(.inverted):not(.text).large > .item {
   min-height: 2.42857143rem;
-  border-radius: 0.5rem;
+  border-radius: calc(0.5rem * var(--radius-scale, 1));
   /* 13,5px en auth.css, pero la escala unificada lo deja en Etiqueta (13px) */
   font-size: 0.92857143rem;
 }
@@ -70378,7 +70384,7 @@ Floated Menu / Item
   }
 }
 /*!
- * # Fomantic-UI 3.0.0 - Message
+ * # Fomantic-UI 3.1.1 - Message
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -70400,7 +70406,7 @@ Floated Menu / Item
   line-height: 1.42857143em;
   color: var(--theme-text);
   transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px var(--theme-border) inset, 0 0 0 0 transparent;
 }
 
@@ -70620,7 +70626,7 @@ Floated Menu / Item
 
 .ui.attached.message {
   margin-bottom: -1px;
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
   box-shadow: 0 0 0 1px var(--theme-border) inset;
   margin-left: -1px;
   margin-right: -1px;
@@ -70633,7 +70639,7 @@ Floated Menu / Item
 
 .ui.bottom.attached.message {
   margin-top: -1px;
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px var(--theme-border) inset, var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
 
@@ -71558,7 +71564,7 @@ Floated Menu / Item
   box-shadow: none;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Table
+ * # Fomantic-UI 3.1.1 - Table
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -71582,7 +71588,7 @@ Floated Menu / Item
   margin: 1em 0;
   border: 1px solid var(--theme-border);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   text-align: left;
   vertical-align: middle;
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
@@ -71647,15 +71653,15 @@ Floated Menu / Item
 }
 
 .ui.table > thead > tr:first-child > th:first-child {
-  border-radius: var(--r-lg, 12px) 0 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0 0;
 }
 
 .ui.table > thead > tr:first-child > th:last-child {
-  border-radius: 0 var(--r-lg, 12px) 0 0;
+  border-radius: 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.table > thead > tr:first-child > th:only-child {
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 /* Footer */
@@ -71685,28 +71691,28 @@ Floated Menu / Item
 
 .ui.table > tfoot > tr:last-child > th:first-child,
 .ui.table > tfoot > tr:last-child > td:first-child {
-  border-radius: 0 0 0 var(--r-lg, 12px);
+  border-radius: 0 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.table > tfoot > tr:last-child > th:last-child,
 .ui.table > tfoot > tr:last-child > td:last-child {
-  border-radius: 0 0 var(--r-lg, 12px) 0;
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0;
 }
 
 .ui.table > tfoot > tr:last-child > th:only-child,
 .ui.table > tfoot > tr:last-child > td:only-child {
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* Fork: sin pie, las celdas de esquina de la última fila siguen el radio de la tabla: el marcador (`marked`), la fila
    activa o una celda de color pintaban la esquina recta sobre la curva */
 
 .ui.table:not(.attached):not(.very.basic) > tbody:last-child > tr:last-child > :first-child {
-  border-bottom-left-radius: var(--r-lg, 12px);
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.table:not(.attached):not(.very.basic) > tbody:last-child > tr:last-child > :last-child {
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* Table Row */
@@ -72348,13 +72354,13 @@ Floated Menu / Item
 .ui.scrolling.table > thead {
   background: light-dark(#fafbfc, #161920);
   color: light-dark(#fafbfc, #161920);
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.scrolling.table > tfoot {
   background: light-dark(#fafbfc, #161920);
   color: light-dark(#fafbfc, #161920);
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.inverted.scrolling.table > thead {
@@ -72370,7 +72376,7 @@ Floated Menu / Item
 .ui.scrolling.table > thead::-webkit-scrollbar-track,
 .ui.scrolling.table > tfoot::-webkit-scrollbar-track {
   background: inherit;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 @supports (-moz-appearance: none) {
@@ -73256,7 +73262,7 @@ Floated Menu / Item
   margin-bottom: 0;
   top: 0;
   margin-top: 1em;
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.table[class*="top attached"]:first-child {
@@ -73271,7 +73277,7 @@ Floated Menu / Item
   top: 0;
   margin-bottom: 1em;
   box-shadow: none;
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui[class*="bottom attached"].table:last-child {
@@ -77148,7 +77154,7 @@ Floated Menu / Item
   color: var(--_color-black-light, #4b5363);
 }
 /*!
- * # Fomantic-UI 3.0.0 - Ad
+ * # Fomantic-UI 3.1.1 - Ad
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -77440,7 +77446,7 @@ Floated Menu / Item
    el overflow: hidden de Fomantic */
 
 .ui.ad {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Marcador: borde discontinuo de 1px line-strong (.pp-sponsor) e interlineado de Pequeño */
@@ -77453,7 +77459,7 @@ Floated Menu / Item
   line-height: 1.33333333;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Card
+ * # Fomantic-UI 3.1.1 - Card
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -77481,7 +77487,7 @@ Floated Menu / Item
   background: var(--theme-surface);
   padding: 0;
   border: none;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3))), 0 0 0 1px var(--theme-border);
   transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
   z-index: "";
@@ -77545,18 +77551,18 @@ Floated Menu / Item
 
 .ui.cards > .card > :first-child,
 .ui.card > :first-child {
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0 !important;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0 !important;
   border-top: none !important;
 }
 
 .ui.cards > .card > :last-child,
 .ui.card > :last-child {
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px) !important;
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) !important;
 }
 
 .ui.cards > .card > :only-child,
 .ui.card > :only-child {
-  border-radius: var(--r-lg, 12px) !important;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) !important;
 }
 
 /* --------------
@@ -77766,7 +77772,7 @@ Floated Menu / Item
 .ui.card .avatar img {
   width: 2em;
   height: 2em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* --------------
@@ -78027,7 +78033,7 @@ Floated Menu / Item
   background: color-mix(in srgb, var(--theme-surface) 80%, transparent);
   width: 100%;
   height: 100%;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   z-index: 100;
 }
 
@@ -78041,7 +78047,7 @@ Floated Menu / Item
   height: 3em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
   visibility: visible;
   z-index: 101;
@@ -78065,7 +78071,7 @@ Floated Menu / Item
 
 .ui.horizontal.cards > .card > .image,
 .ui.card.horizontal > .image {
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
   width: 14.28571429rem;
 }
 
@@ -78078,12 +78084,12 @@ Floated Menu / Item
   align-items: center;
   display: flex;
   width: 100%;
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.horizontal.cards > .card > .image:last-child > img,
 .ui.card.horizontal > .image:last-child > img {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 .ui.horizontal.cards > .card > .content,
@@ -80661,7 +80667,7 @@ a.ui.basic.inverted.black.card:hover,
   .ui.stackable.horizontal.cards > .card > .image {
     width: 100%;
     max-width: none;
-    border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+    border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
   }
 
   .ui.stackable.horizontal.cards > .card > .image > img {
@@ -81071,7 +81077,7 @@ a.inverted.ui.card:hover,
   .ui.horizontal.cards > .card > .image,
   .ui.horizontal.card > .image {
     width: auto;
-    border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0 !important;
+    border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0 !important;
   }
 
   .ui.horizontal.cards > .card > .checkered.image,
@@ -81330,7 +81336,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   align-self: flex-start;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Comment
+ * # Fomantic-UI 3.1.1 - Comment
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -81418,7 +81424,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   margin: 0 auto;
   width: 100%;
   height: 100%;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* --------------
@@ -81659,7 +81665,7 @@ a.ui.link.card > .content > i.right.floated.icon {
 .ui.comments .comment > .avatar:not(:has(img)) {
   display: grid;
   place-items: center;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   background: var(--accent-100);
   box-shadow: inset 0 0 0 1px var(--accent-200);
   color: var(--accent-700);
@@ -81676,7 +81682,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   object-fit: cover;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Feed
+ * # Fomantic-UI 3.1.1 - Feed
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -81753,7 +81759,7 @@ a.ui.link.card > .content > i.right.floated.icon {
 .ui.feed > .event > .label img {
   width: 100%;
   height: auto;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 .ui.feed > .event > .label > .text {
@@ -81839,7 +81845,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   width: auto;
   height: 10em;
   margin: -0.25em 0.25em 0 0;
-  border-radius: 0.25em;
+  border-radius: calc(0.25em * var(--radius-scale, 1));
   vertical-align: middle;
 }
 
@@ -82031,7 +82037,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   background: light-dark(#eef1f5, #262b36);
   /* Fork: texto según el relleno (D36): con el blanco fijo, las iniciales daban 1,92:1 sobre el gris de tinker y lumen */
   color: color(from light-dark(#eef1f5, #262b36) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
-  border-radius: 50%;
+  border-radius: calc(50% * var(--radius-scale, 1));
   padding-top: 0.6em;
   position: relative;
   display: block;
@@ -82880,7 +82886,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   place-items: center;
   width: 2.28571429rem;
   height: 2.28571429rem;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   background: var(--accent-100);
   box-shadow: inset 0 0 0 1px var(--accent-200);
   color: var(--accent-700);
@@ -82923,7 +82929,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   min-width: 2.28571429rem;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Item
+ * # Fomantic-UI 3.1.1 - Item
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -83014,7 +83020,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   border: none;
 }
 
@@ -83096,7 +83102,7 @@ a.ui.link.card > .content > i.right.floated.icon {
 .ui.items > .item .avatar img {
   width: "";
   height: "";
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* --------------
@@ -83549,7 +83555,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   line-height: 1.5;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Statistic
+ * # Fomantic-UI 3.1.1 - Statistic
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -84353,7 +84359,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   align-self: stretch;
   width: 4px;
   margin: 0.18em 0;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--radius-scale, 1));
   background: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
 }
 
@@ -84403,7 +84409,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   letter-spacing: -0.02em;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Accordion
+ * # Fomantic-UI 3.1.1 - Accordion
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -84530,7 +84536,7 @@ a.ui.link.card > .content > i.right.floated.icon {
 
 .ui.styled.accordion,
 .ui.styled.accordion .accordion {
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   box-shadow: 0 0 0 1px var(--theme-border);
 }
@@ -84846,7 +84852,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   gap: 0.85714286rem;
   margin: 0.28571429rem 0;
   padding: 0.71428571rem 0.57142857rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   font-weight: 600;
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -84886,7 +84892,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   padding: 0;
   line-height: 1;
   font-size: 1rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Texto que ocupa el hueco; contador a su tamaño; la flecha al final, hacia abajo cerrado y
@@ -84931,7 +84937,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   align-items: center;
   min-height: 2.57142857rem;
   padding: 0 0.71428571rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -84997,7 +85003,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   gap: 0.85714286rem;
   margin: 0.28571429rem 0;
   padding: 0.71428571rem 0.57142857rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   color: var(--theme-text);
   font-weight: 600;
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -85045,7 +85051,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   line-height: 1;
   font-size: 1rem;
   background: light-dark(#f5f7fa, #20242d);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px var(--theme-border) inset;
   color: var(--theme-text-muted);
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -85096,7 +85102,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   align-items: center;
   min-height: 2.57142857rem;
   padding: 0 0.71428571rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -85148,7 +85154,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   }
 }
 /*!
- * # Fomantic-UI 3.0.0 - Calendar
+ * # Fomantic-UI 3.1.1 - Calendar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -85560,7 +85566,7 @@ a.ui.link.card > .content > i.right.floated.icon {
 
 .ui.calendar .ui.table tr td,
 .ui.calendar .ui.table tr th .link {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -85699,7 +85705,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   box-sizing: border-box;
   max-width: 85%;
   padding: 0.75em 1em;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: color-mix(in srgb, currentColor 7%, transparent);
   color: var(--theme-text);
   overflow-wrap: anywhere;
@@ -85866,7 +85872,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   /* Nunca más alto que su bloque contenedor (la ventana en una página; el marco, si lo hay) */
   max-height: calc(100% - 2 * 1rem);
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   overflow: hidden;
   transform: translateY(1.5rem);
 }
@@ -85897,7 +85903,7 @@ a.ui.link.card > .content > i.right.floated.icon {
          Chat Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Checkbox
+ * # Fomantic-UI 3.1.1 - Checkbox
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -85976,7 +85982,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   height: 1.14285714rem;
   content: "";
   background: var(--theme-surface);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--radius-scale, 1));
   transition: border 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
   border: 1px solid light-dark(#cfd5de, #5c6577);
 }
@@ -86211,7 +86217,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   transform: none;
   width: 1.14285714rem;
   height: 1.14285714rem;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   top: var(--pcsphp-checkbox-top);
   left: 0;
 }
@@ -86231,7 +86237,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   left: 0;
   width: 1.14285714rem;
   height: 1.14285714rem;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   transform: scale(0.375);
   background-color: var(--theme-surface);
 }
@@ -86321,7 +86327,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   background-color: light-dark(#e3e7ed, #3a4150);
   width: 2.57142857em;
   height: 0.28571429em;
-  border-radius: 0.28571429em;
+  border-radius: calc(0.28571429em * var(--radius-scale, 1));
   transition: background 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -86340,7 +86346,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   top: 0.14285714em;
   left: 0;
   transform: none;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   transition: left 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -86452,7 +86458,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   box-shadow: inset 0 0 0 1px light-dark(rgba(20, 28, 45, 0.04), rgba(255, 255, 255, 0.04));
   width: 2.57142857em;
   height: 1.42857143em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* Handle */
@@ -86469,7 +86475,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   height: 1.14285714em;
   top: 0.14285714em;
   left: 0;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   transition: background 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), left 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -86952,7 +86958,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   margin: 0 -2.42857143rem 0 0.71428571rem;
   padding: 0;
   border: 0;
-  border-radius: var(--r-xs, 4px);
+  border-radius: calc(var(--r-xs, 4px) * var(--radius-scale, 1));
   background: linear-gradient(var(--colorpicker-color, transparent), var(--colorpicker-color, transparent)), repeating-conic-gradient(#c8c8c8 0% 25%, #fff 0% 50%);
   background-size: auto, 10px 10px;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
@@ -87029,7 +87035,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   -ms-scroll-chaining: none;
   overscroll-behavior: contain;
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   background: var(--theme-surface-strong);
   box-shadow: var(--shadow-lg, 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)));
   color: var(--theme-text);
@@ -87079,7 +87085,7 @@ a.ui.link.card > .content > i.right.floated.icon {
 .ui.colorpicker.panel .area {
   position: relative;
   height: 11.42857143rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: linear-gradient(to top, rgb(0 0 0), rgb(0 0 0 / 0)), linear-gradient(to right, rgb(255 255 255), rgb(255 255 255 / 0)), hsl(var(--colorpicker-hue, 0) 100% 50%);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
   cursor: crosshair;
@@ -87104,7 +87110,7 @@ a.ui.link.card > .content > i.right.floated.icon {
 .ui.colorpicker.panel .bar {
   position: relative;
   height: 0.85714286rem;
-  border-radius: 0.85714286rem;
+  border-radius: calc(0.85714286rem * var(--radius-scale, 1));
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
   cursor: pointer;
   touch-action: none;
@@ -87170,7 +87176,7 @@ a.ui.link.card > .content > i.right.floated.icon {
   width: 4rem;
   height: 2.28571429rem;
   overflow: hidden;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
   forced-color-adjust: none;
 }
@@ -87398,7 +87404,7 @@ a.ui.link.card > .content > i.right.floated.icon {
     max-height: 88dvh;
     padding-bottom: calc(0.85714286rem + env(safe-area-inset-bottom));
     border-width: 1px 0 0;
-    border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+    border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
   }
 
   .ui.colorpicker.panel[role="dialog"] .actions > .button {
@@ -87456,7 +87462,7 @@ a.ui.link.card > .content > i.right.floated.icon {
          Colorpicker Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Dimmer
+ * # Fomantic-UI 3.1.1 - Dimmer
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -87931,7 +87937,7 @@ body.dimmable > .dimmer {
   padding: 1.71428571rem;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Dropdown
+ * # Fomantic-UI 3.1.1 - Dropdown
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -87980,7 +87986,7 @@ body.dimmable > .dimmer {
   text-align: left;
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
   z-index: 20;
   will-change: transform, opacity;
@@ -88180,7 +88186,7 @@ body.dimmable > .dimmer {
   left: 100%;
   right: auto;
   margin: 0 -0.5em !important;
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
   z-index: 21 !important;
 }
 
@@ -88302,11 +88308,11 @@ body.dimmable > .dimmer {
 }
 
 .ui.dropdown.button:not(.pointing):not(.floating).active {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.dropdown.button:not(.pointing):not(.floating) > .menu {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /*******************************
@@ -88341,7 +88347,7 @@ select.ui.dropdown {
   color: var(--theme-text);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -88403,7 +88409,7 @@ select.ui.dropdown {
 
 .ui.selection.dropdown:not(.pointing):not(.floating) > .menu {
   border-top-width: 0;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.selection.dropdown .menu::after,
@@ -88615,14 +88621,14 @@ select.ui.dropdown {
 /* Connecting Border */
 
 .ui.active.selection.dropdown:not(.pointing):not(.floating) {
-  border-bottom-left-radius: var(--r-md, 8px) !important;
-  border-bottom-right-radius: var(--r-md, 8px) !important;
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
+  border-bottom-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Empty Connecting Border */
 
 .ui.active.empty.selection.dropdown {
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3))) !important;
 }
 
@@ -89039,7 +89045,7 @@ select.ui.dropdown {
 .ui.inline.dropdown .menu {
   cursor: auto;
   margin-top: 0.21428571em;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /*******************************
@@ -89106,7 +89112,7 @@ select.ui.dropdown {
   margin: -0.64285714em 0 0 -0.64285714em;
   width: 1.28571429em;
   height: 1.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   border: 0.2em solid var(--theme-border);
 }
 
@@ -89121,7 +89127,7 @@ select.ui.dropdown {
   height: 1.28571429em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* Fork: en inverted, pista y arco de la superficie oscura; con la pista clara de la página el
@@ -89474,7 +89480,7 @@ select.ui.dropdown {
 .ui.dropdown .menu .right.menu {
   left: 100% !important;
   right: auto !important;
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Leftward Opening Menu */
@@ -89489,7 +89495,7 @@ select.ui.dropdown {
   left: auto;
   right: 100%;
   margin: 0 -0.5em 0 0 !important;
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 .ui.dropdown .item .left.dropdown.icon,
@@ -89535,17 +89541,17 @@ select.ui.dropdown {
 
 .ui.simple.upward.active.dropdown,
 .ui.simple.upward.dropdown:hover {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Button */
 
 .ui.upward.dropdown.button:not(.pointing):not(.floating).active {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.upward.dropdown.button:not(.pointing):not(.floating) > .menu {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 
 /* Selection */
@@ -89554,7 +89560,7 @@ select.ui.dropdown {
   border-top-width: 1px;
   border-bottom-width: 0;
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.upward.selection.dropdown:hover {
@@ -89564,7 +89570,7 @@ select.ui.dropdown {
 /* Active Upward */
 
 .ui.active.upward.selection.dropdown:not(.pointing):not(.floating) {
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Visible Upward */
@@ -89574,7 +89580,7 @@ select.ui.dropdown {
 }
 
 .ui.upward.selection.dropdown.visible:not(.pointing):not(.floating) {
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Visible Hover Upward */
@@ -89609,7 +89615,7 @@ select.ui.dropdown {
   position: static;
   border: none;
   box-shadow: none !important;
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px) !important;
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
   margin: 0 !important;
   border-top: 1px solid var(--theme-border);
 }
@@ -89865,7 +89871,7 @@ select.ui.dropdown {
   left: 0;
   right: auto;
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3))) !important;
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 .ui:not(.upward).floating.dropdown > .menu {
@@ -89883,7 +89889,7 @@ select.ui.dropdown {
 .ui.pointing.dropdown > .menu {
   top: 100%;
   margin-top: 0.78571429rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.pointing.dropdown > .menu:not(.hidden)::after {
@@ -90070,7 +90076,7 @@ select.ui.dropdown {
   top: auto !important;
   bottom: 100% !important;
   margin: 0 0 0.78571429rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.pointing.upward.dropdown > .menu::after,
@@ -90117,14 +90123,14 @@ select.ui.dropdown {
 
 .ui.floating.dropdown .menu .item:first-child,
 .ui.pointing.dropdown .menu .item:first-child {
-  border-top-left-radius: var(--r-md, 8px);
-  border-top-right-radius: var(--r-md, 8px);
+  border-top-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-top-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.floating.dropdown .menu .item:last-child,
 .ui.pointing.dropdown .menu .item:last-child {
-  border-bottom-left-radius: var(--r-md, 8px);
-  border-bottom-right-radius: var(--r-md, 8px);
+  border-bottom-left-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* --------------------
@@ -90550,7 +90556,7 @@ select.ui.dropdown {
 /* Ítems con radio 6px dentro del padding de 4px del menú */
 
 .ui.dropdown .menu > .item {
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
 }
 
 /* El ítem elegido conserva su tinte de acento al pasar por encima o con el teclado */
@@ -90630,13 +90636,13 @@ select.ui.dropdown {
   background-color: var(--accent-50);
   box-shadow: 0 0 0 1px var(--accent-200) inset;
   color: var(--accent-text);
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   font-weight: 600;
   line-height: 1;
 }
 
 .ui.multiple.dropdown > .label > .delete.icon {
-  border-radius: 0.28571429rem;
+  border-radius: calc(0.28571429rem * var(--radius-scale, 1));
   color: light-dark(#99a1af, #737c8c);
 }
 
@@ -90717,7 +90723,7 @@ select.ui.dropdown {
   font: inherit;
   color: var(--theme-text);
   background-color: var(--theme-surface);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   cursor: pointer;
   transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -90757,7 +90763,7 @@ select.ui.dropdown:focus {
   margin-left: 0.28571429rem;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Embed
+ * # Fomantic-UI 3.1.1 - Embed
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -90925,7 +90931,7 @@ select.ui.dropdown:focus {
   text-shadow: none;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Flyout
+ * # Fomantic-UI 3.1.1 - Flyout
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -91617,7 +91623,7 @@ body.pushable > .pusher {
   padding: 0;
   line-height: 1;
   font-size: 1.14285714rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Banda fija sobre el contenido desplazable (el buscador del panel): una línea debajo */
@@ -91647,7 +91653,7 @@ body.pushable > .pusher {
   display: grid;
   place-items: center;
   text-align: center;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -91706,7 +91712,7 @@ body.pushable > .pusher {
   padding: 0;
   font-size: 1.14285714rem;
   background: var(--accent-50);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px var(--accent-100) inset;
   color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
 }
@@ -91773,7 +91779,7 @@ body.pushable > .pusher {
   border-bottom-color: rgba(255, 255, 255, 0.1);
 }
 /*!
- * # Fomantic-UI 3.0.0 - Modal
+ * # Fomantic-UI 3.1.1 - Modal
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -91796,7 +91802,7 @@ body.pushable > .pusher {
   box-shadow: var(--shadow-modal, 0 24px 60px light-dark(rgba(17, 21, 30, 0.28), rgba(0, 0, 0, 0.6)));
   transform-origin: 50% 25%;
   flex: 0 0 auto;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   -webkit-user-select: text;
   -ms-user-select: text;
   user-select: text;
@@ -91808,13 +91814,13 @@ body.pushable > .pusher {
 .ui.modal > i.icon:first-child + *,
 .ui.modal > .dimmer:first-child + *:not(.close),
 .ui.modal > .dimmer:first-child + i.icon + * {
-  border-top-left-radius: var(--r-lg, 12px);
-  border-top-right-radius: var(--r-lg, 12px);
+  border-top-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-top-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.modal > :last-child {
-  border-bottom-left-radius: var(--r-lg, 12px);
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.modal > .ui.dimmer {
@@ -92706,7 +92712,7 @@ body.pushable > .pusher {
 }
 
 .ui.modal > .close {
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   text-align: center;
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -92749,7 +92755,7 @@ body.pushable > .pusher {
   padding-right: calc(1.14285714rem + 2rem);
 }
 /*!
- * # Fomantic-UI 3.0.0 - Nag
+ * # Fomantic-UI 3.1.1 - Nag
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -93462,7 +93468,7 @@ a.ui.nag {
   height: 1.71428571rem;
   line-height: 1.71428571;
   text-align: center;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   color: light-dark(#99a1af, #737c8c);
   translate: none;
   /* ya mide 24px: el desplazamiento de core para centrar la caja crecida no hace falta */
@@ -93510,7 +93516,7 @@ a.ui.nag {
   width: 2.75em;
   height: 3.25em;
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   color: var(--theme-text);
   font-size: 1.375em;
@@ -93533,7 +93539,7 @@ a.ui.nag {
   /* !important: el estado de error del form (.field.error input) pinta fondo y borde con más especificidad y
        taparía las casillas con un recuadro único */
   border: none !important;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: transparent !important;
   box-shadow: none !important;
   /* Sin el cristal de un tema (glass-ios desenfoca lo que hay detrás del campo: las casillas) */
@@ -93651,7 +93657,7 @@ a.ui.nag {
          Pin Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Popup
+ * # Fomantic-UI 3.1.1 - Popup
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -93680,7 +93686,7 @@ a.ui.nag {
   font-weight: 400;
   font-style: 400;
   color: var(--theme-text);
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-lg, 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)));
 }
 
@@ -93754,7 +93760,7 @@ a.ui.nag {
   font-weight: 600;
   font-style: 400;
   color: var(--theme-text);
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   box-shadow: 0 2px 6px light-dark(rgba(20, 28, 45, 0.12), rgba(0, 0, 0, 0.4));
   z-index: 35;
 }
@@ -94351,7 +94357,7 @@ a.ui.nag {
   height: 2em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
   visibility: visible;
   z-index: 101;
@@ -95370,7 +95376,7 @@ span[data-tooltip] {
   }
 }
 /*!
- * # Fomantic-UI 3.0.0 - Progress
+ * # Fomantic-UI 3.1.1 - Progress
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -95392,7 +95398,7 @@ span[data-tooltip] {
   box-shadow: none;
   background: light-dark(#eef1f5, #262b36);
   padding: 0;
-  border-radius: var(--r-full, 999px);
+  border-radius: calc(var(--r-full, 999px) * var(--radius-scale, 1));
 }
 
 .ui.basic.progress {
@@ -95421,7 +95427,7 @@ span[data-tooltip] {
   position: relative;
   width: 0;
   background: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
-  border-radius: var(--r-full, 999px);
+  border-radius: calc(var(--r-full, 999px) * var(--radius-scale, 1));
   transition: width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
   overflow: hidden;
 }
@@ -95733,7 +95739,7 @@ span[data-tooltip] {
   right: 0;
   bottom: 0;
   background: #fff;
-  border-radius: var(--r-full, 999px);
+  border-radius: calc(var(--r-full, 999px) * var(--radius-scale, 1));
   animation: progress-active 2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
   transform-origin: left;
 }
@@ -96510,7 +96516,7 @@ span[data-tooltip] {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-radius: var(--r-full, 999px);
+  border-radius: calc(var(--r-full, 999px) * var(--radius-scale, 1));
   animation: progress-pulsating 2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
   transform-origin: center;
   width: 100%;
@@ -97089,7 +97095,7 @@ span[data-tooltip] {
   text-shadow: 0 0 0.14285714rem rgba(0, 0, 0, 0.7), 0 0 0.28571429rem rgba(0, 0, 0, 0.5);
 }
 /*!
- * # Fomantic-UI 3.0.0 - Slider
+ * # Fomantic-UI 3.1.1 - Slider
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -97132,7 +97138,7 @@ span[data-tooltip] {
 
 .ui.slider .inner .track {
   position: absolute;
-  border-radius: var(--r-full, 999px);
+  border-radius: calc(var(--r-full, 999px) * var(--radius-scale, 1));
   background-color: var(--theme-border);
 }
 
@@ -97145,7 +97151,7 @@ span[data-tooltip] {
 
 .ui.slider .inner .track-fill {
   position: absolute;
-  border-radius: var(--r-full, 999px);
+  border-radius: calc(var(--r-full, 999px) * var(--radius-scale, 1));
   background-color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
 }
 
@@ -97162,7 +97168,7 @@ span[data-tooltip] {
   height: 1.28571429em;
   width: 1.28571429em;
   background: var(--theme-surface);
-  border-radius: 100%;
+  border-radius: calc(100% * var(--radius-scale, 1));
   box-shadow: 0 1px 3px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 0 0 2px var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) inset;
   transition: background 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -98582,7 +98588,7 @@ span[data-tooltip] {
   height: calc(1.28571429em + 1.6em);
 }
 /*!
- * # Fomantic-UI 3.0.0 - Rating
+ * # Fomantic-UI 3.1.1 - Rating
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -99155,7 +99161,7 @@ span[data-tooltip] {
   background-origin: content-box;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Search
+ * # Fomantic-UI 3.1.1 - Search
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -99191,7 +99197,7 @@ span[data-tooltip] {
 }
 
 .ui.search .prompt {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* --------------
@@ -99218,18 +99224,18 @@ span[data-tooltip] {
   background: var(--theme-surface);
   margin-top: 0.57142857rem;
   width: 31.42857143rem;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-lg, 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)));
   border: 1px solid var(--theme-border);
   z-index: 998;
 }
 
 .ui.search > .results > :first-child {
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.search > .results > :last-child {
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* --------------
@@ -99259,7 +99265,7 @@ span[data-tooltip] {
   background: none;
   width: 5em;
   height: 3em;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
 }
 
 .ui.search > .results .result .image img {
@@ -99328,7 +99334,7 @@ span[data-tooltip] {
   height: 28px;
   background: light-dark(#f5f7fa, #20242d);
   border: 1px solid var(--theme-border);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--radius-scale, 1));
   color: var(--theme-text-muted);
 }
 
@@ -99364,7 +99370,7 @@ span[data-tooltip] {
   caption-side: bottom;
   border: 1px solid var(--theme-border);
   border-top: none;
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.search > .results > .footer > * {
@@ -99388,7 +99394,7 @@ span[data-tooltip] {
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
   border-bottom-width: 2px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--radius-scale, 1));
 }
 
 /* View All Results */
@@ -99429,7 +99435,7 @@ span[data-tooltip] {
   margin: -0.64285714em 0 0 -0.64285714em;
   width: 1.28571429em;
   height: 1.28571429em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   border: 0.2em solid var(--theme-border);
 }
 
@@ -99443,7 +99449,7 @@ span[data-tooltip] {
   height: 1.28571429em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
 }
 
@@ -99586,11 +99592,11 @@ span[data-tooltip] {
 /* First / Last */
 
 .ui.category.search > .results .category:first-child .name + .result {
-  border-radius: 0 var(--r-lg, 12px) 0 0;
+  border-radius: 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 .ui.category.search > .results .category:last-child .result:last-child {
-  border-radius: 0 0 var(--r-lg, 12px) 0;
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0;
 }
 
 /* Category Result Name */
@@ -99866,7 +99872,7 @@ span[data-tooltip] {
 .ui.search:not(.category) > .results .result,
 .ui.search:not(.category) > .results > .result:first-child,
 .ui.search:not(.category) > .results > .result:last-child {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Coincidencias sin fondo, en --accent-600 y 600 (el default solo las pinta con la variación
@@ -99890,7 +99896,7 @@ span[data-tooltip] {
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
 }
 /*!
- * # Fomantic-UI 3.0.0 - Shape
+ * # Fomantic-UI 3.1.1 - Shape
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -100035,7 +100041,7 @@ span[data-tooltip] {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Sidebar
+ * # Fomantic-UI 3.1.1 - Sidebar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -100835,7 +100841,7 @@ body.pushable > .pusher {
   padding: 0;
   border: 1px solid var(--theme-border);
   border-left: none;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
   background: var(--theme-surface);
   box-shadow: 2px 1px 3px -1px light-dark(rgba(20, 28, 45, 0.07), rgba(0, 0, 0, 0.4));
   color: light-dark(#99a1af, #737c8c);
@@ -100923,7 +100929,7 @@ body.pushable > .pusher {
   min-height: 2.57142857rem;
   margin: 0 0 0.14285714rem;
   padding: 0 0.71428571rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 .ui.shell > .navigation > .ui.menu .item > .content .item {
@@ -101075,7 +101081,7 @@ body.pushable > .pusher {
   width: 40px;
   height: 40px;
   border: 1px solid var(--theme-border);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--radius-scale, 1));
   background: var(--logo-surface, var(--theme-surface));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
@@ -101240,7 +101246,7 @@ body.pushable > .pusher {
   min-width: 0;
   max-width: 240px;
   padding: 0.28571429rem 0.57142857rem 0.28571429rem 0.28571429rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   cursor: pointer;
 }
 
@@ -101307,7 +101313,7 @@ body.pushable > .pusher {
   box-sizing: border-box;
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--radius-scale, 1));
   color: var(--theme-text-muted);
   font-family: inherit;
   font-size: 0.78571429rem;
@@ -101495,7 +101501,7 @@ body.pushable > .pusher {
     margin: 0;
     padding: 0.42857143rem;
     border: 1px solid var(--theme-border);
-    border-radius: var(--r-lg, 12px);
+    border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
     background: var(--theme-surface);
     box-shadow: var(--shadow-lg, 0 24px 48px -12px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 8px 16px -8px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)));
     opacity: 0;
@@ -102005,7 +102011,7 @@ body.pushable > .pusher {
 .ui.slideshow > .viewport {
   position: relative;
   overflow: hidden;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   box-shadow: 0 0 0 1px var(--theme-border), var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
@@ -102113,7 +102119,7 @@ body.pushable > .pusher {
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 50%;
+  border-radius: calc(50% * var(--radius-scale, 1));
   background: color-mix(in srgb, #fff 85%, transparent);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   color: #1f2430;
@@ -102197,7 +102203,7 @@ body.pushable > .pusher {
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   background: rgba(255, 255, 255, 0.6);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
   cursor: pointer;
@@ -102670,7 +102676,7 @@ body.pushable > .pusher {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Sticky
+ * # Fomantic-UI 3.1.1 - Sticky
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -102735,7 +102741,7 @@ body.pushable > .pusher {
          Theme Overrides
 *******************************/
 /*!
- * # Fomantic-UI 3.0.0 - Tab
+ * # Fomantic-UI 3.1.1 - Tab
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -102790,7 +102796,7 @@ body.pushable > .pusher {
   margin: -1.5em 0 0 -1.5em;
   width: 3em;
   height: 3em;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   border: 0.2em solid var(--theme-border);
 }
 
@@ -102805,7 +102811,7 @@ body.pushable > .pusher {
   height: 3em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
 }
 
@@ -102824,7 +102830,7 @@ body.pushable > .pusher {
   padding-top: 1.14285714rem;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Toast
+ * # Fomantic-UI 3.1.1 - Toast
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -102960,7 +102966,7 @@ body.pushable > .pusher {
 .ui.toast-container .toast-box {
   margin-bottom: 0.71428571rem;
   /* Fork: el radio del toast, no el global (las acciones adjuntas ya usaban @toastBorderRadius) */
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   cursor: default;
   /* Fork: sin `will-change` permanente: crea una capa que anula el `backdrop-filter` del toast
            (los temas de cristal se veían nítidos por detrás) */
@@ -103239,8 +103245,8 @@ body.pushable > .pusher {
 }
 
 .ui.vertical.attached:not(.left).actions {
-  border-top-right-radius: var(--r-lg, 12px);
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-top-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.attached:not(.left).actions .button:first-child,
@@ -103251,7 +103257,7 @@ body.pushable > .pusher {
 
 .ui.vertical.attached:not(.left).message {
   border-top-right-radius: 0;
-  border-bottom-left-radius: var(--r-lg, 12px);
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.attached.left.card > .image > img {
@@ -103270,8 +103276,8 @@ body.pushable > .pusher {
 }
 
 .ui.vertical.attached.left.actions {
-  border-top-left-radius: var(--r-lg, 12px);
-  border-bottom-left-radius: var(--r-lg, 12px);
+  border-top-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.vertical.attached.left.actions .button:first-child,
@@ -103281,34 +103287,34 @@ body.pushable > .pusher {
 }
 
 .ui.vertical.attached.left.message.message.message {
-  border-top-right-radius: var(--r-lg, 12px);
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-top-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.attached:not(.vertical):not(.top).actions {
-  border-bottom-left-radius: var(--r-lg, 12px);
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.attached:not(.vertical):not(.top).actions .button:first-child {
-  border-bottom-left-radius: var(--r-lg, 12px);
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.attached:not(.vertical):not(.top).actions .button:last-child {
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.attached:not(.vertical).top.actions {
-  border-top-left-radius: var(--r-lg, 12px);
-  border-top-right-radius: var(--r-lg, 12px);
+  border-top-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-top-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.attached:not(.vertical).top.actions .button:first-child {
-  border-top-left-radius: var(--r-lg, 12px);
+  border-top-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.attached:not(.vertical).top.actions .button:last-child {
-  border-top-right-radius: var(--r-lg, 12px);
+  border-top-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /*******************************
@@ -103318,7 +103324,7 @@ body.pushable > .pusher {
 .ui.toast {
   display: none;
   /* Fork: radio del toast, no el global */
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   padding: 0.85714286rem 3.14285714rem 0.85714286rem 0.85714286rem;
   margin: 0 -1px -0.01em;
   color: var(--theme-text);
@@ -103476,8 +103482,8 @@ body.pushable > .pusher {
 
 .ui.toast.ui.ui.ui.image > .ui.image {
   /* Fork: la imagen sigue el radio del toast */
-  border-top-left-radius: var(--r-lg, 12px);
-  border-bottom-left-radius: var(--r-lg, 12px);
+  border-top-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.toast.ui.ui.ui.image > .ui.image.mini {
@@ -103864,7 +103870,7 @@ body.pushable > .pusher {
 
 .ui.toast-container .toast-box,
 .ui.toast {
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 .ui.toast-container .toast-box {
@@ -103933,7 +103939,7 @@ body.pushable > .pusher {
   margin: 0;
   line-height: 2;
   text-align: center;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background-color: var(--theme-fill);
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
 }
@@ -104003,7 +104009,7 @@ body.pushable > .pusher {
   font-size: 1rem;
   line-height: 1.71428571;
   text-align: center;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   color: light-dark(#99a1af, #737c8c);
   transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -104047,7 +104053,7 @@ body.pushable > .pusher {
   background: transparent;
 }
 /*!
- * # Fomantic-UI 3.0.0 - Transition
+ * # Fomantic-UI 3.1.1 - Transition
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

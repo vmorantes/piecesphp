@@ -629,8 +629,8 @@ class PublicAreaController extends BaseController
         $api_url = get_config('osTicketAPI');
         $api_key = get_config('osTicketAPIKey');
 
-        OsTicketAPI::setBaseURL($api_url);
-        OsTicketAPI::setBaseAPIKey($api_key);
+        OsTicketAPI::setBaseURL(is_string($api_url) ? $api_url : '');
+        OsTicketAPI::setBaseAPIKey(is_string($api_key) ? $api_key : '');
 
         $view_data = [];
         $currentUser = getLoggedFrameworkUser();

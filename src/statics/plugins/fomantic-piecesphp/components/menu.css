@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Menu
+ * # Fomantic-UI 3.1.1 - Menu
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -25,7 +25,7 @@
   font-weight: 400;
   border: 1px solid var(--theme-border);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   min-height: 2.85714286em;
 }
 .ui.menu::after {
@@ -77,7 +77,7 @@
   transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.menu > .item:first-child {
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Border */
@@ -187,7 +187,7 @@
 /* Menu */
 .ui.menu .dropdown.item .menu {
   min-width: calc(100% - 1px);
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: var(--theme-surface-strong);
   margin: 0 0 0;
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
@@ -236,7 +236,7 @@
 /* Secondary */
 .ui.secondary.menu .dropdown.item > .menu,
 .ui.text.menu .dropdown.item > .menu {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   margin-top: 0.35714286em;
 }
 
@@ -265,7 +265,7 @@
   min-width: max-content;
   margin: 0 0 0 0;
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.vertical.menu .dropdown.item.upward .menu {
   bottom: 0;
@@ -505,10 +505,10 @@ Floated Menu / Item
   border-right: none;
 }
 .ui.vertical.menu > .item:first-child {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.vertical.menu > .item:last-child {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* --- Label --- */
@@ -584,13 +584,13 @@ Floated Menu / Item
   box-shadow: none;
 }
 .ui.vertical.menu > .active.item:first-child {
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.vertical.menu > .active.item:last-child {
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.vertical.menu > .active.item:only-child {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.vertical.menu .active.item .menu .active.item {
   border-left: none;
@@ -642,7 +642,7 @@ Floated Menu / Item
   font-weight: 600;
   margin-bottom: -1px;
   box-shadow: none;
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0 !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 !important;
 }
 .ui.tabular.menu .active.item:hover {
   cursor: default;
@@ -682,7 +682,7 @@ Floated Menu / Item
   color: var(--theme-text);
   border-color: light-dark(#d8dde5, #3a4150);
   margin: -1px 0 0 0;
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px) !important;
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Vertical Tabular (Left) */
@@ -705,7 +705,7 @@ Floated Menu / Item
   color: var(--theme-text);
   border-color: light-dark(#d8dde5, #3a4150);
   margin: 0 -1px 0 0;
-  border-radius: var(--r-md, 8px) 0 0 var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 
 /* Vertical Right Tabular */
@@ -729,7 +729,7 @@ Floated Menu / Item
   color: var(--theme-text);
   border-color: light-dark(#d8dde5, #3a4150);
   margin: 0 0 0 -1px;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0 !important;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 !important;
 }
 
 /* Dropdown */
@@ -760,10 +760,10 @@ Floated Menu / Item
   vertical-align: middle;
 }
 .ui.pagination.menu .item:last-child {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 .ui.compact.menu .item:last-child {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 .ui.pagination.menu:not(.wrapping) .item:last-child::before {
   display: none;
@@ -806,7 +806,7 @@ Floated Menu / Item
   margin: 0 0.35714286em;
   background: none;
   transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* No Divider */
@@ -839,7 +839,7 @@ Floated Menu / Item
   box-shadow: none;
   background: var(--accent-50);
   color: var(--accent-text);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Active Hover */
@@ -892,7 +892,7 @@ Floated Menu / Item
 .ui.secondary.vertical.menu > .item {
   border: none;
   margin: 0 0 0.35714286em;
-  border-radius: var(--r-md, 8px) !important;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) !important;
 }
 .ui.secondary.vertical.menu > .header.item {
   border-radius: 0;
@@ -2117,7 +2117,7 @@ Floated Menu / Item
   display: inline-block;
 }
 .ui.compact.menu:not(.secondary) .item:last-child {
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 .ui.compact.menu .item:last-child::before {
   display: none;
@@ -2413,7 +2413,7 @@ Floated Menu / Item
   margin-bottom: 0;
   top: 0;
   margin-top: 1rem;
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.menu[class*="top attached"]:first-child {
   margin-top: 0;
@@ -2426,7 +2426,7 @@ Floated Menu / Item
   top: 0;
   margin-bottom: 1rem;
   box-shadow: none;
-  border-radius: 0 0 var(--r-md, 8px) var(--r-md, 8px);
+  border-radius: 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui[class*="bottom attached"].menu:last-child {
   margin-bottom: 0;
@@ -2434,10 +2434,10 @@ Floated Menu / Item
 
 /* Attached Menu Item */
 .ui.top.attached.menu > .item:first-child {
-  border-radius: var(--r-md, 8px) 0 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 0;
 }
 .ui.bottom.attached.menu > .item:first-child {
-  border-radius: 0 0 0 var(--r-md, 8px);
+  border-radius: 0 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 
 /* Tabular Attached */
@@ -2767,7 +2767,7 @@ Floated Menu / Item
   height: 3rem;
   margin-bottom: -1px;
   border-bottom-width: 3px;
-  border-radius: var(--r-md, 8px) var(--r-md, 8px) 0 0;
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0;
   line-height: 1.42857143;
   transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -2817,13 +2817,13 @@ Floated Menu / Item
   min-height: 2.28571429rem;
   padding: 0 0.57142857rem;
   border: 1px solid transparent;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   line-height: 1.42857143;
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
 }
 .ui.pagination.menu:not(.secondary):not(.text):not(.inverted) > .item:first-child,
 .ui.pagination.menu:not(.secondary):not(.text):not(.inverted) > .item:last-child {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.pagination.menu:not(.secondary):not(.text):not(.inverted) > .item::before {
   display: none;
@@ -2873,7 +2873,7 @@ Floated Menu / Item
    --accent-50 con --accent-text 600 y el ícono en el acento. */
 .ui.vertical.menu:not(.secondary):not(.text):not(.tabular):not(.inverted):not(.pointing):not(.ui.shell > .navigation > .menu) {
   padding: 0.42857143rem;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.vertical.menu:not(.secondary):not(.text):not(.tabular):not(.inverted):not(.pointing):not(.ui.shell > .navigation > .menu) > .item:not(:has(> .menu)),
 .ui.vertical.menu:not(.secondary):not(.text):not(.tabular):not(.inverted):not(.pointing):not(.ui.shell > .navigation > .menu) .menu > .item {
@@ -2883,7 +2883,7 @@ Floated Menu / Item
   min-height: 2.57142857rem;
   margin: 0 0 0.14285714rem;
   padding: 0 0.71428571rem;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   line-height: 1.42857143;
 }
 .ui.vertical.menu:not(.secondary):not(.text):not(.tabular):not(.inverted):not(.pointing):not(.ui.shell > .navigation > .menu) > .item:not(:has(> .menu)):last-child,
@@ -2996,7 +2996,7 @@ Floated Menu / Item
   min-height: 0;
   padding: 0.14285714rem;
   background: light-dark(#eef1f5, #262b36);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.secondary.item.menu:is(.two, .three, .four, .five, .six, .seven, .eight, .nine, .ten, .eleven, .twelve):not(.pointing):not(.vertical):not(.inverted):not(.text) > .item {
   flex: 1 1 0;
@@ -3004,7 +3004,7 @@ Floated Menu / Item
   min-height: 1.85714286rem;
   padding-top: 0;
   padding-bottom: 0;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   background: transparent;
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
   font-size: 0.85714286em;
@@ -3031,12 +3031,12 @@ Floated Menu / Item
 .ui.secondary.item.menu:is(.two, .three, .four, .five, .six, .seven, .eight, .nine, .ten, .eleven, .twelve):not(.pointing):not(.vertical):not(.inverted):not(.text).large {
   gap: 0.28571429rem;
   padding: 0.28571429rem;
-  border-radius: 0.71428571rem;
+  border-radius: calc(0.71428571rem * var(--radius-scale, 1));
   font-size: 1rem;
 }
 .ui.secondary.item.menu:is(.two, .three, .four, .five, .six, .seven, .eight, .nine, .ten, .eleven, .twelve):not(.pointing):not(.vertical):not(.inverted):not(.text).large > .item {
   min-height: 2.42857143rem;
-  border-radius: 0.5rem;
+  border-radius: calc(0.5rem * var(--radius-scale, 1));
   
 /* 13,5px en auth.css, pero la escala unificada lo deja en Etiqueta (13px) */
   font-size: 0.92857143rem;

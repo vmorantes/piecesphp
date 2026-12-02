@@ -1,6 +1,6 @@
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 3.0.0 - Slideshow
+ * # Fomantic-UI 3.1.1 - Slideshow
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

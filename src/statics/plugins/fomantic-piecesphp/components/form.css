@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Form
+ * # Fomantic-UI 3.1.1 - Form
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -114,7 +114,7 @@
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
   color: var(--theme-text);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -140,7 +140,7 @@
   border: 1px solid light-dark(#d8dde5, #3a4150);
   outline: none;
   color: var(--theme-text);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
   font-size: 1em;
@@ -252,7 +252,7 @@
   align-items: center;
   width: auto;
   margin: 0;
-  border-radius: 0 var(--r-md, 8px) var(--r-md, 8px) 0;
+  border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
 /* --------------------
@@ -264,7 +264,7 @@
   width: 100%;
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   padding: 0.64285714em 0.85714286em;
   color: var(--theme-text);
@@ -456,7 +456,7 @@
 .ui.form input[type="week"]:focus {
   color: var(--theme-text);
   border-color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
@@ -501,7 +501,7 @@
 .ui.form textarea:focus {
   color: var(--theme-text);
   border-color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   box-shadow: 0 0 0 3px var(--accent-ring);
   -webkit-appearance: none;
@@ -1687,7 +1687,7 @@
   z-index: 100;
 }
 .ui.loading.form.segments::before {
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.loading.form::after {
   position: absolute;
@@ -1699,7 +1699,7 @@
   height: 3em;
   animation: loader 0.6s infinite linear;
   border: 0.2em solid #687181;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px transparent;
   visibility: visible;
   z-index: 101;
@@ -2152,7 +2152,7 @@
   margin: 0.57142857rem -1.42857143rem 0;
   padding: 1.14285714rem 1.42857143rem;
   background: light-dark(#fafbfc, #262b36);
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 @media only screen and (max-width: 767.98px) {
   
@@ -2273,7 +2273,7 @@
 .ui.form .field .prompt.label {
   margin-top: 0.57142857rem;
   padding: 0.28571429rem 0.71428571rem;
-  border-radius: var(--r-sm, 6px);
+  border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   font-size: 0.85714286rem;
   line-height: 1.33333333;
   font-weight: 600;

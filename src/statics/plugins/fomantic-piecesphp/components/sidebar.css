@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Sidebar
+ * # Fomantic-UI 3.1.1 - Sidebar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

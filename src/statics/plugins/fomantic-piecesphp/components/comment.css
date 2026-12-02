@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Comment
+ * # Fomantic-UI 3.1.1 - Comment
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -79,7 +79,7 @@
   margin: 0 auto;
   width: 100%;
   height: 100%;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
 }
 
 /* --------------
@@ -292,7 +292,7 @@
 .ui.comments .comment > .avatar:not(:has(img)) {
   display: grid;
   place-items: center;
-  border-radius: 500rem;
+  border-radius: calc(500rem * var(--radius-scale, 1));
   background: var(--accent-100);
   box-shadow: inset 0 0 0 1px var(--accent-200);
   color: var(--accent-700);

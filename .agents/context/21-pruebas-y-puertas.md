@@ -415,6 +415,10 @@ escribe cuando encuentra una fila incompleta no se dispara. El recorrido **subes
 
 ## Una suite o una tarea que no carga (`#318`)
 
+**Cuándo se cargan las suites** (H538, P432 a): `Test::registerRoutes()` incluye `local-tests/` solo si la petición es de
+terminal o la instalación es local. Por HTTP en producción no se incluye nada; `CliActions::register()` ya solo guardaba la
+acción en terminal (`CliActions.php:197-205`). Una suite no define nada que el sitio necesite al servir.
+
 Cada suite de `local-tests/` y cada tarea de `Terminal/Tasks/` se carga con `PiecesPHP\Terminal\LoadFailures::includeFile()`,
 dentro de un `try/catch`. Una que no carga (un error de sintaxis, una excepción al incluirla) **no tumba `bin/cli`**:
 

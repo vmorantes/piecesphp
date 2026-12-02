@@ -168,17 +168,22 @@ final class AIGateway
         }
 
         $provider = get_config('translationAI');
+        //Sin valor, el modelo de fábrica, con la misma regla que AIProviderRegistry::converted().
         $modelOpenAI = get_config('modelOpenAI');
+        $modelOpenAI = is_string($modelOpenAI) && trim($modelOpenAI) !== '' ? $modelOpenAI : self::LEGACY_DEFAULT_MODEL_OPENAI;
         $modelMistral = get_config('modelMistral');
+        $modelMistral = is_string($modelMistral) && trim($modelMistral) !== '' ? $modelMistral : self::LEGACY_DEFAULT_MODEL_MISTRAL;
 
         //Como hasta ahora: la conexión a la base se cierra antes de hablar con el proveedor, para evitar errores de conexión.
         BaseModel::destroyDb(Config::app_db('default')['db'], Config::app_db('default')['host']);
 
         if ($provider == AI_OPENAI) {
-            return new OpenAIHandlerAdapter(get_config('OpenAIApiKey'), '-', $modelOpenAI);
+            $key = get_config('OpenAIApiKey');
+            return new OpenAIHandlerAdapter(is_string($key) ? $key : '', '-', $modelOpenAI);
         }
         if ($provider == AI_MISTRAL) {
-            return new MistralHandlerAdapter(get_config('MistralAIApiKey'), $modelMistral);
+            $key = get_config('MistralAIApiKey');
+            return new MistralHandlerAdapter(is_string($key) ? $key : '', $modelMistral);
         }
         return null;
     }

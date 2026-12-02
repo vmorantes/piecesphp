@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Dropdown
+ * # Fomantic-UI 3.1.1 - Dropdown
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

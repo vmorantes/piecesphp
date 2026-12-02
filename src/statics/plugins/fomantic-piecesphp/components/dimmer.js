@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Dimmer
+ * # Fomantic-UI 3.1.1 - Dimmer
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

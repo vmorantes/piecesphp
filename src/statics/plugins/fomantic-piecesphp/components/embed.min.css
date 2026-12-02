@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Embed
+ * # Fomantic-UI 3.1.1 - Embed
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

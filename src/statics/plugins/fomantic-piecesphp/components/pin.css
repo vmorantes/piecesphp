@@ -35,7 +35,7 @@
   width: 2.75em;
   height: 3.25em;
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   color: var(--theme-text);
   font-size: 1.375em;
@@ -58,7 +58,7 @@
 /* !important: el estado de error del form (.field.error input) pinta fondo y borde con más especificidad y
        taparía las casillas con un recuadro único */
   border: none !important;
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: transparent !important;
   box-shadow: none !important;
   

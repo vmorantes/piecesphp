@@ -497,9 +497,11 @@ panel implementado**, y el tema se compara contra él:
   `git log <etiqueta>..HEAD -- dist-temas/piecesphp` sale vacío siempre y no prueba nada. Antes de traer se comprueba
   `dist-temas/piecesphp/VERSION.json` (versión, `commit` de la etiqueta, `sinCommitear` false), el sha1 de
   `semantic.min.css` que da el agente del tema y `git status --short -- src dist-temas/piecesphp` vacío (lo que cuenta
-  `sin_commitear`, `bin/traer-tema:169`); el resto de su árbol (`examples/`) no importa. `ORIGEN.json` registra el HEAD y
+  `sin_commitear`, `bin/traer-tema:181`); el resto de su árbol (`examples/`) no importa. `ORIGEN.json` registra el HEAD y
   `--check` avisa de que `VERSION.json` es de otro commit (esperado; JIS, `#2784`). La cuenta de archivos de `ORIGEN.json` es
-  la del compilado más el `LICENSE.md` de la raíz del tema (`bin/traer-tema:48`).
+  la del compilado más el `LICENSE.md` de la raíz del tema (`bin/traer-tema:60`), **menos los `*.rtl.*`**: los archivos de
+  derecha a izquierda no se traen (P440 b, 2026-12-01; H571), porque nadie los carga (`import_fomantic_components()` no
+  admite nombres con punto, `AppHelpers.php:2046`) y pesaban unos 16 MB en cada clon (16 196 734 bytes, `du -cb`). Un clon que los necesite, los pide.
 
 ## El sitio público por marcas (ADR 0084, JNB-JNC, 2026-11-20)
 

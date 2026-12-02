@@ -349,7 +349,7 @@ class RecoveryPasswordController extends UsersController
      */
     public function resolveUser(string $username): ?stdClass
     {
-        //Un solo dueño aunque el texto nombre a dos cuentas (la más antigua); compara exacto, el acceso baja antes a minúsculas.
+        //Un solo dueño aunque el texto nombre a dos cuentas: resolveByIdentifier, sin distinguir mayúsculas, la exacta primero.
         $usuario = UserIdentity::resolveByIdentifier($username);
         //El usuario de sistema no recupera nada, y un eliminado tampoco (P380): para quien pide, no existen.
         return $usuario instanceof stdClass && !UsersModel::isSystemUser((int) $usuario->id) && (int) $usuario->status !== UsersModel::STATUS_USER_DELETED ? $usuario : null;

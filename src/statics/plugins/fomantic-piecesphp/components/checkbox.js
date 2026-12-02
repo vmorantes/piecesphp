@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Checkbox
+ * # Fomantic-UI 3.1.1 - Checkbox
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

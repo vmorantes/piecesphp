@@ -21,7 +21,9 @@ consume el framework sin el panel, en [Despliegue, «Consumir el framework sin e
 
 1. El formulario es `users-form-login` (GET `/users/login`) y envía a `users-login-request` (POST, la misma dirección),
    que atiende `UsersController::login()`. Recibe `username` (vale el nombre de usuario o el correo), `password` y, si
-   hace falta, `twoFactor`.
+   hace falta, `twoFactor`. El usuario y el correo **no distinguen mayúsculas** (10.77.0): la cuenta la busca
+   `UserIdentity::resolveByIdentifier()`, que usan también la recuperación de contraseña, el código de un uso y los
+   problemas de acceso.
 2. Si ya hay una sesión válida y no llega `overwriteSession`, responde que ya hay sesión (error `ACTIVE_SESSION`).
 3. Pasa el **freno de intentos** (`OTPRateLimiter`, configurable en `otp_security`): por dirección y por cuenta. La
    respuesta no dice si el usuario existe.

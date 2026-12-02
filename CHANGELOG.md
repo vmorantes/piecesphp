@@ -1,3 +1,55 @@
+# 10.77.0 (02-12-2026)
+
+- **El tema del panel pasa a la 3.1.1** de nuestra copia de Fomantic-UI. Sin cambios visibles: el aspecto es el mismo
+  si tu proyecto no define nada nuevo. Trae dos ajustes en vivo, por variable CSS en `:root`: `--radius-scale` (1, los
+  radios del tema; 0, esquinas rectas; 2, el doble) y una escala de sombras `--shadow-xs`, `--shadow-sm`, `--shadow-md`,
+  `--shadow-lg`, `--shadow-xl` y `--shadow-modal` (las que ya existían conservan nombre y valor). Una sombra se apaga con
+  `0 0 0 0 transparent`, nunca con `none`. Corrige además las traducciones del tema, que podían alterarse entre usos.
+  **Al actualizar**: nada que hacer.
+- **El acceso ya no distingue mayúsculas en el nombre de usuario ni en el correo.** Una cuenta guardada con mayúsculas
+  (de antes de que se guardara todo en minúsculas) ya puede entrar, recuperar su contraseña y resolver un problema de
+  acceso escribiendo su usuario o su correo con cualquier combinación. Las cuentas nuevas y los cambios siguen
+  guardándose en minúsculas; las que ya existen no se reescriben. Si dos cuentas antiguas solo se distinguen por las
+  mayúsculas, gana la que coincide exactamente con lo escrito y, si ninguna coincide, la más antigua, y queda anotado en
+  el registro de errores. Al editar una de esas cuentas antiguas, conserva su nombre o su correo tal como estaba si
+  pasarlo a minúsculas lo haría coincidir con otra cuenta; antes, si otra tenía ese mismo nombre en minúsculas, la
+  antigua no se podía guardar (respondía «Ya existe un usuario con ese nombre de usuario.»). **Al actualizar**: nada
+  que hacer.
+- **El alta por la API completa el perfil aunque el nombre de usuario llegue con mayúsculas.** El alta lo guarda en
+  minúsculas, y el paso siguiente lo buscaba tal como llegó: con «Juan», la cuenta se creaba, pero no se guardaba el
+  teléfono, no se enviaba el correo de bienvenida y la organización creada en esa misma alta se retiraba (queda
+  anotado en el registro de errores: «el usuario no se creó y se retiró la organización…»). **Al actualizar**: revisa
+  las altas por la API con mayúsculas en el nombre de usuario; esas cuentas pueden haberse quedado sin teléfono, sin
+  correo de bienvenida y con su organización retirada. El registro de errores dice qué organizaciones.
+- **Las pruebas ya no se cargan en las peticiones web de producción.** Los archivos de `local-tests/` solo se
+  cargan al usar la terminal (`bin/cli`) o en una instalación local; antes se incluían en cada petición del propio
+  dominio, también en producción, sin ningún efecto útil. `bin/cli gates` y las suites funcionan igual. **Al
+  actualizar**: nada que hacer. Si tu proyecto tiene en esa carpeta código que espera ejecutarse en una petición web,
+  muévelo a su módulo.
+- **`config.php` ya no trae lo que se configura en el panel**, salvo lo que se ve de fábrica (el título, el dueño, la
+  descripción, las palabras clave, los colores y la tipografía): salen las claves de IA y sus modelos, el proveedor de
+  traducción, osTicket, el relleno de Mailjet, la accesibilidad y la marca de ocultar el aviso de la llave. Afecta a la
+  plantilla de los proyectos nuevos; **en un proyecto que ya existe no hace falta nada**: si su `config.php` las
+  conserva, se siguen leyendo, y lo guardado en el panel manda como siempre.
+- **Guardar osTicket en Configuración ya no falla en una instalación nueva**: si la base aún no tenía su opción,
+  la pantalla respondía con un error en lugar de crearla.
+- **Apagar el módulo de Configuración (`APP_CONFIGURATION_MODULE`) solo oculta sus pantallas.** Antes dejaba de aplicar
+  todo lo que se guarda desde ellas: el correo (no salía ninguno), la marca y los logos, la seguridad, el mantenimiento y
+  «cerrar todas las sesiones», que se guardaba sin efecto. Ahora lo guardado se aplica siempre. **Al actualizar**, si tu
+  proyecto lo tenía apagado: lo que haya en la tabla de opciones empieza a aplicarse; revísalo encendiendo un momento
+  las pantallas, o pide que se revise.
+- **El tema ya no trae los archivos para escribir de derecha a izquierda** (`*.rtl.css` y `*.rtl.min.css` de
+  `statics/plugins/fomantic-piecesphp/`): nada los cargaba, y la distribución adelgaza unos 16 MB. Si tu proyecto
+  necesita un idioma así (árabe, hebreo), dilo: se pueden volver a incluir.
+- **La prueba del sembrador ya no falla en un proyecto con Documentos, Formularios o Boletín apagados**: desde la
+  10.76.0 esos módulos no siembran, y la prueba seguía esperando sus sembradores.
+- **Aviso para un proyecto clonado antes de la 10.75.0: `bin/actualizar-framework` no se actualiza solo.** Es una
+  herramienta de la metodología y no viaja en la distribución: un clon la recibe al nacer, desde su etiqueta. Por eso
+  la opción `--directorio` (10.75.0, para un framework en una subcarpeta) no llega a un clon que ya existía.
+  **Al actualizar**: tómala de la etiqueta a la que subes, desde el repositorio de desarrollo de PiecesPHP:
+  `git -C <repositorio de PiecesPHP> show v10.76.0:bin/actualizar-framework > bin/actualizar-framework`, dale permiso
+  de ejecución y commitea el cambio aparte. Un camino automático está en preparación.
+
 # 10.76.0 (01-12-2026)
 
 - **Seguridad: el acceso, la recuperación de contraseña y los códigos de un uso son más firmes.** Recomendamos actualizar

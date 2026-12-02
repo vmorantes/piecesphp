@@ -13,6 +13,9 @@
  * Cambiar o añadir textos sin tocar el fork: FomanticI18n.extend('es', { dropdown: { message: { noResults: 'Nada' } } })
  * mezcla esas claves en el paquete de ese idioma (lo crea si no existe) y, si es el idioma en uso, las aplica ya. Lo extendido
  * manda sobre el paquete del fork aunque este se cargue después, y se conserva al volver a ese idioma con use().
+ * Los textos se aplican como copias: un objeto propio asignado a un ajuste ($.fn.form.settings.prompt = misMensajes) no se
+ * modifica; tras use() o extend() el ajuste apunta a una copia con los textos del paquete encima. Para que tus textos
+ * manden, pásalos con extend() del idioma en uso (o al iniciar el módulo).
  */
 (function ($, window, document) {
     'use strict';
@@ -50,10 +53,23 @@
             }
             // El paquete y, encima, lo extendido para el idioma y para la región (es y después es-co)
             pack = $.extend(true, {}, pack || {}, extensions[base] || {}, base !== lang ? extensions[lang] || {} : {});
+            // Cada ajuste de primer nivel (text, prompt, message…) pasa a ser una copia mezclada, nunca se escribe dentro del
+            // objeto que hubiera: un proyecto que asignó el suyo por referencia ($.fn.form.settings.prompt = misMensajes)
+            // lo conserva intacto (lo encontró PiecesPHP, 2026-12-01)
             $.each(pack, function (module, values) {
-                if ($.fn[module] && $.fn[module].settings) {
-                    $.extend(true, $.fn[module].settings, values);
+                var settings = $.fn[module] && $.fn[module].settings;
+                if (!settings) {
+                    return;
                 }
+                $.each(values, function (key, value) {
+                    if ($.isPlainObject(value)) {
+                        settings[key] = $.extend(true, {}, $.isPlainObject(settings[key]) ? settings[key] : {}, value);
+                    } else if (Array.isArray(value)) {
+                        settings[key] = $.extend(true, [], value);
+                    } else {
+                        settings[key] = value;
+                    }
+                });
             });
             current = lang;
 

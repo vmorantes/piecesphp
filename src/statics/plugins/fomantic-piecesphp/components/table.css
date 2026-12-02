@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Table
+ * # Fomantic-UI 3.1.1 - Table
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -24,7 +24,7 @@
   margin: 1em 0;
   border: 1px solid var(--theme-border);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   text-align: left;
   vertical-align: middle;
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
@@ -82,13 +82,13 @@
   border-left: none;
 }
 .ui.table > thead > tr:first-child > th:first-child {
-  border-radius: var(--r-lg, 12px) 0 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0 0;
 }
 .ui.table > thead > tr:first-child > th:last-child {
-  border-radius: 0 var(--r-lg, 12px) 0 0;
+  border-radius: 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.table > thead > tr:first-child > th:only-child {
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 
 /* Footer */
@@ -114,24 +114,24 @@
 }
 .ui.table > tfoot > tr:last-child > th:first-child,
 .ui.table > tfoot > tr:last-child > td:first-child {
-  border-radius: 0 0 0 var(--r-lg, 12px);
+  border-radius: 0 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.table > tfoot > tr:last-child > th:last-child,
 .ui.table > tfoot > tr:last-child > td:last-child {
-  border-radius: 0 0 var(--r-lg, 12px) 0;
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0;
 }
 .ui.table > tfoot > tr:last-child > th:only-child,
 .ui.table > tfoot > tr:last-child > td:only-child {
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* Fork: sin pie, las celdas de esquina de la última fila siguen el radio de la tabla: el marcador (`marked`), la fila
    activa o una celda de color pintaban la esquina recta sobre la curva */
 .ui.table:not(.attached):not(.very.basic) > tbody:last-child > tr:last-child > :first-child {
-  border-bottom-left-radius: var(--r-lg, 12px);
+  border-bottom-left-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.table:not(.attached):not(.very.basic) > tbody:last-child > tr:last-child > :last-child {
-  border-bottom-right-radius: var(--r-lg, 12px);
+  border-bottom-right-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
 /* Table Row */
@@ -634,12 +634,12 @@
 .ui.scrolling.table > thead {
   background: light-dark(#fafbfc, #161920);
   color: light-dark(#fafbfc, #161920);
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.scrolling.table > tfoot {
   background: light-dark(#fafbfc, #161920);
   color: light-dark(#fafbfc, #161920);
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui.inverted.scrolling.table > thead {
   background: rgba(0, 0, 0, 0.06);
@@ -652,7 +652,7 @@
 .ui.scrolling.table > thead::-webkit-scrollbar-track,
 .ui.scrolling.table > tfoot::-webkit-scrollbar-track {
   background: inherit;
-  border-radius: var(--r-lg, 12px);
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 @supports (-moz-appearance: none) {
   .ui.scrolling.table > thead,
@@ -1393,7 +1393,7 @@
   margin-bottom: 0;
   top: 0;
   margin-top: 1em;
-  border-radius: var(--r-lg, 12px) var(--r-lg, 12px) 0 0;
+  border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.table[class*="top attached"]:first-child {
   margin-top: 0;
@@ -1406,7 +1406,7 @@
   top: 0;
   margin-bottom: 1em;
   box-shadow: none;
-  border-radius: 0 0 var(--r-lg, 12px) var(--r-lg, 12px);
+  border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 .ui[class*="bottom attached"].table:last-child {
   margin-bottom: 0;

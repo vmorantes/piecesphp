@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.0.0 - Slider
+ * # Fomantic-UI 3.1.1 - Slider
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -34,7 +34,7 @@
 }
 .ui.slider .inner .track {
   position: absolute;
-  border-radius: var(--r-full, 999px);
+  border-radius: calc(var(--r-full, 999px) * var(--radius-scale, 1));
   background-color: var(--theme-border);
 }
 .ui.slider:not(.vertical) .inner .track {
@@ -45,7 +45,7 @@
 }
 .ui.slider .inner .track-fill {
   position: absolute;
-  border-radius: var(--r-full, 999px);
+  border-radius: calc(var(--r-full, 999px) * var(--radius-scale, 1));
   background-color: var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h)));
 }
 .ui.slider:not(.vertical) .inner .track-fill {
@@ -60,7 +60,7 @@
   height: 1.28571429em;
   width: 1.28571429em;
   background: var(--theme-surface);
-  border-radius: 100%;
+  border-radius: calc(100% * var(--radius-scale, 1));
   box-shadow: 0 1px 3px light-dark(rgba(20, 28, 45, 0.2), rgba(0, 0, 0, 0.55)), 0 0 0 2px var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) inset;
   transition: background 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }

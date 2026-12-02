@@ -104,7 +104,7 @@
   appearance: none;
   padding: 0.64285714em 2.2em 0.64285714em 0.85714286em;
   border: 1px solid var(--theme-border);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background-color: var(--theme-surface);
   background-image: linear-gradient(45deg, transparent 50%, var(--theme-text-muted) 50%), linear-gradient(135deg, var(--theme-text-muted) 50%, transparent 50%);
   background-position: right 1.05em center, right 0.77em center;
@@ -729,7 +729,7 @@ table.dataTable td.dt-type-date {
   min-height: 2.57142857rem;
   padding: 0 2.14285714rem 0 0.85714286rem;
   border-color: light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
 .dt-container .dt-length .ui.selection.dropdown > .dropdown.icon {
@@ -748,7 +748,7 @@ table.dataTable td.dt-type-date {
   height: 2.57142857rem;
   padding: 0 2.14285714rem 0 0.85714286rem;
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background-color: var(--theme-surface);
   background-image: linear-gradient(45deg, transparent 50%, var(--theme-text-muted) 50%), linear-gradient(135deg, var(--theme-text-muted) 50%, transparent 50%);
   background-position: right 1.07142857rem center, right 0.78571429rem center;
@@ -782,7 +782,7 @@ table.dataTable td.dt-type-date {
   height: 2.57142857rem;
   padding: 0 0.85714286rem 0 2.42857143rem;
   border: 1px solid light-dark(#d8dde5, #3a4150);
-  border-radius: var(--r-md, 8px);
+  border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   background: var(--theme-surface);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   color: var(--theme-text);

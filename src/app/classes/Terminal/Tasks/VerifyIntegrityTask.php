@@ -9294,7 +9294,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
                     continue;
                 }
                 //En las suites vale dentro de una función o un cierre. A nivel de archivo correría al incluirse la carpeta,
-                //también en una petición web (Test::registerRoutes), y apagaría el módulo de verdad.
+                //también en una petición web local (Test::registerRoutes), y apagaría el módulo de verdad.
                 if (str_starts_with((string) $relative, 'app/core/system-controllers/local-tests/')) {
                     if (self::testingSwitchInsideFunction($tokens, $i)) {
                         $inSuites++;
