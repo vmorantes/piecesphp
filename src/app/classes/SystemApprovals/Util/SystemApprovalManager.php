@@ -64,6 +64,7 @@ class SystemApprovalManager
                             $contentTypeName = $class::getContentType($payload);
                             $referenceTable = $class::getReferenceTable();
                             $referenceColumn = $class::getReferenceColumn();
+                            /** @var SystemApprovalsMapper|null $approvalElement */
                             $approvalElement = SystemApprovalsMapper::getByMultipleCriteries([
                                 [
                                     'column' => 'referenceTable',

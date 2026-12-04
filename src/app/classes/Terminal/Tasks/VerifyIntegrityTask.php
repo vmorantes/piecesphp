@@ -275,6 +275,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         72 => [self::SHOWCASES_RELATIVE_PATH, '.git'],
         74 => [self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH],
         77 => [self::WRITABLE_INCLUDES_RELATIVE_PATH],
+        78 => [self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH],
     ];
 
     /** Los include con ruta dinámica, revisados a mano con su motivo (comprobación 77, ADR 0094). */
@@ -632,6 +633,13 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //──── 77. Ningún include puede cargar código de una carpeta que escribe la web (ADR 0094) ─
         $writableIncludeFailures = Distribution::applies('77', self::DISTRIBUTION_REQUIREMENTS[77]) ? self::checkWritableIncludes() : [];
 
+        //──── 78. Las marcas del mapa del código nombran lo que existe (ADR 0091) ───────
+        try {
+            $atlasMarkFailures = self::checkAtlasMarks();
+        } catch (\Throwable $e) {
+            $atlasMarkFailures = ['las marcas del mapa del código fallaron al calcular: ' . get_class($e) . ': ' . $e->getMessage()];
+        }
+
         //──── 56. La matriz de permisos y lo declarado dicen lo mismo ───────────────────
         $matrixFailures = Distribution::applies('56', ['files/dev/permissions-matrix.json', 'files/dev/permissions-declared.json', self::PERMISSIONS_MATRIX_EXCEPTIONS_RELATIVE_PATH])
             ? self::checkPermissionsMatrixAgainstDeclared() : [];
@@ -676,7 +684,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
          + count($editorFailures) + count($apiDocFailures) + count($mcpToolFailures) + count($userTypeListFailures) + count($userTypesFileFailures)
          + count($structuredDataFailures) + count($formFieldFailures) + count($scssCensusFailures) + count($showcaseFailures)
          + count($deprecationGateFailures) + count($atlasFailures) + count($testingSwitchFailures)
-         + count($legacyTranslationFailures) + count($writableIncludeFailures);
+         + count($legacyTranslationFailures) + count($writableIncludeFailures) + count($atlasMarkFailures);
 
         foreach ($cloneFailures as $line) {
             echoTerminal("\e[31mLÍNEA BASE DEL CLON:\e[39m {$line}");
@@ -746,6 +754,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         foreach ($writableIncludeFailures as $line) {
             echoTerminal("\e[31mCÓDIGO DESDE CARPETA ESCRIBIBLE:\e[39m {$line}");
+        }
+        foreach ($atlasMarkFailures as $line) {
+            echoTerminal("\e[31mMARCA DEL MAPA:\e[39m {$line}");
         }
         foreach ($looseColorFailures as $line) {
             echoTerminal("\e[31mCOLOR SUELTO:\e[39m {$line}");
@@ -914,7 +925,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
 
         if ($failures === 0) {
-            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
+            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
             if (self::$withoutShell > 0) {
                 echoTerminal("\e[33mSIN PROCESOS:\e[39m " . self::$withoutShell . ' comprobación(es) NO se hicieron, cada una con su línea «' . Shell::NOT_APPLICABLE . '» arriba: el OK solo vale para las demás.');
             }
@@ -7879,6 +7890,327 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
                 echoTerminal("\e[33mAVISO:\e[39m 74 la cobertura sube de {$floor} a {$coverage['located']}: sube la línea base con bin/censo-atlas --guardar en el commit que la sube.");
             }
         }
+        return [...$failures, ...self::checkAtlasSymbols()];
+    }
+
+    /**
+     * 74, R2a (ADR 0091): el índice de símbolos y el grafo de llamadas. El censo token a token cuadra con el índice archivo
+     * a archivo (el 100 %); lo cargado de src/app cuadra con la reflexión (métodos y constantes); las constantes de R1
+     * están en el índice con su línea; los canarios por símbolo dan lo que dan; y, en el repositorio, el porcentaje de
+     * llamadas exactas solo sube (files/dev/atlas-coverage-baseline.json, «callsExactPercent»).
+     *
+     * @return string[]
+     */
+    protected static function checkAtlasSymbols(): array
+    {
+        $failures = [];
+        $store = \PiecesPHP\Core\Atlas\AtlasStore::app();
+        $census = \PiecesPHP\Core\Atlas\AtlasChecks::census($store);
+        $graph = $store->graph();
+        foreach (array_slice($census['mismatches'], 0, 20) as $mismatch) {
+            $failures[] = "el índice de símbolos no cuadra con el censo: {$mismatch}";
+        }
+        if (array_sum($census['census']) === 0) {
+            $failures[] = 'el censo de símbolos no contó nada: sin archivos de src/app, no miró nada';
+        }
+        foreach ($graph->unindexed() as $item) {
+            $failures[] = "sin indexar: {$item['file']}:{$item['line']} ({$item['reason']})";
+        }
+        $reflection = \PiecesPHP\Core\Atlas\AtlasChecks::reflection($graph, basepath('app'));
+        foreach (array_slice($reflection['mismatches'], 0, 20) as $mismatch) {
+            $failures[] = "el índice de símbolos no cuadra con la reflexión: {$mismatch}";
+        }
+        if ($reflection['compared'] === 0) {
+            $failures[] = 'el cotejo con la reflexión no comparó ninguna clase: no miró nada';
+        }
+        foreach (array_slice(\PiecesPHP\Core\Atlas\AtlasChecks::r1Constants($graph), 0, 20) as $mismatch) {
+            $failures[] = "R1 y el índice de símbolos no ven igual una constante: {$mismatch}";
+        }
+        foreach (\PiecesPHP\Core\Atlas\AtlasChecks::canaries($graph, basepath('')) as $canary) {
+            $failures[] = $canary;
+        }
+        $coverage = $graph->coverage();
+        $exact = \PiecesPHP\Core\Atlas\Atlas::exactPercent($coverage['calls']);
+        $groups = [];
+        foreach ($census['census'] as $group => $count) {
+            $groups[] = "{$group} {$census['indexed'][$group]} de {$count}";
+        }
+        $calls = $coverage['calls'];
+        echoTerminal('INFO: 74 índice de símbolos: ' . implode(', ', $groups) . ' (censo token a token, ' . count($census['mismatches']) . ' archivo(s) que no cuadran). Reflexión: '
+            . "{$reflection['compared']} de {$reflection['indexedTypes']} tipos indexados cotejados (los cargados; {$reflection['skippedAnonymous']} anónimas fuera). Llamadas: {$calls['total']}; exactas {$calls['exacta']}, anotadas {$calls['anotada']}, por nombre {$calls['por nombre']}, dinámicas {$calls['dinámica']}, nativas {$calls['nativa']}, externas {$calls['externa']}; "
+            . number_format($exact, 2, ',', '') . ' % exactas o anotadas sobre las resolubles.');
+        if (Distribution::applies('74', self::DISTRIBUTION_REQUIREMENTS[74])) {
+            $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+            $baseline = json_decode((string) @file_get_contents($root . '/' . self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH), true);
+            $floor = is_array($baseline) && (is_float($baseline['callsExactPercent'] ?? null) || is_int($baseline['callsExactPercent'] ?? null)) ? (float) $baseline['callsExactPercent'] : null;
+            if ($floor === null) {
+                $failures[] = self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH . ' no tiene «callsExactPercent»: sin línea base no hay trinquete de llamadas (bin/censo-atlas --guardar)';
+            } elseif ($exact < $floor) {
+                $failures[] = 'el porcentaje de llamadas exactas o anotadas baja de ' . number_format($floor, 2, ',', '') . ' a ' . number_format($exact, 2, ',', '') . ' %: una llamada nueva va por nombre o es dinámica (tipa la variable o el parámetro)';
+            } elseif ($exact > $floor) {
+                echoTerminal("\e[33mAVISO:\e[39m 74 el porcentaje de llamadas exactas sube de {$floor} a {$exact}: sube la línea base con bin/censo-atlas --guardar en el commit que la sube.");
+            }
+        }
+        return [...$failures, ...self::checkAtlasTables()];
+    }
+
+    /**
+     * 74, R3 (ADR 0091): la tabla y las columnas de cada mapper, leídas por tokens, frente a la reflexión de $table y
+     * $fields (falla si no cuadran); la diferencia con databases/piecesphp_structure.sql, solo informada; y, en el
+     * repositorio, las tablas resueltas y el porcentaje de sumideros resueltos solo suben (atlas-coverage-baseline.json).
+     *
+     * @return string[]
+     */
+    protected static function checkAtlasTables(): array
+    {
+        $failures = [];
+        $tables = \PiecesPHP\Core\Atlas\Atlas::tableIndex();
+        $cotejo = \PiecesPHP\Core\Atlas\AtlasChecks::mapperTables($tables);
+        foreach (array_slice($cotejo['mismatches'], 0, 20) as $mismatch) {
+            $failures[] = "el índice de tablas no cuadra con la reflexión: {$mismatch}";
+        }
+        if ($cotejo['compared'] === 0) {
+            $failures[] = 'el cotejo de tablas no comparó ningún mapper: no miró nada';
+        }
+        $resolved = count(array_filter($tables->mappers(), fn(array $mapper): bool => $mapper['table'] !== null));
+        $withoutTable = count($tables->mappers()) - $resolved;
+        $coverage = \PiecesPHP\Core\Atlas\Atlas::writeSinks()->coverage();
+        $sinksPercent = \PiecesPHP\Core\Atlas\Atlas::sinksResolvedPercent($coverage);
+        $diff = $tables->schemaDiff();
+        echoTerminal("INFO: 74 tablas: {$resolved} de " . count($tables->mappers()) . " mappers con tabla; {$cotejo['compared']} cotejados con la reflexión, " . count($cotejo['mismatches']) . ' distintos; ' . count($tables->tables()) . ' tablas (mappers y esquema). Sumideros de escritura: ' . $coverage['total'] . ' (' . implode(', ', array_map(fn(int|string $precision, mixed $count): string => $precision . ' ' . (is_int($count) ? $count : 0), array_keys($coverage['byPrecision']), $coverage['byPrecision'])) . "), sin ver {$coverage['unseen']}; " . number_format($sinksPercent, 2, ',', '') . ' % resueltos.');
+        foreach ($diff as $table => $difference) {
+            echoTerminal("INFO: 74 esquema · {$table}: " . (string) json_encode($difference, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
+        }
+        if (Distribution::applies('74', self::DISTRIBUTION_REQUIREMENTS[74])) {
+            $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+            $baseline = json_decode((string) @file_get_contents($root . '/' . self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH), true);
+            //Tres cifras, cada una por su lado: mappers sin tabla y escrituras sin ver solo bajan; el porcentaje, solo sube.
+            $floors = [];
+            foreach (['mappersWithoutTable', 'sinksUnseen', 'sinksResolvedPercent'] as $key) {
+                $floors[$key] = is_array($baseline) && is_numeric($baseline[$key] ?? null) ? (float) $baseline[$key] : null;
+            }
+            if (in_array(null, $floors, true)) {
+                $failures[] = self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH . ' no tiene «mappersWithoutTable», «sinksUnseen» o «sinksResolvedPercent»: sin línea base no hay trinquete de R3 (bin/censo-atlas --guardar)';
+            } else {
+                if ($withoutTable > $floors['mappersWithoutTable']) {
+                    $failures[] = "los mappers sin tabla resuelta suben de {$floors['mappersWithoutTable']} a {$withoutTable}: uno nuevo no se lee por tokens (ver unresolved de table_uses)";
+                } elseif ($withoutTable < $floors['mappersWithoutTable']) {
+                    echoTerminal("\e[33mAVISO:\e[39m 74 los mappers sin tabla bajan a {$withoutTable}: bin/censo-atlas --guardar en el commit que los baja.");
+                }
+                if ($coverage['unseen'] > $floors['sinksUnseen']) {
+                    $failures[] = "las escrituras sin ver suben de {$floors['sinksUnseen']} a {$coverage['unseen']}: tipa el receptor, resuelve el SQL o anótala con @pcsphp-escribe";
+                } elseif ($coverage['unseen'] < $floors['sinksUnseen']) {
+                    echoTerminal("\e[33mAVISO:\e[39m 74 las escrituras sin ver bajan a {$coverage['unseen']}: bin/censo-atlas --guardar en el commit que las baja.");
+                }
+                if ($sinksPercent < $floors['sinksResolvedPercent']) {
+                    $failures[] = 'los sumideros de escritura resueltos bajan de ' . number_format($floors['sinksResolvedPercent'], 2, ',', '') . ' a ' . number_format($sinksPercent, 2, ',', '') . ' %: una escritura nueva no resuelve su tabla (tipa el receptor o anótala con @pcsphp-escribe)';
+                } elseif ($sinksPercent > $floors['sinksResolvedPercent']) {
+                    echoTerminal("\e[33mAVISO:\e[39m 74 los sumideros resueltos suben a {$sinksPercent} %: bin/censo-atlas --guardar en el commit que los sube.");
+                }
+            }
+        }
+        return [...$failures, ...self::checkAtlasConfig()];
+    }
+
+    /**
+     * 74, R4 (ADR 0091): las opciones que el índice ve declaradas, frente a ConfigOptions::all() con el framework arrancado
+     * (nombre, dueño y forma; falla si no cuadran); las que se leen y nadie declara, informadas; y, en el repositorio, las
+     * lecturas de opción dinámicas sin anotar solo bajan («configDynamicReads» de la línea base del atlas).
+     *
+     * @return string[]
+     */
+    protected static function checkAtlasConfig(): array
+    {
+        $failures = [];
+        $config = \PiecesPHP\Core\Atlas\Atlas::configIndex();
+        $cotejo = \PiecesPHP\Core\Atlas\AtlasChecks::configOptions($config, \PiecesPHP\Core\ConfigHelpers\ConfigOptions::all());
+        foreach (array_slice($cotejo['mismatches'], 0, 20) as $mismatch) {
+            $failures[] = "el índice de opciones no cuadra con ConfigOptions::all(): {$mismatch}";
+        }
+        if ($cotejo['compared'] === 0) {
+            $failures[] = 'el cotejo de opciones no comparó ninguna: sin declaraciones leídas, no miró nada';
+        }
+        $counts = $config->counts();
+        $dynamic = $config->dynamicReads();
+        echoTerminal("INFO: 74 opciones: {$cotejo['compared']} declaradas en el índice, cotejadas con ConfigOptions::all() (" . count(\PiecesPHP\Core\ConfigHelpers\ConfigOptions::all()) . '), ' . count($cotejo['mismatches']) . ' distintas; ' . count($cotejo['notLocated']) . ' del catálogo con nombre calculado, sin sitio por tokens: ' . implode(', ', $cotejo['notLocated'])
+            . '. Lecturas: ' . (string) json_encode($counts['get'] ?? [], \JSON_UNESCAPED_UNICODE) . '; escrituras: ' . (string) json_encode($counts['set'] ?? [], \JSON_UNESCAPED_UNICODE) . "; dinámicas sin anotar {$dynamic}.");
+        echoTerminal('INFO: 74 opciones leídas que nadie declara (' . count($cotejo['undeclaredReads']) . '): ' . implode(', ', $cotejo['undeclaredReads']));
+        echoTerminal('INFO: 74 de esas, sin valor de fábrica ni escritura (' . count($cotejo['orphanReads']) . '): ' . implode(', ', $cotejo['orphanReads']));
+        if (Distribution::applies('74', self::DISTRIBUTION_REQUIREMENTS[74])) {
+            $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+            $baseline = json_decode((string) @file_get_contents($root . '/' . self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH), true);
+            $floor = is_array($baseline) && is_int($baseline['configDynamicReads'] ?? null) ? $baseline['configDynamicReads'] : null;
+            //Una declaración que el índice deja de localizar no la excusan las otras sin ver: la lista se congela.
+            $knownNotLocated = is_array($baseline) && is_array($baseline['configNotLocated'] ?? null) ? array_map('strval', $baseline['configNotLocated']) : null;
+            if ($knownNotLocated === null) {
+                $failures[] = self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH . ' no tiene «configNotLocated»: sin la lista, una declaración que se deje de ver no se nota (bin/censo-atlas --guardar)';
+            } elseif (($lost = array_values(array_diff($cotejo['notLocated'], $knownNotLocated))) !== []) {
+                $failures[] = 'opciones del catálogo que el índice deja de localizar: ' . implode(', ', $lost) . ' (su declaración ya no se lee por tokens; si es a propósito, bin/censo-atlas --guardar)';
+            }
+            if ($floor === null) {
+                $failures[] = self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH . ' no tiene «configDynamicReads»: sin línea base no hay trinquete de R4 (bin/censo-atlas --guardar)';
+            } elseif ($dynamic > $floor) {
+                $failures[] = "las lecturas de opción dinámicas sin anotar suben de {$floor} a {$dynamic}: usa un nombre literal o una constante, o anótala con @pcsphp-opcion";
+            } elseif ($dynamic < $floor) {
+                echoTerminal("\e[33mAVISO:\e[39m 74 las lecturas de opción dinámicas bajan a {$dynamic}: bin/censo-atlas --guardar en el commit que las baja.");
+            }
+        }
+        return [...$failures, ...self::checkAtlasModules()];
+    }
+
+    /**
+     * 74, R4 (ADR 0091): los interruptores de módulo. Canario: PUBLICATIONS_MODULE guarda sus rutas y la tarea programada
+     * de cronjobs.php; y, en el repositorio, las lecturas de un interruptor que no se saben clasificar solo bajan
+     * («moduleUnclassified» de la línea base del atlas).
+     *
+     * @return string[]
+     */
+    protected static function checkAtlasModules(): array
+    {
+        $failures = [];
+        $switches = \PiecesPHP\Core\Atlas\Atlas::moduleSwitches();
+        $modules = $switches->modules();
+        if ($modules === []) {
+            $failures[] = 'el índice de módulos no vio ningún interruptor: no miró nada';
+        }
+        $publications = $modules['PUBLICATIONS_MODULE'] ?? null;
+        if ($publications === null && Distribution::applies('74', self::DISTRIBUTION_REQUIREMENTS[74])) {
+            $failures[] = 'canario: el índice de módulos no ve PUBLICATIONS_MODULE: no mira constants.php';
+        }
+        if ($publications !== null) {
+            $cron = array_filter((array) ($publications['sites'] ?? []), fn(array $site): bool => $site['file'] === 'app/core/extensions/cronjobs.php' && in_array('tarea programada', array_column((array) $site['contents'], 'kind'), true));
+            if ($cron === [] || ($publications['routes'] ?? []) === []) {
+                $failures[] = 'canario: PUBLICATIONS_MODULE tendría que guardar sus rutas y su tarea programada de cronjobs.php: el índice de módulos no mira';
+            }
+        }
+        $unclassified = $switches->unclassifiedCount();
+        $sites = array_sum(array_map(fn(array $module): int => count((array) ($module['sites'] ?? [])), $modules));
+        echoTerminal('INFO: 74 módulos: ' . count($modules) . " interruptores, {$sites} sitios guardados, " . count($switches->subSwitches()) . " subinterruptores; {$unclassified} lecturas sin clasificar.");
+        if (Distribution::applies('74', self::DISTRIBUTION_REQUIREMENTS[74])) {
+            $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+            $baseline = json_decode((string) @file_get_contents($root . '/' . self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH), true);
+            $floor = is_array($baseline) && is_int($baseline['moduleUnclassified'] ?? null) ? $baseline['moduleUnclassified'] : null;
+            if ($floor === null) {
+                $failures[] = self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH . ' no tiene «moduleUnclassified»: sin línea base no hay trinquete de los módulos (bin/censo-atlas --guardar)';
+            } elseif ($unclassified > $floor) {
+                $failures[] = "las lecturas de un interruptor de módulo sin clasificar suben de {$floor} a {$unclassified}: léelo en un if, un ternario o un return temprano, no por una variable";
+            } elseif ($unclassified < $floor) {
+                echoTerminal("\e[33mAVISO:\e[39m 74 las lecturas de un interruptor sin clasificar bajan a {$unclassified}: bin/censo-atlas --guardar en el commit que las baja.");
+            }
+        }
+        return [...$failures, ...self::checkAtlasTexts()];
+    }
+
+    /**
+     * 74, R5 (ADR 0091): los textos. Las traducciones cargadas contra los diccionarios del índice, los canarios de
+     * peticiones y diccionarios (PHP y JS), el escáner del JS («error» falla; «NO APLICA» se dice) y, en el repositorio,
+     * el trinquete de los textos de PHP.
+     *
+     * @return string[]
+     */
+    protected static function checkAtlasTexts(): array
+    {
+        $ratchet = Distribution::applies('74', self::DISTRIBUTION_REQUIREMENTS[74]);
+        $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+        $baseline = $ratchet ? json_decode((string) @file_get_contents($root . '/' . self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH), true) : null;
+        $result = \PiecesPHP\Core\Atlas\Atlas::textChecks($ratchet, $baseline, self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH);
+        foreach ($result['info'] as $line) {
+            echoTerminal('INFO: ' . $line);
+        }
+        return [...$result['failures'], ...self::checkAtlasViews()];
+    }
+
+    /**
+     * 74, R6a (ADR 0091): las vistas. La carpeta global, la clase que declara cada cargador y las constantes de los
+     * prefijos contra lo vivo (reflexión sin instanciar), todo sitio resuelto llega a un archivo, los canarios y, en el
+     * repositorio, el trinquete de las vistas (falla solo si empeora; la mejora la avisa bin/censo-atlas).
+     *
+     * @return string[]
+     */
+    protected static function checkAtlasViews(): array
+    {
+        $ratchet = Distribution::applies('74', self::DISTRIBUTION_REQUIREMENTS[74]);
+        $src = rtrim(str_replace('\\', '/', basepath('')), '/');
+        $baseline = $ratchet ? json_decode((string) @file_get_contents(dirname($src) . '/' . self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH), true) : null;
+        $result = \PiecesPHP\Core\Atlas\AtlasChecks::viewChecks(\PiecesPHP\Core\Atlas\Atlas::views(), \PiecesPHP\Core\Atlas\Atlas::textRequests(), (string) \PiecesPHP\Core\BaseController::getViewDir(), $src, $ratchet, $baseline, self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH);
+        foreach ($result['info'] as $line) {
+            echoTerminal('INFO: ' . $line);
+        }
+        return [...$result['failures'], ...self::checkAtlasEvents()];
+    }
+
+    /**
+     * 74, R6b (ADR 0091): los eventos, la cola y las tareas contra lo registrado al arrancar (leído sin invocar nada), los
+     * activos y las librerías de default_assets contra lo vivo, sus canarios, y en el repositorio su trinquete. Las
+     * variables reservadas de render, solo INFO. El canario vivo solo mira que se resuelva: el cotejo con los mappers de
+     * SystemApprovals lo hace la suite atlas-events (aquí no se incluye ningún archivo).
+     *
+     * @return string[]
+     */
+    protected static function checkAtlasEvents(): array
+    {
+        $ratchet = Distribution::applies('74', self::DISTRIBUTION_REQUIREMENTS[74]);
+        $src = rtrim(str_replace('\\', '/', basepath('')), '/');
+        $baseline = $ratchet ? json_decode((string) @file_get_contents(dirname($src) . '/' . self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH), true) : null;
+        $queueName = class_exists(\PiecesPHP\Core\TestQueueRequest::class) ? \PiecesPHP\Core\TestQueueRequest::QUEUE_NAME : null;
+        $result = \PiecesPHP\Core\Atlas\AtlasChecks::eventAssetChecks(\PiecesPHP\Core\Atlas\Atlas::events(), \PiecesPHP\Core\Atlas\EventIndex::live(), \PiecesPHP\Core\Atlas\Atlas::assets(), get_config('default_assets'), \PiecesPHP\Core\Atlas\Atlas::viewReserved(), $queueName, null, $ratchet, $baseline, self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH);
+        foreach ($result['info'] as $line) {
+            echoTerminal('INFO: ' . $line);
+        }
+        return $result['failures'];
+    }
+
+    /**
+     * 78. Las marcas del mapa del código (ADR 0091, Decisión 4) nombran lo que existe: las de llamada y de roles, un
+     * símbolo del índice; las de ruta, una ruta registrada; las de opción, una opción declarada, leída o escrita; una mal formada o de tipo desconocido falla. En el
+     * repositorio, las llamadas dinámicas sin anotar solo bajan («dynamicUnannotated» de la línea base del atlas); en un
+     * clon, eso no aplica.
+     *
+     * @return string[]
+     */
+    protected static function checkAtlasMarks(): array
+    {
+        $store = \PiecesPHP\Core\Atlas\AtlasStore::app();
+        $graph = $store->graph();
+        $marks = \PiecesPHP\Core\Atlas\AtlasMarks::collect($store);
+        $routes = get_routes();
+        //Las opciones conocidas, sin contar la lectura que la propia marca anota (si no, toda -opcion se daría por buena).
+        $options = array_keys(\PiecesPHP\Core\ConfigHelpers\ConfigOptions::all());
+        foreach (\PiecesPHP\Core\Atlas\Atlas::configIndex()->options() as $name => $option) {
+            $seen = array_filter([...$option['reads'], ...$option['writes'], ...$option['defaults']], fn(array $use): bool => ($use['precision'] ?? null) !== \PiecesPHP\Core\Atlas\ConfigIndex::ANNOTATED);
+            if ($option['declared'] !== null || $seen !== []) {
+                $options[] = $name;
+            }
+        }
+        $result = \PiecesPHP\Core\Atlas\AtlasMarks::check($marks, $graph, is_array($routes) ? array_map('strval', array_keys($routes)) : [], array_map('strval', array_keys(\PiecesPHP\Core\Atlas\Atlas::tableIndex()->tables())), array_map('strval', $options), \PiecesPHP\Core\Atlas\Atlas::events());
+        $failures = $result['failures'];
+        //Una @pcsphp-escribe que no anota ningún sumidero se pudre en silencio (el código de debajo cambió): falla, como una -llama.
+        $failures = array_merge($failures, \PiecesPHP\Core\Atlas\AtlasMarks::unappliedWrites(\PiecesPHP\Core\Atlas\Atlas::writeSinks()->marks()));
+        //Una @pcsphp-texto que nombra un grupo o una clave que no existe, o que no anota ninguna petición dinámica, falla.
+        $failures = array_merge($failures, \PiecesPHP\Core\Atlas\Atlas::textMarkFailures());
+        if (($graph->coverage()['calls']['total'] ?? 0) === 0) {
+            $failures[] = 'el grafo de llamadas está vacío: la comprobación no miró nada';
+        }
+        $types = [];
+        foreach ($result['byType'] as $type => $count) {
+            $types[] = "{$type} {$count}";
+        }
+        $baselineNote = '';
+        if (Distribution::applies('78', self::DISTRIBUTION_REQUIREMENTS[78])) {
+            $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+            $baseline = json_decode((string) @file_get_contents($root . '/' . self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH), true);
+            $notice = null;
+            $ratchet = \PiecesPHP\Core\Atlas\AtlasMarks::ratchet($result['dynamic'], $baseline, self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH, $notice);
+            if ($ratchet !== null) {
+                $failures[] = $ratchet;
+            }
+            if ($notice !== null) {
+                echoTerminal("\e[33mAVISO:\e[39m 78 {$notice}");
+            }
+            $floor = is_array($baseline) ? ($baseline[\PiecesPHP\Core\Atlas\AtlasMarks::BASELINE_KEY] ?? null) : null;
+            $baselineNote = ' (línea base ' . (is_int($floor) ? $floor : 'sin cifra') . ')';
+        }
+        echoTerminal("INFO: 78 marcas del mapa del código: {$result['total']} en " . count($marks) . ' archivo(s) (' . implode(', ', $types) . "); rotas {$result['broken']}; mal formadas {$result['malformed']}. Llamadas dinámicas: anotadas {$result['annotated']}, sin anotar {$result['dynamic']}{$baselineNote}.");
         return $failures;
     }
 

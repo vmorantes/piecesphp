@@ -249,8 +249,13 @@ CliActions::make('unit-tests:core/task-runs', function ($args) {
             $html = SystemStatusController::taskRunsTab($peticion, 'https://zz.test/tab');
             $chuleta = SystemStatusController::cronCheatsheet([], new \DateTime());
             $check(str_contains($html, escape_html('php8.5 ' . basepath('index.php') . ' cli run-cronjobs run')), 'e1 la línea lleva la ruta real del index.php de esta instalación', basepath('index.php'));
-            $url = APIController::routeName('cron-jobs', ['actionType' => 'run'], true);
-            $check($url !== '' && $chuleta['url'] === $url && str_contains($html, escape_html($url)), 'e2 la URL sale de la ruta api-admin-cron-jobs', $url);
+            $sinCron = \Terminal\ConfigConditions::unmet('constant:API_CRONJOBS');
+            if ($sinCron !== null) {
+                $omitir('e2', $sinCron);
+            } else {
+                $url = APIController::routeName('cron-jobs', ['actionType' => 'run'], true);
+                $check($url !== '' && $chuleta['url'] === $url && str_contains($html, escape_html($url)), 'e2 la URL sale de la ruta api-admin-cron-jobs', $url);
+            }
             $check(!str_contains($html, $llave) && $chuleta['keyConfigured'] === true, 'e3 la llave configurada NO aparece en el HTML, y dice que hay llave');
             $check($chuleta['open'] === true && str_contains($html, 'data-task-runs-cron'), 'e4 sin ejecuciones anotadas, la chuleta nace abierta');
             $haceUnRato = SystemStatusController::cronCheatsheet(['zz' => ['status' => 'executed', 'startedAt' => date('Y-m-d H:i:s', time() - 300), 'message' => null]], new \DateTime());
@@ -261,6 +266,12 @@ CliActions::make('unit-tests:core/task-runs', function ($args) {
             $hace48h = $avisoCon(SystemStatusController::cronCheatsheet(['zz' => ['status' => 'executed', 'startedAt' => date('Y-m-d H:i:s', time() - 48 * 3600), 'message' => null]], new \DateTime()));
             $check(str_contains($sinNinguna, __(SystemStatusController::LANG_GROUP, 'Aún no hay ejecuciones anotadas: revisa la pestaña «Instrucciones» para poner el cron.')), 'e5bis sin ninguna ejecución, el aviso dice que aún no hay');
             $check(str_contains($hace48h, __(SystemStatusController::LANG_GROUP, 'Ninguna ejecución en las últimas 24 horas: revisa la pestaña «Instrucciones».')) && !str_contains($hace48h, __(SystemStatusController::LANG_GROUP, 'Aún no hay ejecuciones anotadas: revisa la pestaña «Instrucciones» para poner el cron.')), 'e5ter con una de hace 48 h, dice que ninguna en 24 h y no que no haya');
+            //Sin ruta de cron la vista no pinta el curl ni su párrafo; con ruta, sí (el contraste).
+            $porHttp = __(SystemStatusController::LANG_GROUP, 'Sin acceso al crontab, por HTTP, con la llave solo en la cabecera:');
+            $sinRuta = $avisoCon(['url' => ''] + SystemStatusController::cronCheatsheet([], new \DateTime()));
+            $conRuta = $avisoCon(['url' => 'https://zz.test/cron'] + SystemStatusController::cronCheatsheet([], new \DateTime()));
+            $check(str_contains($sinRuta, 'data-task-runs-cron-line') && !str_contains($sinRuta, 'data-task-runs-cron-url') && !str_contains($sinRuta, 'curl ') && !str_contains($sinRuta, $porHttp)
+                && str_contains($conRuta, 'data-task-runs-cron-url') && str_contains($conRuta, $porHttp), 'e8 DISCRIMINANTE: sin la ruta de cron no hay curl ni párrafo «por HTTP»; con ella, los dos');
             $registradas = CronJobTask::getCronJobs();
             $registrada = $registradas !== [] ? $registradas[array_key_first($registradas)]->getName() : '';
             $ajena = 'zz-tarea-no-registrada-' . bin2hex(random_bytes(3));
@@ -344,7 +355,9 @@ CliActions::make('unit-tests:core/task-runs', function ($args) {
                 'g1 DISCRIMINANTE: en inglés, las cinco se pintan traducidas', json_encode($enIngles) ?: '');
             $check($desconocida === 'zz-tarea-de-un-clon' && $enEspanol === 'Procesar la cola', 'g2 una tarea de un clon sale tal cual, y en español el nombre es el de siempre');
             $check(str_contains($htmlIngles, '<option value="Procesar la cola">Process the queue</option>'), 'g3 el filtro «Tarea» filtra por el nombre ORIGINAL y enseña el traducido');
-            $check(str_contains($htmlIngles, '<code style="white-space: nowrap;">--local</code>') && str_contains($htmlIngles, 'Cron-Job-Key: &lt;KEY&gt;'), 'g4 el ejemplo del cron: --local en <code>, sin corte, y la llave como &lt;KEY&gt;');
+            //La llave solo sale en el curl, que sin la ruta de cron (API_CRONJOBS apagado) no se pinta.
+            $conCurl = \Terminal\ConfigConditions::unmet('constant:API_CRONJOBS') === null;
+            $check(str_contains($htmlIngles, '<code style="white-space: nowrap;">--local</code>') && (!$conCurl || str_contains($htmlIngles, 'Cron-Job-Key: &lt;KEY&gt;')), 'g4 el ejemplo del cron: --local en <code>, sin corte, y la llave como &lt;KEY&gt; si hay curl');
             $fuenteAccesos = (string) file_get_contents(basepath('app/classes/PiecesPHP/UserSystem/Controllers/LoginAttemptsController.php'));
             $check($accesos === 'Access' && str_contains($fuenteAccesos, "__(UserSystemFeaturesLang::LANG_GROUP, 'Accesos')"),
                 'g5 «Accesos» se traduce con un grupo inyectado ANTES de registrar la pestaña, y tiene su inglés', $accesos);

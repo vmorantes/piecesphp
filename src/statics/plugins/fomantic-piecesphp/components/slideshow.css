@@ -78,7 +78,7 @@
   margin: 0 0 0.5em;
   font-family: var(--font-heading);
   font-size: 1.14285714em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   line-height: 1.2857em;
   color: var(--theme-text);
 }
@@ -101,7 +101,7 @@
   margin: 0 0 0.25em;
   font-family: var(--font-heading);
   font-size: 1.14285714em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: #fff;
 }
 .ui.slideshow .slides > .slide > .caption > .description {
@@ -133,7 +133,7 @@
   line-height: 1;
   cursor: pointer;
   transform: translateY(-50%);
-  transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: background calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -160,7 +160,7 @@
 }
 .ui.slideshow > .control:disabled,
 .ui.slideshow > .disabled.control {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
   cursor: default;
   pointer-events: none;
 }
@@ -207,7 +207,7 @@
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
   cursor: pointer;
   pointer-events: auto;
-  transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), background calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Área táctil mayor que el punto */

@@ -505,7 +505,7 @@ table.dataTable > tbody > tr.child span.dtr-title {
   min-width: 75px;
   margin-right: 0.57142857rem;
   color: var(--theme-text);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 
 /* Responsive con modal (responsive.semanticui.js 4.1.1): `ui modal` con un botón × en la cabecera;

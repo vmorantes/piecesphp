@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Item
+ * # Fomantic-UI 3.3.0 - Item
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -27,7 +27,7 @@
   border: none;
   border-radius: 0;
   box-shadow: none;
-  transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   z-index: "";
 }
 .ui.items > .item a {
@@ -118,13 +118,13 @@
   display: block;
   margin-left: 0;
   align-self: start;
-  padding-left: 1.42857143em;
+  padding-left: calc(1.42857143em * var(--space-scale, 1));
 }
 .ui.items > .item > .content > .header {
   display: inline-block;
   margin: -0.21428571em 0 0;
   font-family: var(--font-heading);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: var(--theme-text);
 }
 
@@ -205,7 +205,7 @@
 /* Generic */
 .ui.items > .item > .content a:not(.ui) {
   color: "";
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.items > .item > .content a:not(.ui):hover {
   color: "";
@@ -237,7 +237,7 @@
 .ui.items > .item > .content .favorite.icon {
   cursor: pointer;
   opacity: 0.75;
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.items > .item > .content .favorite.icon:hover {
   opacity: 1;
@@ -253,7 +253,7 @@
 .ui.items > .item > .content .like.icon {
   cursor: pointer;
   opacity: 0.75;
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.items > .item > .content .like.icon:hover {
   opacity: 1;
@@ -277,7 +277,7 @@
   left: 0;
   color: var(--theme-text-muted);
   box-shadow: none;
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   border-top: none;
 }
 .ui.items > .item .extra > * {
@@ -316,7 +316,7 @@
   }
   .ui.items > .item > .image + .content {
     display: block;
-    padding: 0 0 0 1em;
+    padding: 0 0 0 calc(1em * var(--space-scale, 1));
   }
 }
 
@@ -339,7 +339,7 @@
   }
   .ui.items:not(.unstackable) > .item > .image + .content {
     display: block;
-    padding: 1.5em 0 0;
+    padding: calc(1.5em * var(--space-scale, 1)) 0 0;
   }
 }
 
@@ -378,7 +378,7 @@
 .ui.divided.items > .item {
   border-top: 1px solid var(--theme-border);
   margin: 0;
-  padding: 1em 0;
+  padding: calc(1em * var(--space-scale, 1)) 0;
 }
 .ui.divided.items > .item:first-child {
   border-top: none;
@@ -393,11 +393,11 @@
 /* Relaxed Divided */
 .ui.relaxed.divided.items > .item {
   margin: 0;
-  padding: 1.5em 0;
+  padding: calc(1.5em * var(--space-scale, 1)) 0;
 }
 .ui[class*="very relaxed"].divided.items > .item {
   margin: 0;
-  padding: 2em 0;
+  padding: calc(2em * var(--space-scale, 1)) 0;
 }
 
 /* -------------------
@@ -520,7 +520,7 @@
 }
 .ui.disabled.items,
 .ui.items > .disabled.item {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
   pointer-events: none;
 }
 

@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Image
+ * # Fomantic-UI 3.3.0 - Image
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -51,7 +51,7 @@ img.ui.image {
 .ui.disabled.images,
 .ui.disabled.image {
   cursor: default;
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
 }
 
 

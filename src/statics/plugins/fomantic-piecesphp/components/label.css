@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Label
+ * # Fomantic-UI 3.3.0 - Label
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -20,13 +20,13 @@
   margin: 0 0.14285714em;
   background-color: light-dark(#eef1f5, #262b36);
   background-image: none;
-  padding: 0.41666667em 0.66666667em;
+  padding: calc(0.41666667em * var(--space-scale, 1)) calc(0.66666667em * var(--space-scale, 1));
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
   text-transform: none;
   font-weight: 400;
   border: 0 solid transparent;
   border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
-  transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: background calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.label:first-child {
   margin-left: 0;
@@ -45,7 +45,7 @@ a.ui.label {
   cursor: pointer;
   color: inherit;
   opacity: 0.85;
-  transition: 0.15s opacity cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: calc(0.15s * var(--duration-scale, 1)) opacity cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.label > a:hover {
   opacity: 1;
@@ -69,7 +69,7 @@ a.ui.label {
 .ui.label > .detail {
   display: inline-block;
   vertical-align: top;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   margin-left: 1em;
   opacity: 1;
 }
@@ -83,7 +83,7 @@ a.ui.label {
   cursor: pointer;
   font-size: 0.92857143em;
   opacity: 0.5;
-  transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: background calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.label > .close.icon:hover,
 .ui.label > .delete.icon:hover {
@@ -211,13 +211,13 @@ a.ui.label {
   vertical-align: baseline;
   text-transform: none;
   background: light-dark(#eef1f5, #262b36);
-  padding: 0.41666667em 0.66666667em 0.41666667em 0.5em;
+  padding: calc(0.41666667em * var(--space-scale, 1)) calc(0.66666667em * var(--space-scale, 1)) calc(0.41666667em * var(--space-scale, 1)) calc(0.5em * var(--space-scale, 1));
   border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   box-shadow: none;
 }
 .ui.image.labels .label.attached:not(.basic),
 .ui.image.label.attached:not(.basic) {
-  padding: 0.41666667em 0.66666667em 0.41666667em 0.5em;
+  padding: calc(0.41666667em * var(--space-scale, 1)) calc(0.66666667em * var(--space-scale, 1)) calc(0.41666667em * var(--space-scale, 1)) calc(0.5em * var(--space-scale, 1));
 }
 .ui.labels .image.label,
 .ui.image.labels .label {
@@ -237,7 +237,7 @@ a.ui.label {
 .ui.image.label .detail {
   background: rgba(0, 0, 0, 0.1);
   margin: -0.41666667em -0.66666667em -0.41666667em 0.5em;
-  padding: 0.41666667em 0.66666667em;
+  padding: calc(0.41666667em * var(--space-scale, 1)) calc(0.66666667em * var(--space-scale, 1));
   border-radius: 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1)) calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0;
 }
 .ui.bottom.attached.image.label:not(.right) > img,
@@ -256,8 +256,8 @@ a.ui.label {
 .ui.tag.label {
   margin-left: 1em;
   position: relative;
-  padding-left: 1.5em;
-  padding-right: 1.5em;
+  padding-left: calc(1.5em * var(--space-scale, 1));
+  padding-right: calc(1.5em * var(--space-scale, 1));
   border-radius: 0 calc(var(--r-sm, 6px) * var(--radius-scale, 1)) calc(var(--r-sm, 6px) * var(--radius-scale, 1)) 0;
   transition: none;
 }
@@ -270,8 +270,8 @@ a.ui.label {
   content: "";
   background-color: inherit;
   background-image: none;
-  width: 1.2963657em;
-  height: 1.2963657em;
+  width: calc(1.2963656976922335em + 1.41421 * 0.4166666666666667em * (var(--space-scale, 1) - 1));
+  height: calc(1.2963656976922335em + 1.41421 * 0.4166666666666667em * (var(--space-scale, 1) - 1));
   transition: none;
 }
 
@@ -324,7 +324,7 @@ a.ui.tag.label::before {
   width: 4em;
   height: 4em;
   z-index: 1;
-  transition: border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: border-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Icon Label */
@@ -345,7 +345,7 @@ a.ui.tag.label::before {
   border-bottom: 4em solid transparent;
   border-left: 0 solid transparent;
   border-right-color: inherit;
-  transition: border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: border-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.corner.label .icon {
   cursor: inherit;
@@ -501,7 +501,7 @@ a.ui.tag.label::before {
 .ui.card .image > .ui[class*="right ribbon"].label,
 .ui.image > .ui[class*="right ribbon"].label {
   left: calc(100% + -0.05rem + 1.2em);
-  padding-left: 0.66666667em;
+  padding-left: calc(0.66666667em * var(--space-scale, 1));
 }
 .ui.card .image > .ui.bottom.ribbon.label,
 .ui.image > .ui.bottom.ribbon.label {
@@ -515,7 +515,7 @@ a.ui.tag.label::before {
 }
 .ui.table td > .ui[class*="right ribbon"].label {
   left: calc(100% + 1em + 1.2em);
-  padding-left: 0.66666667em;
+  padding-left: calc(0.66666667em * var(--space-scale, 1));
 }
 
 /* -------------------
@@ -528,7 +528,7 @@ a.ui.tag.label::before {
   margin: 0;
   top: 0;
   left: 0;
-  padding: 0.75em 1em;
+  padding: calc(0.75em * var(--space-scale, 1)) calc(1em * var(--space-scale, 1));
   border-radius: calc(0.21428571rem * var(--radius-scale, 1)) calc(0.21428571rem * var(--radius-scale, 1)) 0 0;
 }
 .ui[class*="bottom attached"].label {
@@ -573,7 +573,7 @@ a.ui.tag.label::before {
 -------------------- */
 .ui.disabled.labels .label,
 .ui.label.disabled {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
   pointer-events: none;
 }
 
@@ -655,16 +655,16 @@ a.ui.active.label:hover::before {
   border: 1px solid light-dark(#d8dde5, #3a4150);
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
   box-shadow: none;
-  padding-top: calc(0.4166666666666667em - 1px);
-  padding-bottom: calc(0.4166666666666667em - 1px);
-  padding-right: calc(0.6666666666666666em - 1px);
+  padding-top: calc(0.4166666666666667em * var(--space-scale, 1) - 1px);
+  padding-bottom: calc(0.4166666666666667em * var(--space-scale, 1) - 1px);
+  padding-right: calc(0.6666666666666666em * var(--space-scale, 1) - 1px);
 }
 .ui.basic.labels:not(.tag):not(.image):not(.ribbon) .label,
 .ui.basic.label:not(.tag):not(.image):not(.ribbon) {
-  padding-left: calc(0.6666666666666666em - 1px);
+  padding-left: calc(0.6666666666666666em * var(--space-scale, 1) - 1px);
 }
 .ui.basic.image.label {
-  padding-left: calc(0.5em - 1px);
+  padding-left: calc(0.5em * var(--space-scale, 1) - 1px);
 }
 
 /* Link */
@@ -2360,7 +2360,7 @@ a.ui.ui.ui.inverted.basic.black.label:hover {
 .ui.horizontal.labels .label,
 .ui.horizontal.label {
   margin: 0 0.5em 0 0;
-  padding: 0.4em 0.66666667em;
+  padding: calc(0.4em * var(--space-scale, 1)) calc(0.66666667em * var(--space-scale, 1));
   min-width: 3em;
   text-align: center;
 }
@@ -2390,7 +2390,7 @@ a.ui.ui.circular.label:not(.empty) {
        estrecho a los lados en varios temas (tinker, glass-ios), salía en píldora vertical y cada tema lo corregía */
 .ui.empty.circular.labels .label,
 .ui.empty.circular.label {
-  padding: 0.41666667em !important;
+  padding: calc(0.41666667em * var(--space-scale, 1)) !important;
 }
 .ui.empty.circular.labels .label,
 .ui.empty.circular.label {
@@ -2558,7 +2558,7 @@ a.ui.ui.ui.empty.circular.label::after {
   width: 2.66666667em;
   height: 2.66666667em;
   padding: 0;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   line-height: 1;
   vertical-align: middle;
   border-radius: calc(500rem * var(--radius-scale, 1));
@@ -2598,19 +2598,19 @@ a.ui.ui.ui.empty.circular.label::after {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5em;
+  gap: calc(0.5em * var(--space-scale, 1));
 }
 .ui.chip.labels > .label,
 .ui.chip.label {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 0.5em;
+  gap: calc(0.5em * var(--space-scale, 1));
   min-height: 2.334em;
   margin: 0;
-  padding: 0 0.834em;
+  padding: 0 calc(0.834em * var(--space-scale, 1));
   font-family: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   line-height: 1;
   white-space: nowrap;
   color: var(--theme-text-muted);
@@ -2619,7 +2619,7 @@ a.ui.ui.ui.empty.circular.label::after {
   border-radius: calc(500rem * var(--radius-scale, 1));
   box-shadow: none;
   cursor: pointer;
-  transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: background calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.chip.labels > .label:hover,
 .ui.chip.label:hover {
@@ -2645,7 +2645,7 @@ a.ui.ui.ui.empty.circular.label::after {
   display: inline-block;
   min-width: 1.5em;
   margin: 0;
-  padding: 0 0.417em;
+  padding: 0 calc(0.417em * var(--space-scale, 1));
   line-height: 1.5em;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -2663,7 +2663,7 @@ a.ui.ui.ui.empty.circular.label::after {
   .ui.chip.labels > .label,
   .ui.chip.label {
     min-height: 3.334em;
-    padding: 0 1.167em;
+    padding: 0 calc(1.167em * var(--space-scale, 1));
   }
 }
 
@@ -2834,7 +2834,7 @@ a.ui.ui.ui.empty.circular.label::after {
 .ui.circular.label,
 .ui.basic.labels .label,
 .ui.basic.label {
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 .ui.circular.labels .label,
 .ui.circular.label {
@@ -2845,13 +2845,13 @@ a.ui.ui.ui.empty.circular.label::after {
    lados (8px del diseño menos el borde) */
 .ui.basic.circular.labels .label,
 .ui.basic.circular.label {
-  padding: 0.33333333em 0.58333333em !important;
+  padding: calc(0.33333333em * var(--space-scale, 1)) calc(0.58333333em * var(--space-scale, 1)) !important;
 }
 
 /* Círculo vacío (`ui empty circular label`): padding simétrico, como en Fomantic */
 .ui.ui.empty.circular.labels .label,
 .ui.ui.empty.circular.label {
-  padding: 0.5em !important;
+  padding: calc(0.5em * var(--space-scale, 1)) !important;
 }
 
 /* -------------------
@@ -3177,10 +3177,10 @@ a.ui.ui.ui.basic.teal.label:hover {
 .ui.labels > a.ui.basic.label {
   display: inline-flex;
   align-items: center;
-  gap: 0.42857143rem;
+  gap: calc(0.42857143rem * var(--space-scale, 1));
   min-height: 2.28571429rem;
   margin: 0 0.57142857rem 0.57142857rem 0;
-  padding: 0 0.78571429rem;
+  padding: 0 calc(0.78571429rem * var(--space-scale, 1));
   border-radius: calc(var(--r-full, 999px) * var(--radius-scale, 1));
   font-size: 0.92857143rem;
   line-height: 1.38461538;

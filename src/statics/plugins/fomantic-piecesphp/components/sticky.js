@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Sticky
+ * # Fomantic-UI 3.3.0 - Sticky
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

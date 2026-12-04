@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Visibility
+ * # Fomantic-UI 3.3.0 - Visibility
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

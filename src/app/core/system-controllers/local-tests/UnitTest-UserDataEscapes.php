@@ -907,7 +907,7 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
 
         //──── [v] El saneo del nombre en el núcleo y las rutas de los anexos (bloque CH de #1012) ───
         echoTerminal('');
-        echoTerminal('[v] safe_upload_name() sanea las cinco subidas y los anexos escapan sus 14 atributos y su nombre');
+        echoTerminal('[v] safe_upload_name() sanea las cinco subidas y los anexos escapan sus 10 atributos y su nombre');
         $nucleo = safe_upload_name('a" onerror="zzSu()" x=\'' . $crudo('zzsun') . '.php');
         $check(preg_match('/^[A-Za-z0-9_-]+\z/', $nucleo) === 1 && !str_contains($nucleo, '.'), 'v1 safe_upload_name(): comillas, <, > y el punto quedan en letras, números, «_» y «-»', $nucleo);
         $check(safe_upload_name('...') !== '' && safe_upload_name('<>') !== '', 'v1b y un nombre que se queda sin nada devuelve uno no vacío');
@@ -966,7 +966,7 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         }
         $declaradosVistos = count(array_intersect_key($exentos, $lecturas));
         $check($sinSanear === [] && $saneados === 1 && $declaradosVistos === count($exentos), 'v6 censo de $_FILES[…][\'name\'] en src/app: la lectura que llega al disco (FormUploadHandler, ADR 0068) se sanea antes de mover, y las 4 exentas (en 2 archivos) están declaradas con su motivo', "saneadas {$saneados}/1; exentos vistos {$declaradosVistos}/" . count($exentos) . '; ' . implode(', ', $sinSanear));
-        //Esperados: 15 sitios = 14 atributos + 1 nodo de texto. Cada uno por su forma escapada literal.
+        //Esperados: 12 sitios = 10 atributos + 2 nodos de texto. Cada uno por su forma escapada literal.
         $sitios = [
             'app/view/panel/built-in/content/image-card.php' => [
                 ' src="<?= escape_html($imageURL); ?>" alt="' => 1,
@@ -982,6 +982,8 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
             ],
             'app/classes/Publications/Views/publications/forms/add.php' => [
                 "\"{\$existingFileAttr}='\" . escape_html(\$fileLocation) . \"'\"" => 1,
+                'value="<?= escape_html($attachmentElement->getDisplayName()); ?>"' => 1,
+                '<div class="title"><?= escape_html($attachmentElement->getDisplayName()); ?></div>' => 1,
             ],
             'app/view/panel/built-in/utilities/cropper/workspace.php' => [
                 "<canvas data-image='<?= escape_html(\$image); ?>'>" => 1,
@@ -1000,7 +1002,9 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
                 }
             }
         }
-        $check($encontrados === 10 && $faltan === [], 'v4 los 10 sitios van dentro de escape_html(): 9 atributos (tarjeta de imagen 1, archivo actual 1, edición de publicación 3, alta 1, recortador 3) y 1 nodo de texto (el título del anexo)', "{$encontrados}/15 " . implode(', ', $faltan));
+        $check($encontrados === 12 && $faltan === [], 'v4 los 12 sitios van dentro de escape_html(): 10 atributos (tarjeta de imagen 1, archivo actual 1, edición de publicación 3, alta 2, recortador 3) y 2 nodos de texto (el título del anexo en la edición y en el alta)', "{$encontrados}/12 " . implode(', ', $faltan));
+        $fuenteAlta = (string) file_get_contents(basepath('app/classes/Publications/Views/publications/forms/add.php'));
+        $check(substr_count($fuenteAlta, 'getDisplayName()') === 2 && substr_count($fuenteAlta, 'getDisplayName()') === substr_count($fuenteAlta, 'escape_html($attachmentElement->getDisplayName())'), 'v5b Publications/forms/add.php tampoco pinta getDisplayName() sin escape_html(', (string) substr_count($fuenteAlta, 'getDisplayName()'));
         $fuenteEdicion = (string) file_get_contents(basepath('app/classes/Publications/Views/publications/forms/edit.php'));
         $check(substr_count($fuenteEdicion, 'getDisplayName()') === 3 && substr_count($fuenteEdicion, 'getDisplayName()') === substr_count($fuenteEdicion, 'escape_html($attachmentElement->getDisplayName())'), 'v5 Publications/forms/edit.php no pinta getDisplayName() sin escape_html( en ningún sitio, ni atributo ni texto', (string) substr_count($fuenteEdicion, 'getDisplayName()'));
     } finally {

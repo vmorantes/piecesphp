@@ -380,6 +380,12 @@ el coder puede ser una sesión nueva o de otro proveedor. Lleva, en este orden:
 
 Y se cierra con: «Si algo te obliga a desviarte, para y repórtalo en vez de decidirlo tú.»
 
+**Una instrucción grande va en LOTES** (PO, 2026-12-02, P449: «el coder puede funcionar como muchos coders que él
+orquesta con subagentes»; no hay segunda sesión de coder). Cada lote nombra los archivos que son suyos y ningún otro lote
+los toca. El coder lanza un subagente por lote, en paralelo, lee su código, integra y commitea por lote. Lo compartido lo
+serializa él: la base, el navegador, `bin/verify`, las fotos, las líneas base y los commits. Revisor y auditor son agentes
+distintos de los que construyen. El reporte da el tiempo de cada lote y el de la integración.
+
 ### Oficio, heredado del 20 §3 y de las leyes
 
 - **El criterio de arranque no se ancla a un hash**:

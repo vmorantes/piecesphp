@@ -32,6 +32,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
  * @var int $partnersTextMaxLength
  */
 //Se guardan como PNG, venga lo que venga: el texto de ayuda no promete SVG ni ICO como salida.
+//@pcsphp-texto appConfig
 $transparentHint = __($langGroup, 'Preferiblemente con fondo transparente · Se guarda como PNG');
 //La ruta de la pantalla con un parámetro: `&` si ya lleva consulta (como el regreso de la página de error).
 $actionQuery = fn (string $query): string => $actionURL . (str_contains($actionURL, '?') ? '&' : '?') . $query;

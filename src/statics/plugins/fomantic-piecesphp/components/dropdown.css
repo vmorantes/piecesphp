@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Dropdown
+ * # Fomantic-UI 3.3.0 - Dropdown
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -19,7 +19,7 @@
   display: inline-block;
   outline: none;
   text-align: left;
-  transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), width calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   -webkit-user-select: none;
       -ms-user-select: none;
           user-select: none;
@@ -43,7 +43,7 @@
   top: 100%;
   min-width: max-content;
   margin: 0;
-  padding: 0.28571429rem;
+  padding: calc(0.28571429rem * var(--space-scale, 1));
   background: var(--theme-surface-strong);
   font-size: 1em;
   text-shadow: none;
@@ -51,7 +51,7 @@
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   border: 1px solid var(--theme-border);
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   z-index: 20;
   will-change: transform, opacity;
 }
@@ -109,7 +109,7 @@
   line-height: 1.42857143em;
   font-size: 1rem;
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
-  padding: 0.57142857rem 0.71428571rem;
+  padding: calc(0.57142857rem * var(--space-scale, 1)) calc(0.71428571rem * var(--space-scale, 1));
   text-transform: none;
   font-weight: 400;
   box-shadow: none;
@@ -150,8 +150,8 @@
 --------------- */
 .ui.dropdown .menu > .header {
   margin: 0;
-  padding: 0.57142857rem 0.71428571rem 0.28571429rem;
-  font-weight: 600;
+  padding: calc(0.57142857rem * var(--space-scale, 1)) calc(0.71428571rem * var(--space-scale, 1)) calc(0.28571429rem * var(--space-scale, 1));
+  font-weight: var(--font-weight-bold, 600);
   text-transform: none;
 }
 .ui.dropdown .menu > .header:not(.ui) {
@@ -176,13 +176,13 @@
   margin-top: 0;
 }
 .ui.dropdown .menu > .input:not(.transparent) input {
-  padding: 0.5em 0.85714286em;
+  padding: calc(0.5em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
 }
 .ui.dropdown .menu > .input:not(.transparent) .button,
 .ui.dropdown .menu > .input:not(.transparent) i.icon,
 .ui.dropdown .menu > .input:not(.transparent) .label {
-  padding-top: 0.5em;
-  padding-bottom: 0.5em;
+  padding-top: calc(0.5em * var(--space-scale, 1));
+  padding-bottom: calc(0.5em * var(--space-scale, 1));
 }
 
 /* -----------------
@@ -209,7 +209,7 @@
        Message
 ------------------- */
 .ui.dropdown .menu > .message {
-  padding: 0.57142857rem 0.71428571rem;
+  padding: calc(0.57142857rem * var(--space-scale, 1)) calc(0.71428571rem * var(--space-scale, 1));
   font-weight: 400;
 }
 .ui.dropdown .menu > .message:not(.ui) {
@@ -349,7 +349,7 @@
 
 select.ui.dropdown {
   height: 2.85714286em;
-  padding: 0 0.57142857em 0 0.85714286em;
+  padding: 0 calc(0.57142857em * var(--space-scale, 1)) 0 calc(0.85714286em * var(--space-scale, 1));
   border: 1px solid light-dark(#d8dde5, #3a4150);
   visibility: visible;
 }
@@ -367,15 +367,15 @@ select.ui.dropdown {
   outline: 0;
   transform: rotateZ(0);
   min-width: 14em;
-  min-height: 2.85714286em;
+  min-height: calc(2.857142857142857em + 2 * 0.6428571428571429em * (var(--space-scale, 1) - 1));
   background: var(--theme-surface);
   display: inline-block;
-  padding: 0.78571429em 2.42857143em 0.78571429em 0.85714286em;
+  padding: calc(0.7857142857142857em + 0.6428571428571429em * (var(--space-scale, 1) - 1)) 2.42857143em calc(0.7857142857142857em + 0.6428571428571429em * (var(--space-scale, 1) - 1)) calc(0.85714286em * var(--space-scale, 1));
   color: var(--theme-text);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   border: 1px solid light-dark(#d8dde5, #3a4150);
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
-  transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), width calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.selection.dropdown.visible,
 .ui.selection.dropdown.active {
@@ -395,7 +395,7 @@ select.ui.dropdown {
   margin: -0.78571429em;
   padding: 0.78571429em;
   opacity: 1;
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), transform calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Compact */
@@ -424,7 +424,7 @@ select.ui.dropdown {
   min-width: calc(100% + 2px);
   width: calc(100% + 2px);
   box-shadow: var(--shadow-md, 0 4px 12px -2px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.selection.dropdown:not(.pointing):not(.floating) > .menu {
   border-top-width: 0;
@@ -439,7 +439,7 @@ select.ui.dropdown {
         Message
     --------------- */
 .ui.selection.dropdown .menu > .message {
-  padding: 0.57142857rem 0.71428571rem;
+  padding: calc(0.57142857rem * var(--space-scale, 1)) calc(0.71428571rem * var(--space-scale, 1));
 }
 @media only screen and (max-width: 767.98px) {
   .ui.ui.selection.dropdown.short .menu {
@@ -513,7 +513,7 @@ select.ui.dropdown {
 /* Menu Item */
 .ui.selection.dropdown .menu > .item {
   border-top: none;
-  padding: 0.57142857rem 0.71428571rem;
+  padding: calc(0.57142857rem * var(--space-scale, 1)) calc(0.71428571rem * var(--space-scale, 1));
   white-space: normal;
   word-wrap: normal;
 }
@@ -686,13 +686,13 @@ select.ui.dropdown {
 /* Search Selection */
 .ui.search.selection.dropdown > input.search {
   line-height: 1.42857143em;
-  padding: 0.57142857em 2.42857143em 0.57142857em 0.85714286em;
+  padding: calc(0.57142857em * var(--space-scale, 1)) calc(2.42857143em * var(--space-scale, 1)) calc(0.57142857em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
 }
 
 /* Used to size multi select input to character width */
 .ui.search.selection.dropdown > span.sizer {
   line-height: 1.42857143em;
-  padding: 0.57142857em 2.42857143em 0.57142857em 0.85714286em;
+  padding: calc(0.57142857em * var(--space-scale, 1)) calc(2.42857143em * var(--space-scale, 1)) calc(0.57142857em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
   display: none;
   white-space: pre;
 }
@@ -710,7 +710,7 @@ select.ui.dropdown {
 /* Filtered Text */
 .ui.active.search.dropdown input.search:focus + .text i.icon,
 .ui.active.search.dropdown input.search:focus + .text .flag {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
 }
 .ui.active.search.dropdown input.search:focus + .text {
   color: var(--theme-text-muted);
@@ -805,7 +805,7 @@ select.ui.dropdown {
 
 /* Multiple Selection */
 .ui.ui.multiple.dropdown {
-  padding: 0.28571429em 2.42857143em 0.28571429em 0.42857143em;
+  padding: calc(0.28571429em * var(--space-scale, 1)) calc(2.42857143em * var(--space-scale, 1)) calc(0.28571429em * var(--space-scale, 1)) calc(0.42857143em * var(--space-scale, 1));
 }
 .ui.multiple.dropdown .menu {
   cursor: auto;
@@ -821,7 +821,7 @@ select.ui.dropdown {
   max-width: 100%;
   white-space: normal;
   font-size: 0.85714286em;
-  padding: 0.66666667em 0.33333333em 0.66666667em 0.83333333em;
+  padding: calc(0.66666667em * var(--space-scale, 1)) calc(0.33333333em * var(--space-scale, 1)) calc(0.66666667em * var(--space-scale, 1)) calc(0.83333333em * var(--space-scale, 1));
   margin: 1px 0.33333333em 1px 0;
   box-shadow: none;
 }
@@ -962,7 +962,7 @@ select.ui.dropdown {
   vertical-align: baseline;
 }
 .ui.inline.dropdown > .text {
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 .ui.inline.dropdown .menu {
   cursor: auto;
@@ -983,7 +983,7 @@ select.ui.dropdown {
 /* Menu Item Active */
 .ui.dropdown .menu .active.item {
   background: var(--accent-50);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: var(--accent-text);
   box-shadow: none;
   z-index: 21;
@@ -1019,7 +1019,7 @@ select.ui.dropdown {
   height: 1em !important;
 }
 .ui.loading.selection.dropdown > i.icon {
-  padding: 1.5em 1.28571429em !important;
+  padding: calc(1.5em * var(--space-scale, 1)) calc(1.28571429em * var(--space-scale, 1)) !important;
 }
 .ui.loading.dropdown > i.icon::before {
   position: absolute;
@@ -1288,7 +1288,7 @@ select.ui.dropdown {
 .ui.dropdown > .remove.icon,
 .ui.dropdown > .clear.dropdown.icon {
   opacity: 0.5;
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.dropdown > .remove.icon:hover,
 .ui.dropdown > .clear.dropdown.icon:hover {
@@ -1304,7 +1304,7 @@ select.ui.dropdown {
 .ui.dropdown .menu > .disabled.item {
   cursor: default;
   pointer-events: none;
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
 }
 
 /* --------------------
@@ -1588,8 +1588,12 @@ select.ui.dropdown {
   opacity: 0;
   width: 0;
   height: 0;
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   margin-top: 0 !important;
+  
+/* Fork: cerrado no recibe el puntero. El upward queda colocado sobre el control (bottom: 100%) aunque sea invisible, y
+           tapaba al vecino de encima: pasar el ratón por él abría este menú (geometría a 0,8 de densidad, 2026-12-03) */
+  pointer-events: none;
 }
 .ui.simple.dropdown .upward.menu {
   margin-bottom: 1.5em;
@@ -1612,6 +1616,7 @@ select.ui.dropdown {
   height: auto;
   top: 100%;
   opacity: 1;
+  pointer-events: auto;
 }
 .ui.simple.dropdown > .menu > .item:active > .menu,
 .ui.simple.dropdown .menu .item:hover > .menu {
@@ -1621,6 +1626,7 @@ select.ui.dropdown {
   top: 0 !important;
   left: 100%;
   opacity: 1;
+  pointer-events: auto;
 }
 .ui.simple.selection.active.dropdown > .menu,
 .ui.simple.selection.dropdown:hover > .menu,
@@ -2218,7 +2224,7 @@ select.ui.dropdown {
   
 /* Con @textLineHeight 1em, overflow corta los descendentes en large–massive: hueco
        vertical que no cambia la altura de la caja */
-  padding-block: 0.2em;
+  padding-block: calc(0.2em * var(--space-scale, 1));
   margin-block: -0.2em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2343,7 +2349,7 @@ select.ui.dropdown {
   box-shadow: 0 0 0 1px var(--accent-200) inset;
   color: var(--accent-text);
   border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   line-height: 1;
 }
 .ui.multiple.dropdown > .label > .delete.icon {
@@ -2422,7 +2428,7 @@ select.ui.dropdown {
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
   cursor: pointer;
-  transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), width calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 select.ui.dropdown:hover {
   border-color: light-dark(#cfd5de, #3a4150);

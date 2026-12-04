@@ -215,7 +215,7 @@
   font-family: var(--font-heading);
   line-height: 1.33333333em;
   margin: calc(2rem - 0.16666666666666663em) 0 1rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-heading, var(--font-weight-bold, 600));
   padding: 0;
 }
 
@@ -3868,7 +3868,7 @@
 
 :where(.ui, .dt-container) b, b:where(.ui, .dt-container),
 :where(.ui, .dt-container) strong, strong:where(.ui, .dt-container) {
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 
 :where(.ui, .dt-container) :where(p, small, td, dd, blockquote, figcaption, .description) a:not(.ui):not(.item):not(.header), :where(p, small, td, dd, blockquote, figcaption, .description) a:not(.ui):not(.item):not(.header):where(.ui, .dt-container) {

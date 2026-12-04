@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Popup
+ * # Fomantic-UI 3.3.0 - Popup
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -26,7 +26,7 @@
   line-height: 1.42857143em;
   max-width: 340px;
   background: var(--theme-surface-strong);
-  padding: 0.85714286rem 1rem;
+  padding: calc(0.85714286rem * var(--space-scale, 1)) calc(1rem * var(--space-scale, 1));
   font-weight: 400;
   font-style: 400;
   color: var(--theme-text);
@@ -38,10 +38,10 @@
   font-family: var(--font-heading);
   font-size: 1rem;
   line-height: 1.42857143;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 .ui.popup > .header + .content {
-  padding-top: 0.28571429rem;
+  padding-top: calc(0.28571429rem * var(--space-scale, 1));
 }
 .ui.popup::before {
   position: absolute;
@@ -96,8 +96,8 @@
   line-height: 1.33333333;
   max-width: none;
   background: var(--theme-surface-strong);
-  padding: 0.28571429rem 0.57142857rem;
-  font-weight: 600;
+  padding: calc(0.28571429rem * var(--space-scale, 1)) calc(0.57142857rem * var(--space-scale, 1));
+  font-weight: var(--font-weight-bold, 600);
   font-style: 400;
   color: var(--theme-text);
   border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));

@@ -18,8 +18,8 @@ $groupAttributes = function (\PiecesPHP\Core\Menu\MenuGroup $group): array {
 };
 //El texto sobre el patrocinador (Configuración › Apariencia › Imágenes de marca, P258): vacío, no se pinta.
 $partnersText = \PiecesPHP\Settings\Controllers\SettingsController::partnersText();
-//Las imágenes de marca, con lo que enseñan en modo oscuro (Imágenes de marca, H340).
-$brandImage = fn(string $image, string $classes): string => \PiecesPHP\Settings\Controllers\SettingsController::brandImageTag($image, $classes);
+//Las imágenes de marca, con lo que enseñan en modo oscuro (Imágenes de marca, H340); sin ruta, nada: un <img src=""> roto (H592).
+$brandImage = fn(string $image, string $classes): string => \PiecesPHP\Settings\Controllers\SettingsController::brandImagePath($image) === '' ? '' : \PiecesPHP\Settings\Controllers\SettingsController::brandImageTag($image, $classes);
 //El crédito del desarrollador (config.php, P263): fijo por clon; vacío no se pinta.
 $developer = trim((string) get_config('developer'));
 $developerLogo = trim((string) get_config('developer_logo'));

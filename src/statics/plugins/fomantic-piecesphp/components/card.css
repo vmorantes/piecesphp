@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Card
+ * # Fomantic-UI 3.3.0 - Card
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -30,7 +30,7 @@
   border: none;
   border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3))), 0 0 0 1px var(--theme-border);
-  transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), transform calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   z-index: "";
   word-wrap: break-word;
 }
@@ -139,7 +139,7 @@
   place-items: center;
   box-sizing: border-box;
   min-height: 200px;
-  padding: 1.42857143rem;
+  padding: calc(1.42857143rem * var(--space-scale, 1));
 }
 
 /* Un hijo `fluid` ocupa el ancho del hueco (un marcador de banda horizontal) */
@@ -198,7 +198,7 @@
   border-top: 1px solid var(--theme-border);
   background: none;
   margin: 0;
-  padding: 1.28571429rem 1.42857143rem;
+  padding: calc(1.28571429rem * var(--space-scale, 1)) calc(1.42857143rem * var(--space-scale, 1));
   box-shadow: none;
   font-size: 1em;
   border-radius: 0;
@@ -223,7 +223,7 @@
 /* Default Header Size */
 .ui.cards > .card > .content > .header:not(.ui),
 .ui.card > .content > .header:not(.ui) {
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   font-size: 1rem;
   margin-top: -0.21428571em;
   line-height: 1.42857143;
@@ -332,7 +332,7 @@
 .ui.cards > .card > .content a:not(.ui),
 .ui.card > .content a:not(.ui) {
   color: "";
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.cards > .card > .content a:not(.ui):hover,
 .ui.card > .content a:not(.ui):hover {
@@ -418,7 +418,7 @@
 .ui.card > .content .star.icon {
   cursor: pointer;
   opacity: 1;
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.cards > .card > .content .star.icon:hover,
 .ui.card > .content .star.icon:hover {
@@ -437,7 +437,7 @@
 .ui.card > .content .like.icon {
   cursor: pointer;
   opacity: 1;
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.cards > .card > .content .like.icon:hover,
 .ui.card > .content .like.icon:hover {
@@ -462,12 +462,12 @@
   background: none;
   width: auto;
   margin: 0;
-  padding: 0.85714286rem 1.42857143rem;
+  padding: calc(0.85714286rem * var(--space-scale, 1)) calc(1.42857143rem * var(--space-scale, 1));
   top: 0;
   left: 0;
   color: var(--theme-text-muted);
   box-shadow: none;
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.cards > .card > .extra a:not(.ui),
 .ui.card > .extra a:not(.ui) {
@@ -488,7 +488,7 @@
         Disabled
     --------------- */
 .ui.disabled.card {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
   color: color-mix(in srgb, var(--theme-text) 35%, transparent);
   pointer-events: none;
 }
@@ -2608,91 +2608,91 @@ a.ui.basic.inverted.black.card:hover,
   margin-right: 0;
 }
 .ui.two.cards {
-  margin-left: -0.71428571rem;
-  margin-right: -0.71428571rem;
+  margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+  margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
 }
 .ui.two.cards > .card {
-  width: calc(50% - 1.4285714285714286rem);
-  margin-left: 0.71428571rem;
-  margin-right: 0.71428571rem;
+  width: calc(50% - 1.4285714285714286rem * var(--space-scale, 1));
+  margin-left: calc(0.71428571rem * var(--space-scale, 1));
+  margin-right: calc(0.71428571rem * var(--space-scale, 1));
 }
 .ui.three.cards {
-  margin-left: -0.71428571rem;
-  margin-right: -0.71428571rem;
+  margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+  margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
 }
 .ui.three.cards > .card {
-  width: calc(33.33333333333333% - 1.4285714285714286rem);
-  margin-left: 0.71428571rem;
-  margin-right: 0.71428571rem;
+  width: calc(33.33333333333333% - 1.4285714285714286rem * var(--space-scale, 1));
+  margin-left: calc(0.71428571rem * var(--space-scale, 1));
+  margin-right: calc(0.71428571rem * var(--space-scale, 1));
 }
 .ui.four.cards {
-  margin-left: -0.71428571rem;
-  margin-right: -0.71428571rem;
+  margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+  margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
 }
 .ui.four.cards > .card {
-  width: calc(25% - 1.4285714285714286rem);
-  margin-left: 0.71428571rem;
-  margin-right: 0.71428571rem;
+  width: calc(25% - 1.4285714285714286rem * var(--space-scale, 1));
+  margin-left: calc(0.71428571rem * var(--space-scale, 1));
+  margin-right: calc(0.71428571rem * var(--space-scale, 1));
 }
 .ui.five.cards {
-  margin-left: -0.71428571rem;
-  margin-right: -0.71428571rem;
+  margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+  margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
 }
 .ui.five.cards > .card {
-  width: calc(20% - 1.4285714285714286rem);
-  margin-left: 0.71428571rem;
-  margin-right: 0.71428571rem;
+  width: calc(20% - 1.4285714285714286rem * var(--space-scale, 1));
+  margin-left: calc(0.71428571rem * var(--space-scale, 1));
+  margin-right: calc(0.71428571rem * var(--space-scale, 1));
 }
 .ui.six.cards {
-  margin-left: -0.71428571rem;
-  margin-right: -0.71428571rem;
+  margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+  margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
 }
 .ui.six.cards > .card {
-  width: calc(16.666666666666664% - 1.4285714285714286rem);
-  margin-left: 0.71428571rem;
-  margin-right: 0.71428571rem;
+  width: calc(16.666666666666664% - 1.4285714285714286rem * var(--space-scale, 1));
+  margin-left: calc(0.71428571rem * var(--space-scale, 1));
+  margin-right: calc(0.71428571rem * var(--space-scale, 1));
 }
 .ui.seven.cards {
-  margin-left: -0.5em;
-  margin-right: -0.5em;
+  margin-left: max(-0.5em * var(--space-scale, 1), -0.5em);
+  margin-right: max(-0.5em * var(--space-scale, 1), -0.5em);
 }
 .ui.seven.cards > .card {
-  width: calc(14.285714285714285% - 1em);
-  margin-left: 0.5em;
-  margin-right: 0.5em;
+  width: calc(14.285714285714285% - 1em * var(--space-scale, 1));
+  margin-left: calc(0.5em * var(--space-scale, 1));
+  margin-right: calc(0.5em * var(--space-scale, 1));
 }
 .ui.eight.cards {
-  margin-left: -0.5em;
-  margin-right: -0.5em;
+  margin-left: max(-0.5em * var(--space-scale, 1), -0.5em);
+  margin-right: max(-0.5em * var(--space-scale, 1), -0.5em);
 }
 .ui.eight.cards > .card {
-  width: calc(12.5% - 1em);
-  margin-left: 0.5em;
-  margin-right: 0.5em;
+  width: calc(12.5% - 1em * var(--space-scale, 1));
+  margin-left: calc(0.5em * var(--space-scale, 1));
+  margin-right: calc(0.5em * var(--space-scale, 1));
   
 /* Fork: en rem con la base del tema (los 11px de Fomantic no crecían con data-text-size, WCAG 1.4.4) */
   font-size: 0.78571429rem;
 }
 .ui.nine.cards {
-  margin-left: -0.5em;
-  margin-right: -0.5em;
+  margin-left: max(-0.5em * var(--space-scale, 1), -0.5em);
+  margin-right: max(-0.5em * var(--space-scale, 1), -0.5em);
 }
 .ui.nine.cards > .card {
-  width: calc(11.11111111111111% - 1em);
-  margin-left: 0.5em;
-  margin-right: 0.5em;
+  width: calc(11.11111111111111% - 1em * var(--space-scale, 1));
+  margin-left: calc(0.5em * var(--space-scale, 1));
+  margin-right: calc(0.5em * var(--space-scale, 1));
   
 /* Fork: en rem con la base del tema (los 10px de Fomantic no crecían con data-text-size, WCAG 1.4.4) */
   font-size: 0.71428571rem;
 }
 .ui.ten.cards {
-  margin-left: -0.5em;
-  margin-right: -0.5em;
+  margin-left: max(-0.5em * var(--space-scale, 1), -0.5em);
+  margin-right: max(-0.5em * var(--space-scale, 1), -0.5em);
 }
 .ui.ten.cards > .card {
-  width: calc(10% - 1em);
-  margin-left: 0.5em;
-  margin-right: 0.5em;
+  width: calc(10% - 1em * var(--space-scale, 1));
+  margin-left: calc(0.5em * var(--space-scale, 1));
+  margin-right: calc(0.5em * var(--space-scale, 1));
 }
 
 /* -------------------
@@ -2711,76 +2711,76 @@ a.ui.basic.inverted.black.card:hover,
     margin-right: 0;
   }
   .ui.three.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.three.doubling.cards > .card {
-    width: calc(50% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(50% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.four.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.four.doubling.cards > .card {
-    width: calc(50% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(50% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.five.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.five.doubling.cards > .card {
-    width: calc(50% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(50% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.six.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.six.doubling.cards > .card {
-    width: calc(50% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(50% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.seven.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.seven.doubling.cards > .card {
-    width: calc(33.33333333333333% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(33.33333333333333% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.eight.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.eight.doubling.cards > .card {
-    width: calc(33.33333333333333% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(33.33333333333333% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.nine.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.nine.doubling.cards > .card {
-    width: calc(33.33333333333333% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(33.33333333333333% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.ten.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.ten.doubling.cards > .card {
-    width: calc(33.33333333333333% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(33.33333333333333% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
 }
 
@@ -2796,76 +2796,76 @@ a.ui.basic.inverted.black.card:hover,
     margin-right: 0;
   }
   .ui.three.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.three.doubling.cards > .card {
-    width: calc(50% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(50% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.four.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.four.doubling.cards > .card {
-    width: calc(50% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(50% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.five.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.five.doubling.cards > .card {
-    width: calc(33.33333333333333% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(33.33333333333333% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.six.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.six.doubling.cards > .card {
-    width: calc(33.33333333333333% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(33.33333333333333% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.eight.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.eight.doubling.cards > .card {
-    width: calc(33.33333333333333% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(33.33333333333333% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.eight.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.eight.doubling.cards > .card {
-    width: calc(25% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(25% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.nine.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.nine.doubling.cards > .card {
-    width: calc(25% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(25% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
   .ui.ten.doubling.cards {
-    margin-left: -0.71428571rem;
-    margin-right: -0.71428571rem;
+    margin-left: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
+    margin-right: max(-0.7142857142857143rem * var(--space-scale, 1), -0.7142857142857143rem);
   }
   .ui.ten.doubling.cards > .card {
-    width: calc(20% - 1.4285714285714286rem);
-    margin-left: 0.71428571rem;
-    margin-right: 0.71428571rem;
+    width: calc(20% - 1.4285714285714286rem * var(--space-scale, 1));
+    margin-left: calc(0.71428571rem * var(--space-scale, 1));
+    margin-right: calc(0.71428571rem * var(--space-scale, 1));
   }
 }
 
@@ -2882,9 +2882,9 @@ a.ui.basic.inverted.black.card:hover,
   .ui.stackable.cards > .card {
     display: block !important;
     height: auto !important;
-    margin: 1.42857143rem 0.71428571rem;
+    margin: calc(1.42857143rem * var(--space-scale, 1)) calc(0.71428571rem * var(--space-scale, 1));
     padding: 0 !important;
-    width: calc(100% - 1.4285714285714286rem) !important;
+    width: calc(100% - 1.4285714285714286rem * var(--space-scale, 1)) !important;
   }
   
 /* Fork: tarjeta horizontal apilada: la imagen ocupa el ancho de la tarjeta (se quedaba en
@@ -3035,7 +3035,7 @@ a.inverted.ui.card:hover,
 .ui.statistic.card > .content > .ui.flex:has(> .ui.statistic) {
   align-self: flex-start;
   margin: auto 0 0;
-  padding-top: 0.85714286rem;
+  padding-top: calc(0.85714286rem * var(--space-scale, 1));
 }
 .ui.cards > .tall.statistic.card > .content > .ui.statistic,
 .ui.tall.statistic.card > .content > .ui.statistic {
@@ -3117,7 +3117,7 @@ a.inverted.ui.card:hover,
   margin-bottom: 0.35714286rem;
 }
 .ui.tight.cards > .card > .content {
-  padding: 1rem;
+  padding: calc(1rem * var(--space-scale, 1));
 }
 
 /* Fork: rejilla adaptable (D95): tantas columnas como quepan con un ancho mínimo en em, así que con el texto grande
@@ -3130,7 +3130,7 @@ a.inverted.ui.card:hover,
            (100% - (N - 1) huecos) / N, y el mínimo en em sigue mandando cuando es mayor. Sin tope, N vale 1000 y
            ese término queda negativo, así que no cuenta */
   grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--adaptive-card-min-width, 16em), calc((100% - (var(--adaptive-card-max-columns, 1000) - 1) * 1em) / var(--adaptive-card-max-columns, 1000)))), 1fr));
-  gap: 1em;
+  gap: calc(1em * var(--space-scale, 1));
 }
 
 /* El ::after de clearing de .ui.cards sería un hijo más de la rejilla: una fila vacía y un hueco de sobra */
@@ -3316,7 +3316,7 @@ a.inverted.ui.card:hover,
 .ui.card > .content > i.bordered.icon {
   width: 2.5em;
   height: 2.5em;
-  padding: 0.75em 0 !important;
+  padding: calc(0.75em * var(--space-scale, 1)) 0 !important;
   margin: 0 0 1rem;
   font-size: 1.14285714rem;
 }
@@ -3338,7 +3338,7 @@ a.inverted.ui.card:hover,
    va dentro de una fila con su ayuda); el de la de acción, en el color del texto */
 .ui.cards > .statistic.card > .content .header:not(.ui) {
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 .ui.cards > .statistic.card > .content > i.bordered.icon ~ .header {
   color: var(--theme-text);
@@ -3353,7 +3353,7 @@ a.inverted.ui.card:hover,
    la baldosa se rellena del acento, el chevron avanza y el título toma el color del acento */
 .ui.cards > a.link.card,
 a.ui.link.card {
-  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), background-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.cards > a.link.card:hover,
 a.ui.link.card:hover {
@@ -3377,7 +3377,7 @@ a.ui.link.card:hover > .content > .header {
 }
 .ui.cards > a.link.card > .content > i.right.floated.icon,
 a.ui.link.card > .content > i.right.floated.icon {
-  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Small cards en móvil: dos por fila (la rejilla sin número de columnas, la del patrón
@@ -3388,7 +3388,7 @@ a.ui.link.card > .content > i.right.floated.icon {
     width: calc(50% - 2 * 0.71428571rem);
   }
   .ui.cards:not([class*="column"]):not(.one):not(.two):not(.three):not(.four):not(.five):not(.six):not(.seven):not(.eight) > .statistic.card > .content {
-    padding: 1rem 1.14285714rem;
+    padding: calc(1rem * var(--space-scale, 1)) calc(1.14285714rem * var(--space-scale, 1));
   }
   .ui.cards:not([class*="column"]):not(.one):not(.two):not(.three):not(.four):not(.five):not(.six):not(.seven):not(.eight) > .statistic.card ~ .card:not(.statistic) {
     width: calc(100% - 2 * 0.71428571rem);

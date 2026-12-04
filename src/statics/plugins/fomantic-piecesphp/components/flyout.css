@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Flyout
+ * # Fomantic-UI 3.3.0 - Flyout
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -627,7 +627,7 @@ body.pushable > .pusher {
 .ui.flyout > .header {
   font-size: 1.14285714rem;
   line-height: 1.5;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 
 /* Cierre: botón de ícono neutro con fondo al pasar por encima */
@@ -636,7 +636,7 @@ body.pushable > .pusher {
   place-items: center;
   text-align: center;
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
-  transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: background-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.flyout > .close:hover {
   background: light-dark(#eef1f5, #262b36);

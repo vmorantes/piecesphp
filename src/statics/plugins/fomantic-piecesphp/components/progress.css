@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Progress
+ * # Fomantic-UI 3.3.0 - Progress
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -80,7 +80,7 @@
   color: rgba(255, 255, 255, 0.7);
   text-shadow: none;
   margin-top: -0.5em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   text-align: left;
 }
 .ui.right.aligned.progress {
@@ -1140,7 +1140,7 @@
   transform: translate(-50%, -50%);
   color: var(--theme-text-muted);
   font-size: 1.25em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   text-shadow: none;
   text-align: center;
 }

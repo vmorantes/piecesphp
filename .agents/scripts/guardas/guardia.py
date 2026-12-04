@@ -903,6 +903,15 @@ def revisar_bash(comando, cwd=None):
         bloquear("descargar y ejecutar un script remoto está prohibido.")
     if REDIRECCION_AL_SISTEMA.search(comando):
         bloquear("escribir en rutas del sistema está prohibido (40-salvaguardas.md §3).")
+    # La guarda de los cuatro números y su commit van con «&&» y SIN tubería: una tubería entre las dos hace que el
+    # «&&» lea el estado del último programa de la tubería, y el commit entra aunque la guarda diga PARA (pasó en
+    # JRA del 2, `#3553`, y en `442b6d4bc` del 3; regla 30, «Los cuatro números»).
+    # Solo cuando se EJECUTA (al principio de una orden): nombrarla en un grep o en un texto no cuenta.
+    for m in re.finditer(r"(?:^|&&|;|\n|\|\||\(|\bthen\b|\bdo\b)\s*(?:\S*/)?bin/guarda-add\b", comando):
+        tramo = re.split(r"&&|\n", comando[m.end():], maxsplit=1)[0]
+        if re.search(r"(?<!\|)\|(?!\|)", tramo):
+            bloquear("bin/guarda-add con una tubería antes del «&&»: el commit entraría aunque la guarda diga PARA. "
+                     "Encadénala sola: bin/guarda-add … && git commit … (30-protocolo-coder.md, «Los cuatro números»).")
     # Un mensaje de commit puede llegar por heredoc o $(cat ...), fuera del
     # alcance del análisis por argumentos: se examina el comando entero, pero
     # solo ante una invocación real de "git [opciones globales] commit".

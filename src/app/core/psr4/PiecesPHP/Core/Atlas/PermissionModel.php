@@ -117,13 +117,24 @@ final class PermissionModel
                 'decides' => $known ?? 'la plantilla del trait: no decide nada propio',
             ];
         }
-        $located = RouteDeclarations::get()->located($route);
         return [
             'requireLogin' => (bool) ($entry['require_login'] ?? false),
             'controller' => is_string($controller) ? $controller : (is_object($controller) ? 'una función anónima' : null),
             'allowedRoute' => $allowedRoute,
-            'module' => $located !== null ? self::moduleOf($located['file']) : null,
+            'module' => self::moduleOfRoute($route),
         ];
+    }
+
+    /**
+     * La constante del módulo de una ruta (la de narrowings()), sin mirar su controlador: no carga ninguna clase.
+     *
+     * @param string $route
+     * @return array{class:string,constant:string,value:mixed,at:?string}|null
+     */
+    public static function moduleOfRoute(string $route): ?array
+    {
+        $located = RouteDeclarations::get()->located($route);
+        return $located !== null ? self::moduleOf($located['file']) : null;
     }
 
     /**
@@ -264,7 +275,8 @@ final class PermissionModel
     }
 
     /**
-     * La clase *Routes con ENABLE más cercana al archivo de la declaración, subiendo carpetas dentro de app/classes.
+     * La clase *Routes con ENABLE más cercana al archivo de la declaración, subiendo carpetas dentro de app/classes. La
+     * ENABLE se busca por tokens; su valor, de la clase si ya está cargada y, si no, por tokens: nunca se autocarga.
      *
      * @param string $file
      * @return array{class:string,constant:string,value:mixed,at:?string}|null
@@ -279,13 +291,46 @@ final class PermissionModel
                 $relative = $index->relative($candidate);
                 $data = $relative !== null ? $index->file($relative) : null;
                 $class = $data['classes'][0]['name'] ?? null;
-                if ($class !== null && class_exists($class) && defined($class . '::ENABLE')) {
-                    $declared = $index->constant($class . '::ENABLE');
-                    return ['class' => $class, 'constant' => $class . '::ENABLE', 'value' => constant($class . '::ENABLE'),
-                        'at' => $declared !== null ? $declared['file'] . ':' . $declared['line'] : null];
+                $declared = $class !== null ? $index->constant($class . '::ENABLE') : null;
+                if ($class !== null && $declared !== null) {
+                    $value = class_exists($class, false) && defined($class . '::ENABLE') ? constant($class . '::ENABLE') : self::enableByTokens($index, $declared);
+                    return ['class' => $class, 'constant' => $class . '::ENABLE', 'value' => $value, 'at' => $declared['file'] . ':' . $declared['line']];
                 }
             }
             $directory = dirname($directory);
+        }
+        return null;
+    }
+
+    /**
+     * El valor de una `const ENABLE` leído por tokens: un define ya definido (leerlo no carga nada) o lo que resuelva
+     * Expression; null si no se resuelve.
+     *
+     * @param TokenIndex $index
+     * @param array{file:string,line:int} $declared
+     * @return mixed
+     */
+    private static function enableByTokens(TokenIndex $index, array $declared): mixed
+    {
+        $tokens = $index->file($declared['file'])['tokens'] ?? [];
+        foreach ($tokens as $i => $token) {
+            if (!$token->is(T_STRING) || $token->text !== 'ENABLE' || $token->line !== $declared['line']) {
+                continue;
+            }
+            $equals = $index->next($tokens, $i);
+            if ($equals === null || $tokens[$equals]->text !== '=') {
+                continue;
+            }
+            $end = $equals + 1;
+            while (isset($tokens[$end]) && $tokens[$end]->text !== ';') {
+                $end++;
+            }
+            $value = $index->next($tokens, $equals);
+            if ($value !== null && $index->next($tokens, $value) === $end && $tokens[$value]->is([T_STRING, T_NAME_FULLY_QUALIFIED]) && defined(ltrim($tokens[$value]->text, '\\'))) {
+                return constant(ltrim($tokens[$value]->text, '\\'));
+            }
+            $evaluated = Expression::evaluate($index, $declared['file'], $equals + 1, $end);
+            return $evaluated['resolved'] ? $evaluated['value'] : null;
         }
         return null;
     }

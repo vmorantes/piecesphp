@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Message
+ * # Fomantic-UI 3.3.0 - Message
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -18,10 +18,10 @@
   min-height: 1em;
   margin: 1.14285714em 0;
   background: light-dark(#fafbfc, #161920);
-  padding: 0.85714286em 1.14285714em;
+  padding: calc(0.85714286em * var(--space-scale, 1)) calc(1.14285714em * var(--space-scale, 1));
   line-height: 1.42857143em;
   color: var(--theme-text);
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), background calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: 0 0 0 1px var(--theme-border) inset, 0 0 0 0 transparent;
 }
@@ -40,7 +40,7 @@
 .ui.message .header {
   display: block;
   font-family: var(--font-heading);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   margin: 0 0 0.14285714em;
 }
 
@@ -127,7 +127,7 @@
   top: 0.85714286em;
   right: 0.85714286em;
   opacity: 0.7;
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.message > .close.icon:hover {
   opacity: 1;

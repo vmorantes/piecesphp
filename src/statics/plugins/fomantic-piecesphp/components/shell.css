@@ -71,7 +71,7 @@
   padding: 0 1.42857143rem;
   color: var(--theme-text);
   font-size: 1.14285714rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   line-height: 1.5;
 }
 .ui.shell > .navigation > .brand > :not(.name) {
@@ -519,7 +519,7 @@
 
 /* El chevron del disparador gira al abrir */
 .ui.shell > .main > .bar > .right > .ui.dropdown .chevron.down.icon {
-  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.shell > .main > .bar > .right > .ui.active.dropdown .chevron.down.icon {
   transform: rotate(180deg);
@@ -768,7 +768,7 @@
     padding: 0.57142857rem 0.71428571rem 0.42857143rem;
     color: var(--theme-text-muted);
     font-size: 0.85714286rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-bold, 600);
   }
   .ui.collapsed.shell > .navigation > .ui.menu > .item > .content .item {
     margin: 0 0 0.14285714rem;
@@ -989,7 +989,7 @@
 .ui.shell > .navigation > .ui.menu .item > .title > i.icon {
   width: 1.42857143rem;
   color: light-dark(#99a1af, #737c8c);
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.shell > .navigation > .ui.menu a.item:hover > i.icon,
 .ui.shell > .navigation > .ui.menu .item > .title:hover > i.icon {
@@ -1055,7 +1055,7 @@
   color: var(--theme-text-muted);
   font-size: 0.85714286rem;
   line-height: 1.33333333;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 .ui.shell > .navigation > .ui.menu > .header.item:first-child {
   margin-top: 0.42857143rem;

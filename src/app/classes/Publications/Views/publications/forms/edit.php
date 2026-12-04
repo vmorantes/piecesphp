@@ -348,13 +348,14 @@ $withAttachments = PublicationMapper::WITH_ATTACHMENTS;
                                         <div class="header">
                                             <div class="title"><?= escape_html($attachmentElement->getDisplayName()); ?></div>
                                         </div>
-                                        <div class="name">
-                                            <label><?= __($langGroup, 'Título'); ?></label>
-                                            <input type="text" attachment-name value="<?= escape_html($attachmentElement->getDisplayName()); ?>" data-file-name="<?= escape_html($attachmentElement->getDisplayName()); ?>">
-                                        </div>
                                     </div>
                                 </label>
                                 <input <?= $attachmentElement->isRequired() ? 'required' : ''; ?> type="file" accept="image/*,.pdf" id="<?= $uniqueIdentifier; ?>">
+                                <?php //Fuera del <label for> del archivo: dentro, un clic en el anexo caía en el título (H535). ?>
+                                <div class="field name">
+                                    <label for="<?= $uniqueIdentifier; ?>-name"><?= __($langGroup, 'Título'); ?></label>
+                                    <input type="text" attachment-name id="<?= $uniqueIdentifier; ?>-name" value="<?= escape_html($attachmentElement->getDisplayName()); ?>" data-file-name="<?= escape_html($attachmentElement->getDisplayName()); ?>">
+                                </div>
                             </div>
                             <?php endforeach; ?>
                         </div>
@@ -403,12 +404,12 @@ $withAttachments = PublicationMapper::WITH_ATTACHMENTS;
                 <div class="header">
                     <div class="title"><?= __($langGroup, 'Anexo'); ?> #{NUMBER}</div>
                 </div>
-                <div class="name">
-                    <label><?= __($langGroup, 'Título'); ?></label>
-                    <input type="text" attachment-name value="">
-                </div>
             </div>
         </label>
         <input type="file" accept="image/*,.pdf" id="{ID}">
+        <div class="field name">
+            <label for="{ID}-name"><?= __($langGroup, 'Título'); ?></label>
+            <input type="text" attachment-name id="{ID}-name" value="">
+        </div>
     </div>
 </template>
