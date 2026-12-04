@@ -60,6 +60,15 @@ CliActions::make('unit-tests:core/file-validator-max-size', function ($args) {
         $check(!is_string($temporal) || !is_file($temporal), 'z1 el temporal no queda');
     }
 
+    $pdf = FileValidator::extensionsFor(FileValidator::TYPE_PDF);
+    $check($pdf === ['pdf'], 'e1 extensionsFor() da las extensiones de un tipo conocido', (string) json_encode($pdf));
+    try {
+        FileValidator::extensionsFor('zz-no-existe');
+        $check(false, 'e2 DISCRIMINANTE: un tipo desconocido lanza');
+    } catch (\InvalidArgumentException $e) {
+        $check(true, 'e2 DISCRIMINANTE: un tipo desconocido lanza');
+    }
+
     echoTerminal(' ');
     $total = $passed + $failed;
     echoTerminal($failed === 0
@@ -68,4 +77,4 @@ CliActions::make('unit-tests:core/file-validator-max-size', function ($args) {
 
     return ['success' => $failed === 0 && $total > 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('El tamaño máximo por defecto de FileValidator se calcula en bytes: 8M frente a 128M, 1G, 512K y 0 (sin límite).')->setEffects([CliActions::EFFECT_FILES])->register();
+})->setDescription('El tamaño máximo por defecto de FileValidator se calcula en bytes: 8M frente a 128M, 1G, 512K y 0 (sin límite); y extensionsFor() da las extensiones de un tipo, o lanza.')->setEffects([CliActions::EFFECT_FILES])->register();

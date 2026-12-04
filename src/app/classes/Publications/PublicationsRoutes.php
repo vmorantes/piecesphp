@@ -6,7 +6,6 @@
 
 namespace Publications;
 
-use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\Core\Menu\MenuGroup;
 use PiecesPHP\Core\Menu\MenuGroupCollection;
 use PiecesPHP\Core\Menu\MenuItem;
@@ -25,7 +24,6 @@ use PiecesPHP\SystemStatus\ServerDelegatedLinks;
 use Publications\Controllers\PublicationsCategoryController;
 use Publications\Controllers\PublicationsController;
 use Publications\Controllers\PublicationsPublicController;
-use Publications\Mcp\PublicationsTools;
 
 /**
  * PublicationsRoutes.
@@ -66,13 +64,7 @@ class PublicationsRoutes
 
             PublicationsLang::injectLang();
 
-            //Después de los textos: las herramientas se traducen al crearse. Un clon las quita con McpToolRegistry::remove().
-            if (McpToolRegistry::get(PublicationsTools::TOOL_SEARCH) === null) {
-                McpToolRegistry::register(PublicationsTools::searchTool());
-            }
-            if (McpToolRegistry::get(PublicationsTools::TOOL_GET) === null) {
-                McpToolRegistry::register(PublicationsTools::getTool());
-            }
+            PublicationsMcp::register();
 
             \PiecesPHP\Core\Routing\InvocationStrategy::appendBeforeCallMethod(function () {
                 self::init();

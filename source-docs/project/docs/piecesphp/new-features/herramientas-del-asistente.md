@@ -82,23 +82,86 @@ cada propiedad, `type` (`string`, `integer` o `boolean`), `enum`, `minimum`, `ma
 `description` y `default`. Un esquema con algo más se rechaza al registrar, con el motivo. **`default` solo informa al
 modelo**: el servidor no rellena nada, así que tu función pone el valor por omisión (`$arguments['limit'] ?? 10`).
 
-**Un ejemplo real, para copiar**: `src/app/classes/Publications/Mcp/PublicationsTools.php`. `publications_search` y
+**Un ejemplo real, para copiar**: `src/app/classes/Publications/PublicationsMcp.php`, junto a `PublicationsRoutes.php`, que lo llama con una línea (`PublicationsMcp::register()`) dentro de su `ENABLE`: es la forma de cada módulo, `[Módulo]Mcp.php` junto a su `[Módulo]Routes.php`. `publications_search` y
 `publications_get` devuelven solo lo que el listado de Publicaciones le enseñaría a ese usuario, porque usan el mismo
 criterio que el listado (`PublicationsController::listWhereString()` y `listHavingItems()`), no una copia. Si tu módulo
 ya tiene un listado, haz lo mismo: saca su criterio a un método y que lo usen los dos.
 
 ## Las que escriben
 
-Una herramienta con efecto `write` o `destructive` **no se ejecuta cuando el modelo la pide**:
+**Una herramienta que escribe es una puerta a una acción que ya existe**: la ruta POST del módulo que hoy guarda desde
+el panel (el botón «Guardar»). Se declara con `McpTool::forRoute()`, y su permiso **es** esa ruta: quien no puede
+guardar en el panel tampoco puede por el asistente. Al confirmarla la persona, se ejecuta esa misma acción, con sus
+validaciones, sus mensajes y su guardado: no se escribe una segunda forma de hacer lo mismo.
 
-1. El asistente responde con una **acción pendiente**: la herramienta, su título y sus argumentos legibles, más un
+```php
+use PiecesPHP\Core\Forms\FileValidator;
+use PiecesPHP\Core\Mcp\McpTool;
+
+McpToolRegistry::register(McpTool::forRoute(
+    'mymodule_create_item',
+    __(MyModuleLang::LANG_GROUP, 'Crear un elemento'),
+    __(MyModuleLang::LANG_GROUP, 'Crea un elemento en borrador con el título y el texto que diga la persona.'),
+    [
+        'type' => 'object',
+        'properties' => [
+            'title' => ['type' => 'string', 'maxLength' => 255, 'description' => __(MyModuleLang::LANG_GROUP, 'El título.')],
+        ],
+        'required' => ['title'],
+        'additionalProperties' => false,
+    ],
+    'mymodule-actions-add',               // la ruta de la acción: también es el permiso
+    McpTool::EFFECT_WRITE,                // o EFFECT_DESTRUCTIVE si borra o sustituye
+    [McpTool::AUDIENCE_ASSISTANT],
+    null,                                 // adaptador opcional: de los argumentos al cuerpo que espera la acción
+    [],                                   // argumentos que no van al registro sin ser secretos
+    [McpTool::fileField('mainImage', __(MyModuleLang::LANG_GROUP, 'Imagen principal'), true, [FileValidator::TYPE_JPG, FileValidator::TYPE_PNG], 2)],
+    []                                    // argumentos de texto que la tarjeta enseña en varias líneas (p. ej. ['content'])
+));
+```
+
+- **La ruta tiene que ser POST y pedir sesión.** Algunas no pueden ser puerta nunca, aunque cumplan: las de suplantar,
+  sesiones, segundo factor, cuentas y contraseñas, integraciones y claves, código del sitio, mantenimiento, respaldos,
+  aprobaciones, el correo de prueba con destino libre y el propio MCP. `forRoute` lanza con una de ellas.
+- **`EFFECT_WRITE` solo vale para un alta, marcar o enviar**: la ruta tiene que llevar un segmento `add`, `create`,
+  `mark` o `send` (`McpTool::WRITE_ROUTE_SEGMENT_PATTERN`). Cualquier otra (guardar, editar, borrar) cambia lo que ya
+  existe y se declara `EFFECT_DESTRUCTIVE`: su «Sí» pide una segunda pulsación. `forRoute` lanza si no.
+- **Varias líneas, solo donde se declaran**: el último argumento de `forRoute` nombra los argumentos de texto que la
+  tarjeta enseña con sus saltos (hasta 8 líneas, y «Ver todo»). Los demás se ven en una línea, como los guarda la
+  acción. No va en el esquema, que viaja tal cual al modelo.
+- **Una puerta no recibe secretos**: una propiedad del esquema con nombre de contraseña, token, clave o código de
+  verificación se rechaza al declararla.
+- **Los archivos los da la persona**, en la tarjeta: `McpTool::fileField(nombre, etiqueta, obligatorio, tipos de
+  FileValidator, megabytes)` declara cada uno, con los mismos tipos y tamaño que acepta la acción. Llegan a la acción
+  como una subida normal.
+
+Al pedirla el modelo:
+
+1. El asistente responde con una **acción pendiente**: un resumen que escribe el servidor con los argumentos, más un
    testigo de **un solo uso**, atado al usuario, a la herramienta y a esos argumentos, que caduca a los 5 minutos.
-2. La ventana enseña la tarjeta «Esto va a hacer: …» con **Sí, hazlo** y **No**. Todo se pinta como texto.
-3. Con «sí», `POST admin/assistant/confirm/` (ruta `mcp-assistant-confirm`, la misma defensa de origen) comprueba el
-   testigo, vuelve a comprobar el permiso y entonces ejecuta. Con un testigo reusado, caducado, de otro usuario o con
-   otros argumentos, rechaza sin ejecutar. Por `tools/call` directo, una herramienta que escribe tampoco se ejecuta.
-4. Toda ejecución (y todo rechazo de una acción pendiente que existía) queda en el registro de eventos del panel, con
-   quién, qué herramienta y sus argumentos, sin contraseñas.
+2. La ventana enseña la tarjeta «Esto va a hacer: …» con **Sí, hazlo** y **No**, y un selector por archivo. Todo se
+   pinta como texto. Lo que borra o sustituye se marca distinto y su «Sí» pide una segunda pulsación.
+3. Con «sí», `POST admin/assistant/confirm/` (ruta `mcp-assistant-confirm`, la misma defensa de origen; admite los
+   archivos declarados) comprueba el testigo, vuelve a comprobar el permiso y ejecuta la acción. Con un testigo
+   reusado, caducado, de otro usuario o con otros argumentos, rechaza sin ejecutar. Por `tools/call` directo, una
+   herramienta que escribe tampoco se ejecuta.
+4. La respuesta dice si se hizo, si no se hizo (con el mensaje de la acción, o «No se hizo» si el servidor no aceptó
+   la petición antes de ejecutar nada) o, si la acción no respondió como se espera, **«No sé si se hizo: revísalo
+   antes de repetir»**.
+5. Cada ejecución queda en el registro de eventos: quién, desde dónde, qué herramienta, qué ruta, los argumentos sin
+   datos sensibles y el resultado.
+
+**El ejemplo real**: `publications_create_draft`, en `src/app/classes/Publications/PublicationsMcp.php`. Crea un borrador
+de publicación por la misma acción del botón «Guardar» (`publications-admin-actions-add`):
+
+- La persona dice el título, el texto (en párrafos separados por una línea en blanco) y, si quiere, la categoría. El
+  adaptador convierte el texto en HTML escapado, como lo haría el editor, y pone lo que el formulario de alta pone por
+  omisión: el idioma del sitio, la fecha de hoy y «borrador».
+- **El autor es siempre quien lo pide**: el asistente no puede elegir otro. Por eso solo la usan las personas que
+  pueden ser autoras de una publicación (comunicaciones e institucional); a las demás, la acción les responde su
+  mensaje de siempre.
+- Las imágenes principal y miniatura son obligatorias y la de SEO, opcional: JPG, PNG o WebP de hasta 5 MB, elegidas
+  por la persona en la tarjeta.
 
 Un clon quita o sustituye una herramienta como las tarjetas: `McpToolRegistry::remove('notifications_mine')` o
 `McpToolRegistry::replace(new McpTool('notifications_mine', …))`, desde su configuración.

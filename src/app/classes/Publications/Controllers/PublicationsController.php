@@ -1360,7 +1360,7 @@ class PublicationsController extends AdminPanelController
 
     /**
      * Lo que el listado del panel nunca enseña: lo eliminado. Lo comparten dataTables() y las herramientas del asistente
-     * (Publications\Mcp\PublicationsTools): una pieza que solo cambie en un lado le enseñaría al asistente lo que el
+     * (Publications\PublicationsMcp): una pieza que solo cambie en un lado le enseñaría al asistente lo que el
      * listado esconde.
      *
      * @return string Una condición del WHERE

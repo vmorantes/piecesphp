@@ -23,6 +23,7 @@ use PiecesPHP\UserSystem\UserTypes;
  *
  * Solo POST con un mensaje JSON-RPC 2.0 (MCP 2025-06-18 no admite lotes). Un Origin de otro dominio no pasa: la cookie
  * de sesión viaja en las peticiones de otro sitio que la política SameSite deja pasar, y esto responde datos del usuario.
+ * La confirmación acepta además multipart/form-data, para los archivos de una puerta (ADR 0097 §5), con las mismas defensas.
  *
  * @package     PiecesPHP\Mcp\Controllers
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -104,12 +105,29 @@ class McpController extends AdminPanelController
      * POST: la respuesta de la persona a una acción pendiente del asistente, {token, decision: yes|no, tool, arguments}.
      * Responde lo que da Assistant::confirmPending().
      *
+     * En multipart/form-data, los mismos cuatro como campos de texto (arguments, su JSON) y un archivo por campo de la
+     * puerta, con el nombre del campo; los archivos solo cuentan con «yes». Un archivo en una lista (`campo[]`) no se
+     * admite. Qué campos valen, su extensión, su tamaño y que sean subidas reales lo comprueba el despachador.
+     *
      * @param Request $request
      * @param Response $response
      * @return Response
      */
     public function confirmPending(Request $request, Response $response): Response
     {
+        if (self::contentType($request) === 'multipart/form-data') {
+            $form = self::guardedForm($request);
+            if (is_int($form)) {
+                return $response->withStatus($form);
+            }
+            $fields = $form['fields'] ?? [];
+            $arguments = is_string($fields['arguments'] ?? null) ? json_decode($fields['arguments'], true) : null;
+            if ($form === null || !is_string($fields['token'] ?? null) || !is_string($fields['decision'] ?? null) || !is_string($fields['tool'] ?? null) || !is_array($arguments)) {
+                return $response->withJson(['ok' => false, 'error' => McpProtocol::text('El cuerpo tiene que ser un objeto JSON con «token», «decision», «tool» y «arguments».')], 400);
+            }
+            $files = $fields['decision'] === Assistant::DECISION_YES ? $form['files'] : [];
+            return $response->withJson(Assistant::confirmPending(getLoggedFrameworkUserOrFail(), $fields['token'], $fields['decision'], $fields['tool'], $arguments, $files), null, \JSON_INVALID_UTF8_SUBSTITUTE);
+        }
         $body = self::guardedBody($request);
         if (is_int($body)) {
             return $response->withStatus($body);
@@ -130,6 +148,77 @@ class McpController extends AdminPanelController
      */
     private static function guardedBody(Request $request): int|array
     {
+        $rejection = self::originRejection($request);
+        if ($rejection !== null) {
+            return $rejection;
+        }
+        if (self::contentType($request) !== 'application/json') {
+            return 415;
+        }
+        $raw = (string) $request->getBody();
+        if (strlen($raw) > self::MAX_BODY_BYTES) {
+            return 413;
+        }
+        $decoded = json_decode($raw, true);
+        //Decodificado a array, «{}» y «[]» dan lo mismo: el lote se reconoce por su primer carácter.
+        return ['valid' => json_last_error() === \JSON_ERROR_NONE, 'batch' => str_starts_with(ltrim($raw), '['), 'decoded' => $decoded];
+    }
+
+    /**
+     * Las defensas de la confirmación en multipart/form-data: las de origen de guardedBody(), y como mucho MAX_BODY_BYTES
+     * en lo que no es archivo (los archivos tienen su tope en la puerta). Devuelve el código HTTP con que rechazar, null si
+     * el formulario no tiene la forma (un campo que no es texto, un archivo en una lista), o sus campos y sus archivos
+     * como en $_FILES.
+     *
+     * @param Request $request
+     * @return int|array{fields:array<string,string>,files:array<string,array{name:string,type:string,tmp_name:string,error:int,size:int}>}|null
+     */
+    private static function guardedForm(Request $request): int|array|null
+    {
+        $rejection = self::originRejection($request);
+        if ($rejection !== null) {
+            return $rejection;
+        }
+        $parsed = $request->getParsedBody();
+        if (!is_array($parsed)) {
+            return null;
+        }
+        $fields = [];
+        $bytes = 0;
+        foreach ($parsed as $name => $value) {
+            if (!is_string($name) || !is_string($value)) {
+                return null;
+            }
+            $bytes += strlen($name) + strlen($value);
+            $fields[$name] = $value;
+        }
+        if ($bytes > self::MAX_BODY_BYTES) {
+            return 413;
+        }
+        $files = [];
+        foreach ($request->getUploadedFiles() as $name => $file) {
+            if (!is_string($name) || !$file instanceof \Slim\Psr7\UploadedFile) {
+                return null;
+            }
+            $files[$name] = [
+                'name' => (string) $file->getClientFilename(),
+                'type' => (string) $file->getClientMediaType(),
+                'tmp_name' => $file->getFilePath(),
+                'error' => $file->getError(),
+                'size' => (int) $file->getSize(),
+            ];
+        }
+        return ['fields' => $fields, 'files' => $files];
+    }
+
+    /**
+     * El código con que rechazar una petición de otro origen; null si es del mismo.
+     *
+     * @param Request $request
+     * @return int|null
+     */
+    private static function originRejection(Request $request): ?int
+    {
         $origin = $request->getHeaderLine('Origin');
         $fetchSite = $request->getHeaderLine('Sec-Fetch-Site');
         //«Origin: null» lo manda un origen opaco (un iframe con sandbox, un archivo local), y requestIsSameDomain() lo
@@ -140,17 +229,16 @@ class McpController extends AdminPanelController
         if ($origin !== '' && !requestIsSameDomain()) {
             return 403;
         }
-        $contentType = mb_strtolower(trim(explode(';', $request->getHeaderLine('Content-Type'))[0]));
-        if ($contentType !== 'application/json') {
-            return 415;
-        }
-        $raw = (string) $request->getBody();
-        if (strlen($raw) > self::MAX_BODY_BYTES) {
-            return 413;
-        }
-        $decoded = json_decode($raw, true);
-        //Decodificado a array, «{}» y «[]» dan lo mismo: el lote se reconoce por su primer carácter.
-        return ['valid' => json_last_error() === \JSON_ERROR_NONE, 'batch' => str_starts_with(ltrim($raw), '['), 'decoded' => $decoded];
+        return null;
+    }
+
+    /**
+     * @param Request $request
+     * @return string El tipo de la cabecera Content-Type, sin parámetros y en minúsculas
+     */
+    private static function contentType(Request $request): string
+    {
+        return mb_strtolower(trim(explode(';', $request->getHeaderLine('Content-Type'))[0]));
     }
 
     /**

@@ -104,7 +104,8 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         $check($lanza(fn() => McpToolRegistry::register($herramienta('zz_prueba_repetida', 'admin', fn() => ['v' => 2]))), '1a una key repetida lanza');
         $orden = array_keys(McpToolRegistry::all());
         McpToolRegistry::replace($herramienta('zz_prueba_repetida', 'admin', fn() => ['v' => 3]));
-        $check(array_keys(McpToolRegistry::all()) === $orden && (McpToolRegistry::get('zz_prueba_repetida')?->call($root, []) ?? []) === ['v' => 3], '1b replace() sustituye en su sitio del orden');
+        //McpTool::call() solo lo llama PanelServer (H8): se ejecuta por tools/call.
+        $check(array_keys(McpToolRegistry::all()) === $orden && $datos($llamar($root, 'zz_prueba_repetida', [])) === ['v' => 3], '1b replace() sustituye en su sitio del orden');
         $primeraVez = McpToolRegistry::remove('zz_prueba_repetida');
         $segundaVez = McpToolRegistry::remove('zz_prueba_repetida');
         $check($primeraVez && !$segundaVez && McpToolRegistry::get('zz_prueba_repetida') === null, '1c remove(): true la primera vez, false la segunda');
@@ -423,18 +424,20 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         McpToolRegistry::register($con('zz_prueba_escribe_root', 'system-status-health', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT]));
         $check($comoInexistente($general, 'zz_prueba_escribe_root', ['nombre' => 'zz']) && $corridas['zz_prueba_escribe_root'] === 0, 'We4 DISCRIMINANTE: una write sin permiso responde EXACTAMENTE como una que no existe');
 
-        //(f) executeConfirmed().
-        $hecho = PanelServer::executeConfirmed('zz_prueba_escribe', ['nombre' => 'zz'], $root);
+        //(f) executeConfirmed(). Solo lo llama Assistant::confirmPending() (H8; el flujo real lo prueba la suite assistant):
+        //aquí se prueba su trabajo por reflexión, y Wf4 que llamarlo desde fuera lanza.
+        $ejecutarConfirmada = fn(string $name, array $arguments, UserDataPackage $user): array => (new \ReflectionMethod(PanelServer::class, 'runConfirmed'))->invoke(null, $name, $arguments, $user);
+        $hecho = $ejecutarConfirmada('zz_prueba_escribe', ['nombre' => 'zz'], $root);
         $check(($hecho['ok'] ?? null) === true && ($hecho['result'] ?? null) === ['hecho' => 'zz_prueba_escribe'] && array_key_exists('error', $hecho) && $hecho['error'] === null && $corridas['zz_prueba_escribe'] === 1, 'Wf1 confirmada y con permiso: se ejecuta UNA vez, ok true con su result', 'corridas: ' . $corridas['zz_prueba_escribe'] . '; ' . (string) json_encode($hecho));
         McpToolRegistry::register($con('zz_prueba_externa_escribe', 'admin', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_EXTERNAL]));
         $rechazos = [
-            'sin permiso' => [PanelServer::executeConfirmed('zz_prueba_escribe_root', ['nombre' => 'zz'], $general), 'zz_prueba_escribe_root'],
-            'de otro público' => [PanelServer::executeConfirmed('zz_prueba_externa_escribe', ['nombre' => 'zz'], $root), 'zz_prueba_externa_escribe'],
-            'de lectura' => [PanelServer::executeConfirmed('zz_prueba_antigua', [], $root), 'zz_prueba_antigua'],
-            'inexistente' => [PanelServer::executeConfirmed('zz_no_existe_w', ['nombre' => 'zz'], $root), null],
-            'sin el argumento' => [PanelServer::executeConfirmed('zz_prueba_escribe', [], $root), 'zz_prueba_escribe'],
-            'con uno de más' => [PanelServer::executeConfirmed('zz_prueba_escribe', ['nombre' => 'zz', 'zz' => 1], $root), 'zz_prueba_escribe'],
-            'de tipo equivocado' => [PanelServer::executeConfirmed('zz_prueba_escribe', ['nombre' => 5], $root), 'zz_prueba_escribe'],
+            'sin permiso' => [$ejecutarConfirmada('zz_prueba_escribe_root', ['nombre' => 'zz'], $general), 'zz_prueba_escribe_root'],
+            'de otro público' => [$ejecutarConfirmada('zz_prueba_externa_escribe', ['nombre' => 'zz'], $root), 'zz_prueba_externa_escribe'],
+            'de lectura' => [$ejecutarConfirmada('zz_prueba_antigua', [], $root), 'zz_prueba_antigua'],
+            'inexistente' => [$ejecutarConfirmada('zz_no_existe_w', ['nombre' => 'zz'], $root), null],
+            'sin el argumento' => [$ejecutarConfirmada('zz_prueba_escribe', [], $root), 'zz_prueba_escribe'],
+            'con uno de más' => [$ejecutarConfirmada('zz_prueba_escribe', ['nombre' => 'zz', 'zz' => 1], $root), 'zz_prueba_escribe'],
+            'de tipo equivocado' => [$ejecutarConfirmada('zz_prueba_escribe', ['nombre' => 5], $root), 'zz_prueba_escribe'],
         ];
         $esperadasCorridas = ['zz_prueba_escribe_root' => 0, 'zz_prueba_externa_escribe' => 0, 'zz_prueba_antigua' => 0, 'zz_prueba_escribe' => 1];
         $noRechazados = [];
@@ -447,8 +450,22 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         McpToolRegistry::register(new McpTool('zz_prueba_escribe_lanza', 'Zz', 'Zz de prueba', $esquemaVacio, 'admin', function () use ($secreto): array {
             throw new \RuntimeException($secreto);
         }, McpTool::EFFECT_WRITE));
-        $lanzada = PanelServer::executeConfirmed('zz_prueba_escribe_lanza', [], $root);
+        $lanzada = $ejecutarConfirmada('zz_prueba_escribe_lanza', [], $root);
         $check(($lanzada['ok'] ?? null) === false && array_key_exists('result', $lanzada) && $lanzada['result'] === null && ($lanzada['error'] ?? null) === __(McpLang::LANG_GROUP, 'La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.') && !str_contains((string) json_encode($lanzada), $secreto), 'Wf3 una función que lanza: ok false con el error genérico, sin el mensaje de la excepción', (string) json_encode($lanzada));
+        $corridasAntes = $corridas['zz_prueba_escribe'];
+        $directaLanza = false;
+        try {
+            PanelServer::executeConfirmed('zz_prueba_escribe', ['nombre' => 'zz'], $root);
+        } catch (\LogicException $e) {
+            $directaLanza = true;
+        }
+        $llamadaLanza = false;
+        try {
+            McpToolRegistry::get('zz_prueba_escribe')?->call($root, ['nombre' => 'zz']);
+        } catch (\LogicException $e) {
+            $llamadaLanza = true;
+        }
+        $check($directaLanza && $llamadaLanza && $corridas['zz_prueba_escribe'] === $corridasAntes, 'Wf4 DISCRIMINANTE (H8): executeConfirmed() y McpTool::call() llamados desde fuera de su flujo lanzan LogicException y la función no corre', 'corridas: ' . $corridas['zz_prueba_escribe']);
 
         //(g) visibleFor() por público.
         $externas = array_keys(McpToolRegistry::visibleFor(UsersModel::TYPE_USER_ROOT, McpTool::AUDIENCE_EXTERNAL));
@@ -636,4 +653,4 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('El servidor MCP del panel (ADR 0075): el registro de herramientas (key, esquema, remove/replace), tools/list y tools/call con los permisos de quien pregunta (sin permiso = no existe), los argumentos contra el esquema, el protocolo, una herramienta que lanza, el efecto y el público (ADR 0083: lo que escribe no corre por tools/call y solo executeConfirmed() lo ejecuta, con todo comprobado de nuevo; lo de otro público responde como lo que no existe; visibleFor() por público), panel_find contra Ctrl K, el manual en el buscador por permisos y panel_find por palabras y por palabras clave, y notifications_mine contra Notifications::page(); y la ruta por HTTP (sin sesión, 415, Origin ajeno 403, JSON roto, lote, notificación y tools/list). Crea y borra un usuario, sus sesiones y sus intentos de acceso.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('El servidor MCP del panel (ADR 0075): el registro de herramientas (key, esquema, remove/replace), tools/list y tools/call con los permisos de quien pregunta (sin permiso = no existe), los argumentos contra el esquema, el protocolo, una herramienta que lanza, el efecto y el público (ADR 0083: lo que escribe no corre por tools/call y solo executeConfirmed() lo ejecuta, con todo comprobado de nuevo, y fuera de la confirmación del asistente executeConfirmed() y McpTool::call() lanzan (H8); lo de otro público responde como lo que no existe; visibleFor() por público), panel_find contra Ctrl K, el manual en el buscador por permisos y panel_find por palabras y por palabras clave, y notifications_mine contra Notifications::page(); y la ruta por HTTP (sin sesión, 415, Origin ajeno 403, JSON roto, lote, notificación y tools/list). Crea y borra un usuario, sus sesiones y sus intentos de acceso.')->setEffects([CliActions::EFFECT_DATABASE])->register();

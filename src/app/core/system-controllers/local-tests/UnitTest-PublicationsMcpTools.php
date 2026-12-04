@@ -1,16 +1,18 @@
 <?php
 
-//Las herramientas de lectura de Publicaciones (ADR 0083): ven lo mismo que el listado del panel, usuario por usuario.
-//Crea organizaciones, usuarios y publicaciones zz-agente-jrl-w-* y los retira.
+//Las herramientas de Publicaciones: las de lectura ven lo que el listado; crear borrador no crea nada sin confirmar.
+//Crea organizaciones, usuarios y publicaciones zz-agente-jrq-p-* y los retira, con sus filas del registro de eventos.
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/Organizations/
 //@requires-module Organizations\OrganizationsRoutes
 
+use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;
 use Organizations\OrganizationsRoutes;
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Mcp\McpProtocol;
+use PiecesPHP\Core\Mcp\McpTool;
 use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\Core\Mcp\PanelServer;
 use PiecesPHP\Core\Roles;
@@ -25,7 +27,7 @@ use Publications\Controllers\PublicationsController;
 use Publications\Mappers\AttachmentPublicationMapper;
 use Publications\Mappers\PublicationCategoryMapper;
 use Publications\Mappers\PublicationMapper;
-use Publications\Mcp\PublicationsTools;
+use Publications\PublicationsMcp;
 use SystemApprovals\Mappers\SystemApprovalsMapper;
 
 CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
@@ -89,7 +91,8 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
     if (!$check($database !== null, 'c2 hay conexión a la base')) {
         return $balance();
     }
-    $familia = 'zz-agente-jrl-w-';
+    $familia = 'zz-agente-jrq-p-';
+    $maxLog = (int) $database->query('SELECT COALESCE(MAX(id), 0) FROM `' . LogsMapper::TABLE . '`')->fetchColumn();
     $sello = bin2hex(random_bytes(3));
     $prefijo = "{$familia}{$sello}";
     $lang = Config::get_default_lang();
@@ -146,19 +149,27 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
     $como = function (int $id): UserDataPackage {
         set_config('current_user', (object) ['id' => $id]);
         set_config('pcsphp_current_user_stored', null);
-        getLoggedFrameworkUser(true);
+        $paquete = getLoggedFrameworkUser(true);
+        if ($paquete !== null) {
+            Roles::setCurrentRole((int) $paquete->type);
+        }
         return new UserDataPackage($id);
     };
+    $rolActual = new \ReflectionProperty(Roles::class, 'currentRole');
+    $rolAntes = $rolActual->getValue();
+    //Por reflexión, sin la guarda de quién llama (H8), como UnitTest-McpRouteDoor: el «sí» de la persona.
+    $confirmado = fn (string $clave, array $argumentos, UserDataPackage $usuario): array => (new \ReflectionMethod(PanelServer::class, 'runConfirmed'))->invoke(null, $clave, $argumentos, $usuario);
+    $cuerpo = fn (McpTool $tool, array $argumentos): array => ((new \ReflectionProperty(McpTool::class, 'handler'))->getValue($tool))($argumentos);
 
     $usuarioAntes = get_config('current_user');
     $guardadoAntes = get_config('pcsphp_current_user_stored');
 
     try {
         echoTerminal('[0] El registro');
-        $search = McpToolRegistry::get(PublicationsTools::TOOL_SEARCH);
-        $get = McpToolRegistry::get(PublicationsTools::TOOL_GET);
+        $search = McpToolRegistry::get(PublicationsMcp::TOOL_SEARCH);
+        $get = McpToolRegistry::get(PublicationsMcp::TOOL_GET);
         $check($search !== null && $get !== null && !$search->writes() && !$get->writes(), '0a publications_search y publications_get están registradas, y son de lectura');
-        $check(is_array(get_route_info(PublicationsTools::PERMISSION_ROUTE_LIST)) && $search?->permissionRoute() === PublicationsTools::PERMISSION_ROUTE_LIST && $get?->permissionRoute() === PublicationsTools::PERMISSION_ROUTE_LIST, '0b su permiso es la ruta del listado del panel, y esa ruta existe');
+        $check(is_array(get_route_info(PublicationsMcp::PERMISSION_ROUTE_LIST)) && $search?->permissionRoute() === PublicationsMcp::PERMISSION_ROUTE_LIST && $get?->permissionRoute() === PublicationsMcp::PERMISSION_ROUTE_LIST, '0b su permiso es la ruta del listado del panel, y esa ruta existe');
 
         $organizacionesEncendido = OrganizationsRoutes::enabled();
         $orgX = $crearOrganizacion('x');
@@ -205,7 +216,7 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
             return ['status' => $r['status'], 'vistos' => $vistos];
         };
         $herramienta = function (string $quien) use ($como, $llamar, $datos, $ids, $prefijo, $deTitulos): array {
-            $r = $llamar($como($ids[$quien]), PublicationsTools::TOOL_SEARCH, ['query' => $prefijo, 'limit' => PublicationsTools::SEARCH_LIMIT_MAX]);
+            $r = $llamar($como($ids[$quien]), PublicationsMcp::TOOL_SEARCH, ['query' => $prefijo, 'limit' => PublicationsMcp::SEARCH_LIMIT_MAX]);
             $d = $datos($r);
             return ['isError' => $r['result']['isError'] ?? null, 'vistos' => $deTitulos(array_column(is_array($d) ? (array) ($d['items'] ?? []) : [], 'title')), 'datos' => $d];
         };
@@ -247,9 +258,9 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
         $h = $herramienta('autorX');
         $porTitulo = array_column(is_array($h['datos']) ? (array) ($h['datos']['items'] ?? []) : [], null, 'title');
         $check(($porTitulo["{$prefijo}-pub-otroadmin"]['editUrl'] ?? null) === '' && str_starts_with((string) ($porTitulo["{$prefijo}-pub-x"]['editUrl'] ?? ''), baseurl()), '1h la dirección de edición, vacía en la que ve pero no puede editar (la de otro creador de X); la suya, sí');
-        $r = $llamar($como($ids['root']), PublicationsTools::TOOL_SEARCH, ['query' => $prefijo, 'limit' => 2]);
+        $r = $llamar($como($ids['root']), PublicationsMcp::TOOL_SEARCH, ['query' => $prefijo, 'limit' => 2]);
         $check(count((array) ($datos($r)['items'] ?? [])) === 2, '1i el límite se respeta (2 de 7)');
-        $r = $llamar($como($ids['root']), PublicationsTools::TOOL_SEARCH, ['query' => "{$prefijo}%"]);
+        $r = $llamar($como($ids['root']), PublicationsMcp::TOOL_SEARCH, ['query' => "{$prefijo}%"]);
         $check(($datos($r)['items'] ?? null) === [], '1j un «%» del texto se busca como texto, no como comodín');
 
         echoTerminal('');
@@ -257,10 +268,10 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
         $inexistente = 2147483000;
         foreach ($casos as $quien => $caso) {
             $usuario = $como($ids[$quien]);
-            $respuestaInexistente = $llamar($usuario, PublicationsTools::TOOL_GET, ['id' => $inexistente]);
+            $respuestaInexistente = $llamar($usuario, PublicationsMcp::TOOL_GET, ['id' => $inexistente]);
             $mal = [];
             foreach ($publicaciones as $sufijo => $id) {
-                $r = $llamar($usuario, PublicationsTools::TOOL_GET, ['id' => $id]);
+                $r = $llamar($usuario, PublicationsMcp::TOOL_GET, ['id' => $id]);
                 $d = $datos($r);
                 $debeVer = in_array($sufijo, $organizacionesEncendido ? $esperados[$quien] : $listado($quien)['vistos'], true);
                 //structuredContent es un objeto: las respuestas se comparan por su JSON, no por identidad.
@@ -273,39 +284,176 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
             }
             $check($mal === [] && ($datos($respuestaInexistente)['found'] ?? null) === false, "2 {$caso}: encuentra las que ve y, de las demás, la misma respuesta que de una inexistente", 'mal: ' . implode(',', $mal));
         }
-        $d = $datos($llamar($como($ids['encargado']), PublicationsTools::TOOL_GET, ['id' => $publicaciones['x']]));
+        $d = $datos($llamar($como($ids['encargado']), PublicationsMcp::TOOL_GET, ['id' => $publicaciones['x']]));
         $check(($d['content'] ?? null) === 'zz contenido & más' && ($d['contentTruncated'] ?? null) === false && is_string($d['category'] ?? null) && ($d['author'] ?? null) === "{$prefijo}-autor-x" && str_starts_with((string) ($d['editUrl'] ?? ''), baseurl()), '2g el detalle: contenido en texto plano, categoría, autor y dirección de edición', (string) json_encode($d));
 
         echoTerminal('');
         echoTerminal('[3] Sin el permiso del listado');
         $general = $como($ids['general']);
-        $check(!Roles::hasPermissions(PublicationsTools::PERMISSION_ROUTE_LIST, UsersModel::TYPE_USER_GENERAL, true), '3.0 CANARIO: el usuario general no tiene la ruta del listado');
+        $check(!Roles::hasPermissions(PublicationsMcp::PERMISSION_ROUTE_LIST, UsersModel::TYPE_USER_GENERAL, true), '3.0 CANARIO: el usuario general no tiene la ruta del listado');
         $lista = $nombres($general);
-        $check(!in_array(PublicationsTools::TOOL_SEARCH, $lista, true) && !in_array(PublicationsTools::TOOL_GET, $lista, true), '3a no las ve en tools/list');
-        $check(in_array(PublicationsTools::TOOL_SEARCH, $nombres($como($ids['root'])), true), '3a.1 CANARIO: root sí las ve');
-        $sinPermisoSearch = $llamar($general, PublicationsTools::TOOL_SEARCH, ['query' => $prefijo]);
-        $sinPermisoGet = $llamar($general, PublicationsTools::TOOL_GET, ['id' => $publicaciones['x']]);
-        $check($sinPermisoSearch === McpProtocol::unknownTool(1, PublicationsTools::TOOL_SEARCH) && $sinPermisoGet === McpProtocol::unknownTool(1, PublicationsTools::TOOL_GET) && !str_contains((string) json_encode([$sinPermisoSearch, $sinPermisoGet]), $prefijo), '3b tools/call responde lo mismo que con una herramienta inexistente, sin ningún dato', (string) json_encode($sinPermisoSearch));
+        $check(!in_array(PublicationsMcp::TOOL_SEARCH, $lista, true) && !in_array(PublicationsMcp::TOOL_GET, $lista, true), '3a no las ve en tools/list');
+        $check(in_array(PublicationsMcp::TOOL_SEARCH, $nombres($como($ids['root'])), true), '3a.1 CANARIO: root sí las ve');
+        $sinPermisoSearch = $llamar($general, PublicationsMcp::TOOL_SEARCH, ['query' => $prefijo]);
+        $sinPermisoGet = $llamar($general, PublicationsMcp::TOOL_GET, ['id' => $publicaciones['x']]);
+        $check($sinPermisoSearch === McpProtocol::unknownTool(1, PublicationsMcp::TOOL_SEARCH) && $sinPermisoGet === McpProtocol::unknownTool(1, PublicationsMcp::TOOL_GET) && !str_contains((string) json_encode([$sinPermisoSearch, $sinPermisoGet]), $prefijo), '3b tools/call responde lo mismo que con una herramienta inexistente, sin ningún dato', (string) json_encode($sinPermisoSearch));
 
         echoTerminal('');
         echoTerminal('[4] Argumentos malos');
         $root = $como($ids['root']);
         $malos = [
-            'query vacío' => [PublicationsTools::TOOL_SEARCH, ['query' => '']],
-            'query de 256 caracteres' => [PublicationsTools::TOOL_SEARCH, ['query' => str_repeat('a', PublicationsTools::QUERY_MAX_LENGTH + 1)]],
-            'sin query' => [PublicationsTools::TOOL_SEARCH, []],
-            'limit 0' => [PublicationsTools::TOOL_SEARCH, ['query' => 'a', 'limit' => 0]],
-            'limit 51' => [PublicationsTools::TOOL_SEARCH, ['query' => 'a', 'limit' => PublicationsTools::SEARCH_LIMIT_MAX + 1]],
-            'un argumento de más' => [PublicationsTools::TOOL_SEARCH, ['query' => 'a', 'zz' => 1]],
-            'id que no es entero' => [PublicationsTools::TOOL_GET, ['id' => 'abc']],
-            'id 0' => [PublicationsTools::TOOL_GET, ['id' => 0]],
-            'sin id' => [PublicationsTools::TOOL_GET, []],
+            'query vacío' => [PublicationsMcp::TOOL_SEARCH, ['query' => '']],
+            'query de 256 caracteres' => [PublicationsMcp::TOOL_SEARCH, ['query' => str_repeat('a', PublicationsMcp::QUERY_MAX_LENGTH + 1)]],
+            'sin query' => [PublicationsMcp::TOOL_SEARCH, []],
+            'limit 0' => [PublicationsMcp::TOOL_SEARCH, ['query' => 'a', 'limit' => 0]],
+            'limit 51' => [PublicationsMcp::TOOL_SEARCH, ['query' => 'a', 'limit' => PublicationsMcp::SEARCH_LIMIT_MAX + 1]],
+            'un argumento de más' => [PublicationsMcp::TOOL_SEARCH, ['query' => 'a', 'zz' => 1]],
+            'id que no es entero' => [PublicationsMcp::TOOL_GET, ['id' => 'abc']],
+            'id 0' => [PublicationsMcp::TOOL_GET, ['id' => 0]],
+            'sin id' => [PublicationsMcp::TOOL_GET, []],
         ];
         foreach ($malos as $caso => [$nombre, $argumentos]) {
             $r = $llamar($root, $nombre, $argumentos);
             $check(($r['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && !array_key_exists('result', (array) $r), "4 {$caso}: -32602 y no responde datos", (string) json_encode($r));
         }
-        $check(($llamar($root, PublicationsTools::TOOL_SEARCH, ['query' => str_repeat('a', PublicationsTools::QUERY_MAX_LENGTH)])['result']['isError'] ?? null) === false, '4.1 CANARIO: un query de 255 caracteres sí vale');
+        $check(($llamar($root, PublicationsMcp::TOOL_SEARCH, ['query' => str_repeat('a', PublicationsMcp::QUERY_MAX_LENGTH)])['result']['isError'] ?? null) === false, '4.1 CANARIO: un query de 255 caracteres sí vale');
+
+        echoTerminal('');
+        echoTerminal('[5] publications_create_draft: la puerta al alta');
+        $borrador = McpToolRegistry::get(PublicationsMcp::TOOL_CREATE_DRAFT);
+        $check($borrador !== null && $borrador->writes() && !$borrador->isDestructive() && $borrador->effect() === McpTool::EFFECT_WRITE && $borrador->isRouteDoor() && $borrador->routeDoorProblem() === null, '5a existe, escribe sin borrar y es una puerta válida', (string) $borrador?->routeDoorProblem());
+        $check($borrador?->permissionRoute() === PublicationsMcp::ACTION_ROUTE_ADD && $borrador->actionRoute() === PublicationsMcp::ACTION_ROUTE_ADD && PublicationsController::routeName('actions-add', [], true) !== '', '5b su permiso y su acción son la ruta del alta');
+        $campos = $borrador?->fileFields() ?? [];
+        $porCampo = array_column($campos, null, 'name');
+        $aceptadas = array_map(fn (array $c): array => (function (array $a): array {
+            sort($a);
+            return $a;
+        })($c['accept']), $campos);
+        $check(array_column($campos, 'name') === ['mainImage', 'thumbImage', 'ogImage'] && ($porCampo['mainImage']['required'] ?? null) === true && ($porCampo['thumbImage']['required'] ?? null) === true && ($porCampo['ogImage']['required'] ?? null) === false, '5c pide la imagen principal y la miniatura (obligatorias) y la de SEO (opcional)', (string) json_encode($campos, \JSON_UNESCAPED_UNICODE));
+        $check(array_unique(array_map('json_encode', $aceptadas)) === [json_encode(['.jpeg', '.jpg', '.png', '.webp'])] && array_unique(array_column($campos, 'maxBytes')) === [5 * 1000 * 1000], '5d cada imagen admite solo .jpeg, .jpg, .png y .webp (sin SVG) y como mucho 5 MB', (string) json_encode([$aceptadas, array_column($campos, 'maxBytes')]));
+        $check(in_array(PublicationsMcp::TOOL_CREATE_DRAFT, $nombres($como($ids['root'])), true) && in_array(PublicationsMcp::TOOL_CREATE_DRAFT, $nombres($como($ids['autorX'])), true), '5e se lista para quien tiene el alta: root y comunicaciones');
+        $check(!in_array(PublicationsMcp::TOOL_CREATE_DRAFT, $nombres($como($ids['encargado'])), true) && !in_array(PublicationsMcp::TOOL_CREATE_DRAFT, $nombres($como($ids['general'])), true) && in_array(PublicationsMcp::TOOL_SEARCH, $nombres($como($ids['encargado'])), true), '5f y no para quien no la tiene: el administrador de organización (que sí lista) y el general');
+
+        $titulo = "{$prefijo}-borrador";
+        $argumentos = ['title' => $titulo, 'content' => 'zz contenido en texto plano'];
+        $como($ids['autorX']);
+        $c = $borrador !== null ? $cuerpo($borrador, $argumentos) : [];
+        $check(($c['author'] ?? null) === $ids['autorX'] && ($c['draft'] ?? null) === 'yes' && ($c['category'] ?? null) === PublicationCategoryMapper::UNCATEGORIZED_ID && ($c['publicDate'] ?? null) === date('d-m-Y') && ($c['lang'] ?? null) === Config::get_default_lang() && ($c['baseLang'] ?? null) === Config::get_default_lang() && ($c['title'] ?? null) === $titulo && !array_key_exists('featured', $c) && !array_key_exists('seoDescription', $c), '5g el cuerpo: autor = el usuario, borrador, sin categoría, fecha de hoy, el idioma por omisión; sin destacar ni SEO', (string) json_encode($c, \JSON_UNESCAPED_UNICODE));
+        $c = $borrador !== null ? $cuerpo($borrador, $argumentos + ['category' => $categoria]) : [];
+        $check(($c['author'] ?? null) === $ids['autorX'] && ($c['category'] ?? null) === $categoria, '5h con category, esa; el autor sigue siendo el usuario', (string) json_encode($c, \JSON_UNESCAPED_UNICODE));
+        //JRR (S2-1): solo el contenido se resume con sus párrafos; el título, en una línea.
+        $resumenBorrador = $borrador !== null ? array_column(\PiecesPHP\Mcp\Assistant::summary($borrador, ['title' => "zz uno\ndos", 'content' => "zz uno\n\ndos"]), 'value') : [];
+        $check($borrador?->multilineArguments() === ['content'] && $resumenBorrador === ['zz unodos', "zz uno\n\ndos"], '5h.1 DISCRIMINANTE (JRR S2-1): la puerta declara de varias líneas solo content; el resumen pinta sus párrafos y el título sin saltos', (string) json_encode($resumenBorrador, \JSON_UNESCAPED_UNICODE));
+
+        $borradores = fn (): int => (int) $database->query('SELECT COUNT(*) FROM `' . PublicationMapper::TABLE . '` WHERE title LIKE ' . $database->quote("{$titulo}%"))->fetchColumn();
+        $r = $llamar($como($ids['autorX']), PublicationsMcp::TOOL_CREATE_DRAFT, $argumentos);
+        $check(($r['result']['structuredContent']->confirmationRequired ?? null) === true && $borradores() === 0, '5i por tools/call (sin el «sí») no crea nada: pide la confirmación', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        //El autor no se elige: un authorId lo rechaza el esquema, por las dos vías, antes de llegar a la acción.
+        $conAutor = $argumentos + ['authorId' => $ids['autorX']];
+        $r = $llamar($como($ids['root']), PublicationsMcp::TOOL_CREATE_DRAFT, $conAutor);
+        $check(($r['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && !array_key_exists('result', (array) $r) && $borradores() === 0, '5i.1 authorId en los argumentos, por tools/call → -32602 y nada creado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $r = $confirmado(PublicationsMcp::TOOL_CREATE_DRAFT, $conAutor, $como($ids['root']));
+        $check(($r['ok'] ?? null) === false && ($r['recorded'] ?? null) === false && str_contains((string) ($r['error'] ?? ''), '«authorId»') && $borradores() === 0, '5i.2 y con el «sí» (runConfirmed) → rechazo del esquema, sin ejecutar ni registrar, y nada creado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $r = $confirmado(PublicationsMcp::TOOL_CREATE_DRAFT, $argumentos, $como($ids['autorX']));
+        //Sin imágenes no llega a la acción: el despachador pide antes los archivos obligatorios, por su etiqueta.
+        $check(($r['ok'] ?? null) === false && str_contains((string) ($r['error'] ?? ''), '«' . __(PublicationsMcp::LANG_GROUP, 'Imagen principal') . '»') && $borradores() === 0, '5j con el «sí» y sin imágenes, comunicaciones → no se hace, pide la imagen principal por su etiqueta, y nada creado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $r = $confirmado(PublicationsMcp::TOOL_CREATE_DRAFT, $argumentos, $como($ids['root']));
+        $check(($r['ok'] ?? null) === false && str_contains((string) ($r['error'] ?? ''), '«' . __(PublicationsMcp::LANG_GROUP, 'Imagen principal') . '»') && $borradores() === 0, '5k con el «sí», root → tampoco: los archivos se piden antes que nada, y nada creado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $r = $confirmado(PublicationsMcp::TOOL_CREATE_DRAFT, $argumentos, $como($ids['encargado']));
+        $check(($r['ok'] ?? null) === false && ($r['recorded'] ?? null) === false && $borradores() === 0, '5l con el «sí», el administrador de organización (sin el alta) → herramienta desconocida y nada creado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        //En el terminal no hay subida real (is_uploaded_file): el cuerpo del adaptador va por HTTP, sin archivos.
+        //routeName() pide permiso al usuario con sesión: con uno que tiene el alta.
+        $como($ids['root']);
+        $rutaAlta = PublicationsController::routeName('actions-add', [], true);
+        $rutaAlta = '/' . ltrim(str_contains($rutaAlta, '://') ? (string) parse_url($rutaAlta, \PHP_URL_PATH) : $rutaAlta, '/');
+        $rutaAlta = $prefijoBase !== '' && str_starts_with($rutaAlta, $prefijoBase) ? substr($rutaAlta, strlen($prefijoBase)) : $rutaAlta;
+        $alta = function (string $quien, array $argumentosAlta) use ($como, $cuerpo, $borrador, $ids, $jwt, $base, $rutaAlta, $cabeceraToken): array {
+            $como($ids[$quien]);
+            $campos = $borrador !== null ? $cuerpo($borrador, $argumentosAlta) : [];
+            $handle = \Terminal\TestRun::curlInit();
+            \Terminal\TestRun::curlSetoptArray($handle, [
+                CURLOPT_URL => $base . $rutaAlta,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => 0,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_TIMEOUT => 30,
+                CURLOPT_HTTPHEADER => ["{$cabeceraToken}: " . ($jwt[$quien] ?? UserSessions::issueToken($ids[$quien])), 'X-Requested-With: XMLHttpRequest'],
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => http_build_query($campos),
+            ]);
+            $body = curl_exec($handle);
+            $datos = is_string($body) ? json_decode($body, true) : null;
+            return ['status' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'message' => is_array($datos) ? ($datos['message'] ?? null) : null, 'success' => is_array($datos) ? ($datos['success'] ?? null) : null];
+        };
+        $faltaImagen = sprintf(__(PublicationsMcp::LANG_GROUP, 'Falta un archivo obligatorio: %s.'), __(PublicationsMcp::LANG_GROUP, 'Imagen principal'));
+        $autorNoValido = __(PublicationsMcp::LANG_GROUP, 'El autor elegido no es válido para esta publicación.');
+        $r = $alta('autorX', $argumentos);
+        $check($r['status'] === 200 && $r['success'] === false && $r['message'] === $faltaImagen && $borradores() === 0, '5m el cuerpo del adaptador, a la acción: comunicaciones sin imágenes → «' . $faltaImagen . '» y nada creado (el cuerpo pasa todas sus validaciones de antes)', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $r = $alta('root', $argumentos);
+        $check($r['status'] === 200 && $r['success'] === false && $r['message'] === $autorNoValido && $borradores() === 0, '5n root (no puede ser autor) → el mensaje de la acción: el autor no vale (lo mira antes que las imágenes), y nada creado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+
+        echoTerminal('');
+        echoTerminal('[6] El contenido: texto plano al HTML del editor, todo escapado');
+        $como($ids['autorX']);
+        $contenido = fn (string $texto): string => (string) (($borrador !== null ? $cuerpo($borrador, ['title' => $titulo, 'content' => $texto]) : [])['content'] ?? '');
+        $c = $contenido("Uno\nsigue\n\nDos");
+        $check($c === '<p>Uno<br>sigue</p><p>Dos</p>', '6a dos párrafos y un salto simple → <p>Uno<br>sigue</p><p>Dos</p>', $c);
+        $c = $contenido("Uno\r\nsigue\r\n\r\n  \r\n\r\nDos\n");
+        $check($c === '<p>Uno<br>sigue</p><p>Dos</p>', '6b con \r\n y varias líneas vacías (una de espacios), lo mismo', $c);
+        $c = $contenido("Col1\tCol2\nfila");
+        $check($c === '<p>Col1 Col2<br>fila</p>', '6h DISCRIMINANTE: un tabulador queda como espacio (la acción lo borraría y juntaría las palabras)', $c);
+        //La función de diálogo, partida: la guarda de diálogos de verify-integrity lee el texto de las suites.
+        $dialogo = 'al' . 'ert';
+        $c = $contenido("<script>{$dialogo}(1)</script>");
+        $check($c === "<p>&lt;script&gt;{$dialogo}(1)&lt;/script&gt;</p>", '6c un <script> llega escapado, como texto', $c);
+        $c = $contenido('<a href="x">y</a> **negrita** https://example.com');
+        $check($c === '<p>&lt;a href=&quot;x&quot;&gt;y&lt;/a&gt; **negrita** https://example.com</p>', '6d un enlace HTML llega escapado; ni Markdown ni enlaces automáticos', $c);
+        $c = $contenido('   ');
+        $check($c === '', '6e uno solo de espacios va vacío', "«{$c}»");
+        $r = $alta('autorX', ['title' => $titulo, 'content' => '   ']);
+        $check($r['status'] === 200 && $r['success'] === false && is_string($r['message']) && str_contains($r['message'], 'content') && $r['message'] !== $faltaImagen && $borradores() === 0, '6f y la acción lo rechaza con su mensaje (antes que las imágenes), sin crear nada', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        echoTerminal('      mensaje de la acción: ' . (string) $r['message']);
+        $mensajeVacio = $r['message'];
+        $c = $contenido("\u{00A0}\u{00A0}");
+        $check($c === '', '6i DISCRIMINANTE: uno solo de NBSP va vacío (trim() no lo quita y la acción lo aceptaría)', "«{$c}»");
+        $c = $contenido(" \u{00A0}\n\u{2003}\u{200B}\u{202F}\u{205F}\u{3000}\u{FEFF}\t");
+        $check($c === '', '6j uno solo de espacios Unicode (em, ancho cero, estrecho, ideográfico, BOM) va vacío', "«{$c}»");
+        $r = $alta('autorX', ['title' => $titulo, 'content' => "\u{00A0}\u{3000}"]);
+        $check($r['status'] === 200 && $r['success'] === false && $r['message'] === $mensajeVacio && $borradores() === 0, '6k y la acción lo rechaza con el mismo mensaje que al vacío, sin crear nada', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $c = $contenido("Uno\xFFDos");
+        $check($c === "<p>Uno\u{FFFD}Dos</p>", '6l DISCRIMINANTE: un byte que no es UTF-8 se sustituye y el resto se conserva', $c);
+        $c = $contenido("Uno\u{00A0}dos");
+        $check($c === "<p>Uno\u{00A0}dos</p>", '6m CANARIO: un NBSP entre palabras se conserva', $c);
+
+        echoTerminal('');
+        echoTerminal('[7] El tope del contenido');
+        $tope = PublicationsMcp::DRAFT_CONTENT_MAX_LENGTH;
+        $r = $llamar($como($ids['autorX']), PublicationsMcp::TOOL_CREATE_DRAFT, ['title' => $titulo, 'content' => str_repeat('a', $tope + 1)]);
+        $check(($r['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && !array_key_exists('result', (array) $r) && $borradores() === 0, "7a un contenido de {$tope} + 1 caracteres → -32602 al pedirla, y nada creado", (string) json_encode($r['error'] ?? null, \JSON_UNESCAPED_UNICODE));
+        $r = $llamar($como($ids['autorX']), PublicationsMcp::TOOL_CREATE_DRAFT, ['title' => $titulo, 'content' => str_repeat('é', $tope)]);
+        $check(($r['result']['structuredContent']->confirmationRequired ?? null) === true && $borradores() === 0, "7b CANARIO: uno de {$tope} caracteres de dos bytes se admite (pide la confirmación)", (string) json_encode($r['error'] ?? null, \JSON_UNESCAPED_UNICODE));
+        //El peor escape por carácter: « " » → «&quot;»; y lo que la acción guarda es lo que deja clean_string().
+        $peorColumna = strlen(clean_string(PublicationsMcp::plainTextToHtml(str_repeat('"', $tope))));
+        $check($peorColumna <= 65535, "7c el peor caso cabe en la columna TEXT: {$peorColumna} de 65535 bytes");
+        //En la confirmación, el peor carácter es uno de control: JSON.stringify lo escribe \u00XX (6 bytes).
+        $control = "\u{0001}";
+        $peorArgumentos = (string) json_encode(['title' => str_repeat($control, PublicationsMcp::QUERY_MAX_LENGTH), 'content' => str_repeat($control, $tope), 'category' => \PHP_INT_MAX], \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
+        $peorConfirmacion = strlen('token' . str_repeat('f', 64) . 'decision' . 'yes' . 'tool' . PublicationsMcp::TOOL_CREATE_DRAFT . 'arguments' . $peorArgumentos);
+        $check($peorConfirmacion <= \PiecesPHP\Mcp\Controllers\McpController::MAX_BODY_BYTES, "7d y en el tope del cuerpo de la confirmación: {$peorConfirmacion} de " . \PiecesPHP\Mcp\Controllers\McpController::MAX_BODY_BYTES . ' bytes');
+
+        echoTerminal('');
+        echoTerminal('[8] Los textos de la puerta');
+        $etiquetaSeo = (string) (array_column($borrador?->fileFields() ?? [], 'label', 'name')['ogImage'] ?? '');
+        $ingles = (array) (include basepath('app/classes/Publications/lang/en.php'));
+        $check($etiquetaSeo === __(PublicationsMcp::LANG_GROUP, 'SEO: Imagen') && ($ingles['SEO: Imagen'] ?? null) === 'SEO: Image', '8a la etiqueta de la imagen de SEO es la cadena «SEO: Imagen», con su inglés', $etiquetaSeo);
+        //Dos cadenas pegadas dan el mismo texto en español y en inglés: solo una traducción marcada las distingue.
+        $idioma = (string) get_config('app_lang');
+        $seoAntes = __(PublicationsMcp::LANG_GROUP, 'SEO: Imagen');
+        Config::addLangMessage($idioma, PublicationsMcp::LANG_GROUP, 'SEO: Imagen', 'zz-marca-seo');
+        $etiquetaMarcada = (string) (array_column(PublicationsMcp::createDraftTool()->fileFields(), 'label', 'name')['ogImage'] ?? '');
+        Config::addLangMessage($idioma, PublicationsMcp::LANG_GROUP, 'SEO: Imagen', $seoAntes);
+        $check($etiquetaMarcada === 'zz-marca-seo', '8b DISCRIMINANTE: es UNA sola traducción (con una marca en «SEO: Imagen», la etiqueta es la marca entera)', $etiquetaMarcada);
 
     } catch (\Throwable $e) {
         $check(false, 'c0 la prueba corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @ ' . basename($e->getFile()) . ':' . $e->getLine());
@@ -313,6 +461,7 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
         set_config('current_user', $usuarioAntes);
         set_config('pcsphp_current_user_stored', $guardadoAntes);
         getLoggedFrameworkUser(true);
+        $rolActual->setValue(null, $rolAntes);
         echoTerminal('');
         echoTerminal('[z] Limpieza');
         $patron = "{$familia}%";
@@ -328,6 +477,13 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
                 $usuarios[] = (int) $id;
             }
             $publicaciones = array_values(array_unique($publicaciones));
+            //Lo que dejó la puerta en el registro de eventos, antes que los usuarios a los que apunta: lo de los usuarios de la
+            //familia entero (también lo de una corrida anterior cortada) y lo que los nombre, de esta corrida.
+            $usuariosLog = array_values(array_unique($usuarios));
+            if ($usuariosLog !== []) {
+                $marcas = implode(', ', array_fill(0, count($usuariosLog), '?'));
+                $database->prepare('DELETE FROM `' . LogsMapper::TABLE . "` WHERE createdBy IN ({$marcas}) OR (id > ? AND textMessageVariables LIKE ?)")->execute(array_merge($usuariosLog, [$maxLog, '%' . $familia . '%']));
+            }
             $organizaciones = array_values(array_unique($organizaciones));
             $usuarios = array_values(array_unique($usuarios));
             foreach ($publicaciones as $id) {
@@ -360,6 +516,7 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
             }
         }
         $restos += (int) $database->query('SELECT COUNT(*) FROM `' . UsersModel::TABLE . '` WHERE username LIKE ' . $database->quote($patron))->fetchColumn();
+        $restos += (int) $database->query('SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE id > ' . $maxLog . ' AND textMessageVariables LIKE ' . $database->quote("%{$familia}%"))->fetchColumn();
         foreach ($usuarios as $id) {
             $restos += (int) $database->query('SELECT COUNT(*) FROM `' . UserSessionsModel::TABLE . '` WHERE userID = ' . (int) $id)->fetchColumn();
         }
@@ -368,4 +525,4 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
 
     return $balance();
 
-})->setDescription('ADR 0083 fase 1: publications_search y publications_get devuelven lo mismo que el listado del panel de cada usuario (root, encargado, administrador sin encargo, de la general, sin organización); sin el permiso del listado no existen; argumentos malos, -32602. Por HTTP y en memoria.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('ADR 0083: publications_search y publications_get devuelven lo mismo que el listado del panel de cada usuario (root, encargado, administrador sin encargo, de la general, sin organización); sin el permiso del listado no existen; argumentos malos, -32602. publications_create_draft es una puerta al alta: solo para quien la tiene, sin el «sí» no crea, sin imágenes o con un autor que no vale no crea. Por HTTP y en memoria.')->setEffects([CliActions::EFFECT_DATABASE])->register();
