@@ -324,13 +324,68 @@ ncu -u
 npm install
 ```
 
-#### Paso 5: Activación de módulos apache necesarios
+#### Paso 5: La base de datos y el primer acceso
+
+Ningún script crea la base: la creas tú en MySQL o MariaDB, con un usuario propio, y le cargas los scripts de
+`databases/` **en este orden**. Usa el cliente de la terminal: `piecesphp_functions.sql` cambia el delimitador
+(`DELIMITER`), y no todos los programas gráficos lo entienden.
+
+```bash
+# La base y su usuario (cambia el nombre, el usuario y la contraseña)
+sudo mysql -e "CREATE DATABASE pcsphp_project CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;"
+sudo mysql -e "CREATE USER 'pcsphp_user'@'localhost' IDENTIFIED BY 'una-contraseña-larga';"
+sudo mysql -e "GRANT ALL PRIVILEGES ON pcsphp_project.* TO 'pcsphp_user'@'localhost';"
+
+# Los scripts, en este orden
+cd $FOLDER/databases
+mysql -u pcsphp_user -p pcsphp_project < piecesphp_structure.sql   # las tablas
+mysql -u pcsphp_user -p pcsphp_project < piecesphp_data.sql        # los datos de fábrica
+mysql -u pcsphp_user -p pcsphp_project < piecesphp_views.sql       # las vistas (necesitan las tablas)
+mysql -u pcsphp_user -p pcsphp_project < piecesphp_functions.sql   # la función que usa el registro de eventos
+```
+
+- **Los cuatro hacen falta.** La función de `piecesphp_functions.sql` la usa el registro de eventos del panel. Si el
+  servidor la rechaza porque tiene activo el registro binario (el error 1418 de MySQL), pídele a quien administra el
+  servidor que la cargue, o que active `log_bin_trust_function_creators`.
+- **`locations/locations.sql` es opcional**: sustituye las ubicaciones de fábrica (vacía esas tablas antes de
+  insertar), así que se carga después de `piecesphp_data.sql`, nunca antes.
+- **`actualizaciones/` no se carga en una instalación nueva**: son los cambios para instalaciones que ya existían. Los
+  scripts de la raíz ya traen la estructura al día.
+
+Después, la conexión. En `src/app/config/database.php` hay dos bloques: el de `is_local()` (la instalación declarada
+`local` en el paso 7) y el de producción. Pon tus datos en el que corresponda:
+
+```php
+$config['database']['default']['driver'] = 'mysql';
+$config['database']['default']['db'] = 'pcsphp_project';     // el nombre de la base
+$config['database']['default']['user'] = 'pcsphp_user';
+$config['database']['default']['password'] = 'una-contraseña-larga';
+$config['database']['default']['host'] = 'localhost';
+$config['database']['default']['charset'] = 'utf8mb4';
+```
+
+!!! danger "Los usuarios de fábrica tienen contraseñas públicas"
+    `piecesphp_data.sql` crea `root` (súper administrador), `admin-general` y `org-admin`, y sus contraseñas cifradas
+    están en un archivo público. **Antes de que la instalación sea accesible desde fuera, pon una contraseña propia a
+    los tres.** Para la primera, la de `root`, que es con la que entras al panel por primera vez, genera su cifrado
+    con PHP y guárdalo en la base:
+
+    ```bash
+    php8.5 -r 'echo password_hash($argv[1], PASSWORD_DEFAULT), PHP_EOL;' 'tu-contraseña-de-root'
+    mysql -u pcsphp_user -p pcsphp_project -e "UPDATE pcsphp_users SET password = '<el resultado anterior>' WHERE username = 'root';"
+    ```
+
+    Entra al panel (la dirección `admin/` de tu sitio) con el usuario `root` y esa contraseña. A `admin-general` y
+    `org-admin`, cámbiales la contraseña desde **Usuarios** en el panel, o desactívalos si no los vas a usar. El
+    usuario `system` no inicia sesión: no hace falta tocarlo.
+
+#### Paso 6: Activación de módulos apache necesarios
 ```bash
 sudo a2enmod rewrite headers ssl
 sudo systemctl restart apache2
 ```
 
-#### Paso 6: Declarar el entorno y comprobar la instalación
+#### Paso 7: Declarar el entorno y comprobar la instalación
 
 `src/vendor/` y `src/app/config/environment.php` no vienen con el framework: el primero lo crea `composer install`
 (paso 4) y el segundo lo creas tú a partir del ejemplo. Sin `environment.php`, la instalación no está declarada y el
@@ -360,9 +415,7 @@ git config core.hooksPath .agents/scripts/git-hooks
 - Durante el desarrollo se recomiendo el uso de las siguientes tareas de gulp (para más información, [clic aquí](./gulp.md)):
     - init-project
     - init-project:watch
-- Base de datos:
-    - Se debe configurar la conexión en el archivo `src/app/config/database.php`
-    - Los archivos para usar en la base de datos están en la carpeta databases
+- Base de datos: el paso 5, [La base de datos y el primer acceso](#paso-5-la-base-de-datos-y-el-primer-acceso).
 - Otras cosas:
     - En el archivo `src/app/config/constants.php` se pueden activar/desactivar algunas características integradas.
 
@@ -394,6 +447,5 @@ git config core.hooksPath .agents/scripts/git-hooks
     sea el que lo ejecuta.)
 
 ## Notas adicionales
-- Configura la base de datos en `src/app/config/database.php`.
-- Los archivos SQL están en la carpeta `databases`.
+- La base de datos, su orden de carga y el primer acceso: el paso 5 de [Desplegar PiecesPHP](#desplegar-piecesphp).
 - Puedes activar/desactivar características en `src/app/config/constants.php`.

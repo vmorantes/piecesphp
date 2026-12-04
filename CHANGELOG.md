@@ -1,3 +1,17 @@
+# 10.79.0 (sin publicar)
+
+# 10.78.1 (04-12-2026)
+
+Solo documentación: ningún archivo de código cambia.
+
+- **La guía de despliegue monta la base de datos y explica el primer acceso.** «Desplegar PiecesPHP» tiene un paso
+  nuevo, el 5: crear la base y su usuario, cargar los scripts de `databases/` en su orden (estructura, datos, vistas y
+  funciones; los cuatro hacen falta), qué hacer con `locations/locations.sql` y `actualizaciones/`, la conexión en
+  `src/app/config/database.php` y cómo entrar al panel la primera vez. Antes, ningún paso cargaba la base. Los pasos de
+  Apache y del entorno pasan a ser el 6 y el 7. El `README.md` lo resume.
+  **Al actualizar**: si instalaste desde cero con la base de datos de fábrica, **pon una contraseña propia a `root`,
+  `admin-general` y `org-admin`**: sus contraseñas cifradas vienen en un archivo público.
+
 # 10.78.0 (03-12-2026)
 
 - **El MCP de desarrollo conoce cada función, clase y llamada del código.** `bin/mcp` suma tres herramientas: `symbol`
