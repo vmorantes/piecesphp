@@ -24,13 +24,24 @@ class DynamicTranslationsHelper
     const KEY_MAX_LENGTH = 1400;
     const KEYS_MAX_PER_GROUP = 100;
     const FORBIDDEN_TAGS = ['script', 'iframe', 'object', 'embed', 'style'];
+    //Una etiqueta entera: un «>» dentro de un valor entre comillas no la cierra.
+    const TAG_PATTERN = '/<\\s*\\/?\\s*[a-zA-Z](?:[^>"\']|"[^"]*"|\'[^\']*\')*>/';
+    //Como el lector de sprintf: todo «%» que no sea «%%» abre un marcador y la conversión es UN carácter cualquiera, o
+    //ninguno al final del texto. %nombre% (dos letras o más) va antes para que «%email%» no se lea como «%e».
+    const PLACEHOLDER_PATTERN = '/%%|\\$\\{[^{}]*\\}|%[A-Za-z_][A-Za-z0-9_]+%|\\{[A-Za-z_][A-Za-z0-9_]*\\}'
+        . '|%(?:(?<pos>\\d+)\\$)?(?:[-+ 0]|\'[\x00-\x7F])*(?<width>\\d+|\\*)?(?<dot>\\.(?<precision>\\d+|\\*)?)?l?(?<conversion>.?)/su';
+    const PRINTF_CONVERSIONS = 'bcdeEfFgGhHosuxX';
 
     /**
      * Filtra lo que llega como traducción de unas claves: solo cuentan las pedidas, y cada valor
-     * tiene que conservar las etiquetas de su clave, en el mismo orden, sin carga ejecutable.
+     * tiene que conservar las etiquetas de su clave, en el mismo orden, sin carga ejecutable, y
+     * su esqueleto: cada etiqueta con el mismo texto (atributos, valores y comillas) y, fuera de
+     * ellas, no más «"», «<» ni «>» que la clave. Solo cambia el texto visible; el apóstrofo es libre.
      *
-     * Motivos de rechazo: falta, no-es-texto, etiqueta-prohibida:<nombre>, atributo-on, javascript
-     * y etiquetas-distintas.
+     * Y los mismos marcadores que la clave, en cualquier orden: printf, ${x}, %nombre% y {NOMBRE}.
+     *
+     * Motivos de rechazo: falta, no-es-texto, etiqueta-prohibida:<nombre>, atributo-on, javascript,
+     * no-analizable, etiquetas-distintas, estructura-distinta y marcadores-distintos.
      *
      * @param array<int|string,mixed> $keys
      * @param array<int|string,mixed> $aiResult
@@ -68,6 +79,28 @@ class DynamicTranslationsHelper
                 $rejected[$key] = 'etiquetas-distintas';
                 continue;
             }
+            //«<=» y no «==»: lo que se pinta en un atributo no trae «"» en la clave (su traducción queda en 0), y donde la trae, «==» tampoco impedía recolocarla.
+            $keySkeleton = self::skeleton($key);
+            $valueSkeleton = self::skeleton($value);
+            if ($keySkeleton === null || $valueSkeleton === null) {
+                $rejected[$key] = 'no-analizable';
+                continue;
+            }
+            if ($valueSkeleton['tags'] !== $keySkeleton['tags'] || $valueSkeleton['quotes'] > $keySkeleton['quotes'] || $valueSkeleton['lt'] > $keySkeleton['lt'] || $valueSkeleton['gt'] > $keySkeleton['gt']) {
+                $rejected[$key] = 'estructura-distinta';
+                continue;
+            }
+            $keyPlaceholders = self::placeholders($key);
+            $valuePlaceholders = self::placeholders($value);
+            if ($keyPlaceholders === null || $valuePlaceholders === null) {
+                $rejected[$key] = 'no-analizable';
+                continue;
+            }
+            //Lo inválido se mira en el VALOR aunque la clave lo traiga igual: sprintf(__(…)) lanzaría con lo guardado.
+            if ($valuePlaceholders['invalid'] || $valuePlaceholders['found'] !== $keyPlaceholders['found']) {
+                $rejected[$key] = 'marcadores-distintos';
+                continue;
+            }
             $accepted[$key] = $value;
         }
         return ['accepted' => $accepted, 'rejected' => $rejected];
@@ -88,6 +121,69 @@ class DynamicTranslationsHelper
     }
 
     /**
+     * El esqueleto de un texto: cada etiqueta tal cual (nombre, atributos y valores, en orden) y cuántas «"», «<» y «>»
+     * quedan fuera de ellas. El apóstrofo no cuenta: lo usan el francés y el inglés.
+     *
+     * @param string $html
+     * @return array{tags: string[], quotes: int, lt: int, gt: int}|null null si la expresión no pudo analizar el texto.
+     */
+    private static function skeleton(string $html): ?array
+    {
+        if (preg_match_all(self::TAG_PATTERN, $html, $matches) === false) {
+            return null;
+        }
+        $outside = preg_replace(self::TAG_PATTERN, '', $html);
+        if ($outside === null) {
+            return null;
+        }
+        return [
+            'tags' => $matches[0],
+            'quotes' => substr_count($outside, '"'),
+            'lt' => substr_count($outside, '<'),
+            'gt' => substr_count($outside, '>'),
+        ];
+    }
+
+    /**
+     * Los marcadores de un texto, ordenados: la traducción puede moverlos, no cambiarlos. De printf cuenta lo que decide
+     * cuántos argumentos consume y cuánto ocupa: posición, ancho, precisión (con sus «*») y conversión. Las banderas y
+     * la «l» no consumen argumento y no cuentan: «% s» es «%s». invalid: algún marcador con el que sprintf lanzaría
+     * (conversión desconocida, «%» al final, posición 0, un número que pasa de INT_MAX).
+     *
+     * @param string $text
+     * @return array{found: string[], invalid: bool}|null null si la expresión no pudo analizar el texto.
+     */
+    private static function placeholders(string $text): ?array
+    {
+        if (preg_match_all(self::PLACEHOLDER_PATTERN, $text, $matches, \PREG_SET_ORDER | \PREG_UNMATCHED_AS_NULL) === false) {
+            return null;
+        }
+        $found = [];
+        $invalid = false;
+        foreach ($matches as $match) {
+            if ($match[0] === '%%') {
+                continue;
+            }
+            if (!isset($match['conversion'])) {
+                $found[] = (string) $match[0];
+                continue;
+            }
+            $conversion = $match['conversion'];
+            if ($conversion === '' || !str_contains(self::PRINTF_CONVERSIONS, $conversion) || $match['pos'] === '0') {
+                $invalid = true;
+            }
+            foreach ([$match['pos'], $match['width'], $match['precision']] as $number) {
+                if ($number !== null && $number !== '*' && (strlen(ltrim($number, '0')) > 10 || (int) $number >= 2147483647)) {
+                    $invalid = true;
+                }
+            }
+            $found[] = '%' . (isset($match['pos']) ? $match['pos'] . '$' : '') . ($match['width'] ?? '') . (isset($match['dot']) ? '.' . ($match['precision'] ?? '') : '') . $conversion;
+        }
+        sort($found, \SORT_STRING);
+        return ['found' => $found, 'invalid' => $invalid];
+    }
+
+    /**
      * @param string $value
      * @return string|null El motivo de rechazo, o null si no trae carga.
      */
@@ -104,6 +200,10 @@ class DynamicTranslationsHelper
             }
         }
         if (preg_match('/<[^>]*\son[a-z]+\s*=/i', $value) === 1) {
+            return 'atributo-on';
+        }
+        //También fuera de «<…>»: el valor se pinta dentro de atributos. Sin letra ni cifra delante, para no tocar «salmón=».
+        if (preg_match('/(?<![\p{L}\p{N}_-])on[a-z]+\s*=/iu', $value) === 1) {
             return 'atributo-on';
         }
         if (preg_match('/javascript\s*:/i', $value) === 1) {

@@ -101,7 +101,28 @@ class McpController extends AdminPanelController
     }
 
     /**
-     * Las defensas comunes de las dos rutas: el mismo origen (también por Sec-Fetch-Site y sin «Origin: null»), JSON y
+     * POST: la respuesta de la persona a una acción pendiente del asistente, {token, decision: yes|no, tool, arguments}.
+     * Responde lo que da Assistant::confirmPending().
+     *
+     * @param Request $request
+     * @param Response $response
+     * @return Response
+     */
+    public function confirmPending(Request $request, Response $response): Response
+    {
+        $body = self::guardedBody($request);
+        if (is_int($body)) {
+            return $response->withStatus($body);
+        }
+        $decoded = $body['valid'] && !$body['batch'] && is_array($body['decoded']) ? $body['decoded'] : null;
+        if ($decoded === null || !is_string($decoded['token'] ?? null) || !is_string($decoded['decision'] ?? null) || !is_string($decoded['tool'] ?? null) || !is_array($decoded['arguments'] ?? null)) {
+            return $response->withJson(['ok' => false, 'error' => McpProtocol::text('El cuerpo tiene que ser un objeto JSON con «token», «decision», «tool» y «arguments».')], 400);
+        }
+        return $response->withJson(Assistant::confirmPending(getLoggedFrameworkUserOrFail(), $decoded['token'], $decoded['decision'], $decoded['tool'], $decoded['arguments']), null, \JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * Las defensas comunes de las tres rutas: el mismo origen (también por Sec-Fetch-Site y sin «Origin: null»), JSON y
      * como mucho MAX_BODY_BYTES. Devuelve el código HTTP con que rechazar, o el cuerpo decodificado una sola vez.
      *
      * @param Request $request
@@ -143,6 +164,7 @@ class McpController extends AdminPanelController
         $group->register([
             new Route("{$startRoute}[/]", self::class . ':server', self::$baseRouteName . '-panel-server', 'POST', true, null, $allRoles),
             new Route((last_char($group->getGroupSegment()) == '/' ? '' : '/') . 'assistant[/]', self::class . ':ask', self::$baseRouteName . '-assistant-ask', 'POST', true, null, $allRoles),
+            new Route((last_char($group->getGroupSegment()) == '/' ? '' : '/') . 'assistant/confirm[/]', self::class . ':confirmPending', self::$baseRouteName . '-assistant-confirm', 'POST', true, null, $allRoles),
         ]);
         return $group;
     }

@@ -118,6 +118,18 @@ bash .agents/scripts/verificar.sh   # andamiaje de agentes: guarda, generados, e
 Ejecuta `bin/phpstan` antes de dar por cerrado cualquier cambio de tamaño y compara
 contra `PHPStanResult.Summary.baseline.txt`.
 
+## El MCP de desarrollo: pregúntale al código
+
+`bin/mcp` es un servidor MCP de solo lectura sobre ESTE clon: quién llama a qué (`symbol`, `symbol_uses`), qué escribe
+cada ruta (`writes`, `flow`), las rutas y sus permisos (`routes`, `permissions`, `route_explain`), las tablas
+(`table_uses`), las opciones de configuración (`config_option`), qué apaga cada módulo (`module_off`), de dónde sale cada
+texto (`text_origin`), qué pinta cada vista (`view`) y la documentación (`docs_search`). **Úsalo antes de leer código a
+ciegas.** La lista completa y sus argumentos: `source-docs/project/docs/piecesphp/new-features/mcp-para-desarrollar.md`.
+
+La configuración es UNA para todos los clientes: `.agents/mcp_config.json` (la lee Antigravity). `.mcp.json` (Claude
+Code) y `.cursor/mcp.json` (Cursor) son enlaces simbólicos a ella: se edita solo la de `.agents/`. Otro cliente: el mismo
+bloque `mcpServers`, con `bin/mcp` del clon como orden.
+
 ## Al terminar una funcionalidad
 
 Añade la entrada en `CHANGELOG.md` con el formato existente (en el modelo de tres roles la

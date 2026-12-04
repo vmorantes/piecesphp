@@ -41,6 +41,7 @@ use PiecesPHP\Core\Validation\Parameters\Parameters;
 use PiecesPHP\Core\Validation\Validator;
 use PiecesPHP\RoutingUtils\DefaultAccessControlModules;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\UserDataPackage;
 use PiecesPHP\UserSystem\UserTypes;
 use Publications\Exceptions\DuplicateException;
 use Publications\Exceptions\SafeException;
@@ -1358,33 +1359,33 @@ class PublicationsController extends AdminPanelController
     }
 
     /**
-     * @param Request $request
-     * @param Response $response
-     * @return Response
+     * Lo que el listado del panel nunca enseña: lo eliminado. Lo comparten dataTables() y las herramientas del asistente
+     * (Publications\Mcp\PublicationsTools): una pieza que solo cambie en un lado le enseñaría al asistente lo que el
+     * listado esconde.
+     *
+     * @return string Una condición del WHERE
      */
-    public function dataTables(Request $request, Response $response)
+    public static function listWhereString(): string
     {
+        $table = PublicationMapper::TABLE;
+        $inactive = PublicationMapper::INACTIVE;
+        return "{$table}.status != {$inactive}";
+    }
 
-        $currentUser = getLoggedFrameworkUserOrFail();
+    /**
+     * Las publicaciones que el listado del panel le enseña a un usuario, sobre los campos de fieldsToSelect(): la
+     * organización y la autoría. Lo comparten dataTables() y las herramientas del asistente, por el mismo motivo que
+     * listWhereString().
+     *
+     * @param UserDataPackage $currentUser
+     * @return HavingItem[]
+     */
+    public static function listHavingItems(UserDataPackage $currentUser): array
+    {
         $currentUserID = $currentUser->id;
         $currentUserType = $currentUser->type;
         $currentOrganizationMapper = $currentUser->organizationMapper;
         $organizationAdmin = $currentOrganizationMapper !== null && is_object($currentOrganizationMapper) ? $currentOrganizationMapper->administrator : null;
-        //Lista blanca sobre `VISIBILITIES`, que enumera las cuatro declaradas. Ver T155 y T163.
-        $visibility = $request->getQueryParam('visibility', null);
-        $visibility = Validator::isInteger($visibility)
-            && array_key_exists((int) $visibility, PublicationMapper::VISIBILITIES)
-            ? (int) $visibility
-            : null;
-
-        $whereString = null;
-        $and = 'AND';
-        $table = PublicationMapper::TABLE;
-        $inactive = PublicationMapper::INACTIVE;
-
-        $where = [
-            "{$table}.status != {$inactive}",
-        ];
         //POR MARCADOR: los dos valores son de SESION o de lista blanca, y ahora ademas viajan
         //como dato. Ver T163.
         $havingItems = [];
@@ -1416,6 +1417,32 @@ class PublicationsController extends AdminPanelController
             }
 
         }
+
+        return $havingItems;
+    }
+
+    /**
+     * @param Request $request
+     * @param Response $response
+     * @return Response
+     */
+    public function dataTables(Request $request, Response $response)
+    {
+
+        //Lista blanca sobre `VISIBILITIES`, que enumera las cuatro declaradas. Ver T155 y T163.
+        $visibility = $request->getQueryParam('visibility', null);
+        $visibility = Validator::isInteger($visibility)
+            && array_key_exists((int) $visibility, PublicationMapper::VISIBILITIES)
+            ? (int) $visibility
+            : null;
+
+        $whereString = null;
+        $table = PublicationMapper::TABLE;
+
+        $where = [
+            self::listWhereString(),
+        ];
+        $havingItems = self::listHavingItems(getLoggedFrameworkUserOrFail());
 
         if ($visibility !== null) {
             $havingItems[] = new HavingItem('visibility', HavingItem::EQUAL_OPERATOR, $visibility, HavingItem::AND_OPERATOR);

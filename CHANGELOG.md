@@ -1,4 +1,41 @@
-# 10.79.0 (sin publicar)
+# 10.79.0 (04-12-2026)
+
+- **El perfil lateral ya deja cambiar el correo y el usuario.** Desde la 9.1.0, cambiar tu propio usuario o correo pide
+  tu contraseña actual, pero la pestaña «Cuenta» del perfil lateral (el que se abre desde la barra superior) no tenía
+  ese campo: guardar respondía «La contraseña es errónea.» y no se podía cambiar nada. Ahora la pide, como el perfil
+  completo, y si llega vacía el mensaje dice qué falta. La protección no cambia.
+  En la pestaña «Contraseña», lo mismo: si la actual llega vacía, el mensaje lo dice («Escribe tu contraseña
+  actual.»), y guardar sin cambiar nada responde «No hay cambios que guardar.» en vez de «Usuario editado.».
+- **Cambiar la contraseña desde el perfil lateral ya no borra el segundo nombre ni el segundo apellido.** La pestaña
+  «Contraseña» no los enviaba y se guardaban vacíos. Ahora los envía con su valor. La API no cambia: como dice su
+  documentación, al editar el perfil por API `secondname` y `second_lastname` se siguen vaciando si no se envían.
+  **Al actualizar**: si tu proyecto sustituyó `src/app/view/panel/layout/topbar.php`, copia del `topbar.php` del
+  framework el campo `current-password` de las pestañas «Cuenta» y «Contraseña» y los cuatro campos ocultos de nombre
+  de «Contraseña» (`firstname`, `secondname`, `first_lastname`, `second_lastname`); sin ellos, el correo no se puede
+  cambiar desde el panel lateral y cambiar la contraseña vacía los segundos nombres.
+- **Un nombre o apellido que no es texto se rechaza como dato inválido**, al editar un usuario, en vez de un error
+  interno. **Al actualizar**: nada que hacer.
+- **El asistente del panel ya puede tener herramientas que actúan, siempre con tu «sí».** Una herramienta MCP declara
+  su efecto (leer, escribir o borrar) y para quién es (el asistente del panel o, más adelante, los programas de fuera).
+  Una que escribe no se ejecuta cuando el modelo la pide: la ventana enseña «Esto va a hacer: …» con **Sí, hazlo** y
+  **No**, y solo el «sí» la ejecuta, una vez. Cada ejecución queda en el registro de eventos. El asistente también
+  busca y lee publicaciones, con el mismo criterio que el listado del panel.
+  **Al actualizar**: nada que hacer. Una herramienta registrada como hasta ahora (`new McpTool(...)` con seis
+  argumentos) sigue siendo de lectura y para el asistente. Cómo declarar el efecto y el público:
+  «Ofrecer herramientas al asistente».
+- **Si clonaste Publicaciones**: el criterio de qué publicaciones ve cada usuario en el listado sale a dos métodos,
+  `PublicationsController::listWhereString()` y `listHavingItems()`, para que el listado y el asistente usen el mismo.
+  **Al actualizar**: nada que hacer; si tu módulo deriva de Publicaciones, puedes hacer lo mismo.
+- **Una sola configuración MCP del proyecto para cualquier agente.** `.agents/mcp_config.json` declara el servidor de
+  desarrollo (`bin/mcp`), y `.mcp.json` y `.cursor/mcp.json` son enlaces a ella. Algún cliente pide aprobarlo la
+  primera vez. **Al actualizar**: nada que hacer. Si tu cliente arranca el servidor fuera de la raíz del proyecto, pon en tu
+  configuración personal la ruta absoluta de `bin/mcp`.
+- **Las traducciones automáticas se aceptan solo si conservan la estructura del original**: las mismas etiquetas, con
+  sus atributos, los mismos marcadores (`%s`, `${x}`…) y solo cambia el texto visible. Ya no se puede pedir una
+  traducción automática hacia el idioma principal del sitio. **Al actualizar**: nada que hacer; una traducción que
+  cambie la estructura o los marcadores del original se rechaza y el texto sigue en su idioma de origen.
+- **El registro del asistente ya no anota intentos de confirmar algo que no existe**, y con el asistente apagado
+  ninguna confirmación se ejecuta. **Al actualizar**: nada que hacer.
 
 # 10.78.1 (04-12-2026)
 

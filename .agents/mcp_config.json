@@ -1,0 +1,7 @@
+{
+    "mcpServers": {
+        "piecesphp": {
+            "command": "bin/mcp"
+        }
+    }
+}

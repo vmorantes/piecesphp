@@ -64,6 +64,11 @@ $assistantText = [
         'error' => __($assistantLang, 'Algo salió mal. Inténtalo de nuevo.'),
     ],
     'networkError' => __($assistantLang, 'No se pudo hablar con el asistente. Inténtalo de nuevo.'),
+    'confirm' => [
+        'intro' => __($assistantLang, 'Esto va a hacer: ${title}'),
+        'yes' => __($assistantLang, 'Sí, hazlo'),
+        'no' => __($assistantLang, 'No'),
+    ],
 ];
 $assistantSuggestions = [
     __($assistantLang, '¿Qué puedes hacer por mí?'),
@@ -71,7 +76,7 @@ $assistantSuggestions = [
     __($assistantLang, '¿Dónde se crean las publicaciones?'),
 ];
 ?>
-<div class="ui chat" id="panel-assistant" aria-label="<?= escape_html(__($assistantLang, 'Asistente')); ?>" hidden panel-assistant data-position="<?= escape_html($assistantWindow['position']); ?>" data-forget-after-minutes="<?= (int) $assistantWindow['forgetAfterMinutes']; ?>" data-user-id="<?= (int) $currentUserID; ?>" data-url="<?= escape_html(\PiecesPHP\Mcp\Controllers\McpController::routeName('assistant-ask')); ?>" data-text="<?= escape_html((string) json_encode($assistantText, \JSON_UNESCAPED_UNICODE)); ?>" data-suggestions="<?= escape_html((string) json_encode($assistantSuggestions, \JSON_UNESCAPED_UNICODE)); ?>"<?= $assistantWindow['limitMessage'] !== null ? ' data-limit-message="' . escape_html($assistantWindow['limitMessage']) . '"' : ''; ?>></div>
+<div class="ui chat" id="panel-assistant" aria-label="<?= escape_html(__($assistantLang, 'Asistente')); ?>" hidden panel-assistant data-position="<?= escape_html($assistantWindow['position']); ?>" data-forget-after-minutes="<?= (int) $assistantWindow['forgetAfterMinutes']; ?>" data-user-id="<?= (int) $currentUserID; ?>" data-url="<?= escape_html(\PiecesPHP\Mcp\Controllers\McpController::routeName('assistant-ask')); ?>" data-confirm-url="<?= escape_html(\PiecesPHP\Mcp\Controllers\McpController::routeName('assistant-confirm')); ?>" data-text="<?= escape_html((string) json_encode($assistantText, \JSON_UNESCAPED_UNICODE)); ?>" data-suggestions="<?= escape_html((string) json_encode($assistantSuggestions, \JSON_UNESCAPED_UNICODE)); ?>"<?= $assistantWindow['limitMessage'] !== null ? ' data-limit-message="' . escape_html($assistantWindow['limitMessage']) . '"' : ''; ?>></div>
 <?php endif; ?>
 
 <?php if ($withAdminOptions) : ?>
@@ -189,6 +194,15 @@ $assistantSuggestions = [
                             <label><?= __(AdminPanelController::ADMIN_LANG_GROUP, 'Correo'); ?></label>
                             <input required type="email" name="email" placeholder="" value="<?= escape_html($currentUser->email); ?>">
                         </div>
+                        <?php
+                            //Sin ella el servidor rechaza cambiar el usuario o el correo (P206): no se quita.
+                            $this->_render('panel/built-in/content/password-field.php', [
+                                'id' => 'profile-account-current-password',
+                                'inputName' => 'current-password',
+                                'label' => __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'current-password'),
+                                'fieldExtra' => '<div class="description">' . escape_html(__(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Para cambiar tu usuario o tu correo, escribe tu contraseña actual.')) . '</div>',
+                            ]);
+                        ?>
                         <div class="actions">
                             <button class="ui primary button" type="submit"><?= __(AdminPanelController::ADMIN_LANG_GROUP, 'Guardar'); ?></button>
                         </div>
@@ -197,12 +211,22 @@ $assistantSuggestions = [
                 <div class="content-view password" data-view="password">
                     <form user-password-form class="ui form" action="">
                         <input type="hidden" name="id" value="<?= $currentUser->id ?>">
+                        <?php //edit() vacía el segundo nombre y el segundo apellido que no llegan (contrato de la API): se mandan los de hoy. ?>
+                        <input type="hidden" name="firstname" value="<?= escape_html($currentUser->firstname); ?>">
+                        <input type="hidden" name="secondname" value="<?= escape_html($currentUser->secondname); ?>">
+                        <input type="hidden" name="first_lastname" value="<?= escape_html($currentUser->firstLastname); ?>">
+                        <input type="hidden" name="second_lastname" value="<?= escape_html($currentUser->secondLastname); ?>">
 
                         <h3 class="ui header"><?= __(AdminPanelController::ADMIN_LANG_GROUP, 'Cambiar de contraseña'); ?><div class="sub header"><?= __(AdminPanelController::ADMIN_LANG_GROUP, 'Una contraseña segura debe tener 8 caracteres como mínimo, distingue mayúsculas de minúsculas'); ?></div></h3>
-                        <div class="field">
-                            <label><?= __(AdminPanelController::ADMIN_LANG_GROUP, 'Contraseña actual'); ?></label>
-                            <input type="password" name="current-password" placeholder="">
-                        </div>
+                        <?php
+                            //Sin ella el servidor rechaza la contraseña nueva: no se quita.
+                            $this->_render('panel/built-in/content/password-field.php', [
+                                'id' => 'profile-password-current-password',
+                                'inputName' => 'current-password',
+                                'label' => __(AdminPanelController::ADMIN_LANG_GROUP, 'Contraseña actual'),
+                                'fieldExtra' => '<div class="description">' . escape_html(__(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Escribe tu contraseña actual.')) . '</div>',
+                            ]);
+                        ?>
                         <div class="field">
                             <label><?= __(AdminPanelController::ADMIN_LANG_GROUP, 'Nueva contraseña'); ?></label>
                             <input type="password" name="password" placeholder="">
