@@ -502,6 +502,16 @@ Y el helper global `getLoggedFrameworkUser()` devuelve el usuario en sesión
   único ni la intercalación de `refreshSelector`. Ninguna ruta del framework declara `->renewExpired(true)`: su prueba es
   estructural (a6b). Fotos que cuentan lo que el diseño añade: `core/app-key-crypto` f2, `core/ai-speech` 4a (propósitos
   de sellado, hoy 8) y `core/session-contract` i5 (llamadas que emiten token, hoy 4).
+- **El freno del segundo factor cuenta por lo TECLEADO, no por la cuenta, a propósito** (H593, cerrada por diseño el
+  2026-12-02 tras JRA, `#3553`). `generate-otp`, `check-totp` y `two-factor-auth-status` (`UserSystemFeaturesController`)
+  y el freno del TOTP en el acceso llaman a `OTPRateLimiter::secondsToUnlock($texto, ip)` SIN `$userID`; las tres vías
+  registran sus fallos sin cuenta (el fallo del TOTP en el acceso sí la lleva, `UsersController.php:1330-1336`, pero su
+  freno consulta por el texto). Así, el usuario y el correo de una misma cuenta llevan dos presupuestos (el máximo, el doble de
+  `maxFailuresPerUser`, y el freno por IP manda antes). Contar por cuenta lo cierra, pero abre tres cosas peores, medidas
+  por el auditor de JRA: un 429 compartido dice que ese correo y ese usuario son la misma cuenta; basta el correo de otro
+  para frenarle TODAS las vías, también el acceso con doble factor; y los éxitos con cuenta cuentan como «ingreso» en los
+  informes de último acceso, que no filtran por vía. **Solo la recuperación cuenta por cuenta** (H598). Lo vigila la suite
+  `core/identity-collisions` a21: si un día se decide lo contrario, se cambia a21 en la misma ronda, nunca sola.
 - **Los problemas de acceso frenan por IP** (H527, cerrada en la `v10.69.0`: JPD, JPE, JPF): `resolveProblem()` llama a
   `OTPRateLimiter::secondsToUnlock('', ip)` ANTES de `UserProblemsModel::exist()` con la vía `user-problem-code`, DENTRO
   de `VIAS` (comparte el presupuesto por IP con el OTP y la recuperación); el código no dice de quién es hasta encontrarlo,

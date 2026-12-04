@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Calendar
+ * # Fomantic-UI 3.3.0 - Calendar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

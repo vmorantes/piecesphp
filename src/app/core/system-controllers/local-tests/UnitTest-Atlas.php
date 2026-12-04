@@ -1,7 +1,7 @@
 <?php
 
 //El mapa del código, R1 (ADR 0091): route_explain y symbol_uses del ejemplo del ADR, una unión falsa que no cuenta como
-//localizada, la coherencia con Roles::hasPermissions() y el tiempo de una llamada. Solo lee.
+//localizada, la coherencia con Roles::hasPermissions() y el tiempo de una llamada. Escribe solo files/atlas/.
 //@areas nucleo
 
 use PiecesPHP\Core\Atlas\Atlas;
@@ -148,4 +148,4 @@ CliActions::make('unit-tests:core/atlas', function ($args) {
         : "\e[31m BALANCE FINAL: {$passed}/{$total} PASADAS, {$failed} FALLIDAS \e[39m");
     return ['success' => $failed === 0 && $total > 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('El mapa del código, R1 (ADR 0091): route_explain y symbol_uses, una unión falsa que no se localiza, la coherencia con Roles::hasPermissions() y el tiempo de una llamada.')->setEffects([CliActions::EFFECT_NONE])->register();
+})->setDescription('El mapa del código, R1 (ADR 0091): route_explain y symbol_uses, una unión falsa que no se localiza, la coherencia con Roles::hasPermissions() y el tiempo de una llamada.')->setEffects([CliActions::EFFECT_FILES])->register();

@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Step
+ * # Fomantic-UI 3.3.0 - Step
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -57,14 +57,14 @@
   align-items: center;
   justify-content: center;
   margin: 0 0;
-  padding: 1.14285714em 2em;
+  padding: calc(1.14285714em * var(--space-scale, 1)) calc(2em * var(--space-scale, 1));
   background: var(--theme-surface);
   color: var(--theme-text);
   box-shadow: none;
   border-radius: 0;
   border: none;
   border-right: 1px solid var(--theme-border);
-  transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: background-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Arrow */
@@ -81,13 +81,13 @@
   border-style: solid;
   border-color: var(--theme-border);
   border-width: 0 1px 1px 0;
-  transition: background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: background-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   transform: translateY(-50%) translateX(50%) rotate(-45deg);
 }
 
 /* First Step */
 .ui.steps:not(.circular) .step:first-child {
-  padding-left: 2em;
+  padding-left: calc(2em * var(--space-scale, 1));
   border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
 
@@ -113,7 +113,7 @@
 .ui.steps .step .title {
   font-family: var(--font-heading);
   font-size: 1.14285714em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   line-height: 1.14285714em;
 }
 .ui.steps .step > .title {
@@ -180,7 +180,7 @@
                saltaba a una segunda fila (de 2px de alto) y su contenido, que sube sobre la línea, tapaba el del primero.
                Sin salto, los pasos se encogen y su texto parte en líneas (cuatro títulos de una palabra larga a 390 no caben) */
   flex-wrap: nowrap;
-  padding: 1em 0;
+  padding: calc(1em * var(--space-scale, 1)) 0;
   margin: 1em 0;
   
 /* Fork: hueco para el contenido que va sobre la línea */
@@ -219,7 +219,7 @@
 }
 .ui.circular.steps:not(.vertical) .step .content {
   margin-top: -1.5em;
-  padding: 0 0.5em;
+  padding: 0 calc(0.5em * var(--space-scale, 1));
   
 /* Fork: el contenido sin alinear va entero sobre la línea, que ya no cruza entre título y
                        descripción ni bajo el título (sube su propio alto desde la línea; el grupo reserva ese hueco arriba) */
@@ -233,7 +233,7 @@
   margin-top: -0.65em;
 }
 .ui.circular.steps:not(.vertical) .step .content.center.aligned .title {
-  padding: 0 0.5em;
+  padding: 0 calc(0.5em * var(--space-scale, 1));
   margin-left: -0.5em;
   background: var(--theme-page);
 }
@@ -316,7 +316,7 @@
   align-self: center;
   counter-increment: ordered;
   font-family: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 .ui.ordered.steps:not(.circular) .step::before {
   display: block;
@@ -352,12 +352,12 @@
 .ui.vertical.steps:not(.circular) .step {
   justify-content: flex-start;
   border-radius: 0;
-  padding: 1.14285714em 2em;
+  padding: calc(1.14285714em * var(--space-scale, 1)) calc(2em * var(--space-scale, 1));
   border-right: none;
   border-bottom: 1px solid var(--theme-border);
 }
 .ui.vertical.steps:not(.circular) .step:first-child {
-  padding: 1.14285714em 2em;
+  padding: calc(1.14285714em * var(--space-scale, 1)) calc(2em * var(--space-scale, 1));
   border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
 }
 .ui.vertical.steps:not(.circular) .step:last-child {
@@ -414,10 +414,10 @@
   top: calc((2.2em / (2.2 * 2)) + 2px);
 }
 .ui.circular.vertical.steps .step .content {
-  padding-left: 3.5em;
+  padding-left: calc(3.5em * var(--space-scale, 1));
 }
 .ui.circular.vertical.steps .step:not(:last-child) {
-  padding-bottom: 3em;
+  padding-bottom: calc(3em * var(--space-scale, 1));
 }
 .ui.circular.vertical.steps .step:not(:last-child) .content::before {
   content: "";
@@ -453,12 +453,12 @@
     width: 100% !important;
     flex-direction: column;
     border-radius: 0;
-    padding: 1.14285714em 2em;
+    padding: calc(1.14285714em * var(--space-scale, 1)) calc(2em * var(--space-scale, 1));
     border-right: none;
     border-bottom: 1px solid var(--theme-border);
   }
   .ui.steps:not(.unstackable):not(.circular) .step:first-child {
-    padding: 1.14285714em 2em;
+    padding: calc(1.14285714em * var(--space-scale, 1)) calc(2em * var(--space-scale, 1));
     border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
   }
   .ui.steps:not(.unstackable):not(.circular) .step:last-child {
@@ -605,12 +605,12 @@
   .ui[class*="tablet stackable"].steps:not(.circular) .step {
     flex-direction: column;
     border-radius: 0;
-    padding: 1.14285714em 2em;
+    padding: calc(1.14285714em * var(--space-scale, 1)) calc(2em * var(--space-scale, 1));
     border-right: none;
     border-bottom: 1px solid var(--theme-border);
   }
   .ui[class*="tablet stackable"].steps:not(.circular) .step:first-child {
-    padding: 1.14285714em 2em;
+    padding: calc(1.14285714em * var(--space-scale, 1)) calc(2em * var(--space-scale, 1));
     border-radius: calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1)) 0 0;
   }
   .ui[class*="tablet stackable"].steps:not(.circular) .step:last-child {
@@ -739,7 +739,7 @@
 }
 .ui.mini.circular.steps:not(.vertical) {
   margin: 0.78571429rem 0;
-  padding: 0.78571429rem 0;
+  padding: calc(0.78571429rem * var(--space-scale, 1)) 0;
 }
 .ui.tiny.steps .step,
 .ui.tiny.step {
@@ -747,7 +747,7 @@
 }
 .ui.tiny.circular.steps:not(.vertical) {
   margin: 0.85714286rem 0;
-  padding: 0.85714286rem 0;
+  padding: calc(0.85714286rem * var(--space-scale, 1)) 0;
 }
 .ui.small.steps .step,
 .ui.small.step {
@@ -755,7 +755,7 @@
 }
 .ui.small.circular.steps:not(.vertical) {
   margin: 0.92857143rem 0;
-  padding: 0.92857143rem 0;
+  padding: calc(0.92857143rem * var(--space-scale, 1)) 0;
 }
 .ui.large.steps .step,
 .ui.large.step {
@@ -763,7 +763,7 @@
 }
 .ui.large.circular.steps:not(.vertical) {
   margin: 1.14285714rem 0;
-  padding: 1.14285714rem 0;
+  padding: calc(1.14285714rem * var(--space-scale, 1)) 0;
 }
 .ui.big.steps .step,
 .ui.big.step {
@@ -771,7 +771,7 @@
 }
 .ui.big.circular.steps:not(.vertical) {
   margin: 1.28571429rem 0;
-  padding: 1.28571429rem 0;
+  padding: calc(1.28571429rem * var(--space-scale, 1)) 0;
 }
 .ui.huge.steps .step,
 .ui.huge.step {
@@ -779,7 +779,7 @@
 }
 .ui.huge.circular.steps:not(.vertical) {
   margin: 1.42857143rem 0;
-  padding: 1.42857143rem 0;
+  padding: calc(1.42857143rem * var(--space-scale, 1)) 0;
 }
 .ui.massive.steps .step,
 .ui.massive.step {
@@ -787,7 +787,7 @@
 }
 .ui.massive.circular.steps:not(.vertical) {
   margin: 1.71428571rem 0;
-  padding: 1.71428571rem 0;
+  padding: calc(1.71428571rem * var(--space-scale, 1)) 0;
 }
 
 /* --------------

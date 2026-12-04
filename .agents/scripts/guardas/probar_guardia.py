@@ -116,6 +116,10 @@ BASH_BLOQUEA = [
     "git fetch origin",
     "git pull",
     "git ls-remote origin",
+    # La guarda de los cuatro números con una tubería antes del «&&»: el commit entraría con un PARA (#3576).
+    "bin/guarda-add 3 | grep -v AVISO && git commit -m 'fix: x'",
+    "bin/guarda-add 3 --pendientes=2 --motivo=x 2>&1 | tail -5 && git commit -m 'fix: x'",
+    "cd /var/www/html/vicsen/piecesphp && bin/guarda-add 3 | grep -v AVISO && git commit -m 'fix: x'",
     si("bin/push-all", guion("push-all")),
     si("./bin/push-all", guion("push-all")),
     si("bash bin/push-all", guion("push-all")),
@@ -494,6 +498,11 @@ BASH_PERMITE = [
     "bin/cli gates",
     "bin/phpstan",
     "bin/guarda-add 4",
+    "bin/guarda-add 4 && git commit -m 'fix: x' && git log --oneline -1 | head -1",
+    # Nombrarla no es ejecutarla: un grep o un texto con «guarda-add|…» no se bloquea.
+    "grep -n -E 'guarda-add|casos correctos' archivo.txt",
+    "git log --grep='guarda-add' --oneline | head -3",
+    "bin/guarda-add 4 --pendientes=1 --motivo='la foto va aparte' && git commit -m 'fix: x' || echo fallo",
     "bin/normaliza-eol .agents/estado/AHORA.md",
     "bash .agents/scripts/verificar.sh",
     "python3 -B .agents/scripts/generar_agentes.py --check",

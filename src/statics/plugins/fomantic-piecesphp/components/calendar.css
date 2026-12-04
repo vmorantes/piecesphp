@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Calendar
+ * # Fomantic-UI 3.3.0 - Calendar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -69,7 +69,7 @@
 }
 .ui.calendar .ui.table tr th,
 .ui.calendar .ui.table tr td {
-  padding: 0.5em;
+  padding: calc(0.5em * var(--space-scale, 1));
   white-space: nowrap;
 }
 .ui.calendar .ui.table tr th {
@@ -87,12 +87,12 @@
   border: none;
 }
 .ui.calendar .ui.table.day tr:nth-child(2) th {
-  padding-top: 0.2em;
-  padding-bottom: 0.3em;
+  padding-top: calc(0.2em * var(--space-scale, 1));
+  padding-bottom: calc(0.3em * var(--space-scale, 1));
 }
 .ui.calendar .ui.table tr td {
-  padding-left: 0.1em;
-  padding-right: 0.1em;
+  padding-left: calc(0.1em * var(--space-scale, 1));
+  padding-right: calc(0.1em * var(--space-scale, 1));
 }
 .ui.calendar .ui.table tr .link {
   cursor: pointer;
@@ -121,7 +121,7 @@
      States
 --------------- */
 .ui.calendar .ui.table tr td.today {
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 
 /* Fork: en la tabla inverted, «hoy» no hereda el color de marca pensado para fondo claro
@@ -325,7 +325,7 @@
             Disabled
     --------------------- */
 .ui.disabled.calendar {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
 }
 .ui.disabled.calendar > .input,
 .ui.disabled.calendar .ui.table tr .link {

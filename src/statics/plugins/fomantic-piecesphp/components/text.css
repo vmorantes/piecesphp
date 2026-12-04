@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Text
+ * # Fomantic-UI 3.3.0 - Text
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -217,7 +217,7 @@ span.ui.warning.text {
   color: light-dark(oklch(from #bb5900 min(l, var(--ink-light-max, 0.42)) c h), oklch(from #bb5900 max(l, var(--ink-dark-min, 0.78)) min(c, 0.14) h));
 }
 span.ui.disabled.text {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
 }
 
 /* Fork: variación propia (texto secundario: el atenuado del tema, no un gris de la paleta, que

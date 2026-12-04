@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Button
+ * # Fomantic-UI 3.3.0 - Button
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -24,10 +24,10 @@
   color: var(--theme-text);
   font-family: var(--font-body);
   margin: 0 0 0 0;
-  padding: 0.71428571em 1.28571429em 0.71428571em;
+  padding: calc(0.71428571em * var(--space-scale, 1)) calc(1.28571429em * var(--space-scale, 1)) calc(0.71428571em * var(--space-scale, 1));
   text-transform: none;
   text-shadow: none;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   line-height: 1.42857143em;
   font-style: normal;
   text-align: center;
@@ -37,7 +37,7 @@
   -webkit-user-select: none;
       -ms-user-select: none;
           user-select: none;
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), background-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), background calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   will-change: auto;
   -webkit-tap-highlight-color: transparent;
 }
@@ -116,7 +116,7 @@
   color: transparent;
   opacity: 1;
   pointer-events: auto;
-  transition: all 0s linear, opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: all 0s linear, opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.loading.button::before {
   position: absolute;
@@ -179,7 +179,7 @@
 .ui.disabled.button:hover,
 .ui.disabled.active.button {
   cursor: default;
-  opacity: 0.45 !important;
+  opacity: var(--disabled-opacity, 0.45) !important;
   background-image: none;
   box-shadow: none;
   pointer-events: none !important;
@@ -383,8 +383,8 @@
 
 /* Tag */
 .ui.labeled.button > .tag.label::before {
-  width: 1.85em;
-  height: 1.85em;
+  width: calc(1.85em + 1.41421 * 0.7142857142857143em * (var(--space-scale, 1) - 1));
+  height: calc(1.85em + 1.41421 * 0.7142857142857143em * (var(--space-scale, 1) - 1));
 }
 
 /* Right */
@@ -596,7 +596,7 @@
 .ui.button > .icon:not(.button) {
   height: auto;
   opacity: 1;
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   color: "";
 }
 .ui.button:not(.icon) > .icon:not(.button):not(.dropdown),
@@ -661,11 +661,11 @@
     -------------------- */
 .ui.compact.buttons .button,
 .ui.compact.button {
-  padding: 0.53571429em 0.96428571em 0.53571429em;
+  padding: calc(0.53571429em * var(--space-scale, 1)) calc(0.96428571em * var(--space-scale, 1)) calc(0.53571429em * var(--space-scale, 1));
 }
 .ui.compact.icon.buttons .button,
 .ui.compact.icon.button {
-  padding: 0.53571429em 0.53571429em 0.53571429em;
+  padding: calc(0.53571429em * var(--space-scale, 1)) calc(0.53571429em * var(--space-scale, 1)) calc(0.53571429em * var(--space-scale, 1));
 }
 .ui.compact.labeled.icon.buttons .button,
 .ui.compact.labeled.icon.button {
@@ -673,7 +673,7 @@
 }
 .ui.compact.labeled.icon.buttons .button > .icon,
 .ui.compact.labeled.icon.button > .icon {
-  padding: 0.53571429em 0;
+  padding: calc(0.53571429em * var(--space-scale, 1)) 0;
 }
 
 /* -------------------
@@ -739,7 +739,7 @@
     --------------- */
 .ui.icon.buttons .button,
 .ui.icon.button:not(.animated):not(.compact):not(.labeled) {
-  padding: 0.71428571em 0.71428571em 0.71428571em;
+  padding: calc(0.71428571em * var(--space-scale, 1)) calc(0.71428571em * var(--space-scale, 1)) calc(0.71428571em * var(--space-scale, 1));
 }
 .ui.animated.icon.button > .content > .icon,
 .ui.icon.buttons .button > .icon,
@@ -759,7 +759,7 @@
 .ui.basic.button {
   background: var(--theme-surface);
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   text-transform: none;
   text-shadow: none !important;
@@ -868,10 +868,10 @@
 
 /* Overline Mixin */
 .ui.tertiary.button {
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1) !important;
   border-radius: 0;
   margin: 0.21428571em 0 0.21428571em 0 !important;
-  padding: 0.5em 0.5em !important;
+  padding: calc(0.5em * var(--space-scale, 1)) calc(0.5em * var(--space-scale, 1)) !important;
   box-shadow: none;
   color: var(--theme-text-muted);
   background: none;
@@ -900,7 +900,7 @@
 .ui.labeled.icon.button {
   position: relative;
   padding-left: 3.71428571em !important;
-  padding-right: 1.28571429em !important;
+  padding-right: calc(1.28571429em * var(--space-scale, 1)) !important;
 }
 
 /* Left Labeled */
@@ -916,7 +916,7 @@
   border-bottom-left-radius: inherit;
   text-align: center;
   animation: none;
-  padding: 0.71428571em 0;
+  padding: calc(0.71428571em * var(--space-scale, 1)) 0;
   margin: 0;
   width: 2.42857143em;
   background-color: color-mix(in srgb, currentColor 14%, transparent);
@@ -927,7 +927,7 @@
 /* Right Labeled */
 .ui[class*="right labeled"].icon.button {
   padding-right: 3.71428571em !important;
-  padding-left: 1.28571429em !important;
+  padding-left: calc(1.28571429em * var(--space-scale, 1)) !important;
 }
 .ui[class*="right labeled"].icon.button > .icon {
   left: auto;
@@ -1000,7 +1000,7 @@
 .ui.ui.circular.buttons .button,
 .ui.ui.ui.ui.circular.button {
   border-radius: calc(10em * var(--radius-scale, 1));
-  min-width: 2.5em;
+  min-width: calc(2.5em + 2 * 0.7142857142857143em * (var(--space-scale, 1) - 1));
 }
 .ui.circular.buttons .button > .icon,
 .ui.circular.button > .icon {
@@ -1048,7 +1048,7 @@
   line-height: 2.14285714em;
   color: var(--theme-text-muted);
   font-style: 400;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   box-shadow: 0 0 0 1px transparent inset;
 }
 .ui.buttons .or[data-text]::before {
@@ -1089,13 +1089,13 @@
   display: inline-block;
   border-left: none;
   text-align: right;
-  padding-right: 0.75em;
+  padding-right: calc(0.75em * var(--space-scale, 1));
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0 0 calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.right.attached.button {
   display: inline-block;
   text-align: left;
-  padding-left: 0.75em;
+  padding-left: calc(0.75em * var(--space-scale, 1));
   border-radius: 0 calc(var(--r-md, 8px) * var(--radius-scale, 1)) calc(var(--r-md, 8px) * var(--radius-scale, 1)) 0;
 }
 
@@ -5661,13 +5661,13 @@
    tienen su propio relleno (`:where` no suma especificidad: un tema puede pisar esta regla con la misma). */
 .ui.icon.buttons:not(:where(.circular)) .button,
 .ui.icon.button:not(.animated):not(.compact):not(.labeled):not(:where(.circular)) {
-  padding-right: calc(0.71428571em - (1.18em - 1em) / 2);
-  padding-left: calc(0.71428571em - (1.18em - 1em) / 2);
+  padding-right: calc(calc(0.71428571em * var(--space-scale, 1)) - (1.18em - 1em) / 2);
+  padding-left: calc(calc(0.71428571em * var(--space-scale, 1)) - (1.18em - 1em) / 2);
 }
 .ui.compact.icon.button,
 .ui.compact.icon.buttons .button {
-  padding-right: calc(0.53571429em - (1.18em - 1em) / 2);
-  padding-left: calc(0.53571429em - (1.18em - 1em) / 2);
+  padding-right: calc(calc(0.53571429em * var(--space-scale, 1)) - (1.18em - 1em) / 2);
+  padding-left: calc(calc(0.53571429em * var(--space-scale, 1)) - (1.18em - 1em) / 2);
 }
 
 /* Ícono compuesto en un botón de ícono: mide como uno solo */
@@ -5690,7 +5690,7 @@ label.ui.ui.icon.button:not(.labeled) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.42857143em;
+  gap: calc(0.42857143em * var(--space-scale, 1));
 }
 label.ui.ui.icon.button:not(.labeled) > i.icon {
   margin: 0 !important;
@@ -5710,8 +5710,8 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
 /* Terciario de ícono (barra del shell, acciones discretas): también cuadrado. Su relleno de 0,5em por
    igual lo dejaba 0,18em más ancho que alto. */
 .ui.tertiary.icon.button:not(.labeled):not(.fluid) {
-  padding-right: calc(0.5em - (1.18em - 1em) / 2) !important;
-  padding-left: calc(0.5em - (1.18em - 1em) / 2) !important;
+  padding-right: calc(calc(0.5em * var(--space-scale, 1)) - (1.18em - 1em) / 2) !important;
+  padding-left: calc(calc(0.5em * var(--space-scale, 1)) - (1.18em - 1em) / 2) !important;
 }
 
 /* Botón de ícono que abre un desplegable: el ícono del desplegable es el del botón, sin margen */
@@ -5757,7 +5757,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
    14px más corto (listados de PiecesPHP a 390, 2026-11-27). Con @14px y no @spacedMargin: su 1em sobre el font-size 0 de
    `.ui.buttons` vale 0 */
 .ui.spaced.buttons {
-  gap: 1rem;
+  gap: calc(1rem * var(--space-scale, 1));
 }
 .ui.spaced.buttons > .ui.button {
   margin-right: 0;
@@ -6111,8 +6111,8 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
 /* Cuadrado de 40px: el ícono centrado con el padding horizontal */
 .ui.icon.buttons .button,
 .ui.icon.button:not(.animated):not(.compact):not(.labeled) {
-  padding-left: calc((2.85714286em - 1.25em) / 2);
-  padding-right: calc((2.85714286em - 1.25em) / 2);
+  padding-left: calc(calc(0.71428571em * var(--space-scale, 1)) + (1.42857143em - 1.25em) / 2);
+  padding-right: calc(calc(0.71428571em * var(--space-scale, 1)) + (1.42857143em - 1.25em) / 2);
 }
 
 /* Secundario: superficie, borde line-strong e ícono --text-3; al pasar, el tinte del acento.
@@ -6173,7 +6173,7 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
    del terciario cuadrado, que si no la gana. */
 .ui.tertiary.icon.button:not(.labeled):not(.fluid) {
   margin: 0 0 0 0 !important;
-  padding: 0.71428571em calc((2.85714286em - 1.25em) / 2) !important;
+  padding: calc(0.71428571em * var(--space-scale, 1)) calc(calc(0.71428571em * var(--space-scale, 1)) + (1.42857143em - 1.25em) / 2) !important;
 }
 .ui.tertiary.button,
 .ui.tertiary.button:active {
@@ -6191,14 +6191,14 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.57142857em;
-  padding-left: 1em !important;
-  padding-right: 1.14285714em !important;
+  gap: calc(0.57142857em * var(--space-scale, 1));
+  padding-left: calc(1em * var(--space-scale, 1)) !important;
+  padding-right: calc(1.14285714em * var(--space-scale, 1)) !important;
 }
 .ui[class*="right labeled"].icon.buttons .button,
 .ui[class*="right labeled"].icon.button {
-  padding-left: 1.14285714em !important;
-  padding-right: 1em !important;
+  padding-left: calc(1.14285714em * var(--space-scale, 1)) !important;
+  padding-right: calc(1em * var(--space-scale, 1)) !important;
 }
 .ui.labeled.icon.buttons > .button > .icon,
 .ui.labeled.icon.button > .icon,
@@ -6256,8 +6256,8 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
    y, con el ícono de 1,25em, quedaba en 32,5×35 */
 .ui.compact.icon.buttons .button,
 .ui.compact.icon.button:not(.labeled) {
-  padding-left: calc(0.53571429em + (1.42857143em - 1.25em) / 2);
-  padding-right: calc(0.53571429em + (1.42857143em - 1.25em) / 2);
+  padding-left: calc(calc(0.53571429em * var(--space-scale, 1)) + (1.42857143em - 1.25em) / 2);
+  padding-right: calc(calc(0.53571429em * var(--space-scale, 1)) + (1.42857143em - 1.25em) / 2);
 }
 
 /* Ícono compuesto (`i.icons`): mide como un ícono solo; el margen derecho de `i.icons` lo
@@ -6531,17 +6531,17 @@ label.ui.ui.icon.button:not(.labeled) > i.icon {
    correos-enviados: «Ver cuerpo» de 111 a 99px y la tabla de 1084 a 1072px en 1080. */
 @media only screen and (min-width: 768px) {
   .ui.table > tbody > tr > td .ui.button:not(.mini):not(.tiny):not(.small):not(.large):not(.big):not(.huge):not(.massive):not(.compact):not(.fluid):not(.ui.buttons > .button):not(.icon) {
-    padding: 0.42857143em 0.85714286em;
+    padding: calc(0.42857143em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
   }
   .ui.table > tbody > tr > td .ui.button:not(.mini):not(.tiny):not(.small):not(.large):not(.big):not(.huge):not(.massive):not(.compact):not(.fluid):not(.ui.buttons > .button).icon:not(.labeled):not(.animated) {
-    padding: 0.42857143em calc((2.28571429em - 1.25em) / 2);
+    padding: calc(0.42857143em * var(--space-scale, 1)) calc(calc(0.42857143em * var(--space-scale, 1)) + (1.42857143em - 1.25em) / 2);
   }
   .ui.table > tbody > tr > td .ui.button:not(.mini):not(.tiny):not(.small):not(.large):not(.big):not(.huge):not(.massive):not(.compact):not(.fluid):not(.ui.buttons > .button).tertiary.icon:not(.labeled) {
-    padding: 0.42857143em calc((2.28571429em - 1.25em) / 2) !important;
+    padding: calc(0.42857143em * var(--space-scale, 1)) calc(calc(0.42857143em * var(--space-scale, 1)) + (1.42857143em - 1.25em) / 2) !important;
   }
   .ui.table > tbody > tr > td .ui.button:not(.mini):not(.tiny):not(.small):not(.large):not(.big):not(.huge):not(.massive):not(.compact):not(.fluid):not(.ui.buttons > .button).labeled.icon {
-    padding-top: 0.42857143em;
-    padding-bottom: 0.42857143em;
+    padding-top: calc(0.42857143em * var(--space-scale, 1));
+    padding-bottom: calc(0.42857143em * var(--space-scale, 1));
   }
 }
 

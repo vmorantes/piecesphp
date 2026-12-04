@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Rating
+ * # Fomantic-UI 3.3.0 - Rating
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

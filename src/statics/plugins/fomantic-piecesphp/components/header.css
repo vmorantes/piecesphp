@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Header
+ * # Fomantic-UI 3.3.0 - Header
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -20,7 +20,7 @@
   margin: calc(2rem - 0.16666666666666663em) 0 1.14285714rem;
   padding: 0 0;
   font-family: var(--font-heading);
-  font-weight: 600;
+  font-weight: var(--font-weight-heading, var(--font-weight-bold, 600));
   line-height: 1.42857143em;
   text-transform: none;
   color: var(--theme-text);
@@ -240,7 +240,7 @@ h6.ui.header .sub.header {
 .ui.sub.header {
   padding: 0;
   margin-bottom: 0.14285714rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   font-size: 0.85714286em;
   text-transform: none;
   color: var(--theme-text-muted);
@@ -312,7 +312,7 @@ h6.ui.header .sub.header {
 *******************************/
 
 .ui.disabled.header {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
 }
 
 

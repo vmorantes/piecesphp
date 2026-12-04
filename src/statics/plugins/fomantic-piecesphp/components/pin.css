@@ -39,10 +39,10 @@
   background: var(--theme-surface);
   color: var(--theme-text);
   font-size: 1.375em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  transition: border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: border-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* El campo real cubre las casillas: recibe el clic, el foco y el texto, pero no se ve */
@@ -160,7 +160,7 @@
 }
 .ui.disabled.pin.input,
 .ui.pin.input:has(> input:disabled) {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
   pointer-events: none;
 }
 

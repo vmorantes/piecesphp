@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Site
+ * # Fomantic-UI 3.3.0 - Site
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -216,7 +216,7 @@ h6 {
   font-family: var(--font-heading);
   line-height: 1.33333333em;
   margin: calc(2rem - 0.16666666666666663em) 0 1rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-heading, var(--font-weight-bold, 600));
   padding: 0;
 }
 h1 {
@@ -431,8 +431,19 @@ input::selection {
   --shadow-xl: 0 24px 60px light-dark(rgba(17, 21, 30, 0.28), rgba(0, 0, 0, 0.6));
   --shadow-modal: var(--shadow-xl);
   
+/* Pesos y opacidad de deshabilitado (D178), con los valores del tema, para que el theme roller los lea; los componentes
+       los leen con var(…, valor del tema). --font-weight-heading vale var(--font-weight-bold) si el tema no le da un peso
+       propio (se resuelve en :root). --duration-scale no se publica: su reserva, 1, es siempre la del tema. */
+  --font-weight-bold: 600;
+  --font-weight-heading: var(--font-weight-bold, 600);
+  --disabled-opacity: 0.45;
+  
 /* Escala de radio (D178): 1 = los radios del tema. Publicada para que el host y el theme roller la lean; cámbiala aquí. */
   --radius-scale: 1;
+  
+/* Densidad (D178): 1 = los rellenos del tema. Multiplica padding y gap de button, input, segment, card, menu, message,
+       table, label, dropdown, modal, popup, accordion, form, item, toast, list, search, calendar y step. */
+  --space-scale: 1;
 }
 
 /* Acentos y tipografía por defecto del tema publicados como variables, para que var(--accent-N)
@@ -4425,7 +4436,7 @@ pre > code {
    Display); el `bolder` del navegador daba 700. Así pinta el original en las vistas del panel */
 b,
 strong {
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 
 /* Fuente elegida por el usuario (D112): data-font en <html>, solo entre las empaquetadas en el tema. Gana a la fuente del

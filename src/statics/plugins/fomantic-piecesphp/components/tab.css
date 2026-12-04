@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Tab
+ * # Fomantic-UI 3.3.0 - Tab
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

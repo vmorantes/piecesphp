@@ -1,3 +1,85 @@
+# 10.78.0 (03-12-2026)
+
+- **El MCP de desarrollo conoce cada función, clase y llamada del código.** `bin/mcp` suma tres herramientas: `symbol`
+  (la declaración de una clase, método, propiedad, constante o función, con quién la llama y a quién llama), `search`
+  (buscar símbolos por nombre o por su resumen) y `atlas_status` (la cobertura y si el índice está al día).
+  `symbol_uses` acepta además métodos, funciones y clases. Cada llamada dice cómo se sabe su destino: exacta, por nombre
+  (con sus candidatos), dinámica, nativa o externa. El índice se pone al día solo antes de cada respuesta.
+  **Al actualizar**: nada que hacer. El índice se guarda en `files/atlas/`, que trae su propio `.gitignore`; para
+  regenerarlo a mano, `bin/cli atlas` (`--entero` lo rehace; `--check` dice si está al día). `bin/cli verify-integrity`
+  coteja el índice con la reflexión de PHP en cada corrida.
+- **Un mapa del código para leer, generado.** `bin/cli atlas --md` escribe en `files/atlas/md/` una página Markdown por
+  clase y por ruta: quién llama a qué, y el árbol de llamadas de cada ruta hasta tres niveles. Lo que la máquina no
+  deduce se anota con marcas `@pcsphp-llama`, `-ruta`, `-roles`… en un comentario, y `bin/cli verify-integrity` (la
+  comprobación 78) falla si una marca nombra algo que no existe. El índice resuelve más llamadas (por `@var` y por el
+  retorno de la llamada anterior) y verifica que la constante de roles de cada ruta es la que su declaración nombra.
+  **Al actualizar**: nada que hacer; el mapa no viaja y se genera en cada clon. Si tu código tiene llamadas dinámicas
+  (`$funcion()`), puedes anotar su destino con `//@pcsphp-llama \Clase::metodo` en la línea anterior.
+- **Qué escribe cada acción, y en qué tabla.** El índice del código conoce las tablas de cada mapper (columnas y claves
+  foráneas) y cada escritura en la base, con su precisión. `bin/mcp` suma `table_uses` (todo de una tabla: quién la
+  escribe y quién la lee) y `writes` (qué escribe un método, o una ruta con todo lo que llama). El mapa para personas
+  trae una página por tabla y, en cada ruta, «Escribe en». `bin/cli verify-integrity` coteja la tabla y las columnas
+  de cada mapper con lo que PHP lee en la clase, y avisa de lo que no casa con el esquema.
+  **Al actualizar**: nada que hacer. Si una escritura tuya arma el nombre de la tabla al ejecutar, puedes anotarla con
+  `//@pcsphp-escribe tu_tabla` en la línea anterior.
+- **De dónde sale cada opción de configuración, y qué se apaga con cada módulo.** `bin/mcp` suma `config_option`
+  (dónde se declara una opción, sus valores de fábrica, de qué capa puede venir —el archivo de claves, el panel o
+  `config.php`— y quién la lee o la escribe; nunca enseña un valor) y `module_off` (qué deja de correr al apagar un
+  módulo: rutas, menú, tareas programadas, archivos protegidos…, con archivo y línea). El mapa para personas trae una
+  página por opción y una por módulo. `bin/cli verify-integrity` coteja las opciones declaradas con las que el framework
+  declara al arrancar.
+  **Al actualizar**: nada que hacer. Si tu código lee una opción con un nombre calculado, puedes anotarla con
+  `//@pcsphp-opcion nombre_de_la_opcion` en la línea anterior.
+- **De dónde sale cada texto de la interfaz, y dónde lo cambia tu proyecto.** `bin/mcp` suma `text_origin`: le das un
+  texto (en cualquier idioma) o su grupo y su clave, y dice quién lo pide (en PHP y en JavaScript, con archivo y línea),
+  en qué diccionario está cada traducción y de qué fuente viene (el framework, un módulo, tu proyecto o las traducciones
+  dinámicas), cuál gana si dos dicen lo mismo, qué se ve en cada idioma, si nadie lo pide o si le falta un idioma, y
+  dónde se cambia sin tocar el framework: `app/lang/project-translations/<idioma>/<grupo>.php`. El mapa para personas
+  trae una página por grupo de textos. `bin/cli verify-integrity` coteja los diccionarios que lee el mapa con los que el
+  framework carga al arrancar.
+  **Al actualizar**: nada que hacer. Si tu código pide un texto con un grupo o una clave calculados al ejecutar, puedes
+  anotarlo con `//@pcsphp-texto grupo › clave` en la línea anterior.
+- **Quién pinta cada vista y con qué datos.** `bin/mcp` suma `view`: le das una vista (su archivo, su nombre como lo
+  escribe quien la pinta, o una ruta) y dice qué controlador o función la pinta, con archivo y línea, qué variables le
+  llegan y de dónde, cuáles usa sin que nadie se las dé, sus parciales y el grupo de sus textos. Con eso `text_origin`
+  resuelve ya el origen de casi 8 de cada 10 textos que pide el código PHP (antes, menos de 6). El mapa para personas trae una página
+  por vista. `bin/cli verify-integrity` coteja las carpetas de vistas que lee el mapa con las que declara el código al
+  cargarse.
+  **Al actualizar**: nada que hacer.
+- **El recorrido de una ruta, paso a paso, con sus eventos.** `bin/mcp` suma `flow`: le das una ruta, un método, un
+  evento o un flujo anotado y devuelve su recorrido en el orden en que está escrito el código, hasta cuatro niveles, con
+  lo que hace cada paso: qué escribe, qué opciones lee, qué textos pide, qué vistas pinta, qué hojas de estilo y
+  scripts carga y qué eventos emite, con quién los escucha. `writes` sigue ahora también los eventos y la cola: lo que
+  escribe quien escucha un evento sale en lo que lo dispara (editar una publicación escribe también en la tabla de
+  aprobaciones) y no en quien registra el escuchador. El mapa para personas trae una página por evento, el índice de
+  los activos que carga cada pantalla y el primer capítulo de un manual que enseña en orden: «Un módulo de verdad:
+  Publicaciones», generado desde el código. `bin/cli verify-integrity` coteja los escuchadores, la cola, las tareas
+  programadas y las librerías declaradas con lo que el framework registra al arrancar, y falla si un activo apunta a
+  un archivo que no existe.
+  **Al actualizar**: si leías la salida de `writes`, ahora trae más escrituras, cada una con su camino. Si tu código
+  escucha un evento cuyo nombre se calcula al ejecutar, puedes anotarlo con `//@pcsphp-escucha \Clase:evento` en la
+  línea anterior.
+- **En desuso: lo de Webflow** (`files/Webflow/`, `src/app/view/webflow/` y `src/statics/wf/`). Ningún código del
+  framework lo usa, y sale en la `11.0.0`. Para un diseño nuevo, incluido uno exportado de Webflow, el camino es el de
+  «Adaptar una plantilla, de principio a fin». **Al actualizar**: nada que hacer. Si tu proyecto construyó su sitio
+  sobre su copia de `view/webflow/` o de `statics/wf/`, anota en tu `DIFERENCIAS.md` qué usa de ahí: la actualización
+  a la `11.0.0` las retira y chocará con lo que cambiaste.
+- **Tres detalles del panel.** El menú ya no pinta una imagen vacía cuando no hay logo o imagen de socios. La pestaña
+  de instrucciones del libro de tareas ya no enseña una orden `curl` sin dirección cuando las tareas por HTTP están
+  apagadas. En los anexos de una publicación, el campo «Título» pasa debajo de la tarjeta y pulsar el centro de la
+  tarjeta abre el selector de archivo (antes enfocaba el título). Además, el nombre de un anexo sale protegido también
+  en el alta, como ya salía en la edición. **Al actualizar**: si tu proyecto clonó un módulo de Publicaciones y conserva
+  el campo del título dentro de la etiqueta del anexo (`.name` dentro de `label > .text`), ese campo pierde sus estilos
+  propios: muévelo fuera de la etiqueta, como en Publicaciones.
+- **El tema del panel pasa a la 3.3.0** de nuestra copia de Fomantic-UI. El único cambio visible: el punto de una opción
+  de radio marcada sobre un fondo oscuro (`inverted`) se ve ahora negro sobre el color de acento, como la marca de una
+  casilla, y se distingue de la vacía. Trae además cinco ajustes en vivo, por variable CSS en `:root`, que sin definirlos
+  dejan todo igual: `--space-scale` (la densidad: 0,8 compacta, 1,2 amplia), `--duration-scale` (multiplica la duración
+  de las transiciones del tema; 0 las quita), `--font-weight-bold` y `--font-weight-heading` (el peso de la negrita y de
+  los encabezados, en números de 100 a 900) y `--disabled-opacity` (la opacidad de lo deshabilitado, 0,45). Y corrige un
+  menú desplegable hacia arriba (`ui simple upward dropdown`) que, cerrado, seguía recibiendo el puntero.
+  **Al actualizar**: nada que hacer.
+
 # 10.77.0 (02-12-2026)
 
 - **El tema del panel pasa a la 3.1.1** de nuestra copia de Fomantic-UI. Sin cambios visibles: el aspecto es el mismo

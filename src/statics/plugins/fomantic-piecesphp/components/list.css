@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - List
+ * # Fomantic-UI 3.3.0 - List
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -48,7 +48,7 @@ ol.ui.list li,
   table-layout: fixed;
   list-style-type: none;
   list-style-position: outside;
-  padding: 0.21428571em 0;
+  padding: calc(0.21428571em * var(--space-scale, 1)) 0;
   line-height: 1.42857143;
 }
 ul.ui.list > li:first-child::after,
@@ -97,14 +97,14 @@ ol.ui.list ol,
 .ui.list .list:not(.icon) {
   clear: both;
   margin: 0;
-  padding: 0.75em 0 0.25em 0.5em;
+  padding: calc(0.75em * var(--space-scale, 1)) 0 calc(0.25em * var(--space-scale, 1)) calc(0.5em * var(--space-scale, 1));
 }
 
 /* Child Item */
 ul.ui.list ul li,
 ol.ui.list ol li,
 .ui.list .list > .item {
-  padding: 0.14285714em 0;
+  padding: calc(0.14285714em * var(--space-scale, 1)) 0;
   line-height: inherit;
 }
 
@@ -115,11 +115,11 @@ ol.ui.list ol li,
   min-width: 1.55em;
   margin: 0;
   padding-top: 0;
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.list .list > .item > i.icon:not(.loading),
 .ui.list > .item > i.icon:not(.loading) {
-  padding-right: 0.28571429em;
+  padding-right: calc(0.28571429em * var(--space-scale, 1));
   vertical-align: top;
 }
 .ui.list .list > .item > i.icon:only-child,
@@ -139,7 +139,7 @@ ol.ui.list ol li,
 }
 .ui.list .list > .item > .image:not(:only-child):not(img),
 .ui.list > .item > .image:not(:only-child):not(img) {
-  padding-right: 0.5em;
+  padding-right: calc(0.5em * var(--space-scale, 1));
 }
 .ui.list .list > .item > .image img,
 .ui.list > .item > .image img {
@@ -164,12 +164,12 @@ ol.ui.list ol li,
 .ui.list > .item > i.icon + .content {
   display: table-cell;
   width: 100%;
-  padding: 0 0 0 0.5em;
+  padding: 0 0 0 calc(0.5em * var(--space-scale, 1));
   vertical-align: top;
 }
 .ui.list .list > .item > i.loading.icon + .content,
 .ui.list > .item > i.loading.icon + .content {
-  padding-left: calc(0.2857142857142857em + 0.5em);
+  padding-left: calc(calc(0.2857142857142857em * var(--space-scale, 1)) + calc(0.5em * var(--space-scale, 1)));
 }
 .ui.list .list > .item > img.image + .content,
 .ui.list > .item > img.image + .content {
@@ -188,7 +188,7 @@ ol.ui.list ol li,
   display: block;
   margin: 0;
   font-family: var(--font-heading);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: var(--theme-text);
 }
 
@@ -265,7 +265,7 @@ ol.ui.list ol li,
   background-color: transparent;
   list-style-type: none;
   list-style-position: outside;
-  padding: 0.21428571em 0;
+  padding: calc(0.21428571em * var(--space-scale, 1)) 0;
   line-height: 1.42857143;
 }
 .ui.menu .ui.list .list > .item::before,
@@ -320,15 +320,15 @@ ol.ui.list ol li,
 /* Padding on all elements */
 .ui.horizontal.list > .item:first-child,
 .ui.horizontal.list > .item:last-child {
-  padding-top: 0.21428571em;
-  padding-bottom: 0.21428571em;
+  padding-top: calc(0.21428571em * var(--space-scale, 1));
+  padding-bottom: calc(0.21428571em * var(--space-scale, 1));
 }
 
 /* Horizontal List */
 .ui.horizontal.list > .item > i.icon,
 .ui.horizontal.list .item > i.icons > i.icon {
   margin: 0;
-  padding: 0 0.25em 0 0;
+  padding: 0 calc(0.25em * var(--space-scale, 1)) 0 0;
 }
 .ui.horizontal.list > .item > .image + .content,
 .ui.horizontal.list > .item > i.icon,
@@ -441,7 +441,7 @@ ol.ui.list ol li,
 .ui.link.list a.item,
 .ui.link.list .item a:not(.ui) {
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), background-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.ui.link.list a.item:hover,
 .ui.ui.link.list .item a:not(.ui):hover {
@@ -482,11 +482,11 @@ ol.ui.list ol li,
 .ui.selection.list > .item {
   cursor: pointer;
   background: transparent;
-  padding: 0.57142857rem 0.71428571rem;
+  padding: calc(0.57142857rem * var(--space-scale, 1)) calc(0.71428571rem * var(--space-scale, 1));
   margin: 0;
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
-  transition: 0.15s color cubic-bezier(0.2, 0.8, 0.2, 1), 0.15s padding-left cubic-bezier(0.2, 0.8, 0.2, 1), 0.15s background-color cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: calc(0.15s * var(--duration-scale, 1)) color cubic-bezier(0.2, 0.8, 0.2, 1), calc(0.15s * var(--duration-scale, 1)) padding-left cubic-bezier(0.2, 0.8, 0.2, 1), calc(0.15s * var(--duration-scale, 1)) background-color cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.selection.list .list > .item:last-child,
 .ui.selection.list > .item:last-child {
@@ -541,7 +541,7 @@ ol.ui.list ol li,
   transition: 0.25s color cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s, 0.25s padding-left cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s, 0.25s background-color cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s;
 }
 .ui.animated.list:not(.horizontal) > .item:hover {
-  padding-left: 1em;
+  padding-left: calc(1em * var(--space-scale, 1));
 }
 
 /* -------------------
@@ -759,7 +759,7 @@ ol.ui.suffixed.list li::before,
 .ui.divided.ordered.list .item .list:not(.icon) {
   margin-left: 0;
   margin-right: 0;
-  padding-bottom: 0.21428571em;
+  padding-bottom: calc(0.21428571em * var(--space-scale, 1));
 }
 .ui.divided.ordered.list .item .list > .item {
   padding-left: 1em;
@@ -777,10 +777,10 @@ ol.ui.suffixed.list li::before,
   margin-left: 0;
 }
 .ui.divided.horizontal.list > .item {
-  padding-left: 0.5em;
+  padding-left: calc(0.5em * var(--space-scale, 1));
 }
 .ui.divided.horizontal.list > .item:not(:last-child) {
-  padding-right: 0.5em;
+  padding-right: calc(0.5em * var(--space-scale, 1));
 }
 .ui.divided.horizontal.list > .item {
   border-top: none;
@@ -805,8 +805,8 @@ ol.ui.suffixed.list li::before,
 .ui.celled.list > .item,
 .ui.celled.list > .list {
   border-top: 1px solid var(--theme-border);
-  padding-left: 0.5em;
-  padding-right: 0.5em;
+  padding-left: calc(0.5em * var(--space-scale, 1));
+  padding-right: calc(0.5em * var(--space-scale, 1));
 }
 .ui.celled.list > .item:last-child {
   border-bottom: 1px solid var(--theme-border);
@@ -815,8 +815,8 @@ ol.ui.suffixed.list li::before,
 /* Padding on all elements */
 .ui.celled.list > .item:first-child,
 .ui.celled.list > .item:last-child {
-  padding-top: 0.21428571em;
-  padding-bottom: 0.21428571em;
+  padding-top: calc(0.21428571em * var(--space-scale, 1));
+  padding-bottom: calc(0.21428571em * var(--space-scale, 1));
 }
 
 /* Sub Menu */
@@ -838,7 +838,7 @@ ol.ui.suffixed.list li::before,
 .ui.celled.bulleted.list .item .list:not(.icon) {
   margin-left: -1.25rem;
   margin-right: -1.25rem;
-  padding-bottom: 0.21428571em;
+  padding-bottom: calc(0.21428571em * var(--space-scale, 1));
 }
 
 /* Celled Ordered */
@@ -852,7 +852,7 @@ ol.ui.suffixed.list li::before,
 .ui.celled.ordered.list .item .list:not(.icon) {
   margin-left: 0;
   margin-right: 0;
-  padding-bottom: 0.21428571em;
+  padding-bottom: calc(0.21428571em * var(--space-scale, 1));
 }
 .ui.celled.ordered.list .list > .item {
   padding-left: 1em;
@@ -867,8 +867,8 @@ ol.ui.suffixed.list li::before,
   border-top: none;
   border-left: 1px solid var(--theme-border);
   margin: 0;
-  padding-left: 0.5em;
-  padding-right: 0.5em;
+  padding-left: calc(0.5em * var(--space-scale, 1));
+  padding-right: calc(0.5em * var(--space-scale, 1));
   line-height: 0.6;
 }
 .ui.horizontal.celled.list .list > .item:last-child,
@@ -891,34 +891,34 @@ ol.ui.suffixed.list li::before,
            Relaxed
     -------------------- */
 .ui.relaxed.list:not(.horizontal) > .item:not(:first-child) {
-  padding-top: 0.42857143em;
+  padding-top: calc(0.42857143em * var(--space-scale, 1));
 }
 .ui.relaxed.list:not(.horizontal) > .item:not(:last-child) {
-  padding-bottom: 0.42857143em;
+  padding-bottom: calc(0.42857143em * var(--space-scale, 1));
 }
 .ui.horizontal.relaxed.list .list > .item:not(:first-child),
 .ui.horizontal.relaxed.list > .item:not(:first-child) {
-  padding-left: 1rem;
+  padding-left: calc(1rem * var(--space-scale, 1));
 }
 .ui.horizontal.relaxed.list .list > .item:not(:last-child),
 .ui.horizontal.relaxed.list > .item:not(:last-child) {
-  padding-right: 1rem;
+  padding-right: calc(1rem * var(--space-scale, 1));
 }
 
 /* Very Relaxed */
 .ui[class*="very relaxed"].list:not(.horizontal) > .item:not(:first-child) {
-  padding-top: 1.14285714em;
+  padding-top: calc(1.14285714em * var(--space-scale, 1));
 }
 .ui[class*="very relaxed"].list:not(.horizontal) > .item:not(:last-child) {
-  padding-bottom: 1.14285714em;
+  padding-bottom: calc(1.14285714em * var(--space-scale, 1));
 }
 .ui.horizontal[class*="very relaxed"].list .list > .item:not(:first-child),
 .ui.horizontal[class*="very relaxed"].list > .item:not(:first-child) {
-  padding-left: 1.5rem;
+  padding-left: calc(1.5rem * var(--space-scale, 1));
 }
 .ui.horizontal[class*="very relaxed"].list .list > .item:not(:last-child),
 .ui.horizontal[class*="very relaxed"].list > .item:not(:last-child) {
-  padding-right: 1.5rem;
+  padding-right: calc(1.5rem * var(--space-scale, 1));
 }
 
 /* -------------------
@@ -997,9 +997,9 @@ ol.ui.suffixed.list li::before,
 .ui.link.list:not(.horizontal) > .item {
   display: flex;
   align-items: center;
-  gap: 0.57142857rem;
+  gap: calc(0.57142857rem * var(--space-scale, 1));
   min-height: 2.57142857rem;
-  padding: 0.57142857rem 0.71428571rem;
+  padding: calc(0.57142857rem * var(--space-scale, 1)) calc(0.71428571rem * var(--space-scale, 1));
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
 }
 .ui.ui.link.list:not(.horizontal) > a.item:hover,
@@ -1011,7 +1011,7 @@ ol.ui.suffixed.list li::before,
 .ui.ui.link.list:not(.horizontal):not(.inverted) > .active.item {
   background: var(--accent-50);
   color: var(--accent-text);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 
 /* Ícono y contenido dentro de la caja flexible (en el default son celdas de tabla) */

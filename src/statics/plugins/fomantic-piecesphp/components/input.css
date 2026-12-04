@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Input
+ * # Fomantic-UI 3.3.0 - Input
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -44,11 +44,11 @@
   border: 1px solid light-dark(#d8dde5, #3a4150);
   color: var(--theme-text);
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
-  transition: box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), border-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
 }
 .ui.input > input:not([type="color"]) {
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.6428571428571429em + 0.6428571428571429em * (var(--space-scale, 1) - 1)) calc(0.85714286em * var(--space-scale, 1));
 }
 .ui.input > input::-webkit-calendar-picker-indicator {
   padding: 0;
@@ -100,7 +100,7 @@
     --------------------- */
 .ui.disabled.input,
 .ui.input:not(.disabled) input[disabled] {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
 }
 .ui.disabled.input > input,
 .ui.input:not(.disabled) input[disabled] {
@@ -360,7 +360,7 @@
   border-radius: 0 !important;
 }
 .field .ui.transparent.input > textarea {
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.64285714em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
 }
 
 /* Transparent Icon */
@@ -457,7 +457,7 @@
 }
 .ui.ui.ui.ui[class*="left icon"]:not(.corner).input > textarea,
 .ui.ui.ui.ui[class*="left icon"]:not(.corner).input > input {
-  padding-right: 0.85714286em;
+  padding-right: calc(0.85714286em * var(--space-scale, 1));
 }
 
 /* Fork: el ícono por encima de un dropdown acoplado (si el dropdown es opaco lo tapaba) */
@@ -494,8 +494,8 @@
   font-size: 1em;
 }
 .ui.labeled.input > .label:not(.corner) {
-  padding-top: 0.71428571em;
-  padding-bottom: 0.71428571em;
+  padding-top: calc(0.71428571em * var(--space-scale, 1));
+  padding-bottom: calc(0.71428571em * var(--space-scale, 1));
 }
 
 /* Regular Label on Left */
@@ -802,8 +802,8 @@
 }
 .ui.action.input > .button,
 .ui.action.input > .buttons > .button {
-  padding-top: 0.71428571em;
-  padding-bottom: 0.71428571em;
+  padding-top: calc(0.71428571em * var(--space-scale, 1));
+  padding-bottom: calc(0.71428571em * var(--space-scale, 1));
   margin: 0;
 }
 
@@ -914,10 +914,10 @@
 .ui.file.input input[type="file"]::-webkit-file-upload-button {
   border: none;
   cursor: pointer;
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.64285714em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
   margin-right: 1em;
   background: light-dark(#eef1f5, #262b36);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: var(--theme-text);
 }
 .ui.form .field input[type="file"]::-webkit-file-upload-button:hover,
@@ -932,10 +932,10 @@
 .ui.file.input input[type="file"]::-ms-browse {
   border: none;
   cursor: pointer;
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.64285714em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
   margin: 0;
   background: light-dark(#eef1f5, #262b36);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: var(--theme-text);
 }
 .ui.form .field input[type="file"]::-ms-browse:hover,
@@ -960,20 +960,20 @@
 .ui.form .field input[type="file"]::-webkit-file-upload-button, .ui.file.input input[type="file"]::-webkit-file-upload-button {
   border: none;
   cursor: pointer;
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.64285714em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
   margin-right: 1em;
   background: light-dark(#eef1f5, #262b36);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: var(--theme-text);
 }
 .ui.form .field input[type="file"]::file-selector-button,
 .ui.file.input input[type="file"]::file-selector-button {
   border: none;
   cursor: pointer;
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.64285714em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
   margin-right: 1em;
   background: light-dark(#eef1f5, #262b36);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: var(--theme-text);
 }
 .ui.form .field input[type="file"]::-webkit-file-upload-button:hover, .ui.file.input input[type="file"]::-webkit-file-upload-button:hover {
@@ -1898,8 +1898,8 @@ input[type="file"].ui.black.file.input::file-selector-button:hover,
 .ui.form .field .ui.input > input[type="color"] {
   flex: none;
   width: 3.14285714rem;
-  height: 2.85714286rem;
-  padding: 0.42857143rem;
+  height: calc(2.85714286rem + 2 * 0.64285714em * (var(--space-scale, 1) - 1));
+  padding: calc(0.42857143rem * var(--space-scale, 1));
   cursor: pointer;
 }
 
@@ -1975,9 +1975,9 @@ input[type="file"].ui.black.file.input::file-selector-button:hover,
 /* Botón de archivo con texto (`label.ui.icon.button` + ícono + «Examinar»): ancho libre, 14px
    a los lados, 6px entre ícono y texto, y texto principal */
 .ui.action.input > label.ui.icon.button:not(.primary):not(.basic) {
-  gap: 0.42857143em;
-  padding-left: 1em;
-  padding-right: 1em;
+  gap: calc(0.42857143em * var(--space-scale, 1));
+  padding-left: calc(1em * var(--space-scale, 1));
+  padding-right: calc(1em * var(--space-scale, 1));
   color: var(--theme-text);
 }
 .ui.action.input > label.ui.icon.button > .icon {

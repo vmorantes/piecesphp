@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Emoji
+ * # Fomantic-UI 3.3.0 - Emoji
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -33,7 +33,7 @@ em[data-emoji]::before {
 *******************************/
 
 em[data-emoji].disabled {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
 }
 
 

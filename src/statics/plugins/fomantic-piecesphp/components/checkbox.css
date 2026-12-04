@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Checkbox
+ * # Fomantic-UI 3.3.0 - Checkbox
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -74,7 +74,7 @@
   content: "";
   background: var(--theme-surface);
   border-radius: calc(5px * var(--radius-scale, 1));
-  transition: border 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: border calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), transform calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   border: 1px solid light-dark(#cfd5de, #5c6577);
 }
 
@@ -91,7 +91,7 @@
   text-align: center;
   opacity: 0;
   color: var(--accent-1-text, color(from var(--accent-1, light-dark(oklch(from var(--accent, #00008b) min(l, var(--accent-light-max, 0.58)) c h), oklch(from var(--accent-dark, var(--accent, #00008b)) max(l, var(--accent-dark-min, 0.6)) c h))) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1))));
-  transition: border 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: border calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), transform calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.right.aligned.checkbox label {
   padding-left: 0;
@@ -111,7 +111,7 @@
 .ui.checkbox label,
 .ui.checkbox + label {
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Outside */
@@ -667,7 +667,7 @@
   display: none;
 }
 .ui.invisible.checkbox label {
-  transition: all 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: all calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.ui.ui.ui.ui.invisible.checkbox input:not(:checked) + label {
   background: transparent;
@@ -894,6 +894,12 @@
 .ui.ui.inverted.form .ui.checkbox:not(.radio):not(.toggle):not(.slider) input:checked ~ label::after,
 .ui.ui.ui.inverted.checkbox:not(.radio):not(.toggle):not(.slider) input:checked ~ label::after {
   color: #1f2430;
+}
+
+/* El punto del radio, igual que el check: blanco sobre el acento claro daba 2,7:1 (indicadores de contraste, 2026-12-02) */
+.ui.ui.inverted.form .ui.radio.checkbox:not(.toggle):not(.slider) input:checked ~ label::after,
+.ui.ui.ui.inverted.radio.checkbox:not(.toggle):not(.slider) input:checked ~ label::after {
+  background-color: #1f2430;
 }
 .ui.ui.inverted.form .ui.slider.checkbox input:checked ~ label::after,
 .ui.ui.ui.inverted.slider.checkbox input:checked ~ label::after {

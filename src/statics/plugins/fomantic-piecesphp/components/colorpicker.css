@@ -340,7 +340,7 @@
 .ui.colorpicker.panel .contrast .ratio {
   color: var(--theme-text);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 .ui.colorpicker.panel .contrast .contrast-icon {
   margin: 0;
@@ -371,7 +371,7 @@
 *******************************/
 
 .ui.colorpicker.panel.disabled {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
   pointer-events: none;
 }
 

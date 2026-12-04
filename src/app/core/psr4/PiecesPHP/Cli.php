@@ -262,6 +262,7 @@ class Cli
         ];
 
         $getConfig = function_exists('get_config') ? 'get_config' : null;
+        //@pcsphp-llama \get_config
         $globalColor = $getConfig ? $getConfig('terminal_color') : null;
         $globalOptions = $getConfig ? $getConfig('terminal_format_options') : null;
 

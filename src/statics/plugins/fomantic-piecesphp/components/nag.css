@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Nag
+ * # Fomantic-UI 3.3.0 - Nag
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -52,7 +52,7 @@ a.ui.nag {
   font-size: 1rem;
   margin: -0.85714286rem 0 0;
   color: color(from light-dark(#f5f7fa, #20242d) srgb calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)) calc(clamp(0, (0.1833 - (0.2126 * pow((clamp(0, r, 1) + 0.055) / 1.055, 2.4) + 0.7152 * pow((clamp(0, g, 1) + 0.055) / 1.055, 2.4) + 0.0722 * pow((clamp(0, b, 1) + 0.055) / 1.055, 2.4))) * 100000, 1)));
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), background-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.nag:not(.overlay):not(.fixed) {
   border-radius: 0;
@@ -154,7 +154,7 @@ a.ui.nag {
 }
 .ui.inline.nag > .title a {
   color: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   text-decoration: underline;
   text-underline-offset: 2px;
 }

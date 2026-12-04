@@ -117,8 +117,10 @@ $tabClass = fn(string $tab): string => $tab === 'state' ? ' active' : '';
         <p><?= __($langGroup, 'La línea recomendada, en el crontab del servidor:'); ?></p>
         <pre class="ui code segment"><code data-task-runs-cron-line><?= escape_html($cron['line']); ?></code></pre>
         <p><?= sprintf(__($langGroup, 'Si en el servidor PHP 8.5 se llama de otra forma, pon la ruta de su binario en lugar de php8.5. Nunca con %s en un servidor: apuntaría las tareas a la base de desarrollo.'), '<code style="white-space: nowrap;">--local</code>'); ?></p>
+<?php if ($cron['url'] !== ''): //Sin la ruta de cron (API_CRONJOBS apagado) el curl saldría sin dirección. ?>
         <p><?= __($langGroup, 'Sin acceso al crontab, por HTTP, con la llave solo en la cabecera:'); ?></p>
         <pre class="ui code segment"><code data-task-runs-cron-url>curl -X GET -H "Cron-Job-Key: <?= escape_html(__($langGroup, '<LLAVE>')); ?>" <?= escape_html($cron['url']); ?></code></pre>
+<?php endif; ?>
         <p>
             <?= $cron['keyConfigured'] ? __($langGroup, 'Llave configurada: sí.') : __($langGroup, 'Llave configurada: no. Sin llave, la ruta responde 403.'); ?>
             <?= __($langGroup, 'Se configura en secure-keys/cronjob: el CronJobKey de config.php no cuenta, porque api-keys.php lo sustituye siempre por esa llave.'); ?>

@@ -1,12 +1,14 @@
 <?php
 
-//Imágenes de marca en pestañas con la vista previa de cada sitio (H416), por HTTP. Solo lee: el usuario zz-agente-marca-* que crea lo borra al salir.
+//Imágenes de marca en pestañas con la vista previa de cada sitio (H416), por HTTP. Borra al salir el usuario zz-agente-marca-* que crea y
+//devuelve la opción partners al valor que tenía (t9b la vacía un momento).
 //@areas src/app/classes/PiecesPHP/Settings/
 
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\SessionToken;
 use PiecesPHP\Settings\Controllers\SettingsController;
+use PiecesPHP\Settings\ORM\SettingsModel;
 use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\UserSystem\Authentication\UserSessions;
 use PiecesPHP\UserSystem\ORM\UsersModel;
@@ -81,6 +83,10 @@ CliActions::make('unit-tests:core/brand-images-preview', function ($args) {
 
     $prefijo = 'zz-agente-marca-' . bin2hex(random_bytes(3));
     $tablaUsuarios = UsersModel::TABLE;
+    $tablaOpciones = (new SettingsModel())->getModel()->getTable();
+    $socios = $database->prepare("SELECT value FROM `{$tablaOpciones}` WHERE BINARY name = 'partners'");
+    $socios->execute();
+    $sociosAntes = $socios->fetchColumn();
     try {
         $usuario = new UsersModel();
         $usuario->username = "{$prefijo}-root";
@@ -148,8 +154,10 @@ CliActions::make('unit-tests:core/brand-images-preview', function ($args) {
         }
         $check($temas !== [] && !in_array(false, $temas, true), 't8 DISCRIMINANTE: cada documento con un solo data-theme, el de su modo (también la página de error, que trae el suyo)', (string) json_encode(array_keys(array_filter($temas, fn (bool $bien): bool => !$bien))));
         $doc = fn (string $clave, string $modo = 'dark'): string => $documentos[$clave][$modo] ?? '';
-        $check(str_contains($doc('menu-expanded'), '<span class="logo">' . SettingsController::brandImageTag('logo', '') . '</span>') && str_contains($doc('menu-expanded'), SettingsController::brandImageTag('partners', 'partners')), 't9 DISCRIMINANTE: el menú expandido es menu.php: el logo y la bandera horizontal de brandImageTag()');
-        $check(str_contains($doc('menu-collapsed'), 'ui collapsed shell') && str_contains($doc('menu-collapsed'), SettingsController::brandImageTag('partnersVertical', 'partners')), 't10 el contraído, con la bandera vertical');
+        //La regla de menu.php: sin ruta guardada, ninguna etiqueta (H592).
+        $deMenu = fn (string $imagen, string $clases): string => SettingsController::brandImagePath($imagen) === '' ? '' : SettingsController::brandImageTag($imagen, $clases);
+        $check(str_contains($doc('menu-expanded'), '<span class="logo">' . $deMenu('logo', '') . '</span>') && str_contains($doc('menu-expanded'), $deMenu('partners', 'partners')), 't9 DISCRIMINANTE: el menú expandido es menu.php: el logo y la bandera horizontal de brandImageTag()');
+        $check(str_contains($doc('menu-collapsed'), 'ui collapsed shell') && str_contains($doc('menu-collapsed'), $deMenu('partnersVertical', 'partners')), 't10 el contraído, con la bandera vertical');
         $check(str_contains($doc('mobile-bar'), '<span class="mobile only logo" aria-hidden="true">' . SettingsController::brandImageTag('logo') . '</span>'), 't11 la barra del móvil, con el logo de brandImageTag()');
         $check(str_contains($doc('access'), 'access-brand') && str_contains($doc('access'), SettingsController::brandImageTag('logo', 'ui tiny image')) && str_contains($doc('access'), 'UserSystem/Statics/css/login.css'), 't12 el acceso es access-frame.php, con las hojas de la página del acceso');
         $check(str_contains($doc('loader'), 'data-loader-animation="' . escape_html(SettingsController::brandImagePath('loaderAnimation')) . '"') && str_contains($doc('loader'), 'GenericLoaderElement.js') && str_contains($doc('loader'), 'brand-preview-loader.js'), 't13 el cargador lo construye GenericLoaderElement con los data-loader-* guardados');
@@ -161,6 +169,24 @@ CliActions::make('unit-tests:core/brand-images-preview', function ($args) {
         $check($atributoDe($errorHtml, 'data-text-size') === [$tamanoSitio] && $atributoDe($errorHtml, 'data-contrast') === [$contrasteSitio] && str_contains($errorHtml, trim(SettingsController::themePreviewAttributes())), "t17 DISCRIMINANTE: la página de error, con la Accesibilidad del SITIO («{$tamanoSitio}», «{$contrasteSitio}») y no la de quien edita, una vez cada una", $errorHtml);
         $check(str_contains($doc('mail'), mailing_logo()) && $doc('mail', 'light') === $doc('mail'), 't15 el correo es template_base.php con mailing_logo(), igual en los dos modos');
         $check(str_contains($doc('browser-tab'), (string) get_config('favicon-back')) && str_contains($doc('browser-tab'), (string) get_config('favicon')), 't16 la pestaña, con los dos favicon');
+
+        echoTerminal(' ');
+        echoTerminal('[s] Sin imagen de socios guardada');
+        $guardar = $sociosAntes === false ? "INSERT INTO `{$tablaOpciones}` (name, value) VALUES ('partners', '')" : "UPDATE `{$tablaOpciones}` SET value = '' WHERE BINARY name = 'partners'";
+        $database->exec($guardar);
+        try {
+            $r = $pedir("{$pantalla}?preview=yes", $jwtRoot);
+            [, $nodosSinSocios] = $leer($r['body']);
+            $menuSinSocios = '';
+            foreach ($nodosSinSocios("//iframe[@data-brand-preview='menu-expanded']") as $muestra) {
+                $menuSinSocios .= $muestra->getAttribute('srcdoc');
+            }
+            $check($r['status'] === 200 && str_contains($menuSinSocios, '<span class="logo">') && preg_match('/<img class="partners\b[^"]*" src=""/', $menuSinSocios) === 0, 't9b DISCRIMINANTE: con la imagen de socios guardada vacía, el menú no pinta un <img class="partners…" src=""> (H592)', "HTTP {$r['status']}");
+        } finally {
+            $volver = $sociosAntes === false ? "DELETE FROM `{$tablaOpciones}` WHERE BINARY name = 'partners'" : $database->prepare("UPDATE `{$tablaOpciones}` SET value = ? WHERE BINARY name = 'partners'");
+            //RETORNO-IGNORADO: z2 comprueba que la opción quedó como estaba.
+            is_string($volver) ? $database->exec($volver) : $volver->execute([$sociosAntes]);
+        }
 
         echoTerminal(' ');
         echoTerminal('[f] La vista previa sola, por la misma ruta');
@@ -183,8 +209,10 @@ CliActions::make('unit-tests:core/brand-images-preview', function ($args) {
         $database->exec("DELETE FROM `{$tablaUsuarios}` WHERE username LIKE " . $database->quote("{$prefijo}%"));
         $quedan = (int) $database->query("SELECT COUNT(*) FROM `{$tablaUsuarios}` WHERE username LIKE " . $database->quote("{$prefijo}%"))->fetchColumn();
         $check($quedan === 0, 'z1 no queda ningún usuario de la prueba', "quedan {$quedan}");
+        $socios->execute();
+        $check($socios->fetchColumn() === $sociosAntes, 'z2 la opción partners, como estaba');
     }
 
     return $balance();
 
-})->setDescription('Imágenes de marca: tres pestañas (Imágenes, Cargador, Vista previa) y, en la última, una muestra por sitio que pinta una imagen de marca (menú expandido y contraído, barra del móvil, acceso, cargador, página de error, correo y pestaña del navegador), en claro y oscuro, con el marcado real de cada sitio; ?preview=yes da solo la vista previa. Solo lee.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('Imágenes de marca: tres pestañas (Imágenes, Cargador, Vista previa) y, en la última, una muestra por sitio que pinta una imagen de marca (menú expandido y contraído, barra del móvil, acceso, cargador, página de error, correo y pestaña del navegador), en claro y oscuro, con el marcado real de cada sitio; ?preview=yes da solo la vista previa; y sin imagen de socios, el menú no la pinta. Vacía un momento la opción partners y la devuelve.')->setEffects([CliActions::EFFECT_DATABASE])->register();

@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Slider
+ * # Fomantic-UI 3.3.0 - Slider
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

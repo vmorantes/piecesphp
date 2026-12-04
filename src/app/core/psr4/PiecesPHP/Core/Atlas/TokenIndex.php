@@ -139,6 +139,16 @@ final class TokenIndex
     }
 
     /**
+     * Todas las constantes de clase indexadas (`Clase\Completa::NOMBRE` => dónde).
+     *
+     * @return array<string,array{file:string,line:int,comment:string}>
+     */
+    public function allConstants(): array
+    {
+        return $this->constants;
+    }
+
+    /**
      * Si una clase, interfaz, trait o enum se declara en src/app (sin vendor ni local-tests).
      *
      * @param string $class
@@ -322,7 +332,7 @@ final class TokenIndex
                 //`function () use ($x)` de una closure de primer nivel no es un import.
                 $previous = $this->previous($tokens, $i);
                 if ($previous === null || $tokens[$previous]->text !== ')') {
-                    $this->readUse($tokens, $i, $uses);
+                    self::readUseStatement($tokens, $i, $uses);
                 }
                 continue;
             }
@@ -487,12 +497,15 @@ final class TokenIndex
     }
 
     /**
+     * Lee un `use` de importación de primer nivel (con grupos y alias) y añade sus nombres: alias en minúsculas => nombre
+     * completo. Se para en `use function` y `use const`: no son clases.
+     *
      * @param \PhpToken[] $tokens
      * @param int $index
      * @param array<string,string> $uses
      * @return void
      */
-    private function readUse(array $tokens, int $index, array &$uses): void
+    public static function readUseStatement(array $tokens, int $index, array &$uses): void
     {
         $count = count($tokens);
         $prefix = '';
@@ -507,9 +520,9 @@ final class TokenIndex
             }
             if ($token->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])) {
                 $current = ltrim($token->text, '\\');
-                $as = $this->next($tokens, $i);
+                $as = self::nextSignificant($tokens, $i);
                 if ($as !== null && $tokens[$as]->is(T_AS)) {
-                    $alias = $this->next($tokens, $as);
+                    $alias = self::nextSignificant($tokens, $as);
                     if ($alias !== null) {
                         $full = ltrim($prefix . $current, '\\');
                         $uses[strtolower($tokens[$alias]->text)] = $full;
@@ -650,6 +663,18 @@ final class TokenIndex
      */
     public function next(array $tokens, int $index): ?int
     {
+        return self::nextSignificant($tokens, $index);
+    }
+
+    /**
+     * El siguiente token significativo, o null (sin instancia: lo usa también SymbolIndex).
+     *
+     * @param \PhpToken[] $tokens
+     * @param int $index
+     * @return int|null
+     */
+    public static function nextSignificant(array $tokens, int $index): ?int
+    {
         $count = count($tokens);
         for ($i = $index + 1; $i < $count; $i++) {
             if (!$tokens[$i]->isIgnorable()) {
@@ -667,6 +692,18 @@ final class TokenIndex
      * @return int|null
      */
     public function previous(array $tokens, int $index): ?int
+    {
+        return self::previousSignificant($tokens, $index);
+    }
+
+    /**
+     * El token significativo anterior, o null (sin instancia: lo usa también SymbolIndex).
+     *
+     * @param \PhpToken[] $tokens
+     * @param int $index
+     * @return int|null
+     */
+    public static function previousSignificant(array $tokens, int $index): ?int
     {
         for ($i = $index - 1; $i >= 0; $i--) {
             if (!$tokens[$i]->isIgnorable()) {

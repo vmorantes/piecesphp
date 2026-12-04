@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - API
+ * # Fomantic-UI 3.3.0 - API
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

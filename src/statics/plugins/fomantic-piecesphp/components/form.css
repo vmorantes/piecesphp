@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Form
+ * # Fomantic-UI 3.3.0 - Form
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -53,7 +53,7 @@
   display: block;
   margin: 0 0 0.42857143em 0;
   font-size: 0.92857143em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   text-transform: none;
 }
 .ui.form:not(.inverted) .field > label:not(.button) {
@@ -109,14 +109,14 @@
   -webkit-appearance: none;
   -webkit-tap-highlight-color: rgba(255, 255, 255, 0);
   line-height: 1.42857143em;
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.6428571428571429em + 0.6428571428571429em * (var(--space-scale, 1) - 1)) calc(0.85714286em * var(--space-scale, 1));
   font-size: 1em;
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
   color: var(--theme-text);
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), border-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.form input[type="color"] {
   padding: initial;
@@ -135,14 +135,14 @@
   margin: 0;
   -webkit-appearance: none;
   -webkit-tap-highlight-color: rgba(255, 255, 255, 0);
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.64285714em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
   background: var(--theme-surface);
   border: 1px solid light-dark(#d8dde5, #3a4150);
   outline: none;
   color: var(--theme-text);
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), border-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
   font-size: 1em;
   font-family: var(--font-body);
   line-height: 1.42857143;
@@ -153,7 +153,7 @@
 /* Fork: un campo de código (`textarea.ui.code.segment`) lleva el fondo y la letra del bloque de
    código, pero el relleno de un textarea del formulario (el del segmento es el de un <pre>) */
 .ui.form textarea.ui.code.segment {
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.64285714em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
 }
 
 /* Fork: textarea atenuado (`muted` en el textarea o en su campo), p. ej. el código de un bloque inactivo. Vale también
@@ -216,7 +216,7 @@
 .ui.form .field .transparent.input:not(.icon) input,
 .ui.form .field input.transparent,
 .ui.form .field textarea.transparent {
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.64285714em * var(--space-scale, 1)) calc(0.85714286em * var(--space-scale, 1));
 }
 .ui.form .field input.transparent,
 .ui.form .field textarea.transparent {
@@ -266,9 +266,9 @@
   border: 1px solid light-dark(#d8dde5, #3a4150);
   border-radius: calc(var(--r-md, 8px) * var(--radius-scale, 1));
   box-shadow: var(--shadow-xs, 0 1px 2px light-dark(rgba(20, 28, 45, 0.04), rgba(0, 0, 0, 0.3)));
-  padding: 0.64285714em 0.85714286em;
+  padding: calc(0.6428571428571429em + 0.6428571428571429em * (var(--space-scale, 1) - 1)) calc(0.85714286em * var(--space-scale, 1));
   color: var(--theme-text);
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), border-color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* --------------------
@@ -1658,11 +1658,11 @@
 .ui.form .disabled.field,
 .ui.form .field :disabled {
   pointer-events: none;
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
 }
 .ui.form .field.disabled > label,
 .ui.form .fields.disabled > label {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
 }
 .ui.form .field.disabled :disabled {
   opacity: 1;
@@ -1831,7 +1831,7 @@
   margin: 0 0 0.42857143em 0;
   color: var(--theme-text);
   font-size: 0.92857143em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   text-transform: none;
 }
 .ui.form .grouped.fields .field,
@@ -1998,7 +1998,7 @@
 }
 .ui.form .inline.fields .field {
   margin: 0;
-  padding: 0 1.42857143em 0 0;
+  padding: 0 calc(1.42857143em * var(--space-scale, 1)) 0 0;
 }
 
 /* Inline Label */
@@ -2013,7 +2013,7 @@
   margin-bottom: 0;
   vertical-align: baseline;
   font-size: 0.92857143em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: var(--theme-text);
   text-transform: none;
 }
@@ -2118,7 +2118,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.85714286rem;
+  gap: calc(0.85714286rem * var(--space-scale, 1));
   margin: 0.42857143rem 0 0;
   color: var(--theme-text-muted);
   font-size: 0.85714286rem;
@@ -2140,17 +2140,17 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.71428571rem;
+  gap: calc(0.71428571rem * var(--space-scale, 1));
   margin-top: 1.71428571rem;
-  padding-top: 1.14285714rem;
+  padding-top: calc(1.14285714rem * var(--space-scale, 1));
   border-top: 1px solid var(--theme-border);
 }
 .ui.form .actions > .ui.button {
   margin: 0;
 }
 .ui.form .attached.actions {
-  margin: 0.57142857rem -1.42857143rem 0;
-  padding: 1.14285714rem 1.42857143rem;
+  margin: 0.57142857rem calc(-1.42857143rem * var(--space-scale, 1)) 0;
+  padding: calc(1.14285714rem * var(--space-scale, 1)) calc(1.42857143rem * var(--space-scale, 1));
   background: light-dark(#fafbfc, #262b36);
   border-radius: 0 0 calc(var(--r-lg, 12px) * var(--radius-scale, 1)) calc(var(--r-lg, 12px) * var(--radius-scale, 1));
 }
@@ -2211,7 +2211,7 @@
 /* Select múltiple nativo (listbox): aire interior y barra fina con pista transparente; la pista opaca cortaba la esquina
    redondeada y la primera opción tocaba el borde */
 .ui.form select[multiple] {
-  padding: 0.5em 0.25em;
+  padding: calc(0.5em * var(--space-scale, 1)) calc(0.25em * var(--space-scale, 1));
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, currentcolor 35%, transparent) transparent;
 }
@@ -2229,12 +2229,14 @@
    sistema en Linux: 48 frente a 44px en lumen, 2026-11-20) y en el select aplica el 1.15 de normalize donde Chrome usa la
    métrica de la fuente (39 frente a 44px): sin alto fijo, la fila de un formulario quedaba desigual según el motor. */
 
+/* Con la densidad (D178), crece lo mismo que el relleno de los controles (`.scaledControl`) */
+
 /* Con la especificidad de `.ui.form select` (la de la definición, que pone `height: auto`) y nada más, para que gane el alto
    propio de un componente (las cajas de `ui pin`). Fuera: el input de búsqueda de un dropdown, colocado aparte con su
    alto, y el de un `ui action input`, que se estira hasta el alto de su botón */
 .ui.form :where(input:not([type]), input[type="date"], input[type="datetime-local"], input[type="email"], input[type="month"], input[type="number"], input[type="password"], input[type="search"], input[type="tel"], input[type="time"], input[type="text"], input[type="url"], input[type="week"]):where(:not(.ui.dropdown *, .ui.action.input *)),
 .ui.form select:where(:not([multiple]):not([size])) {
-  height: calc(1.4285714285714286em + 2 * 0.6428571428571429em + 2 * 1px);
+  height: calc(1.4285714285714286em + 2 * 0.6428571428571429em + 2 * 1px + 2 * 0.6428571428571429em * (var(--space-scale, 1) - 1));
 }
 
 /* -------------------
@@ -2254,12 +2256,12 @@
 /* `h4.ui.dividing.header` por sección: Cuerpo 600, línea de 1px y aire de sección */
 .ui.form .ui.dividing.header {
   margin: 1.57142857rem 0 1rem;
-  padding-bottom: 0.57142857rem;
+  padding-bottom: calc(0.57142857rem * var(--space-scale, 1));
   border-bottom: 1px solid var(--theme-border);
   color: var(--theme-text);
   font-size: 1rem;
   line-height: 1.42857143;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 .ui.form .ui.dividing.header:first-child {
   margin-top: 0;
@@ -2272,11 +2274,11 @@
 /* `ui basic red pointing prompt label` bajo el campo: Pequeño 600, radio sm, 8px de separación */
 .ui.form .field .prompt.label {
   margin-top: 0.57142857rem;
-  padding: 0.28571429rem 0.71428571rem;
+  padding: calc(0.28571429rem * var(--space-scale, 1)) calc(0.71428571rem * var(--space-scale, 1));
   border-radius: calc(var(--r-sm, 6px) * var(--radius-scale, 1));
   font-size: 0.85714286rem;
   line-height: 1.33333333;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 
 /* La flecha toma el borde y el fondo del mensaje */
@@ -2343,16 +2345,16 @@
 @media only screen and (max-width: 767.98px) {
   .ui.form.segment > .attached.actions,
   .ui.segment > .ui.form > .attached.actions {
-    margin-right: -1.14285714rem;
-    margin-left: -1.14285714rem;
-    padding-right: 1.14285714rem;
-    padding-left: 1.14285714rem;
+    margin-right: calc(-1.14285714rem * var(--space-scale, 1));
+    margin-left: calc(-1.14285714rem * var(--space-scale, 1));
+    padding-right: calc(1.14285714rem * var(--space-scale, 1));
+    padding-left: calc(1.14285714rem * var(--space-scale, 1));
   }
 }
 
 /* Select múltiple nativo: core le da 0.25em de lado (para el resaltado de las opciones); en piecesphp sus opciones
    quedaban 6px a la izquierda del texto del select simple. El relleno lateral de los campos del tema. */
 .ui.form select[multiple] {
-  padding-right: 0.85714286em;
-  padding-left: 0.85714286em;
+  padding-right: calc(0.85714286em * var(--space-scale, 1));
+  padding-left: calc(0.85714286em * var(--space-scale, 1));
 }

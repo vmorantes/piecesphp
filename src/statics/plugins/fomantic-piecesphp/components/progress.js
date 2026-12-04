@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Progress
+ * # Fomantic-UI 3.3.0 - Progress
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

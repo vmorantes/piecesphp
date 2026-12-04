@@ -149,6 +149,8 @@ CliActions::make('unit-tests:core/local-tests-loading', function ($args) {
         'classes/Terminal/Tasks/GatesTask.php',
         'classes/Terminal/Tasks/VerifyIntegrityTask.php',
         'core/psr4/PiecesPHP/Core/Atlas/Atlas.php',
+        'core/psr4/PiecesPHP/Core/Atlas/AtlasChecks.php',
+        'core/psr4/PiecesPHP/Core/Atlas/AtlasStore.php',
         'core/psr4/PiecesPHP/Core/Atlas/TokenIndex.php',
     ];
     $conLiteral = [];

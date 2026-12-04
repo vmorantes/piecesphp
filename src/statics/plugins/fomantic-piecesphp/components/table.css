@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Table
+ * # Fomantic-UI 3.3.0 - Table
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -52,7 +52,7 @@
 /* Table Content */
 .ui.table th,
 .ui.table td {
-  transition: background 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: background calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Rowspan helper class */
@@ -70,10 +70,10 @@
   background: light-dark(#fafbfc, #161920);
   text-align: inherit;
   color: var(--theme-text-muted);
-  padding: 0.28571429em 0.71428571em;
+  padding: calc(0.28571429em * var(--space-scale, 1)) calc(0.71428571em * var(--space-scale, 1));
   vertical-align: inherit;
   font-style: none;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   text-transform: none;
   border-bottom: 1px solid var(--theme-border);
   border-left: none;
@@ -102,7 +102,7 @@
   background: light-dark(#fafbfc, #161920);
   text-align: inherit;
   color: light-dark(oklch(min(0.4413, var(--ink-light-max, 1)) 0.0283 264.23), oklch(max(0.8711, var(--ink-dark-min, 0)) 0.014 258.35));
-  padding: 0 0.71428571em;
+  padding: 0 calc(0.71428571em * var(--space-scale, 1));
   vertical-align: inherit;
   font-style: 400;
   font-weight: 400;
@@ -152,7 +152,7 @@
 /* Table Cells */
 .ui.table > tbody > tr > td,
 .ui.table > tr > td {
-  padding: 0 0.71428571em;
+  padding: 0 calc(0.71428571em * var(--space-scale, 1));
   text-align: inherit;
 }
 
@@ -215,8 +215,8 @@
   .ui.ui.ui.ui.table:not(.unstackable):not(.dataTable) > thead > tr,
   .ui.ui.ui.ui.table:not(.unstackable):not(.dataTable) > tbody > tr,
   .ui.ui.ui.ui.table:not(.unstackable):not(.dataTable) > tfoot > tr {
-    padding-top: 1em;
-    padding-bottom: 1em;
+    padding-top: calc(1em * var(--space-scale, 1));
+    padding-bottom: calc(1em * var(--space-scale, 1));
     box-shadow: 0 -1px 0 0 rgba(0, 0, 0, 0.1) inset;
   }
   .ui.ui.ui.ui.table:not(.unstackable):not(.dataTable) > tr > th,
@@ -228,7 +228,7 @@
   .ui.ui.ui.ui.table:not(.unstackable):not(.dataTable) > tfoot > tr > td {
     background: none;
     border: none;
-    padding: 0.25em 0.75em;
+    padding: calc(0.25em * var(--space-scale, 1)) calc(0.75em * var(--space-scale, 1));
     box-shadow: none;
   }
   .ui.table:not(.unstackable):not(.dataTable) > tr > th:first-child,
@@ -238,7 +238,7 @@
   .ui.table:not(.unstackable):not(.dataTable) > tr > td:first-child,
   .ui.table:not(.unstackable):not(.dataTable) > tbody > tr > td:first-child,
   .ui.table:not(.unstackable):not(.dataTable) > tfoot > tr > td:first-child {
-    font-weight: 600;
+    font-weight: var(--font-weight-bold, 600);
   }
   
 /* Definition Table */
@@ -855,7 +855,7 @@
 .ui.definition.table > tfoot > tr > td:first-child:not(.ignored),
 .ui.definition.table tr td.definition {
   background: rgba(0, 0, 0, 0.03);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: var(--theme-text);
   text-transform: "";
   box-shadow: "";
@@ -1012,8 +1012,8 @@
   .ui.ui.ui.ui[class*="tablet stackable"].table > tbody > tr,
   .ui.ui.ui.ui[class*="tablet stackable"].table > tfoot > tr,
   .ui.ui.ui.ui[class*="tablet stackable"].table > tr {
-    padding-top: 1em;
-    padding-bottom: 1em;
+    padding-top: calc(1em * var(--space-scale, 1));
+    padding-bottom: calc(1em * var(--space-scale, 1));
     box-shadow: 0 -1px 0 0 rgba(0, 0, 0, 0.1) inset;
   }
   .ui[class*="tablet stackable"].table > thead > tr > th,
@@ -1025,7 +1025,7 @@
   .ui[class*="tablet stackable"].table > tr > td {
     background: none;
     border: none !important;
-    padding: 0.25em 0.75em;
+    padding: calc(0.25em * var(--space-scale, 1)) calc(0.75em * var(--space-scale, 1));
     box-shadow: none;
   }
   
@@ -1327,7 +1327,7 @@
   color: inherit;
 }
 .ui.table:not(.compact) tbody tr td.selectable > a:not(.ui) {
-  padding: 0 0.71428571em;
+  padding: 0 calc(0.71428571em * var(--space-scale, 1));
 }
 .ui.table > tr > td.selectable,
 .ui.table > tbody > tr > td.selectable,
@@ -4405,8 +4405,8 @@
 .ui.padded.table > thead > tr > th,
 .ui.padded.table > tbody > tr > th,
 .ui.padded.table > tfoot > tr > th {
-  padding-left: 0.71428571em;
-  padding-right: 0.71428571em;
+  padding-left: calc(0.71428571em * var(--space-scale, 1));
+  padding-right: calc(0.71428571em * var(--space-scale, 1));
 }
 .ui.padded.table > tr > th,
 .ui.padded.table > thead > tr > th,
@@ -4415,7 +4415,7 @@
 .ui.padded.table > tr > td,
 .ui.padded.table > tbody > tr > td,
 .ui.padded.table > tfoot > tr > td {
-  padding: 0.85714286em 0.71428571em;
+  padding: calc(0.85714286em * var(--space-scale, 1)) calc(0.71428571em * var(--space-scale, 1));
 }
 
 /* Very */
@@ -4423,13 +4423,13 @@
 .ui[class*="very padded"].table > thead > tr > th,
 .ui[class*="very padded"].table > tbody > tr > th,
 .ui[class*="very padded"].table > tfoot > tr > th {
-  padding-left: 1.5em;
-  padding-right: 1.5em;
+  padding-left: calc(1.5em * var(--space-scale, 1));
+  padding-right: calc(1.5em * var(--space-scale, 1));
 }
 .ui[class*="very padded"].table > tr > td,
 .ui[class*="very padded"].table > tbody > tr > td,
 .ui[class*="very padded"].table > tfoot > tr > td {
-  padding: 1.5em 1.5em;
+  padding: calc(1.5em * var(--space-scale, 1)) calc(1.5em * var(--space-scale, 1));
 }
 
 /* --------------
@@ -4439,13 +4439,13 @@
 .ui.compact.table > thead > tr > th,
 .ui.compact.table > tbody > tr > th,
 .ui.compact.table > tfoot > tr > th {
-  padding-left: 0.7em;
-  padding-right: 0.7em;
+  padding-left: calc(0.7em * var(--space-scale, 1));
+  padding-right: calc(0.7em * var(--space-scale, 1));
 }
 .ui.compact.table > tr > td,
 .ui.compact.table > tbody > tr > td,
 .ui.compact.table > tfoot > tr > td {
-  padding: 0.5em 0.7em;
+  padding: calc(0.5em * var(--space-scale, 1)) calc(0.7em * var(--space-scale, 1));
 }
 
 /* Very */
@@ -4453,13 +4453,13 @@
 .ui[class*="very compact"].table > thead > tr > th,
 .ui[class*="very compact"].table > tbody > tr > th,
 .ui[class*="very compact"].table > tfoot > tr > th {
-  padding-left: 0.6em;
-  padding-right: 0.6em;
+  padding-left: calc(0.6em * var(--space-scale, 1));
+  padding-right: calc(0.6em * var(--space-scale, 1));
 }
 .ui[class*="very compact"].table > tr > td,
 .ui[class*="very compact"].table > tbody > tr > td,
 .ui[class*="very compact"].table > tfoot > tr > td {
-  padding: 0.4em 0.6em;
+  padding: calc(0.4em * var(--space-scale, 1)) calc(0.6em * var(--space-scale, 1));
 }
 
 /* --------------
@@ -4677,21 +4677,21 @@
   border-top: 1px solid var(--theme-border);
 }
 .ui.ui[class*="very basic"].table:not(.striped) > thead > tr:first-child > th {
-  padding-top: 0.28571429em;
+  padding-top: calc(0.28571429em * var(--space-scale, 1));
 }
 .ui.ui[class*="very basic"].table:not(.striped) > thead > tr > th:first-child,
 .ui.ui[class*="very basic"].table:not(.striped) > tbody > tr > td:first-child,
 .ui.ui[class*="very basic"].table:not(.striped) > tfoot > tr > td:first-child,
 .ui.ui[class*="very basic"].table:not(.striped) > tfoot > tr > th:first-child,
 .ui.ui[class*="very basic"].table:not(.striped) > tr > td:first-child {
-  padding-left: 1.42857143rem;
+  padding-left: calc(1.42857143rem * var(--space-scale, 1));
 }
 .ui.ui[class*="very basic"].table:not(.striped) > thead > tr > th:last-child,
 .ui.ui[class*="very basic"].table:not(.striped) > tbody > tr > td:last-child,
 .ui.ui[class*="very basic"].table:not(.striped) > tfoot > tr > td:last-child,
 .ui.ui[class*="very basic"].table:not(.striped) > tfoot > tr > th:last-child,
 .ui.ui[class*="very basic"].table:not(.striped) > tr > td:last-child {
-  padding-right: 1.14285714rem;
+  padding-right: calc(1.14285714rem * var(--space-scale, 1));
 }
 .ui[class*="very basic"].table > tbody > tr:last-child > td {
   border-bottom: 1px solid var(--theme-border);

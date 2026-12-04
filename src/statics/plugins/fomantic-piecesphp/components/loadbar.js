@@ -1,6 +1,6 @@
 /* Fork: componente propio, no existe en Fomantic. */
 /*!
- * # Fomantic-UI 3.1.1 - Loadbar
+ * # Fomantic-UI 3.3.0 - Loadbar
  * https://github.com/fomantic/Fomantic-UI/
  *
  *

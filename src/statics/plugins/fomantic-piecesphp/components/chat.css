@@ -28,13 +28,13 @@
   opacity: 0;
   visibility: hidden;
   transform: translateX(1.5rem);
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.15s;
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), transform calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear calc(0.15s * var(--duration-scale, 1));
 }
 .ui.visible.chat {
   opacity: 1;
   visibility: visible;
   transform: none;
-  transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+  transition: opacity calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), transform calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
 }
 @media (prefers-reduced-motion: reduce) {
   .ui.chat {
@@ -71,7 +71,7 @@
   min-width: 0;
   margin: 0;
   font-size: 1.14285714em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

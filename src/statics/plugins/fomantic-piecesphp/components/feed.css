@@ -1,5 +1,5 @@
 /*!
- * # Fomantic-UI 3.1.1 - Feed
+ * # Fomantic-UI 3.3.0 - Feed
  * https://github.com/fomantic/Fomantic-UI/
  *
  *
@@ -134,7 +134,7 @@
 .ui.feed > .event > .content .summary {
   margin: 0;
   font-size: 1em;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   color: var(--theme-text);
 }
 
@@ -171,7 +171,7 @@
     --------------- */
 .ui.feed > .event > .content .user {
   display: inline-block;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
   margin-right: 0;
   vertical-align: baseline;
 }
@@ -260,7 +260,7 @@
   cursor: pointer;
   opacity: 1;
   color: var(--theme-text-muted);
-  transition: color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color calc(0.15s * var(--duration-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ui.feed > .event > .content .meta a:hover,
 .ui.feed > .event > .content .meta a:hover i.icon,
@@ -1079,7 +1079,7 @@
 }
 .ui.disabled.feed,
 .ui.feed .disabled.event {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity, 0.45);
   pointer-events: none;
 }
 
@@ -1109,7 +1109,7 @@
   color: var(--accent-700);
   font-size: 0.85714286rem;
   line-height: 1;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold, 600);
 }
 
 /* Imágenes del avatar al mismo tamaño */

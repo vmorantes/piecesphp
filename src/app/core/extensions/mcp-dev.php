@@ -2,7 +2,7 @@
 
 /**
  * @pcsphp-config framework
- * Qué conviene editar aquí: nada: es el servidor MCP para quien desarrolla (bin/mcp, ADR 0075). Solo lee.
+ * Qué conviene editar aquí: nada: es el servidor MCP para quien desarrolla (bin/mcp, ADR 0075); escribe solo files/atlas/.
  */
 
 use PiecesPHP\Core\Mcp\DevServer;
@@ -47,4 +47,4 @@ CliActions::make('mcp-dev', function ($args) {
 
     return ['success' => true, 'message' => ''];
 
-})->setDescription('El servidor MCP de solo lectura para quien desarrolla (bin/mcp): rutas, permisos, la API y la documentación. JSON-RPC 2.0 por la entrada y la salida estándar. Solo en local.')->setEffects([CliActions::EFFECT_NONE])->register();
+})->setDescription('El servidor MCP para quien desarrolla (bin/mcp): rutas, permisos, la API, la documentación y el mapa del código. Solo lee, salvo el índice del mapa en files/atlas/. JSON-RPC 2.0 por la entrada y la salida estándar. Solo en local.')->setEffects([CliActions::EFFECT_FILES])->register();

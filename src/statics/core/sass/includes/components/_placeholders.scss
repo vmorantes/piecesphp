@@ -153,20 +153,6 @@ $-attachImageColor: color-mix(in srgb, var(--theme-text-muted), var(--theme-text
                 line-height: pxToRem(14+3);
                 padding-top: 8px;
             }
-
-            > .name {
-                margin-top: 5px;
-
-                label {
-                    font-size: 14px;
-                }
-
-                input {
-                    margin-top: 5px;
-                    min-height: 20px !important;
-                    height: 50px !important;
-                }
-            }
         }
     }
 
