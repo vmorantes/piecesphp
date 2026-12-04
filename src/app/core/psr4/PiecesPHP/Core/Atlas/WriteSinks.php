@@ -74,6 +74,17 @@ final class WriteSinks
     const SQL_METHODS = ['prepare', 'query', 'exec'];
 
     /**
+     * Las clases de base de datos sobre las que prepare(), query() o exec() pueden escribir, con sus hijas; además, todo
+     * lo que esté (o descienda de algo que esté) bajo DATABASE_NAMESPACE.
+     */
+    const DATABASE_BASES = ['PDO', 'PDOStatement', ...self::MAPPER_BASES, ...self::RECORD_BASES];
+
+    /**
+     * El espacio de nombres del paquete piecesphp/database y de las clases del núcleo que envuelven la base de datos.
+     */
+    const DATABASE_NAMESPACE = 'PiecesPHP\\Core\\Database\\';
+
+    /**
      * Cuántos archivos tokenizados se guardan a la vez.
      */
     const TOKEN_CACHE_SIZE = 8;
@@ -480,6 +491,11 @@ final class WriteSinks
      */
     private function sqlSink(array $edge, string $file, int $line, string $method, int $occurrence): ?array
     {
+        //Solo un receptor CONOCIDO que no es de base de datos se descarta (p. ej. Route::prepare()): uno desconocido sigue contando.
+        $receiver = is_string($edge['receiverClass'] ?? null) ? $edge['receiverClass'] : null;
+        if ($receiver !== null && !$this->descendsFrom($receiver, self::DATABASE_BASES, self::DATABASE_NAMESPACE)) {
+            return null;
+        }
         $call = $this->findCall($file, $line, $method, $occurrence);
         if ($call === null) {
             return ['unseen' => 'la aparición ' . ($occurrence + 1) . ' de ->' . $method . '( en la línea ' . $line . ' no se encontró al releer el archivo'];
@@ -603,15 +619,17 @@ final class WriteSinks
     }
 
     /**
-     * Si $class es, o desciende de, alguna de $bases (por el índice y, al salir de él, por el nombre del padre).
+     * Si $class es, o desciende de, alguna de $bases o algo bajo el espacio de nombres $namespace (por el índice y, al
+     * salir de él, por el nombre del padre).
      *
      * @param string $class
      * @param string[] $bases
+     * @param string $namespace Prefijo con la barra final; vacío, ninguno.
      * @return bool
      */
-    private function descendsFrom(string $class, array $bases): bool
+    private function descendsFrom(string $class, array $bases, string $namespace = ''): bool
     {
-        $key = implode(',', $bases) . '|' . strtolower($class);
+        $key = implode(',', $bases) . '|' . strtolower($namespace) . '|' . strtolower($class);
         if (isset($this->descends[$key])) {
             return $this->descends[$key];
         }
@@ -621,7 +639,7 @@ final class WriteSinks
         $result = false;
         while ($current !== '' && !isset($seen[strtolower($current)])) {
             $seen[strtolower($current)] = true;
-            if (in_array(strtolower($current), $lowerBases, true)) {
+            if (in_array(strtolower($current), $lowerBases, true) || ($namespace !== '' && str_starts_with(strtolower($current), strtolower($namespace)))) {
                 $result = true;
                 break;
             }

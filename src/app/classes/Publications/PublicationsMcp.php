@@ -1,38 +1,55 @@
 <?php
 
 /**
- * PublicationsTools.php
+ * PublicationsMcp.php
  */
 
-namespace Publications\Mcp;
+namespace Publications;
 
+use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\HavingItem;
 use PiecesPHP\Core\Database\ORM\Statements\HavingSegment;
+use PiecesPHP\Core\Forms\FileValidator;
 use PiecesPHP\Core\Mcp\McpTool;
+use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\UserSystem\UserDataPackage;
 use Publications\Controllers\PublicationsController;
+use Publications\Mappers\PublicationCategoryMapper;
 use Publications\Mappers\PublicationMapper;
-use Publications\PublicationsLang;
 
 /**
- * PublicationsTools - Las herramientas de lectura de Publicaciones para el asistente del panel (ADR 0083, fase 1).
+ * PublicationsMcp - Las herramientas de Publicaciones para el asistente del panel (ADR 0083).
  *
- * Solo devuelven lo que el listado del panel le enseña al usuario que pregunta: el criterio es el mismo,
- * PublicationsController::listWhereString() y listHavingItems(), no uno parecido escrito aquí.
+ * Las de lectura solo devuelven lo que el listado del panel le enseña al usuario que pregunta: el criterio es el mismo,
+ * PublicationsController::listWhereString() y listHavingItems(), no uno parecido escrito aquí. La que escribe es una
+ * puerta (McpTool::forRoute()) a la acción del alta: sus validaciones, sus mensajes y su guardado son los de la acción.
  *
- * @package     Publications\Mcp
+ * @package     Publications
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
  * @copyright   Copyright (c) 2026
  */
-final class PublicationsTools
+final class PublicationsMcp
 {
     const TOOL_SEARCH = 'publications_search';
     const TOOL_GET = 'publications_get';
+    const TOOL_CREATE_DRAFT = 'publications_create_draft';
 
     /**
      * La ruta del listado del panel (publications-admin-list): quien no la tiene no ve el listado ni las herramientas.
      */
     const PERMISSION_ROUTE_LIST = 'publications-admin-list';
+
+    /**
+     * La acción del alta (publications-admin-actions-add): la ejecuta la puerta, y es también su permiso.
+     */
+    const ACTION_ROUTE_ADD = 'publications-admin-actions-add';
+
+    /**
+     * Lo que la puerta admite en cada imagen: MENOS que la acción (que acepta cualquier imagen, SVG incluido, y el tope de
+     * PHP). Lo valida el despachador antes de ejecutar la acción.
+     */
+    const IMAGE_TYPES = [FileValidator::TYPE_JPG, FileValidator::TYPE_JPEG, FileValidator::TYPE_PNG, FileValidator::TYPE_WEBP];
+    const IMAGE_MAX_MEGABYTES = 5;
 
     const SEARCH_LIMIT_DEFAULT = 10;
     const SEARCH_LIMIT_MAX = 50;
@@ -41,8 +58,120 @@ final class PublicationsTools
      */
     const QUERY_MAX_LENGTH = 255;
     const CONTENT_MAX_LENGTH = 2000;
+    /**
+     * Lo que admite el contenido del borrador, en caracteres: el peor escape (« " » → «&quot;», 6 bytes) cabe en la
+     * columna TEXT (65.535 bytes) y en el tope de 64 KiB del cuerpo de la confirmación.
+     */
+    const DRAFT_CONTENT_MAX_LENGTH = 10000;
 
     const LANG_GROUP = PublicationsLang::LANG_GROUP;
+
+    /**
+     * Registra las herramientas del módulo en el catálogo MCP. La llama PublicationsRoutes con el módulo encendido y
+     * después de sus textos: las herramientas se traducen al crearse. Un clon las quita con McpToolRegistry::remove().
+     *
+     * @return void
+     */
+    public static function register(): void
+    {
+        if (McpToolRegistry::get(self::TOOL_SEARCH) === null) {
+            McpToolRegistry::register(self::searchTool());
+        }
+        if (McpToolRegistry::get(self::TOOL_GET) === null) {
+            McpToolRegistry::register(self::getTool());
+        }
+        if (McpToolRegistry::get(self::TOOL_CREATE_DRAFT) === null) {
+            McpToolRegistry::register(self::createDraftTool());
+        }
+    }
+
+    /**
+     * La puerta al alta del panel: crea un borrador sin publicar. Las imágenes las da la persona en la tarjeta de
+     * confirmación; lo demás lo pone el adaptador como lo pone el formulario de alta por omisión.
+     *
+     * @return McpTool
+     */
+    public static function createDraftTool(): McpTool
+    {
+        return McpTool::forRoute(
+            self::TOOL_CREATE_DRAFT,
+            __(self::LANG_GROUP, 'Crear un borrador de publicación'),
+            __(self::LANG_GROUP, 'Crea una publicación como BORRADOR, sin publicar, con el título, el contenido y, si se dice, la categoría. No se crea al pedirla: la persona tiene que confirmarla en el asistente del panel y dar allí la imagen principal y la miniatura, que son obligatorias. El autor es siempre quien pregunta: solo pueden crear borradores por el asistente las personas que pueden ser autoras (las de comunicaciones e institucionales); a las demás, la creación se les rechaza con el motivo.'),
+            [
+                'type' => 'object',
+                'properties' => [
+                    'title' => ['type' => 'string', 'minLength' => 1, 'maxLength' => self::QUERY_MAX_LENGTH, 'description' => __(self::LANG_GROUP, 'El título de la publicación.')],
+                    'content' => ['type' => 'string', 'minLength' => 1, 'maxLength' => self::DRAFT_CONTENT_MAX_LENGTH, 'description' => __(self::LANG_GROUP, 'El contenido, en texto plano; los párrafos, separados por una línea en blanco.')],
+                    'category' => ['type' => 'integer', 'description' => __(self::LANG_GROUP, 'El id de la categoría; sin él, la publicación queda sin categoría.')],
+                ],
+                'required' => ['title', 'content'],
+                'additionalProperties' => false,
+            ],
+            self::ACTION_ROUTE_ADD,
+            McpTool::EFFECT_WRITE,
+            [McpTool::AUDIENCE_ASSISTANT],
+            [self::class, 'createDraftBody'],
+            [],
+            [
+                McpTool::fileField('mainImage', __(self::LANG_GROUP, 'Imagen principal'), true, self::IMAGE_TYPES, self::IMAGE_MAX_MEGABYTES),
+                McpTool::fileField('thumbImage', __(self::LANG_GROUP, 'Imagen miniatura'), true, self::IMAGE_TYPES, self::IMAGE_MAX_MEGABYTES),
+                McpTool::fileField('ogImage', __(self::LANG_GROUP, 'SEO: Imagen'), false, self::IMAGE_TYPES, self::IMAGE_MAX_MEGABYTES),
+            ],
+            ['content']
+        );
+    }
+
+    /**
+     * El adaptador de la puerta: de los argumentos al cuerpo que envía el formulario de alta, con sus valores por
+     * omisión. El autor es siempre el usuario de la sesión, que el despachador exige que sea el de la herramienta; si no puede ser autor, lo rechaza la acción (assertValidAuthor), no esto. `draft` siempre 'yes': esta puerta no publica.
+     *
+     * @param array<string,mixed> $arguments Ya validados contra el esquema
+     * @return array<string,mixed>
+     */
+    public static function createDraftBody(array $arguments): array
+    {
+        $lang = Config::get_default_lang();
+        $category = $arguments['category'] ?? null;
+        return [
+            'lang' => $lang,
+            'baseLang' => $lang,
+            'author' => (int) (getLoggedFrameworkUser()->id ?? 0),
+            'title' => (string) ($arguments['title'] ?? ''),
+            'content' => self::plainTextToHtml((string) ($arguments['content'] ?? '')),
+            'category' => is_int($category) ? $category : PublicationCategoryMapper::UNCATEGORIZED_ID,
+            'publicDate' => date('d-m-Y'),
+            'draft' => 'yes',
+            'toTranslation' => 'no',
+        ];
+    }
+
+    /**
+     * El texto plano del modelo, en el HTML que guarda el editor del alta: TODO escapado antes de dar forma (nada de lo que
+     * traiga se interpreta como HTML), cada bloque separado por una línea en blanco en un <p> y un salto simple en un <br>.
+     * Sin Markdown ni enlaces automáticos. Uno sin nada visible (también solo de NBSP u otros espacios Unicode, que trim()
+     * no quita) va como '', para que la acción dé su mensaje de campo obligatorio.
+     * Sin esto la acción (clean_string()) borra los saltos de línea y junta las palabras de dos líneas.
+     *
+     * @param string $text
+     * @return string
+     */
+    public static function plainTextToHtml(string $text): string
+    {
+        //ENT_SUBSTITUTE: sin él, un solo byte que no es UTF-8 deja todo el texto en ''.
+        $escaped = htmlspecialchars($text, \ENT_QUOTES | \ENT_SUBSTITUTE, 'UTF-8');
+        if (preg_replace('/[\s\x{00A0}\x{2000}-\x{200B}\x{202F}\x{205F}\x{3000}\x{FEFF}]+/u', '', $escaped) === '') {
+            return '';
+        }
+        //El tabulador, a espacio: clean_string() de la acción lo borra sin dejar hueco y juntaría las palabras.
+        $escaped = str_replace(["\r\n", "\r", "\t"], ["\n", "\n", ' '], $escaped);
+        $blocks = preg_split('/\n(?:[ \t]*\n)+/', trim($escaped));
+        $paragraphs = [];
+        foreach (is_array($blocks) ? $blocks : [] as $block) {
+            $lines = array_map('trim', explode("\n", trim($block)));
+            $paragraphs[] = '<p>' . implode('<br>', $lines) . '</p>';
+        }
+        return implode('', $paragraphs);
+    }
 
     /**
      * @return McpTool

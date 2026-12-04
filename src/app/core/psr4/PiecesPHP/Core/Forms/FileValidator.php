@@ -459,6 +459,22 @@ class FileValidator
     }
 
     /**
+     * Las extensiones que acepta un tipo (EXTENSIONS), para quien tiene que anunciarlas sin validar (p. ej. el selector de
+     * una confirmación). Un tipo que no existe lanza: no hay «ninguna» que se confunda con «cualquiera».
+     *
+     * @param string $type Uno de los TYPE_*
+     * @return list<string>
+     * @throws \InvalidArgumentException si el tipo no existe
+     */
+    public static function extensionsFor(string $type): array
+    {
+        if (!array_key_exists($type, self::EXTENSIONS)) {
+            throw new \InvalidArgumentException('FileValidator no conoce el tipo ' . json_encode($type) . '.');
+        }
+        return self::EXTENSIONS[$type];
+    }
+
+    /**
      * Valida un archivo dados su ruta y nombre base.
      *
      * @param string $file Ruta del archivo.

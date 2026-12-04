@@ -1,3 +1,45 @@
+# 10.80.0 (04-12-2026)
+
+## ⚠ CAMBIOS INCOMPATIBLES — el MCP de Publicaciones cambia de sitio, y dos métodos del MCP son internos
+
+*Las dos piezas salieron en la 10.79.0, publicada el mismo día: es difícil que alguien dependa de ellas.*
+
+- **`Publications\Mcp\PublicationsTools` pasa a ser `Publications\PublicationsMcp`** (`src/app/classes/Publications/
+  PublicationsMcp.php`), junto a `PublicationsRoutes.php`, que lo llama con `PublicationsMcp::register()`. Es la forma
+  de cada módulo: `[Módulo]Mcp.php` junto a su `[Módulo]Routes.php`. **Qué hacer**: si tu código nombraba la clase
+  vieja, usa la nueva; si clonaste Publicaciones, renombra igual tu archivo.
+- **`McpTool::call()` y `PanelServer::executeConfirmed()` solo se pueden llamar desde su flujo** (el servidor del
+  panel y la confirmación del asistente); desde otro sitio lanzan `LogicException`. **Qué hacer**: para ejecutar una
+  herramienta, pasa por `PanelServer::handle()`, como el asistente.
+
+## Las herramientas que escriben son una puerta a la acción que ya existe
+
+- **`McpTool::forRoute(...)` declara una herramienta que escribe sobre una ruta de acción del módulo** (una ruta POST
+  con sesión, por ejemplo la del botón «Guardar»). Su permiso es esa ruta, y al confirmarla la persona se ejecuta esa
+  misma acción, con su permiso, sus validaciones, sus mensajes y su guardado: no hay una segunda forma de hacer lo
+  mismo. Cada ejecución queda en el registro de eventos (quién, desde dónde, qué herramienta, qué ruta, los argumentos
+  sin datos sensibles y el resultado).
+- **El asistente crea borradores de publicación**, con tu «sí» y con las imágenes que eliges en la tarjeta. Usa la
+  misma acción que el botón «Guardar», así que sus reglas son las de siempre: **el autor es quien lo pide**, y por eso
+  solo pueden usarlo las personas que pueden ser autoras (comunicaciones e institucional). El texto, de hasta 10.000
+  caracteres, se guarda en párrafos y como texto, nunca como código.
+- **La confirmación pide los archivos que la acción necesita** (`McpTool::fileField()`): la tarjeta enseña un selector
+  por archivo, con los tipos y el tamaño que acepta la acción, y la acción los recibe como una subida normal.
+- **La tarjeta distingue lo que borra o sustituye** (se marca distinto y su «Sí» pide una segunda pulsación, que no
+  cuenta con un doble clic) y enseña un resumen escrito por el servidor, siempre como texto: cada argumento con su
+  etiqueta aparte y su valor en un bloque, los textos largos recortados con «… (+N caracteres)» y «Ver todo», y una
+  marca si el valor lleva HTML o enlaces. **Solo un alta, marcar o enviar es una escritura de una pulsación**; todo lo
+  demás (guardar o editar lo que ya existe) se trata como algo que sustituye datos.
+- **Algunas rutas no pueden ser puerta nunca** (suplantar, sesiones, segundo factor, cuentas y contraseñas,
+  integraciones y claves, código del sitio, mantenimiento, respaldos, aprobaciones, el correo de prueba con destino
+  libre y el propio MCP), y una puerta no recibe secretos.
+- **«No sé si se hizo: revísalo antes de repetir»** cuando la acción no responde como se espera, en vez de «falló»; y
+  **«No se hizo»** cuando es seguro que no se ejecutó nada.
+  **Al actualizar**: si tu proyecto sustituyó `src/app/view/panel/layout/topbar.php`, copia del `topbar.php` del
+  framework las claves de `$assistantText['confirm']` y el atributo `data-confirm-url` de la ventana del asistente: sin
+  ellos, la tarjeta no confirma o enseña un error de red genérico. Cómo declarar una puerta: «Ofrecer herramientas al
+  asistente».
+
 # 10.79.0 (04-12-2026)
 
 - **El perfil lateral ya deja cambiar el correo y el usuario.** Desde la 9.1.0, cambiar tu propio usuario o correo pide

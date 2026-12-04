@@ -121,6 +121,15 @@ class ZzService {
     }
     private function build(): string { return 'x'; }
 }
+
+class ZzGate {
+    public function pass(\Slim\Interfaces\RouteInterface $route, \PDO $pdo, \PiecesPHP\Core\Database\Database $db, $thing): void {
+        $route->prepare('DELETE FROM zz_raw'); //NO-5
+        $pdo->prepare('DELETE FROM zz_raw'); //S4
+        $thing->prepare('DELETE FROM zz_raw'); //S5
+        $db->exec('DELETE FROM zz_raw'); //S6
+    }
+}
 CORPUS;
     $corpus = str_replace('PREFIX', $prefix, $corpus);
     //Un archivo sin dinámicas ni «sin ver» con una marca de escritura que no anota nada: marks() la lista igual.
@@ -205,7 +214,11 @@ CORPUS;
         sort($unseenLines);
         $check($unseenLines === [$lineOf('U2'), $lineOf('U1')], 'b15 prepare($this->build()) sin marca y un save() de tipo desconocido en una flecha quedan «sin ver», con su motivo', $show($unseen));
         $coverage = $sinks->coverage();
-        $check($coverage['byPrecision'] === [WriteSinks::EXACT => 7, WriteSinks::SQL => 3, WriteSinks::DYNAMIC => 2, WriteSinks::ANNOTATED => 3] && $coverage['total'] === 15 && $coverage['unseen'] === 2, 'b16 la cobertura: 7 exactas, 3 sql, 2 dinámicas, 3 anotadas y 2 sin ver', $show($coverage));
+        $check($coverage['byPrecision'] === [WriteSinks::EXACT => 7, WriteSinks::SQL => 6, WriteSinks::DYNAMIC => 2, WriteSinks::ANNOTATED => 3] && $coverage['total'] === 18 && $coverage['unseen'] === 2, 'b16 la cobertura: 7 exactas, 6 sql, 2 dinámicas, 3 anotadas y 2 sin ver', $show($coverage));
+        $check($at('NO-5') === null && !in_array($lineOf('NO-5'), array_column($unseen, 'line'), true), 'b27 DISCRIMINANTE: prepare() con SQL de escritura sobre un receptor conocido que no es de base de datos (RouteInterface) no es sumidero ni «sin ver»', $show($at('NO-5')));
+        $check($is($at('S4'), WriteSinks::SQL, 'zz_raw', 'delete'), 'b28 el mismo prepare() sobre un PDO sí es sumidero sql en zz_raw', $show($at('S4')));
+        $check($is($at('S5'), WriteSinks::SQL, 'zz_raw', 'delete'), 'b29 y sobre un receptor de tipo desconocido también: se cuenta como antes', $show($at('S5')));
+        $check($is($at('S6'), WriteSinks::SQL, 'zz_raw', 'delete'), 'b30 exec() sobre una clase del espacio PiecesPHP\\Core\\Database\\ (Database) es sumidero sql', $show($at('S6')));
         $byTable = $sinks->byTable();
         $check(count($byTable['zz_items'] ?? []) === 4 && count($byTable[WriteSinks::NO_TABLE] ?? []) === 2, 'b17 byTable(): 4 en zz_items y 2 sin tabla bajo «*»', $show(array_map('count', $byTable)));
         $check(count($sinks->bySymbol()['Zz\\W\\ZzService::raw'] ?? []) === 7, 'b18 bySymbol(): ZzService::raw escribe en 7 sitios', $show(array_map('count', $sinks->bySymbol())));

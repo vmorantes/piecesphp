@@ -14,6 +14,7 @@ use PiecesPHP\AI\Providers\AIChatProvider;
 use PiecesPHP\AI\Providers\OpenAICompatibleChatProvider;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Mcp\McpProtocol;
+use PiecesPHP\Core\Mcp\McpRouteDispatcher;
 use PiecesPHP\Core\Mcp\McpTool;
 use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\Core\Mcp\PanelServer;
@@ -63,6 +64,27 @@ final class Assistant
      */
     const KIND_UNAVAILABLE = 'unavailable';
     const KIND_ERROR = 'error';
+    /**
+     * De confirmPending(): la acción corrió y no dijo si se hizo (McpRouteDispatcher::STATUS_UNKNOWN). La ventana no lo
+     * pinta como un fallo que repetir.
+     */
+    const KIND_UNKNOWN = 'unknown';
+
+    /**
+     * Los caracteres de cada valor del resumen de una acción pendiente.
+     */
+    const SUMMARY_VALUE_CHARS = 200;
+
+    /**
+     * Las líneas, como máximo, de `value` en una propiedad de varias líneas (McpTool::multilineArguments()).
+     */
+    const SUMMARY_VALUE_LINES = 8;
+
+    /**
+     * Un valor del resumen con HTML (una etiqueta «<letra» o «</», o «script» dentro de una) o un enlace (http://,
+     * https://, //, javascript:, data:).
+     */
+    const SUMMARY_MARKUP_PATTERN = '~<[a-z]|</|<[^>]*script|//|javascript:|(?<![a-z])data:~i';
 
     /**
      * Las posiciones de la ventana del chat: los valores del ajuste `position` del componente del tema.
@@ -104,6 +126,10 @@ final class Assistant
      */
     const LOG_ARGUMENT_VALUE_CHARS = 200;
     const LOG_ARGUMENTS_TOTAL_CHARS = 2000;
+    /**
+     * El nombre de un argumento rechazado, en el registro: recortado (lo manda el cliente).
+     */
+    const LOG_REJECTED_ARGUMENT_CHARS = 100;
 
     /**
      * SOLO PARA PRUEBAS: sustituye al adaptador del proveedor.
@@ -137,7 +163,7 @@ final class Assistant
      * @param UserDataPackage $user El usuario de la sesión
      * @param string $question
      * @param array<mixed> $history
-     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,pending:array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}|null,error:?string,kind:?string}
+     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,pending:array{token:string,tool:string,title:string,effect:string,summary:list<array{label:string,value:string,full:string,omitted:int,markup:bool}>,files:list<array{name:string,label:string,required:bool,accept:list<string>,maxBytes:int}>,arguments:array<mixed>,expiresAt:int}|null,error:?string,kind:?string}
      */
     public static function reply(UserDataPackage $user, string $question, array $history = []): array
     {
@@ -365,19 +391,24 @@ final class Assistant
      * el asistente anula lo pendiente. Si no, el testigo se consume ANTES de mirar nada más: pase lo que pase, no vuelve a
      * valer. Se rechaza sin ejecutar si no existe, caducó, es de otro usuario o la herramienta o los argumentos no son los
      * que se pidieron; el rechazo no dice cuál de esas falló. Con DECISION_YES la ejecuta PanelServer::executeConfirmed(),
-     * que vuelve a comprobar el permiso. Queda en el registro de eventos todo menos un testigo que no corresponde a ninguna
-     * acción pendiente: anotarlo dejaría que cualquiera con sesión llenara el registro y empujara fuera su historial. El
+     * con los archivos, que vuelve a comprobar el permiso; si la acción corrió sin decir si se hizo, responde KIND_UNKNOWN,
+     * que no invita a repetirla. El resultado de una puerta (McpTool::forRoute()) lo anota su despachador, y aquí solo el
+     * de una herramienta con función propia. Queda en el registro de eventos todo menos un testigo que no corresponde a
+     * ninguna acción pendiente: anotarlo dejaría que cualquiera con sesión llenara el registro y empujara fuera su historial. El
      * rechazo de una que existía anota lo GUARDADO (la herramienta y el hash de los argumentos), nunca lo que manda el
-     * cliente: si no, cualquiera escribiría en el registro lo que quisiera con un testigo ajeno o caducado.
+     * cliente: si no, cualquiera escribiría en el registro lo que quisiera con un testigo ajeno o caducado. Si la ejecución
+     * cae por un argumento que el esquema no admite, la fila nombra ese argumento sin su valor (rejectedArgument()).
      *
      * @param UserDataPackage $user El usuario de la sesión
      * @param string $token
      * @param string $decision DECISION_YES o DECISION_NO
      * @param string $tool
      * @param array<mixed> $arguments
+     * @param array<string,array<string,mixed>> $files Las subidas de la persona, por campo, como en $_FILES: solo cuentan con
+     * DECISION_YES, y fuera del hash de los argumentos (el hash cubre lo que pidió el modelo); las comprueba el despachador
      * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,error:?string,kind:?string}
      */
-    public static function confirmPending(UserDataPackage $user, string $token, string $decision, string $tool, array $arguments): array
+    public static function confirmPending(UserDataPackage $user, string $token, string $decision, string $tool, array $arguments, array $files = []): array
     {
         try {
             $hidden = AIGateway::availability(self::CAPABILITY, $user)['state'] === AIGateway::AVAILABILITY_HIDDEN;
@@ -389,6 +420,16 @@ final class Assistant
             //RETORNO-IGNORADO: solo se anula la pendiente; con el asistente oculto da igual si existía.
             self::consumePending($token);
             return self::confirmFailure(McpProtocol::text('El asistente no está disponible ahora.'), self::KIND_UNAVAILABLE);
+        }
+        //Un archivo que no vale no gasta la pendiente: se comprueba contra la herramienta GUARDADA, antes de consumirla, con
+        //lo mismo que comprobará el despachador (menos la subida real, que solo él mira).
+        if ($decision === self::DECISION_YES) {
+            $peeked = self::readPending($token, false);
+            $stored = $peeked !== null && $peeked['userId'] === (int) $user->id && self::now() < $peeked['expiresAt'] && hash_equals($peeked['tool'], $tool) ? McpToolRegistry::get($peeked['tool']) : null;
+            $problem = $stored !== null && $stored->isRouteDoor() ? McpRouteDispatcher::filesRejection($stored, $files) : null;
+            if ($problem !== null) {
+                return self::confirmFailure($problem['message'], self::KIND_ERROR);
+            }
         }
         $entry = self::consumePending($token);
         if ($entry === null) {
@@ -408,19 +449,31 @@ final class Assistant
             return self::confirmSuccess(McpProtocol::text('De acuerdo: no lo hago.'), []);
         }
         try {
-            $execution = PanelServer::executeConfirmed($tool, $arguments, $user);
+            $execution = PanelServer::executeConfirmed($tool, $arguments, $user, $files);
         } catch (\Throwable $e) {
             log_exception($e);
-            $execution = ['ok' => false, 'result' => null, 'error' => McpProtocol::text('La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.')];
+            $execution = ['ok' => false, 'result' => null, 'error' => McpProtocol::text('La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.'), 'recorded' => false, 'unknown' => false];
         }
+        //El resultado de una puerta (ADR 0097) ya lo anotó el despachador, con el resultado: aquí no se repite.
+        $recorded = $execution['recorded'];
         if (!$execution['ok']) {
-            self::log(self::LOG_WRITE_FAILED, $user, $tool, $arguments);
+            $rejected = $recorded ? null : self::rejectedArgument($tool, $arguments);
+            if ($rejected !== null) {
+                self::log(self::LOG_WRITE_FAILED, $user, $tool, [], $rejected);
+            } elseif (!$recorded) {
+                self::log(self::LOG_WRITE_FAILED, $user, $tool, $arguments);
+            }
+            if ($execution['unknown']) {
+                return self::confirmFailure(McpProtocol::text('No sé si se hizo: revísalo antes de repetir.'), self::KIND_UNKNOWN);
+            }
             //«Herramienta desconocida» cubre también sin permiso y de otro público: a la ventana, el rechazo genérico.
             $unknown = McpProtocol::text('Herramienta desconocida: ${name}.', ['${name}' => $tool]);
             $error = (string) $execution['error'];
             return self::confirmFailure($error === '' || $error === $unknown ? McpProtocol::text('Esta confirmación ya no vale. Vuelve a pedirlo.') : $error, self::KIND_ERROR);
         }
-        self::log(self::LOG_WRITE_DONE, $user, $tool, $arguments);
+        if (!$recorded) {
+            self::log(self::LOG_WRITE_DONE, $user, $tool, $arguments);
+        }
         $result = is_array($execution['result']) ? $execution['result'] : [];
         $answer = is_string($result['message'] ?? null) && trim($result['message']) !== '' ? $result['message'] : McpProtocol::text('Hecho.');
         $links = [];
@@ -461,15 +514,16 @@ final class Assistant
     }
 
     /**
-     * Crea la acción pendiente y guarda su testigo, por su sha256: el testigo en claro solo lo tiene la persona.
+     * Crea la acción pendiente y guarda su testigo, por su sha256: el testigo en claro solo lo tiene la persona. Lleva lo
+     * que la tarjeta pinta: el efecto, el resumen que redacta el servidor (summary()) y los campos de archivo de la puerta.
      *
      * @param UserDataPackage $user
-     * @param string $tool
+     * @param McpTool $tool
      * @param string $title
      * @param array<mixed> $arguments
-     * @return array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}
+     * @return array{token:string,tool:string,title:string,effect:string,summary:list<array{label:string,value:string,full:string,omitted:int,markup:bool}>,files:list<array{name:string,label:string,required:bool,accept:list<string>,maxBytes:int}>,arguments:array<mixed>,expiresAt:int}
      */
-    private static function createPending(UserDataPackage $user, string $tool, string $title, array $arguments): array
+    private static function createPending(UserDataPackage $user, McpTool $tool, string $title, array $arguments): array
     {
         $token = bin2hex(random_bytes(32));
         $now = self::now();
@@ -492,12 +546,88 @@ final class Assistant
         }
         $store->addData(hash('sha256', $token), [
             'userId' => (int) $user->id,
-            'tool' => $tool,
+            'tool' => $tool->key(),
             'argumentsHash' => self::argumentsHash($arguments),
             'createdAt' => (float) $now,
             'expiresAt' => (float) $expiresAt,
         ]);
-        return ['token' => $token, 'tool' => $tool, 'title' => $title, 'arguments' => $arguments, 'expiresAt' => (int) floor($expiresAt)];
+        return ['token' => $token, 'tool' => $tool->key(), 'title' => $title, 'effect' => $tool->effect(), 'summary' => self::summary($tool, $arguments), 'files' => $tool->fileFields(), 'arguments' => $arguments, 'expiresAt' => (int) floor($expiresAt)];
+    }
+
+    /**
+     * El resumen de una acción pendiente, redactado aquí y no por el modelo: una fila por propiedad del esquema presente en
+     * los argumentos, con la descripción de la propiedad (o su nombre) y el valor como texto, sin caracteres de control ni
+     * de dirección (que darían la vuelta a lo que se lee), y recortado a SUMMARY_VALUE_CHARS. Solo las propiedades que la
+     * puerta declara de varias líneas (McpTool::multilineArguments()) conservan los saltos, normalizados a "\n", con las
+     * líneas en blanco seguidas juntadas en una, sin saltos en los bordes y `value` recortado además a SUMMARY_VALUE_LINES
+     * líneas. Nada se recorta en silencio: `full` lleva el valor entero (neutralizado igual), `omitted` cuántos caracteres
+     * faltan en `value` y `markup` si el valor entero lleva HTML o un enlace (SUMMARY_MARKUP_PATTERN), medido SIN saltos ni
+     * tabuladores para que «java\nscript:» no lo esquive, para que la ventana lo marque.
+     *
+     * @param McpTool $tool
+     * @param array<mixed> $arguments
+     * @return list<array{label:string,value:string,full:string,omitted:int,markup:bool}>
+     */
+    public static function summary(McpTool $tool, array $arguments): array
+    {
+        $properties = $tool->inputSchema()['properties'] ?? [];
+        $rows = [];
+        foreach (is_array($properties) ? $properties : [] as $name => $property) {
+            if (!is_string($name) || !array_key_exists($name, $arguments)) {
+                continue;
+            }
+            $label = is_array($property) && is_string($property['description'] ?? null) && trim($property['description']) !== '' ? $property['description'] : $name;
+            $text = self::summaryValue($arguments[$name]);
+            $flat = self::neutralized($text);
+            if (in_array($name, $tool->multilineArguments(), true)) {
+                $full = trim((string) preg_replace('/\n(?:[ \t]*\n)+/', "\n\n", self::neutralized($text, true)), " \n");
+                $value = mb_substr(rtrim(implode("\n", array_slice(explode("\n", $full), 0, self::SUMMARY_VALUE_LINES)), " \n"), 0, self::SUMMARY_VALUE_CHARS);
+            } else {
+                $full = $flat;
+                $value = mb_substr($full, 0, self::SUMMARY_VALUE_CHARS);
+            }
+            $rows[] = [
+                'label' => mb_substr(self::neutralized($label), 0, self::SUMMARY_VALUE_CHARS),
+                'value' => $value,
+                'full' => $full,
+                'omitted' => mb_strlen($full) - mb_strlen($value),
+                'markup' => preg_match(self::SUMMARY_MARKUP_PATTERN, $flat) === 1,
+            ];
+        }
+        return $rows;
+    }
+
+    /**
+     * @param mixed $value
+     * @return string
+     */
+    private static function summaryValue(mixed $value): string
+    {
+        if (is_bool($value)) {
+            return $value ? McpProtocol::text('Sí') : McpProtocol::text('No');
+        }
+        if (is_array($value)) {
+            return implode(', ', array_map(fn(mixed $item): string => is_scalar($item) ? (string) $item : '', $value));
+        }
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    /**
+     * Sin caracteres de control ni marcas de dirección (U+202A–U+202E, U+2066–U+2069, U+200E, U+200F, U+061C). Con
+     * $keepLineBreaks, los saltos se quedan normalizados a "\n" y el tabulador pasa a espacio; sin él, también se quitan.
+     *
+     * @param string $text
+     * @param bool $keepLineBreaks
+     * @return string
+     */
+    private static function neutralized(string $text, bool $keepLineBreaks = false): string
+    {
+        $text = mb_scrub($text, 'UTF-8');
+        if ($keepLineBreaks) {
+            $text = str_replace(["\r\n", "\r", "\t"], ["\n", "\n", ' '], $text);
+        }
+        $controls = $keepLineBreaks ? '[^\P{Cc}\n]' : '\p{Cc}';
+        return (string) preg_replace('/(?:' . $controls . '|[\x{202A}-\x{202E}\x{2066}-\x{2069}\x{200E}\x{200F}\x{061C}])/u', '', $text);
     }
 
     /**
@@ -508,13 +638,27 @@ final class Assistant
      */
     private static function consumePending(string $token): ?array
     {
+        return self::readPending($token, true);
+    }
+
+    /**
+     * La acción de un testigo; con $remove, la borra del almacén (consumePending()).
+     *
+     * @param string $token
+     * @param bool $remove
+     * @return array{userId:int,tool:string,argumentsHash:string,expiresAt:float}|null
+     */
+    private static function readPending(string $token, bool $remove): ?array
+    {
         if (preg_match('/^[0-9a-f]{64}$/', $token) !== 1) {
             return null;
         }
         $key = hash('sha256', $token);
         $store = self::pendingStore();
         $entry = $store->getData($key);
-        $store->removeData($key);
+        if ($remove) {
+            $store->removeData($key);
+        }
         if (!is_array($entry) || !is_int($entry['userId'] ?? null) || !is_string($entry['tool'] ?? null) || !is_string($entry['argumentsHash'] ?? null) || !is_float($entry['expiresAt'] ?? null)) {
             return null;
         }
@@ -551,6 +695,40 @@ final class Assistant
             '%tool%' => mb_substr($tool, 0, 100),
             '%arguments%' => mb_substr($argumentsText ?? $json, 0, self::LOG_ARGUMENTS_TOTAL_CHARS),
         ]);
+    }
+
+    /**
+     * Si la confirmación cayó por un argumento que el esquema no admite (McpProtocol::argumentsProblem()), el texto del
+     * registro: los argumentos de la lista blanca del esquema sin ese, y su NOMBRE, nunca su valor. null si no fue eso.
+     *
+     * @param string $toolName
+     * @param array<mixed> $arguments
+     * @return string|null
+     */
+    private static function rejectedArgument(string $toolName, array $arguments): ?string
+    {
+        $tool = McpToolRegistry::get($toolName);
+        $schema = $tool !== null ? $tool->inputSchema() : [];
+        if ($tool === null || McpProtocol::argumentsProblem($schema, $arguments) === null) {
+            return null;
+        }
+        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+        $loose = $schema;
+        unset($loose['required']);
+        $name = null;
+        foreach ($arguments as $key => $value) {
+            if (!array_key_exists((string) $key, $properties) || McpProtocol::argumentsProblem($loose, [(string) $key => $value]) !== null) {
+                $name = (string) $key;
+                break;
+            }
+        }
+        if ($name === null) {
+            $missing = array_diff(is_array($schema['required'] ?? null) ? $schema['required'] : [], array_map('strval', array_keys($arguments)));
+            $name = (string) (array_values($missing)[0] ?? '');
+        }
+        $logged = McpRouteDispatcher::loggableArguments($tool, array_diff_key($arguments, [$name => true]));
+        $json = (string) json_encode($logged, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE);
+        return $json . ' · argumento rechazado: «' . mb_substr(self::neutralized($name), 0, self::LOG_REJECTED_ARGUMENT_CHARS) . '»';
     }
 
     /**
@@ -617,7 +795,7 @@ final class Assistant
      * @param array{id:string,name:string,arguments:string} $call
      * @param int $requestID
      * @param array<string,array{title:string,url:string}> $links Las de panel_find, por url
-     * @param array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}|null $pending La acción que
+     * @param array{token:string,tool:string,title:string,effect:string,summary:list<array{label:string,value:string,full:string,omitted:int,markup:bool}>,files:list<array{name:string,label:string,required:bool,accept:list<string>,maxBytes:int}>,arguments:array<mixed>,expiresAt:int}|null $pending La acción que
      * queda pendiente, si la herramienta escribe
      * @return string
      */
@@ -636,8 +814,8 @@ final class Assistant
         //Solo si la herramienta pedida escribe: el resultado de una de lectura con esa misma forma no crea nada.
         $calledTool = McpToolRegistry::get($call['name']);
         $data = $calledTool !== null && $calledTool->writes() && ($result['isError'] ?? false) === true && is_object($result['structuredContent'] ?? null) ? json_decode((string) ($result['content'][0]['text'] ?? ''), true) : null;
-        if (is_array($data) && ($data[PanelServer::CONFIRMATION_REQUIRED] ?? null) === true && ($data['tool'] ?? null) === $call['name'] && is_array($data['arguments'] ?? null)) {
-            $pending = self::createPending($user, $data['tool'], is_string($data['title'] ?? null) ? $data['title'] : $data['tool'], $data['arguments']);
+        if ($calledTool !== null && is_array($data) && ($data[PanelServer::CONFIRMATION_REQUIRED] ?? null) === true && ($data['tool'] ?? null) === $call['name'] && is_array($data['arguments'] ?? null)) {
+            $pending = self::createPending($user, $calledTool, is_string($data['title'] ?? null) ? $data['title'] : $data['tool'], $data['arguments']);
             return (string) ($data['message'] ?? '');
         }
         if ($call['name'] === McpRoutes::TOOL_PANEL_FIND && ($result['isError'] ?? true) === false) {
@@ -707,8 +885,8 @@ final class Assistant
      * @param string $answer
      * @param array<string,array{title:string,url:string}> $links
      * @param list<string> $toolsUsed
-     * @param array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}|null $pending
-     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,pending:array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}|null,error:?string,kind:?string}
+     * @param array{token:string,tool:string,title:string,effect:string,summary:list<array{label:string,value:string,full:string,omitted:int,markup:bool}>,files:list<array{name:string,label:string,required:bool,accept:list<string>,maxBytes:int}>,arguments:array<mixed>,expiresAt:int}|null $pending
+     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,pending:array{token:string,tool:string,title:string,effect:string,summary:list<array{label:string,value:string,full:string,omitted:int,markup:bool}>,files:list<array{name:string,label:string,required:bool,accept:list<string>,maxBytes:int}>,arguments:array<mixed>,expiresAt:int}|null,error:?string,kind:?string}
      */
     private static function success(string $answer, array $links, array $toolsUsed, ?array $pending = null): array
     {
@@ -727,7 +905,7 @@ final class Assistant
 
     /**
      * @param string $error
-     * @param string $kind KIND_UNAVAILABLE o KIND_ERROR
+     * @param string $kind KIND_UNAVAILABLE, KIND_ERROR o KIND_UNKNOWN
      * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,error:?string,kind:?string}
      */
     private static function confirmFailure(string $error, string $kind): array
@@ -738,7 +916,7 @@ final class Assistant
     /**
      * @param string $error
      * @param string $kind KIND_UNAVAILABLE o KIND_ERROR
-     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,pending:array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}|null,error:?string,kind:?string}
+     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,pending:array{token:string,tool:string,title:string,effect:string,summary:list<array{label:string,value:string,full:string,omitted:int,markup:bool}>,files:list<array{name:string,label:string,required:bool,accept:list<string>,maxBytes:int}>,arguments:array<mixed>,expiresAt:int}|null,error:?string,kind:?string}
      */
     private static function failure(string $error, string $kind): array
     {

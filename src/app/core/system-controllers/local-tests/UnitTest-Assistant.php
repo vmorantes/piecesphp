@@ -17,12 +17,18 @@ use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
+use PiecesPHP\Core\Forms\FileValidator;
+use PiecesPHP\Core\Mcp\McpRouteDispatcher;
 use PiecesPHP\Core\Mcp\McpTool;
 use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\Core\ProjectStart;
 use PiecesPHP\Core\Roles;
+use PiecesPHP\Core\Route;
+use PiecesPHP\Core\Routing\RequestRoute;
+use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Core\SessionToken;
 use PiecesPHP\Mcp\Assistant;
+use PiecesPHP\Mcp\Controllers\McpController;
 use PiecesPHP\Notifications\Notifications;
 use PiecesPHP\Notifications\NotificationsRoutes;
 use PiecesPHP\Terminal\CliActions;
@@ -130,7 +136,14 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         return null;
     };
     $ejecutadas = [];
-    $prueba = ['zz_prueba_solo_root', 'zz_prueba_bandera', 'zz_prueba_larga', 'zz_prueba_8000', 'zz_prueba_escribe', 'zz_prueba_imita'];
+    $prueba = ['zz_prueba_solo_root', 'zz_prueba_bandera', 'zz_prueba_larga', 'zz_prueba_8000', 'zz_prueba_escribe', 'zz_prueba_imita', 'zz_prueba_puerta', 'zz_jrp_resumen', 'zz_jrp_documento', 'zz_jrp_html', 'zz_jrr_rechazo'];
+    //JRP: la ruta de prueba de Du, lo que cambia del proceso (inventario de rutas, permisos de los roles) y los archivos.
+    $rutasAntesJrp = get_config('_routes_');
+    $rolesPropiedadJrp = new \ReflectionProperty(Roles::class, 'roles');
+    $rolesAntesJrp = $rolesPropiedadJrp->getValue();
+    $rutaHtmlJrp = 'zz-jrp-asis-html-' . bin2hex(random_bytes(3));
+    $temporalJrp = sys_get_temp_dir() . '/zz-agente-jrp-asis-' . bin2hex(random_bytes(3));
+    $nombrePuerta = 'zz-agente-asis-puerta-' . bin2hex(random_bytes(3));
     //[D] Las acciones pendientes viven en la sesión PHP: la suite abre una propia, en una carpeta temporal suya.
     $rutaSesiones = sys_get_temp_dir() . '/pcsphp-zz-jrl-sesiones-' . bin2hex(random_bytes(3));
     $rutaSesionesPrevia = (string) ini_get('session.save_path');
@@ -484,6 +497,47 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         //(h) El registro no guarda una clave que parece secreta.
         $check(is_string($variablesHecha['%arguments%'] ?? null) && str_contains($variablesHecha['%arguments%'], 'zz-agente-jrl uno') && !str_contains((string) json_encode($filas), 'zz-secreto-jrl') && !str_contains($variablesHecha['%arguments%'], 'password'), 'Dh DISCRIMINANTE: los argumentos del registro llevan title y NO la clave «password» ni su valor', (string) ($variablesHecha['%arguments%'] ?? ''));
 
+        //(r) JRR (S-3): el esquema cambia entre pedir y confirmar; la fila nombra el argumento rechazado y no su valor.
+        $esquemaJrr = fn(array $autor): array => ['type' => 'object', 'properties' => ['title' => ['type' => 'string']] + $autor, 'required' => ['title'], 'additionalProperties' => false];
+        $nuevaJrr = fn(array $autor): McpTool => new McpTool('zz_jrr_rechazo', 'Zz rechazo', 'Zz de prueba', $esquemaJrr($autor), 'admin', function () use (&$escritas): array {
+            $escritas++;
+            return ['message' => 'zz-no-debería'];
+        }, McpTool::EFFECT_WRITE);
+        McpToolRegistry::register($nuevaJrr(['authorId' => ['type' => 'string']]));
+        $filaRechazo = function (array $despues) use ($falso, $llamada, $root, $nuevaJrr, $filasD, $textoDe): array {
+            McpToolRegistry::replace($nuevaJrr(['authorId' => ['type' => 'string']]));
+            $argumentos = ['title' => 'zz-agente-jrr-titulo', 'authorId' => 'zz-agente-jrr-valor-oculto'];
+            $falso->guion([['content' => '', 'toolCalls' => [$llamada('r1', 'zz_jrr_rechazo', (string) json_encode($argumentos))], 'usage' => 1], ['content' => 'zz-no-debería', 'toolCalls' => [], 'usage' => 1]]);
+            $pide = Assistant::reply($root, 'zz jrr');
+            McpToolRegistry::replace($nuevaJrr($despues));
+            $r = Assistant::confirmPending($root, (string) ($pide['pending']['token'] ?? ''), Assistant::DECISION_YES, 'zz_jrr_rechazo', $argumentos);
+            $filas = array_values(array_filter($filasD(), fn(array $f): bool => $f['textMessage'] === $textoDe(Assistant::LOG_WRITE_FAILED) && str_contains((string) $f['textMessageVariables'], 'zz_jrr_rechazo')));
+            $ultima = $filas !== [] ? (string) (json_decode((string) $filas[count($filas) - 1]['textMessageVariables'], true)['%arguments%'] ?? '') : '';
+            return [$r['ok'] ?? null, count($filas), $ultima];
+        };
+        $escritasAntesR = $escritas;
+        [$okFuera, $filasFuera, $textoFuera] = $filaRechazo([]);
+        [$okTipo, $filasTipo, $textoTipo] = $filaRechazo(['authorId' => ['type' => 'integer']]);
+        $check($okFuera === false && $filasFuera === 1 && str_contains($textoFuera, 'rechazado: «authorId»') && str_contains($textoFuera, 'zz-agente-jrr-titulo') && !str_contains($textoFuera, 'zz-agente-jrr-valor-oculto') && $escritas === $escritasAntesR, 'Dr DISCRIMINANTE (JRR S-3): un argumento fuera del esquema al confirmar → la fila de fallo lo NOMBRA y no guarda su valor', $textoFuera);
+        $check($okTipo === false && $filasTipo === 2 && str_contains($textoTipo, 'rechazado: «authorId»') && !str_contains($textoTipo, 'zz-agente-jrr-valor-oculto') && $escritas === $escritasAntesR, 'Dr2 DISCRIMINANTE: un argumento que no vale (texto donde va un entero) → la fila lo nombra, sin su valor', $textoTipo);
+
+        //(p) Una puerta (ADR 0097) confirmada por el camino real: su resultado lo anota SOLO su despachador.
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m Dp: esta instalación tiene Publicaciones apagado y no hay acción sobre la que poner la puerta.");
+        } else {
+            $idioma = Config::get_default_lang();
+            McpToolRegistry::register(McpTool::forRoute('zz_prueba_puerta', 'Zz puerta', 'Zz de prueba: crea una categoría', ['type' => 'object', 'properties' => ['name' => ['type' => 'string', 'maxLength' => 100]], 'required' => ['name'], 'additionalProperties' => false], 'publications-category-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['name' => [$idioma => $a['name']], 'baseLang' => $idioma]));
+            $falso->guion([['content' => '', 'toolCalls' => [$llamada('p1', 'zz_prueba_puerta', (string) json_encode(['name' => $nombrePuerta]))], 'usage' => 1], ['content' => 'zz-no-debería', 'toolCalls' => [], 'usage' => 1]]);
+            $pidePuerta = Assistant::reply($root, 'zz crea una categoría');
+            $como($idRoot, UsersModel::TYPE_USER_ROOT);
+            $puerta = Assistant::confirmPending($root, (string) ($pidePuerta['pending']['token'] ?? ''), Assistant::DECISION_YES, 'zz_prueba_puerta', ['name' => $nombrePuerta]);
+            $resultadoPuerta = $database->prepare('SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE id > ? AND textMessage = ? AND textMessageVariables LIKE ?');
+            $resultadoPuerta->execute([$maxLogD, $textoDe(\PiecesPHP\Core\Mcp\McpRouteDispatcher::LOG_DONE), '%' . $nombrePuerta . '%']);
+            $delAsistente = array_filter($filasD(), fn(array $f): bool => str_contains((string) $f['textMessageVariables'], 'zz_prueba_puerta') && in_array($f['textMessage'], [$textoDe(Assistant::LOG_WRITE_DONE), $textoDe(Assistant::LOG_WRITE_FAILED)], true));
+            $creada = (int) $database->query('SELECT COUNT(*) FROM `' . \Publications\Mappers\PublicationCategoryMapper::TABLE . '` WHERE name = ' . $database->quote($nombrePuerta))->fetchColumn();
+            $check($puerta['ok'] === true && $creada === 1 && (int) $resultadoPuerta->fetchColumn() === 1 && $delAsistente === [], 'Dp DISCRIMINANTE: una puerta confirmada con «sí» crea la categoría y deja UNA fila de resultado, la del despachador, y ninguna MCP_ASSISTANT_WRITE_*', "creada {$creada} · del asistente " . count($delAsistente) . ' · ' . json_encode($puerta, \JSON_UNESCAPED_UNICODE));
+        }
+
         //(c) El mismo testigo otra vez: rechazo sin ejecutar.
         $c = Assistant::confirmPending($root, $testigo, Assistant::DECISION_YES, 'zz_prueba_escribe', $argumentosD);
         $rechazadas = fn(): int => count(array_filter($filasD(), fn(array $f): bool => $f['textMessage'] === $textoDe(Assistant::LOG_CONFIRMATION_REJECTED)));
@@ -593,6 +647,141 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         }
         $textoN = (string) json_encode($nuevasN, \JSON_UNESCAPED_UNICODE);
         $check($nOtro['error'] === $rechazo && $nCaducado['error'] === $rechazo && $escritas === 1 && $bienN && !str_contains($textoN, 'zz_herramienta_falsa_jrn') && !str_contains($textoN, 'jrn-argumento-falso') && !str_contains($textoN, 'jrn-valor-falso') && !str_contains($textoN, 'zz-agente-jrn guardado'), 'Dn DISCRIMINANTE: otro usuario y caducado dejan su fila con la herramienta GUARDADA y solo el hash de los argumentos guardados; ni la herramienta ni los argumentos de la petición', $textoN);
+        //(r) JRP: la pendiente trae efecto, resumen y archivos; la confirmación con archivos (ADR 0097 §5); «no sé si se hizo».
+        $pedirHerramienta = function (string $clave, array $argumentos) use ($falso, $llamada, $root): array {
+            $falso->guion([['content' => '', 'toolCalls' => [$llamada('r1', $clave, (string) json_encode($argumentos))], 'usage' => 1], ['content' => 'zz-no-debería', 'toolCalls' => [], 'usage' => 1]]);
+            return Assistant::reply($root, 'zz jrp');
+        };
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m Ds: esta instalación tiene Publicaciones apagado.");
+        } else {
+            $idioma = Config::get_default_lang();
+            McpToolRegistry::register(McpTool::forRoute('zz_jrp_resumen', 'Zz resumen', 'Zz de prueba', ['type' => 'object', 'properties' => ['name' => ['type' => 'string', 'description' => "Zz nombre\u{202E}\n"], 'visible' => ['type' => 'boolean']], 'required' => ['name'], 'additionalProperties' => false], 'publications-category-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['name' => [$idioma => $a['name']], 'baseLang' => $idioma]));
+            $largo = "zz\u{202E}ab\u{2066}c\nd\te\u{200F}" . str_repeat('x', 300);
+            $ds = $pedirHerramienta('zz_jrp_resumen', ['name' => $largo, 'visible' => true]);
+            $entero = 'zzabcde' . str_repeat('x', 300);
+            $si = __(\PiecesPHP\Core\Mcp\McpProtocol::LANG_GROUP, 'Sí');
+            $esperado = [['label' => 'Zz nombre', 'value' => mb_substr($entero, 0, Assistant::SUMMARY_VALUE_CHARS), 'full' => $entero, 'omitted' => mb_strlen($entero) - Assistant::SUMMARY_VALUE_CHARS, 'markup' => false], ['label' => 'visible', 'value' => $si, 'full' => $si, 'omitted' => 0, 'markup' => false]];
+            $check(($ds['pending']['effect'] ?? null) === McpTool::EFFECT_WRITE && ($ds['pending']['summary'] ?? null) === $esperado && ($ds['pending']['files'] ?? null) === [] && ($ds['pending']['arguments']['name'] ?? null) === $largo, 'Ds DISCRIMINANTE: la pendiente trae effect, files vacío y el resumen del servidor: la descripción como etiqueta (o el nombre) sin saltos, el valor (no declarado de varias líneas) sin controles, saltos ni marcas de dirección, recortado a 200, y el booleano como «Sí»; los argumentos, intactos', (string) json_encode([$ds['pending']['summary'] ?? null, $ds['pending']['effect'] ?? null], \JSON_UNESCAPED_UNICODE));
+            //JRQ (H2): markup, sobre el valor ENTERO y ya neutralizado (una marca de dirección no lo esconde).
+            $herramientaResumen = McpToolRegistry::get('zz_jrp_resumen');
+            //JRR (S2-1): solo las propiedades declaradas de varias líneas (fuera del esquema) conservan los párrafos.
+            $esquemaParrafos = ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'visible' => ['type' => 'boolean']], 'required' => ['name'], 'additionalProperties' => false];
+            $conParrafos = fn(array $varias): McpTool => McpTool::forRoute('zz_jrr_parrafos', 'Zz párrafos', 'Zz de prueba', $esquemaParrafos, 'publications-category-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], null, [], [], array_values(array_map('strval', $varias)));
+            $herramientaParrafos = $conParrafos(['name']);
+            $lanzaVarias = function (array $varias) use ($conParrafos): bool {
+                try {
+                    $conParrafos($varias);
+                    return false;
+                } catch (\InvalidArgumentException $e) {
+                    return true;
+                }
+            };
+            $check($herramientaParrafos->multilineArguments() === ['name'] && $herramientaParrafos->inputSchema() === $esquemaParrafos && $herramientaResumen?->multilineArguments() === [] && (new McpTool('zz_jrr_normal', 'Zz', 'Zz', $esquemaParrafos, 'admin', fn(): array => []))->multilineArguments() === [] && $lanzaVarias(['zz_no_esta']) && $lanzaVarias(['visible']), 'Dsv DISCRIMINANTE: forRoute() guarda las de varias líneas fuera del esquema (intacto), las demás herramientas dan [], y lanza con un nombre que no es propiedad o que no es de texto');
+            $parrafos = Assistant::summary($herramientaParrafos, ['name' => "A\n\nB\r\nC\tD\u{202E}\x07\rE"])[0] ?? [];
+            $plano = $herramientaResumen !== null ? (Assistant::summary($herramientaResumen, ['name' => "A\n\nB\r\nC\tD\u{202E}\x07\rE"])[0] ?? []) : [];
+            $check(($parrafos['value'] ?? null) === "A\n\nB\nC D\nE" && ($parrafos['full'] ?? null) === "A\n\nB\nC D\nE" && ($parrafos['omitted'] ?? null) === 0 && ($plano['full'] ?? null) === 'ABCDE', 'Dsp DISCRIMINANTE: declarada, value y full conservan los saltos normalizados a \\n (\\r\\n y \\r también), el tabulador pasa a espacio, y U+202E y \\x07 se quitan; sin declarar, sin saltos', (string) json_encode([$parrafos, $plano], \JSON_UNESCAPED_UNICODE));
+            //JRR (S2-3): las líneas en blanco seguidas se juntan, sin saltos en los bordes, y value lleva como mucho 8 líneas.
+            $cascada = Assistant::summary($herramientaParrafos, ['name' => "\n \n" . 'zz inicio' . str_repeat("\n", 199) . "zz fin\n\t\n"])[0] ?? [];
+            $doce = Assistant::summary($herramientaParrafos, ['name' => implode("\n", array_map(fn(int $n): string => "zz línea {$n}", range(1, 12)))])[0] ?? [];
+            $doceParrafos = Assistant::summary($herramientaParrafos, ['name' => implode("\n\n", array_map(fn(int $n): string => "zz párrafo {$n}", range(1, 12)))])[0] ?? [];
+            $check(($cascada['value'] ?? null) === "zz inicio\n\nzz fin" && ($cascada['full'] ?? null) === "zz inicio\n\nzz fin" && ($cascada['omitted'] ?? null) === 0, 'Dsc DISCRIMINANTE: 199 saltos seguidos quedan en una línea en blanco, y sin saltos ni espacios en los bordes', (string) json_encode($cascada, \JSON_UNESCAPED_UNICODE));
+            $value12 = (string) ($doce['value'] ?? '');
+            $value12p = (string) ($doceParrafos['value'] ?? '');
+            $check(Assistant::SUMMARY_VALUE_LINES === 8 && $value12 === implode("\n", array_map(fn(int $n): string => "zz línea {$n}", range(1, 8))) && ($doce['omitted'] ?? 0) === mb_strlen((string) ($doce['full'] ?? '')) - mb_strlen($value12) && ($doce['omitted'] ?? 0) > 0 && substr_count($value12p, "\n") <= 7 && str_starts_with((string) ($doceParrafos['full'] ?? ''), $value12p) && ($doceParrafos['omitted'] ?? 0) > 0, 'Dsl DISCRIMINANTE: 12 líneas → value con las 8 primeras y omitted con el resto; 12 párrafos → value de 8 líneas como mucho, prefijo de full, y omitted > 0', (string) json_encode([$doce, $doceParrafos], \JSON_UNESCAPED_UNICODE));
+            $marcado = [];
+            foreach (['<b>zz</b>' => true, 'zz </div>' => true, 'ver https://zz.invalid' => true, 'zz //zz.invalid/x' => true, "java\u{202E}script:zz(1)" => true, 'data:text/html,zz' => true, str_repeat('x', 250) . '<img src=x>' => true, "java\nscript:zz(1)" => true, "<\timg src=x>" => true, "zz <\nb>" => true, 'zz normal' => false, 'metadata: zz' => false, 'a < b y c > d' => false, "zz\n\nnormal" => false] as $valor => $esperadoMarcado) {
+                foreach (array_filter([$herramientaResumen, $herramientaParrafos]) as $herramientaMarcada) {
+                    $fila = Assistant::summary($herramientaMarcada, ['name' => $valor])[0] ?? [];
+                    if (($fila['markup'] ?? null) !== $esperadoMarcado) {
+                        $marcado[] = $herramientaMarcada->key() . ' ' . json_encode($valor, \JSON_UNESCAPED_UNICODE);
+                    }
+                }
+            }
+            $check($marcado === [], 'Dsm DISCRIMINANTE: markup true con una etiqueta, un cierre, http(s)://, //, javascript: (aunque lleve una marca de dirección, un salto o un tabulador en medio, también en una propiedad de varias líneas), data: y HTML pasado el carácter 200; false en un texto corriente, «metadata:» y «a < b»', 'fallan: ' . implode(', ', $marcado));
+            //RETORNO-IGNORADO: solo se anula la pendiente de Ds.
+            Assistant::confirmPending($root, (string) ($ds['pending']['token'] ?? ''), Assistant::DECISION_NO, 'zz_jrp_resumen', ['name' => $largo, 'visible' => true]);
+        }
+        if (!\Documents\DocumentsRoutes::enabled()) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m Df, G8 y G9: esta instalación tiene Documentos apagado.");
+        } else {
+            //Los campos, los de DocumentsController::action(); la acción no llega a correr en el terminal (no hay subida real).
+            $camposJrp = [McpTool::fileField('document', 'Zz documento', true, [FileValidator::TYPE_ANY]), McpTool::fileField('documentImage', 'Zz imagen', false, [FileValidator::TYPE_JPEG, FileValidator::TYPE_JPG])];
+            McpToolRegistry::register(McpTool::forRoute('zz_jrp_documento', 'Zz documento', 'Zz de prueba', ['type' => 'object', 'properties' => ['documentName' => ['type' => 'string', 'maxLength' => 100]], 'required' => ['documentName'], 'additionalProperties' => false], 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['lang' => Config::get_default_lang(), 'documentType' => 0, 'documentName' => $a['documentName'], 'description' => ''], [], $camposJrp));
+            //RETORNO-IGNORADO: si ya existe da false; lo que importa es poder escribir dentro.
+            @mkdir($temporalJrp, 0700, true);
+            //RETORNO-IGNORADO: archivo temporal de la prueba; si falla, la limpieza del finally lo cubre.
+            file_put_contents("{$temporalJrp}/zz.pdf", "%PDF-1.4\nzz\n");
+            //RETORNO-IGNORADO: archivo temporal de la prueba; si falla, la limpieza del finally lo cubre.
+            file_put_contents("{$temporalJrp}/zz.jpg", "\xFF\xD8\xFF\xE0zz");
+            $subidaJrp = fn(string $nombre): array => ['name' => $nombre, 'type' => 'application/octet-stream', 'tmp_name' => "{$temporalJrp}/{$nombre}", 'error' => \UPLOAD_ERR_OK, 'size' => (int) filesize("{$temporalJrp}/{$nombre}")];
+            $archivosJrp = ['document' => $subidaJrp('zz.pdf'), 'documentImage' => $subidaJrp('zz.jpg')];
+            $argumentosJrp = ['documentName' => 'zz-agente-jrp-documento'];
+            $rechazoUniforme = __(\PiecesPHP\Core\Mcp\McpProtocol::LANG_GROUP, 'No se pudo hacer: no tienes permiso para esta acción o ahora no está disponible.');
+            $como($idRoot, UsersModel::TYPE_USER_ROOT);
+            $df = $pedirHerramienta('zz_jrp_documento', $argumentosJrp);
+            $herramientaDocumento = McpToolRegistry::get('zz_jrp_documento');
+            $check($herramientaDocumento !== null && ($df['pending']['files'] ?? null) === $herramientaDocumento->fileFields() && !array_key_exists('types', $df['pending']['files'][0] ?? []) && ($df['pending']['effect'] ?? null) === McpTool::EFFECT_WRITE && ($df['pending']['summary'] ?? null) === [['label' => 'documentName', 'value' => 'zz-agente-jrp-documento', 'full' => 'zz-agente-jrp-documento', 'omitted' => 0, 'markup' => false]], 'Df la pendiente anuncia sus dos campos de archivo (nombre, etiqueta, obligatorio, extensiones y tamaño) y su resumen', (string) json_encode($df['pending'] ?? null, \JSON_UNESCAPED_UNICODE));
+            $g8 = Assistant::confirmPending($root, (string) ($df['pending']['token'] ?? ''), Assistant::DECISION_YES, 'zz_jrp_documento', ['documentName' => 'zz-agente-jrp-otro'], $archivosJrp);
+            $check($g8['ok'] === false && $g8['error'] === $rechazo && $g8['kind'] === Assistant::KIND_ERROR, 'G8 DISCRIMINANTE: un argumento cambiado al confirmar, con archivos → «ya no vale», sin ejecutar', (string) json_encode($g8, \JSON_UNESCAPED_UNICODE));
+            $df2 = $pedirHerramienta('zz_jrp_documento', $argumentosJrp);
+            $g8b = Assistant::confirmPending($root, (string) ($df2['pending']['token'] ?? ''), Assistant::DECISION_YES, 'zz_jrp_documento', $argumentosJrp, $archivosJrp);
+            $filaG8b = $database->prepare('SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE id > ? AND textMessage = ? AND textMessageVariables LIKE ? AND textMessageVariables LIKE ?');
+            $filaG8b->execute([$maxLogD, (string) (LogsMapper::messages()[McpRouteDispatcher::LOG_REJECTED] ?? ''), '%zz_jrp_documento%', '%no es una subida real%']);
+            $check($g8b['ok'] === false && $g8b['error'] === $rechazoUniforme && (int) $filaG8b->fetchColumn() === 1, 'G8b DISCRIMINANTE: los mismos argumentos con archivos pasan el hash (los archivos no entran en él) y llegan al despachador, que rechaza un archivo de disco: no es una subida real', (string) json_encode($g8b, \JSON_UNESCAPED_UNICODE));
+            //JRQ (H7): un archivo que no vale no gasta la pendiente: se rechaza con su mensaje y el mismo testigo sigue valiendo.
+            //RETORNO-IGNORADO: archivo temporal de la prueba; si falla, la limpieza del finally lo cubre.
+            file_put_contents("{$temporalJrp}/zz.php", '<?php echo 1;');
+            $dq = $pedirHerramienta('zz_jrp_documento', $argumentosJrp);
+            $testigoQ = (string) ($dq['pending']['token'] ?? '');
+            $tipoNoAdmitido = __(\PiecesPHP\Core\Mcp\McpProtocol::LANG_GROUP, 'El archivo «${label}» no es de un tipo admitido (${accept}).');
+            $q7a = Assistant::confirmPending($root, $testigoQ, Assistant::DECISION_YES, 'zz_jrp_documento', $argumentosJrp, ['document' => $subidaJrp('zz.pdf'), 'documentImage' => $subidaJrp('zz.php')]);
+            $q7b = Assistant::confirmPending($root, $testigoQ, Assistant::DECISION_YES, 'zz_jrp_documento', $argumentosJrp, ['documentImage' => $subidaJrp('zz.jpg')]);
+            $q7c = Assistant::confirmPending($root, $testigoQ, Assistant::DECISION_YES, 'zz_jrp_documento', $argumentosJrp, ['document' => $subidaJrp('zz.pdf'), 'zzOtro' => $subidaJrp('zz.jpg')]);
+            $q7d = Assistant::confirmPending($root, $testigoQ, Assistant::DECISION_YES, 'zz_jrp_documento', $argumentosJrp, $archivosJrp);
+            $check($q7a['ok'] === false && $q7a['error'] === strtr($tipoNoAdmitido, ['${label}' => 'Zz imagen', '${accept}' => implode(', ', $herramientaDocumento?->fileFields()[1]['accept'] ?? [])]) && $q7b['error'] === strtr(__(\PiecesPHP\Core\Mcp\McpProtocol::LANG_GROUP, 'Elige el archivo «${label}» antes de confirmar.'), ['${label}' => 'Zz documento']) && $q7c['error'] === $rechazoUniforme, 'Q7a un .php en la imagen, sin el obligatorio y en un campo no declarado: cada uno con su mensaje', (string) json_encode([$q7a['error'], $q7b['error'], $q7c['error']], \JSON_UNESCAPED_UNICODE));
+            $check($q7d['ok'] === false && $q7d['error'] === $rechazoUniforme, 'Q7b DISCRIMINANTE: tras los tres, el MISMO testigo con los archivos buenos pasa el hash y llega al despachador (no «ya no vale»): ningún intento malo gastó la pendiente', (string) json_encode($q7d, \JSON_UNESCAPED_UNICODE));
+
+            //G9: la ruta de confirmación en multipart/form-data, en proceso (las defensas de origen, la forma y los topes).
+            $controlador = (new \ReflectionClass(McpController::class))->newInstanceWithoutConstructor();
+            $formulario = function (array $campos, array $archivos, array $cabeceras = []) use ($controlador, $temporalJrp): array {
+                $subidos = [];
+                foreach ($archivos as $nombre => $cliente) {
+                    $uno = fn(string $c): \Slim\Psr7\UploadedFile => new \Slim\Psr7\UploadedFile("{$temporalJrp}/{$c}", $c, 'application/octet-stream', (int) filesize("{$temporalJrp}/{$c}"), \UPLOAD_ERR_OK);
+                    $subidos[$nombre] = is_array($cliente) ? array_map($uno, $cliente) : $uno($cliente);
+                }
+                $peticion = new RequestRoute('POST', (new \Slim\Psr7\Factory\UriFactory())->createUri(baseurl('admin/assistant/confirm/')), new \Slim\Psr7\Headers(['Content-Type' => 'multipart/form-data; boundary=zzjrp'] + $cabeceras), [], ['REQUEST_METHOD' => 'POST'], (new \Slim\Psr7\Factory\StreamFactory())->createStream(''), $subidos);
+                $respuesta = $controlador->confirmPending($peticion->withParsedBody($campos), new ResponseRoute());
+                return ['status' => $respuesta->getStatusCode(), 'json' => json_decode((string) $respuesta->getBody(), true)];
+            };
+            $camposDe = fn(array $pendiente, string $decision = Assistant::DECISION_YES, ?array $argumentos = null): array => ['token' => (string) ($pendiente['pending']['token'] ?? ''), 'decision' => $decision, 'tool' => 'zz_jrp_documento', 'arguments' => (string) json_encode($argumentos ?? $argumentosJrp)];
+            $g9 = $pedirHerramienta('zz_jrp_documento', $argumentosJrp);
+            $cruzado = $formulario($camposDe($g9), ['document' => 'zz.pdf'], ['Sec-Fetch-Site' => 'cross-site']);
+            $nulo = $formulario($camposDe($g9), ['document' => 'zz.pdf'], ['Origin' => 'null']);
+            $check($cruzado['status'] === 403 && $cruzado['json'] === null && $nulo['status'] === 403 && $nulo['json'] === null, 'G9a DISCRIMINANTE: multipart con Sec-Fetch-Site cross-site o «Origin: null» → 403 sin cuerpo', "{$cruzado['status']} · {$nulo['status']}");
+            $bueno = $formulario($camposDe($g9), ['document' => 'zz.pdf', 'documentImage' => 'zz.jpg']);
+            $check($bueno['status'] === 200 && ($bueno['json']['ok'] ?? null) === false && ($bueno['json']['error'] ?? null) === $rechazoUniforme, 'G9b el testigo sobrevive al rechazo de origen (no se llegó a consumir) y el mismo formulario del mismo origen llega al despachador con sus archivos: rechazo de subida no real en el terminal', (string) json_encode($bueno['json'], \JSON_UNESCAPED_UNICODE));
+            $malTestigo = $formulario(['token' => bin2hex(random_bytes(32))] + $camposDe($g9), ['document' => 'zz.pdf']);
+            $check($malTestigo['status'] === 200 && ($malTestigo['json']['ok'] ?? null) === false && ($malTestigo['json']['error'] ?? null) === $rechazo, 'G9c DISCRIMINANTE: multipart con un testigo inventado → «ya no vale», sin ejecutar', (string) json_encode($malTestigo['json'], \JSON_UNESCAPED_UNICODE));
+            $g9d = $pedirHerramienta('zz_jrp_documento', $argumentosJrp);
+            $lista = $formulario($camposDe($g9d), ['document' => ['zz.pdf', 'zz.pdf']]);
+            $grande = $formulario(['zz_relleno' => str_repeat('a', McpController::MAX_BODY_BYTES)] + $camposDe($g9d), ['document' => 'zz.pdf']);
+            $sinArgumentos = $formulario(['arguments' => '{no es json'] + $camposDe($g9d), ['document' => 'zz.pdf']);
+            $check($lista['status'] === 400 && $grande['status'] === 413 && $sinArgumentos['status'] === 400, 'G9d un archivo en lista (campo[]) → 400; más de 64 KiB de texto → 413; arguments que no es JSON → 400', "{$lista['status']} · {$grande['status']} · {$sinArgumentos['status']}");
+            $no = $formulario($camposDe($g9d, Assistant::DECISION_NO), ['zzNoDeclarado' => 'zz.pdf']);
+            $check($no['status'] === 200 && ($no['json']['ok'] ?? null) === true && ($no['json']['answer'] ?? null) === __(\PiecesPHP\Core\Mcp\McpProtocol::LANG_GROUP, 'De acuerdo: no lo hago.'), 'G9e con «no», los archivos no cuentan: ni siquiera uno en un campo no declarado', (string) json_encode($no['json'], \JSON_UNESCAPED_UNICODE));
+        }
+
+        //(u) Una acción que no devuelve su JSON: kind unknown, que no invita a repetir.
+        (new Route("/{$rutaHtmlJrp}[/]", function ($req, $res) {
+            $res->getBody()->write('<!DOCTYPE html><html><body>zz</body></html>');
+            return $res->withHeader('Content-Type', 'text/html');
+        }, $rutaHtmlJrp, 'POST', true, null, [UsersModel::TYPE_USER_ROOT]))->register(get_router());
+        McpToolRegistry::register(McpTool::forRoute('zz_jrp_html', 'Zz html', 'Zz de prueba', ['type' => 'object', 'properties' => [], 'additionalProperties' => false], $rutaHtmlJrp, McpTool::EFFECT_DESTRUCTIVE, [McpTool::AUDIENCE_ASSISTANT]));
+        $como($idRoot, UsersModel::TYPE_USER_ROOT);
+        $du = $pedirHerramienta('zz_jrp_html', []);
+        $duR = Assistant::confirmPending($root, (string) ($du['pending']['token'] ?? ''), Assistant::DECISION_YES, 'zz_jrp_html', []);
+        $check($duR['ok'] === false && $duR['kind'] === Assistant::KIND_UNKNOWN && $duR['error'] === __(\PiecesPHP\Core\Mcp\McpProtocol::LANG_GROUP, 'No sé si se hizo: revísalo antes de repetir.'), 'Du DISCRIMINANTE: una puerta cuya acción responde HTML → ok false, kind unknown, «No sé si se hizo: revísalo antes de repetir.»', (string) json_encode($duR, \JSON_UNESCAPED_UNICODE));
         echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'la parte en proceso corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getLine());
@@ -605,6 +794,25 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         if ($database !== null && $textosRegistro !== []) {
             $marcasRegistro = implode(',', array_fill(0, count($textosRegistro), '?'));
             $database->prepare('DELETE FROM `' . LogsMapper::TABLE . "` WHERE id > ? AND textMessage IN ({$marcasRegistro})")->execute(array_merge([$maxLogD], $textosRegistro));
+        }
+        //JRP: la ruta de prueba, el inventario de rutas, los permisos y los archivos.
+        get_router()->getRouteCollector()->removeNamedRoute($rutaHtmlJrp);
+        set_config('_routes_', $rutasAntesJrp);
+        $rolesPropiedadJrp->setValue(null, $rolesAntesJrp);
+        foreach ((array) glob("{$temporalJrp}/*") as $resto) {
+            //RETORNO-IGNORADO: limpieza de la carpeta temporal propia de la prueba; lo comprueba z0c.
+            if (is_string($resto) && is_file($resto)) { unlink($resto); }
+        }
+        if (is_dir($temporalJrp)) {
+            //RETORNO-IGNORADO: lo comprueba z0c.
+            rmdir($temporalJrp);
+        }
+        //Lo de la puerta de Dp: su categoría y las filas que anotó el despachador (también las de las puertas zz_jrp_*).
+        if ($database !== null) {
+            $database->prepare('DELETE FROM `' . LogsMapper::TABLE . '` WHERE id > ? AND (textMessageVariables LIKE ? OR textMessageVariables LIKE ?)')->execute([$maxLogD, '%' . $nombrePuerta . '%', '%zz_jrp_%']);
+            if (\Publications\PublicationsRoutes::ENABLE) {
+                $database->prepare('DELETE FROM `' . \Publications\Mappers\PublicationCategoryMapper::TABLE . '` WHERE name = ?')->execute([$nombrePuerta]);
+            }
         }
         if ($sesionPropia && session_status() === PHP_SESSION_ACTIVE) {
             session_destroy();
@@ -634,6 +842,9 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         $quedanRegistro = $database->prepare('SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE id > ? AND textMessage IN (' . implode(',', array_fill(0, count($textosRegistro), '?')) . ')');
         $quedanRegistro->execute(array_merge([$maxLogD], $textosRegistro));
         $check((int) $quedanRegistro->fetchColumn() === 0 && !is_dir($rutaSesiones), 'z0b no quedan entradas del registro de [D] ni la carpeta de sesiones de la prueba');
+        $quedanJrp = $database->prepare('SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE id > ? AND textMessageVariables LIKE ?');
+        $quedanJrp->execute([$maxLogD, '%zz_jrp_%']);
+        $check((int) $quedanJrp->fetchColumn() === 0 && !is_dir($temporalJrp) && get_route_info($rutaHtmlJrp) === null, 'z0c no quedan filas de las puertas zz_jrp_*, ni sus archivos, ni la ruta de prueba');
     }
     $quedan = $database?->prepare('SELECT COUNT(*) FROM `' . AIUsageMapper::TABLE . '` WHERE capability = ? AND provider = ?');
     $quedan?->execute([Assistant::CAPABILITY, 'zz-proveedor']);
@@ -729,6 +940,36 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
             $inventado = $http($confirmar, [$json, $sesion], $cuerpoConfirmar);
             //Con la capacidad apagada (11b) la disponibilidad va antes que el testigo; el rechazo genérico lo prueba Dl.
             $check($inventado['status'] === 200 && ($inventado['json']['ok'] ?? null) === false && ($inventado['json']['kind'] ?? null) === Assistant::KIND_UNAVAILABLE && ($inventado['json']['error'] ?? null) === __(\PiecesPHP\Core\Mcp\McpProtocol::LANG_GROUP, 'El asistente no está disponible ahora.'), '11j DISCRIMINANTE: un testigo inventado con la capacidad apagada: 200 {ok:false} «no disponible», sin detalles', "HTTP {$inventado['status']} · " . mb_substr($inventado['body'], 0, 160));
+            //La confirmación en multipart/form-data (ADR 0097 §5), con un archivo de verdad: las mismas defensas.
+            $archivoHttp = sys_get_temp_dir() . '/zz-agente-jrp-http-' . bin2hex(random_bytes(3)) . '.pdf';
+            //RETORNO-IGNORADO: archivo temporal de la prueba; si falla, la limpieza del finally lo cubre.
+            file_put_contents($archivoHttp, "%PDF-1.4\nzz\n");
+            $multipart = function (array $cabeceras) use ($base, $confirmar, $archivoHttp): array {
+                $handle = \Terminal\TestRun::curlInit();
+                \Terminal\TestRun::curlSetoptArray($handle, [
+                    CURLOPT_URL => $base . '/' . ltrim($confirmar, '/'),
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_SSL_VERIFYPEER => false,
+                    CURLOPT_SSL_VERIFYHOST => 0,
+                    CURLOPT_FOLLOWLOCATION => false,
+                    CURLOPT_TIMEOUT => 60,
+                    CURLOPT_HTTPHEADER => $cabeceras,
+                    CURLOPT_POST => true,
+                    CURLOPT_POSTFIELDS => ['token' => bin2hex(random_bytes(32)), 'decision' => 'yes', 'tool' => 'zz_prueba_escribe', 'arguments' => '{"title":"zz"}', 'document' => new \CURLFile($archivoHttp, 'application/pdf', 'zz.pdf')],
+                ]);
+                $cuerpo = curl_exec($handle);
+                $cuerpo = is_string($cuerpo) ? $cuerpo : '';
+                return ['status' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'body' => $cuerpo, 'json' => json_decode($cuerpo, true)];
+            };
+            try {
+                $ajenoMultipart = $multipart([$sesion, 'Origin: https://zz.invalid']);
+                $mismoMultipart = $multipart([$sesion]);
+            } finally {
+                //RETORNO-IGNORADO: limpieza del archivo temporal propio; lo comprueba 11l.
+                @unlink($archivoHttp);
+            }
+            $check($ajenoMultipart['status'] === 403 && $ajenoMultipart['body'] === '', '11k DISCRIMINANTE: confirmar en multipart con un archivo y un Origin ajeno: 403 sin cuerpo', "HTTP {$ajenoMultipart['status']}");
+            $check($mismoMultipart['status'] === 200 && ($mismoMultipart['json']['ok'] ?? null) === false && ($mismoMultipart['json']['kind'] ?? null) === Assistant::KIND_UNAVAILABLE && !is_file($archivoHttp), '11l en multipart desde el mismo origen la ruta lo acepta (no 415) y, con la capacidad apagada, responde «no disponible»; el archivo temporal no queda', "HTTP {$mismoMultipart['status']} · " . mb_substr($mismoMultipart['body'], 0, 160));
         } catch (\Throwable $e) {
             $check(false, 'la parte HTTP corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getLine());
         } finally {

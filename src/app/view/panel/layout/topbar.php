@@ -68,6 +68,16 @@ $assistantText = [
         'intro' => __($assistantLang, 'Esto va a hacer: ${title}'),
         'yes' => __($assistantLang, 'Sí, hazlo'),
         'no' => __($assistantLang, 'No'),
+        'destructive' => __($assistantLang, 'Esto borra o sustituye datos.'),
+        'confirmAgain' => __($assistantLang, 'Pulsa otra vez para confirmar'),
+        'fileRequired' => __($assistantLang, 'Elige el archivo «${label}» antes de confirmar.'),
+        'fileTooBig' => __($assistantLang, 'El archivo «${label}» pasa del tamaño máximo (${limit}).'),
+        'fileType' => __($assistantLang, 'El archivo «${label}» no es de un tipo admitido (${accept}).'),
+        'omitted' => __($assistantLang, '… (+${n} caracteres)'),
+        'showAll' => __($assistantLang, 'Ver todo'),
+        'markup' => __($assistantLang, 'Contiene HTML o enlaces'),
+        'unknown' => __($assistantLang, 'No sé si se hizo: revísalo antes de repetir.'),
+        'notDone' => __($assistantLang, 'No se hizo: el servidor no aceptó la petición. Vuelve a pedírselo al asistente si la quieres.'),
     ],
 ];
 $assistantSuggestions = [

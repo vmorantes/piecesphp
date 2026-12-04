@@ -11,6 +11,7 @@ use EventsLog\Mappers\LogsMapper;
 use PiecesPHP\AdminPanel\PanelSearchSource;
 use PiecesPHP\AI\AICapability;
 use PiecesPHP\AI\AICapabilityRegistry;
+use PiecesPHP\Core\Mcp\McpRouteDispatcher;
 use PiecesPHP\Core\Mcp\McpTool;
 use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\Core\Route;
@@ -88,6 +89,8 @@ class McpRoutes
                 LogsMapper::registerMessage($code, $text);
             }
         }
+        //Los del resultado de una puerta (ADR 0097), que anota el despachador.
+        McpRouteDispatcher::registerLogMessages();
     }
 
     /**

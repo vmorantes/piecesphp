@@ -290,6 +290,175 @@ CliActions::make('unit-tests:core/assistant-window', function ($args) {
         set_config(AIGateway::CONFIG_NAME, $centro(['forgetAfterMinutes' => 90]));
         $nodo = $contenedores($pintar()['flotante'])[0] ?? null;
         $check($nodo !== null && $nodo->getAttribute('data-forget-after-minutes') === '90' && $nodo->getAttribute('data-user-id') === (string) $idRoot, '6c el contenedor lleva los minutos (data-forget-after-minutes) y el usuario de la clave (data-user-id)', $nodo !== null ? $nodo->getAttribute('data-forget-after-minutes') . ' / ' . $nodo->getAttribute('data-user-id') : 'sin nodo');
+        echoTerminal(' ');
+
+        //─── 7 · La tarjeta de confirmación (ADR 0097 §5) ──────────────────────────────────────────
+        echoTerminal('[7] La tarjeta de confirmación: textos, bidi, lo destructivo y el envío con archivos');
+        set_config(AIGateway::CONFIG_NAME, $centro());
+        $nodo = $contenedores($pintar()['flotante'])[0] ?? null;
+        $confirmar = $nodo !== null ? (json_decode($nodo->getAttribute('data-text'), true)['confirm'] ?? null) : null;
+        $marcas = ['intro' => ['${title}'], 'yes' => [], 'no' => [], 'destructive' => [], 'confirmAgain' => [], 'fileRequired' => ['${label}'], 'fileTooBig' => ['${label}', '${limit}'], 'fileType' => ['${label}', '${accept}'], 'omitted' => ['${n}'], 'showAll' => [], 'markup' => [], 'unknown' => [], 'notDone' => []];
+        $malos = [];
+        foreach ($marcas as $clave => $huecos) {
+            $texto = is_array($confirmar) ? ($confirmar[$clave] ?? null) : null;
+            if (!is_string($texto) || $texto === '' || count(array_filter($huecos, fn(string $hueco) => !str_contains($texto, $hueco))) > 0) {
+                $malos[] = $clave;
+            }
+        }
+        $check($malos === [], '7a data-text lleva los trece textos de la tarjeta, cada uno con sus huecos', (string) json_encode($malos));
+        $plantilla = (string) file_get_contents(basepath('app/view/panel/layout/topbar.php'));
+        $ingles = include basepath('app/classes/PiecesPHP/Mcp/lang/en.php');
+        $sinTraducir = [];
+        if (preg_match("/'confirm' => \[(.*?)\n    \],/s", $plantilla, $bloque) === 1) {
+            //RETORNO-IGNORADO: el número de coincidencias lo cuenta el caso con count($fuentes[1]).
+            preg_match_all("/__\(\\\$assistantLang, '([^']+)'\)/", $bloque[1], $fuentes);
+            foreach ($fuentes[1] as $fuente) {
+                if (!is_array($ingles) || !is_string($ingles[$fuente] ?? null)) {
+                    $sinTraducir[] = $fuente;
+                }
+            }
+        }
+        $check(isset($fuentes) && count($fuentes[1]) === count($marcas) && $sinTraducir === [], '7b los textos de la tarjeta tienen su traducción en Mcp/lang/en.php', (string) json_encode($sinTraducir, \JSON_UNESCAPED_UNICODE));
+
+        $js = (string) file_get_contents(basepath('app/classes/PiecesPHP/Mcp/Statics/js/panel-assistant.js'));
+        //Las dos clases de caracteres del JS, ejecutadas aquí con PCRE: lo que el cliente quita se mide, no se lee.
+        $claseJS = function (string $nombre) use ($js): ?string {
+            if (preg_match('/static ' . $nombre . ' = \/(\[[^\]]+\])\/g/', $js, $m) !== 1) {
+                return null;
+            }
+            return '/' . preg_replace('/\\\\u([0-9A-Fa-f]{4})/', '\\x{$1}', $m[1]) . '/u';
+        };
+        $control = $claseJS('CONTROL_CHARS');
+        $bidi = $claseJS('BIDI_CHARS');
+        $peligrosos = ["\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}", "\u{200E}", "\u{200F}", "\u{061C}"];
+        $muestra = 'zz' . implode('a', $peligrosos) . "b\u{0007}c\nd\u{009F}e";
+        $limpia = ($control !== null && $bidi !== null) ? (string) preg_replace($bidi, '', (string) preg_replace($control, ' ', $muestra)) : null;
+        $check($limpia === 'zz' . str_repeat('a', count($peligrosos) - 1) . 'b c d e', '7c las clases del JS quitan los doce de formato bidi y cambian los de control por espacio', (string) json_encode($limpia));
+        $neutral = preg_match('/static neutral\(value, keepBreaks = false\) \{.*?return text\.replace\(PanelAssistant\.CONTROL_CHARS, \' \'\)\.replace\(PanelAssistant\.BIDI_CHARS, \'\'\)/s', $js) === 1;
+        $usos = ['el título' => "join(PanelAssistant.neutral(pending.title || pending.tool))", 'el resumen' => 'const label = PanelAssistant.rowLabel(row.label)', 'la etiqueta' => 'const text = PanelAssistant.neutral(label)', 'el valor' => 'text: PanelAssistant.neutral(row.value, true)', 'el valor entero' => "full: PanelAssistant.neutral(omitted > 0 && typeof row.full === 'string' ? row.full : row.value, true)", 'los argumentos' => "const text = PanelAssistant.neutral(typeof value === 'string' ? value : JSON.stringify(value), true)", 'la etiqueta de los argumentos' => 'label: PanelAssistant.rowLabel(key)', 'las etiquetas de archivo' => 'label: PanelAssistant.neutral('];
+        $sinNeutralizar = array_keys(array_filter($usos, fn(string $uso) => !str_contains($js, $uso)));
+        $check($neutral && $sinNeutralizar === [], '7d neutral() aplica las dos clases, y la tarjeta la usa en el título, el resumen (también el valor entero), los argumentos y las etiquetas', (string) json_encode(['neutral' => $neutral, 'sin' => $sinNeutralizar], \JSON_UNESCAPED_UNICODE));
+        $check(str_contains($js, 'value.textContent = row.omitted > 0 ? row.text') && str_contains($js, 'value.textContent = row.full') && str_contains($js, 'label.textContent = row.label') && !str_contains($js, 'innerHTML') && !str_contains($js, 'insertAdjacentHTML'), '7e la tarjeta pinta con textContent: ni innerHTML ni insertAdjacentHTML en el JS');
+
+        $multipart = '';
+        if (($desde = strpos($js, 'new FormData()')) !== false && ($hasta = strpos($js, '} else {', $desde)) !== false) {
+            $multipart = substr($js, $desde, $hasta - $desde);
+        }
+        $campos = ["form.append('token', pending.token)", "form.append('decision', decision)", "form.append('tool', pending.tool)", "form.append('arguments', JSON.stringify(args))", 'form.append(name, file, file.name)'];
+        $faltan = array_values(array_filter($campos, fn(string $campo) => !str_contains($multipart, $campo)));
+        $check($multipart !== '' && $faltan === [] && !str_contains($multipart, 'Content-Type') && str_contains($multipart, 'body: form'), '7f con archivos sale multipart: FormData con token, decision, tool, arguments en JSON y cada archivo con su nombre, sin Content-Type a mano', (string) json_encode($faltan));
+        $check(str_contains($js, "decision === 'yes' && inputs.length > 0 ? files : null"), '7g «No» y lo que no pide archivos van como JSON');
+        $check(str_contains($js, "pending.effect === 'destructive'") && str_contains($js, "'ui red segment'") && str_contains($js, 'this.confirmTexts.destructive') && preg_match('/if \(destructive && armed === null\) \{[^}]*confirmAgain[^}]*setTimeout\(disarm, PanelAssistant\.CONFIRM_GRACE_MS\)[^}]*return/s', $js) === 1, '7h lo destructivo: tarjeta roja con su aviso, y el primer «Sí» solo arma el botón durante CONFIRM_GRACE_MS');
+        $check(preg_match('/if \(text !== \'\'\) \{\s*disarm\(\)\s*return/', $js) === 1 && str_contains($js, 'fileRequired') && str_contains($js, 'file.size > field.maxBytes'), '7i un archivo obligatorio que falta o que pasa del tope no deja enviar');
+        $check(str_contains($js, "notices: { unknown: 'warning' }") && str_contains($js, "data.kind === 'unknown' ? data.kind : 'error'"), '7j kind unknown: aviso de advertencia con el texto del servidor');
+        echoTerminal(' ');
+
+        //─── 8 · La tarjeta, ejecutada con node ─────────────────────────────────────────────────────
+        //Lo que discrimina se ejecuta, no se lee: el JS de verdad, cargado en un contexto de node sin navegador.
+        echoTerminal('[8] La tarjeta, ejecutada con node: la segunda pulsación, la tecla mantenida, las filas y el «Sí» sin respuesta');
+        $arnes = <<<'JS'
+        const fs = require('fs'), vm = require('vm')
+        const ctx = { window: { addEventListener() {} }, console, setTimeout, Promise }
+        const mk = (tag) => ({ tag, children: [], attrs: {}, style: {}, listeners: {}, hidden: false, disabled: false, files: null, textContent: '', className: '',
+          classList: { add() {} },
+          appendChild(c) { this.children.push(c); c.parent = this; return c },
+          setAttribute(k, v) { this.attrs[k] = String(v) },
+          removeAttribute(k) { delete this.attrs[k] },
+          addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f) },
+          remove() { this.parent.children = this.parent.children.filter((c) => c !== this) },
+          fire(t) { (this.listeners[t] || []).forEach((f) => f({ detail: 1 })) } })
+        ctx.document = { createElement: mk }
+        vm.createContext(ctx)
+        vm.runInContext(fs.readFileSync(process.argv[1], 'utf8') + '\n;globalThis.PA = PanelAssistant', ctx)
+        const PA = ctx.PA
+        const press = [[{ detail: 1 }, 0, 900], [{ detail: 2 }, 0, 900], [{ detail: 1 }, 0, 500], [{ detail: 0 }, 0, 900], [{ detail: 3 }, 0, 5000], [{ detail: 1 }, 0, 799], [{ detail: 1 }, 0, 800]].map((a) => PA.secondPressCounts(...a))
+        const held = [{ repeat: true, key: 'Enter' }, { repeat: false, key: 'Enter' }, { repeat: true, key: ' ' }, { repeat: true, key: 'a' }].map((e) => PA.isHeldKey(e))
+        const rows = PA.rows({ summary: [{ label: 'T\u202E', value: 'abc', full: 'abc<b>def\u202E</b>', omitted: 12, markup: true }, { label: 'N', value: '3', omitted: 0, markup: false }] })
+        const rowsArgs = PA.rows({ arguments: { k: '\u2066v' } })
+        const rowsLabels = PA.rows({ summary: [{ label: 'El título.', value: 'a' }, { label: 'Precio: ', value: '1' }, { label: 'Sin punto', value: 'x' }, { label: '.', value: 'y' }] }).map((r) => r.label)
+        const rowsBreaks = PA.rows({ summary: [{ label: 'L', value: 'uno\n\ndos\r\ntres\u0007\u202Ecuatro', full: 'uno\n\ndos\r\ntres\u0007\u202Ecuatro\n\ncinco', omitted: 7 }] })
+        const all = (e) => [e].concat(...e.children.map(all))
+        const card = (pending, clicks) => {
+          const turn = mk('div'), sentCard = []
+          const inst = Object.create(PA.prototype)
+          Object.assign(inst, { root: { querySelectorAll: () => [turn] }, confirmTexts: { intro: '${title}', yes: 'SI', no: 'NO', destructive: '!', confirmAgain: '?', fileRequired: 'FALTA ${label}', fileTooBig: '', fileType: '', omitted: ' (+${n})', showAll: 'VER', markup: 'M', unknown: 'NOSE', notDone: 'NOHECHO' }, sendDecision: (p, d) => sentCard.push(d) })
+          inst.showPending(pending)
+          const nodes = all(turn)
+          clicks.forEach((t) => nodes.find((n) => n.tag === 'button' && n.textContent === t).fire('click'))
+          const problem = nodes.find((n) => n.attrs['data-assistant-file-error'] !== undefined)
+          const values = all(turn).filter((n) => n.attrs['data-assistant-row'] !== undefined).map((v) => ({ text: v.textContent, ws: v.style.whiteSpace || '' }))
+          const items = all(turn).filter((n) => n.tag === 'li').map((li) => ({
+            bold: all(li).filter((n) => n.style.fontWeight === 'bold').map((n) => n.attrs['data-assistant-label'] !== undefined ? 'label' : n.tag),
+            parts: li.children.map((c) => ({ tag: c.tag, role: Object.keys(c.attrs).join(','), text: c.textContent, children: c.children.length,
+              display: c.style.display || '', border: c.style.borderLeft || '', pad: c.style.paddingLeft || '', ws: c.style.whiteSpace || '', weight: c.style.fontWeight || '' })) }))
+          return { sent: sentCard, hidden: problem.hidden, problem: problem.children[0].textContent, values, items }
+        }
+        const paras = { token: 't', tool: 'zz', title: 'T', summary: [{ label: 'El cuerpo.', value: 'uno\n\ndos', full: 'uno\n\ndos\n\ntres', omitted: 6 }], files: [] }
+        const withFile = { token: 't', tool: 'zz', title: 'T', summary: [{ label: 'N', value: '1' }], files: [{ name: 'f', label: 'F', required: true }] }
+        const fake = { token: 't', tool: 'zz', title: 'T', summary: [{ label: 'El cuerpo.', value: 'x\nEl título de la publicación: falso' }, { label: 'R', value: 'a', full: 'a<b>', omitted: 3, markup: true }], files: [] }
+        const fakeArgs = { token: 't', tool: 'zz', title: 'T', arguments: { k: 'x\nEl título de la publicación: falso' }, files: [] }
+        const cards = { paras: card(paras, []), parasAll: card(paras, ['VER']), yesOnly: card(withFile, ['SI']), yesThenNo: card(withFile, ['SI', 'NO']), fake: card(fake, []), fakeAll: card(fake, ['VER']), fakeArgs: card(fakeArgs, []) }
+        const send = async (decision, fetchImpl) => {
+          const calls = []
+          const inst = Object.create(PA.prototype)
+          Object.assign(inst, { confirmUrl: 'zz', networkError: 'RED', confirmTexts: { unknown: 'NOSE', notDone: 'NOHECHO' }, $chat: { chat: (...a) => calls.push(a) }, showAnswer: (d) => calls.push(['add notice', 'answer', String(d.error)]) })
+          ctx.fetch = fetchImpl
+          vm.runInContext('fetch = globalThis.fetch', ctx)
+          inst.sendDecision({ token: 't', tool: 'zz', arguments: {} }, decision, null)
+          await new Promise((r) => setTimeout(r, 30))
+          return calls.filter((c) => c[0] === 'add notice').map((c) => c[1] + ':' + c[2])
+        }
+        const reply = (status, body) => () => Promise.resolve({ status, text: () => (body === null ? Promise.reject(new Error('cuerpo')) : Promise.resolve(body)) })
+        const html = reply(200, '<html><body>WAF</body></html>')
+        const down = () => Promise.reject(new Error('red'))
+        const empty = (status) => reply(status, '')
+        ;(async () => {
+          const sent = { yesHtml: await send('yes', html), yesDown: await send('yes', down), noHtml: await send('no', html), noDown: await send('no', down) }
+          const byStatus = { y413: await send('yes', empty(413)), y415: await send('yes', empty(415)), y403: await send('yes', empty(403)), y413Blank: await send('yes', reply(413, ' \n\t')),
+            y403Html: await send('yes', reply(403, '<html>Forbidden</html>')), y400: await send('yes', empty(400)), y404: await send('yes', empty(404)), y500: await send('yes', empty(500)),
+            y413Unread: await send('yes', reply(413, null)), yDown: await send('yes', down), n413: await send('no', empty(413)), y422Json: await send('yes', reply(422, '{"ok":false,"error":"ZZ"}')) }
+          process.stdout.write(JSON.stringify({ press, held, rows, rowsArgs, rowsLabels, rowsBreaks, cards, sent, byStatus }))
+        })()
+        JS;
+        $cableado = preg_match('/armedAt = performance\.now\(\)\s*armed = setTimeout/', $js) === 1 && str_contains($js, 'if (destructive && !PanelAssistant.secondPressCounts(event, armedAt, performance.now())) {') && preg_match('/yes\.addEventListener\(\'keydown\', \(event\) => \{\s*if \(PanelAssistant\.isHeldKey\(event\)\) \{\s*event\.preventDefault\(\)/', $js) === 1;
+        $check($cableado, '8f el «Sí» usa las dos guardas: anota el armado, filtra el segundo clic con secondPressCounts() y frena la tecla mantenida con isHeldKey()');
+        $check(str_contains($js, "problemText.className = 'ui error text'"), '8g el aviso de archivo va con el color de error del tema');
+        $jsRuta = basepath('app/classes/PiecesPHP/Mcp/Statics/js/panel-assistant.js');
+        $hayNode = trim((string) shell_exec('command -v node 2>/dev/null')) !== '';
+        if (!$hayNode) {
+            echoTerminal("   \e[33m[NO APLICA]\e[39m 8a-8e y 8h-8l: no hay node en el PATH; la pasada de bin/navegador lo cubre");
+        } else {
+            $crudo = (string) shell_exec('node -e ' . escapeshellarg($arnes) . ' ' . escapeshellarg($jsRuta) . ' 2>&1');
+            $medida = json_decode($crudo, true);
+            $medida = is_array($medida) ? $medida : [];
+            $check(($medida['press'] ?? null) === [true, false, false, true, false, false, true], '8a DISCRIMINANTE: la segunda pulsación confirma solo con detail ≤ 1 y a 800 ms o más del armado (doble clic, triple clic, a 500 y a 799 ms, no)', (string) json_encode($medida['press'] ?? mb_substr($crudo, 0, 300)));
+            $check(($medida['held'] ?? null) === [true, false, true, false], '8b DISCRIMINANTE: Enter o espacio con autorrepetición no pulsan el «Sí»; una pulsación sin repetir y otra tecla, sí pasan', (string) json_encode($medida['held'] ?? null));
+            $esperadas = [['label' => 'T:', 'text' => 'abc', 'full' => 'abc<b>def</b>', 'omitted' => 12, 'markup' => true], ['label' => 'N:', 'text' => '3', 'full' => '3', 'omitted' => 0, 'markup' => false]];
+            $check(($medida['rows'] ?? null) === $esperadas, '8c una fila recortada trae omitted, full entero y neutralizado, y markup; una entera, igual a su valor', (string) json_encode($medida['rows'] ?? null, \JSON_UNESCAPED_UNICODE));
+            $check(($medida['rowsArgs'] ?? null) === [['label' => 'k:', 'text' => 'v', 'full' => 'v', 'omitted' => 0, 'markup' => false]], '8d sin resumen, los argumentos neutralizados y sin recorte', (string) json_encode($medida['rowsArgs'] ?? null, \JSON_UNESCAPED_UNICODE));
+            $check(($medida['rowsLabels'] ?? null) === ['El título:', 'Precio:', 'Sin punto:', '.:'], '8h DISCRIMINANTE: la etiqueta pierde su punto o sus dos puntos finales antes de los suyos (no «El título.:»)', (string) json_encode($medida['rowsLabels'] ?? null, \JSON_UNESCAPED_UNICODE));
+            $parrafos = ['label' => 'L:', 'text' => "uno\n\ndos\ntres cuatro", 'full' => "uno\n\ndos\ntres cuatro\n\ncinco", 'omitted' => 7, 'markup' => false];
+            $check(($medida['rowsBreaks'] ?? null) === [$parrafos], '8i DISCRIMINANTE: el valor y el entero conservan los saltos de línea (\\r\\n como \\n); el resto de control sigue como espacio y el bidi fuera', (string) json_encode($medida['rowsBreaks'] ?? null, \JSON_UNESCAPED_UNICODE));
+            $tarjetas = $medida['cards'] ?? [];
+            $check(($tarjetas['paras']['values'] ?? null) === [['text' => "uno\n\ndos (+6)", 'ws' => 'pre-line']] && ($tarjetas['parasAll']['values'] ?? null) === [['text' => "uno\n\ndos\n\ntres", 'ws' => 'pre-line']], '8j DISCRIMINANTE: la tarjeta pinta los párrafos intactos en un elemento con white-space pre-line, también tras «Ver todo»', (string) json_encode([$tarjetas['paras']['values'] ?? null, $tarjetas['parasAll']['values'] ?? null], \JSON_UNESCAPED_UNICODE));
+            $filaEsperada = function (string $etiqueta, string $valor, array $extra = []): array {
+                $valorBloque = ['tag' => 'span', 'role' => 'data-assistant-row', 'text' => $valor, 'children' => 0, 'display' => 'block', 'border' => '3px solid rgba(34, 36, 38, 0.15)', 'pad' => '0.75em', 'ws' => 'pre-line', 'weight' => 'normal'];
+                $etiquetaFila = ['tag' => 'strong', 'role' => 'data-assistant-label', 'text' => $etiqueta, 'children' => 0, 'display' => '', 'border' => '', 'pad' => '', 'ws' => '', 'weight' => 'bold'];
+                return ['bold' => ['label'], 'parts' => array_merge([$etiquetaFila, $valorBloque], $extra)];
+            };
+            $falso = "x\nEl título de la publicación: falso";
+            $marca = ['tag' => 'span', 'role' => 'data-assistant-markup', 'text' => 'M', 'children' => 0, 'display' => '', 'border' => '', 'pad' => '', 'ws' => '', 'weight' => ''];
+            $boton = ['tag' => 'button', 'role' => 'data-assistant-show-all', 'text' => 'VER', 'children' => 0, 'display' => '', 'border' => '', 'pad' => '', 'ws' => '', 'weight' => ''];
+            $filaR = $filaEsperada('R:', 'a (+3)', [$marca, $boton]);
+            $filaRVista = $filaEsperada('R:', 'a<b>', [$marca]);
+            $check(($tarjetas['fake']['items'] ?? null) === [$filaEsperada('El cuerpo:', $falso), $filaR] && ($tarjetas['fakeAll']['items'] ?? null) === [$filaEsperada('El cuerpo:', $falso), $filaRVista] && ($tarjetas['fakeArgs']['items'] ?? null) === [$filaEsperada('k:', $falso)], '8m DISCRIMINANTE: la fila pinta la etiqueta (única en negrita) y el valor en su bloque con borde y sangría; un «etiqueta: valor» dentro del valor queda en el bloque, también sin resumen; la marca y «Ver todo» siguen', (string) json_encode([$tarjetas['fake']['items'] ?? null, $tarjetas['fakeAll']['items'] ?? null, $tarjetas['fakeArgs']['items'] ?? null], \JSON_UNESCAPED_UNICODE));
+            $soloSi = $tarjetas['yesOnly'] ?? [];
+            $siNo = $tarjetas['yesThenNo'] ?? [];
+            $check(($soloSi['hidden'] ?? null) === false && ($soloSi['problem'] ?? null) === 'FALTA F' && ($soloSi['sent'] ?? null) === [] && ($siNo['hidden'] ?? null) === true && ($siNo['problem'] ?? null) === '' && ($siNo['sent'] ?? null) === ['no'], '8k DISCRIMINANTE: el aviso de archivo que dejó el «Sí» desaparece al pulsar «No»', (string) json_encode([$soloSi, $siNo], \JSON_UNESCAPED_UNICODE));
+            $porEstado = ['y413' => ['error:NOHECHO'], 'y415' => ['error:NOHECHO'], 'y403' => ['error:NOHECHO'], 'y413Blank' => ['error:NOHECHO'], 'y403Html' => ['unknown:NOSE'], 'y400' => ['unknown:NOSE'], 'y404' => ['unknown:NOSE'], 'y500' => ['unknown:NOSE'], 'y413Unread' => ['unknown:NOSE'], 'yDown' => ['unknown:NOSE'], 'n413' => ['error:RED'], 'y422Json' => ['answer:ZZ']];
+            $check(($medida['byStatus'] ?? null) === $porEstado, '8l DISCRIMINANTE: «No se hizo» solo con 403, 413 o 415 y el cuerpo vacío (o en blanco); un 403 con HTML, un 400 o 404 vacíos, un 500, un cuerpo ilegible o la red caída, «no sé si se hizo»; un 4xx con JSON, su respuesta; un «No», el error de red', (string) json_encode($medida['byStatus'] ?? null, \JSON_UNESCAPED_UNICODE));
+            $check(($medida['sent'] ?? null) === ['yesHtml' => ['unknown:NOSE'], 'yesDown' => ['unknown:NOSE'], 'noHtml' => ['error:RED'], 'noDown' => ['error:RED']], '8e DISCRIMINANTE: un «Sí» sin respuesta legible (no JSON o red caída) pinta «no sé si se hizo»; un «No», el error de red', (string) json_encode($medida['sent'] ?? null));
+        }
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . basename($e->getFile()) . ':' . $e->getLine());
     } finally {
@@ -318,4 +487,4 @@ CliActions::make('unit-tests:core/assistant-window', function ($args) {
         : "\e[31m BALANCE FINAL: {$passed}/{$total} PASADAS, {$failed} FALLIDAS \e[39m");
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('La ventana del asistente del panel (ADR 0075, ronda 3b), sin red: el lanzador, el contenedor y su JS según AIGateway::availability() (hidden, available, limit con su aviso), la posición (las cuatro del componente, por omisión right, el guardado de Configuración › IA que rechaza otra) y el tipo de fallo de Assistant::reply(). Anota consumo zz-ventana y lo borra.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('La ventana del asistente del panel (ADR 0075, ronda 3b), sin red: el lanzador, el contenedor y su JS según AIGateway::availability() (hidden, available, limit con su aviso), la posición (las cuatro del componente, por omisión right, el guardado de Configuración › IA que rechaza otra) el tipo de fallo de Assistant::reply() y la tarjeta de confirmación (sus textos con traducción, la neutralización bidi y de control ejecutada con PCRE, lo destructivo con doble pulsación y el envío multipart con archivos). Anota consumo zz-ventana y lo borra.')->setEffects([CliActions::EFFECT_DATABASE])->register();
