@@ -85,13 +85,15 @@ final class McpToolRegistry
     }
 
     /**
-     * Las herramientas cuya ruta concede el rol: un módulo apagado no registra su ruta, y su herramienta no se ve.
+     * Las herramientas de ese público cuya ruta concede el rol: un módulo apagado no registra su ruta, y su herramienta
+     * no se ve.
      *
      * @param int $userType
+     * @param string $audience Uno de McpTool::AUDIENCES
      * @return array<string,McpTool>
      */
-    public static function visibleFor(int $userType): array
+    public static function visibleFor(int $userType, string $audience = McpTool::AUDIENCE_ASSISTANT): array
     {
-        return array_filter(self::$tools, fn(McpTool $tool): bool => Roles::hasPermissions($tool->permissionRoute(), $userType, true));
+        return array_filter(self::$tools, fn(McpTool $tool): bool => $tool->servesAudience($audience) && Roles::hasPermissions($tool->permissionRoute(), $userType, true));
     }
 }

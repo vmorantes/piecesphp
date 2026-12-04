@@ -49,6 +49,7 @@
       "nombre": "Desarrollar sobre PiecesPHP",
       "patrones": [
         "AGENTS.md",
+        ".agents/mcp_config.json",
         ".agents/context/README.md",
         ".agents/context/0[1-9]-*",
         ".agents/context/1[0-6]-*",
@@ -162,6 +163,7 @@
         ".agents/docs/adr/0094-*",
         ".agents/docs/adr/0095-*",
         ".agents/docs/adr/0096-*",
+        ".agents/docs/adr/0097-*",
         ".agents/scripts/vikunja.py",
         ".agents/docs/auditorias/*",
         ".agents/estado/AHORA.md",

@@ -11,7 +11,13 @@ función, clase y llamada del código** sin leerlo. Es PHP, sin dependencias, y 
 
 ## Conectarlo
 
-En la configuración de tu cliente MCP, como un servidor por proceso (la forma habitual; mira la de tu cliente):
+**Ya viene conectado en el proyecto**, para cualquier cliente: `.agents/mcp_config.json` declara el servidor
+`piecesphp` con `bin/mcp`, y `.mcp.json` y `.cursor/mcp.json` son enlaces a ese mismo archivo: cada cliente busca el
+suyo en uno de esos tres sitios. Se edita solo el de `.agents/`. Algún cliente pide aprobar el servidor la primera vez
+que abres una sesión en el proyecto.
+
+La orden es relativa (`bin/mcp`): funciona cuando el cliente arranca el servidor desde la raíz del proyecto. Si el tuyo
+lo arranca desde otra carpeta, o usas otro cliente, ponlo en tu configuración personal con la ruta absoluta:
 
 ```json
 {

@@ -97,4 +97,12 @@ return [
     "¿Seguro de eliminar el elemento?" => "Are you sure you want to delete this item?",
     "Falta un archivo obligatorio: %s." => "A required file is missing: %s.",
     "El autor elegido no es válido para esta publicación." => "The chosen author is not valid for this publication.",
+    "Buscar publicaciones" => "Search publications",
+    "Busca publicaciones por un texto de su título y devuelve, de la más nueva a la más vieja, su id, título, estado, fecha de publicación y la dirección para editarla en el panel (vacía si el usuario no puede editarla). Solo ve las publicaciones que el usuario que pregunta ve en su listado del panel, nunca las de otra organización ni las eliminadas. Para el detalle de una, usa publications_get con su id." => "Searches publications by a text in their title and returns, newest first, their id, title, status, publication date and the address to edit them in the panel (empty if the user cannot edit them). It only sees the publications the asking user sees in their panel list, never those of another organization nor deleted ones. For the details of one, use publications_get with its id.",
+    "El texto que se busca en el título." => "The text searched for in the title.",
+    "Cuántas como mucho; por omisión, 10." => "How many at most; 10 by default.",
+    "Ver una publicación" => "View a publication",
+    "Devuelve una publicación por su id: título, estado, fechas, autor, categoría, el contenido en texto plano (recortado a 2000 caracteres) y la dirección para editarla en el panel (vacía si el usuario no puede editarla). Solo la encuentra si el usuario que pregunta la ve en su listado del panel; si no, responde lo mismo que si no existiera." => "Returns a publication by its id: title, status, dates, author, category, the content as plain text (cut to 2000 characters) and the address to edit it in the panel (empty if the user cannot edit it). It only finds it if the asking user sees it in their panel list; otherwise it answers the same as if it did not exist.",
+    "El id de la publicación, el que devuelve publications_search." => "The publication id, the one publications_search returns.",
+    "No hay ninguna publicación con ese id entre las que puedes ver." => "There is no publication with that id among the ones you can see.",
 ];

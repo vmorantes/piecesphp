@@ -93,7 +93,7 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         Roles::setSilentMode($silencio);
     };
 
-    $prueba = ['zz_prueba_repetida', 'zz_prueba_solo_root', 'zz_prueba_lanza', 'zz_prueba_utf8'];
+    $prueba = ['zz_prueba_repetida', 'zz_prueba_solo_root', 'zz_prueba_lanza', 'zz_prueba_utf8', 'zz_prueba_antigua', 'zz_prueba_escribe', 'zz_prueba_borra', 'zz_prueba_escribe_root', 'zz_prueba_externa', 'zz_prueba_externa_escribe', 'zz_prueba_ambos', 'zz_prueba_escribe_lanza'];
     $secreto = 'zz-secreto-de-la-excepcion-' . bin2hex(random_bytes(3));
 
     try {
@@ -133,8 +133,14 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         } else {
             $definicion = array_values(array_filter($pedir($root, 'tools/list')['result']['tools'] ?? [], fn(array $t): bool => $t['name'] === 'panel_find'))[0] ?? [];
             $check(array_keys($definicion) === ['name', 'title', 'description', 'inputSchema', 'annotations'] && (!NotificationsRoutes::ENABLE || in_array('notifications_mine', $nombres($general), true)) && in_array('panel_find', $nombres($general), true), '2c las dos herramientas de fábrica, con name, title, description, inputSchema y annotations; el general las ve');
-            $sinSoloLectura = array_column(array_filter($pedir($root, 'tools/list')['result']['tools'] ?? [], fn(array $t): bool => ($t['annotations']['readOnlyHint'] ?? null) !== true), 'name');
-            $check($sinSoloLectura === [] && count($pedir($root, 'tools/list')['result']['tools'] ?? []) >= (NotificationsRoutes::ENABLE ? 3 : 2), 'D1 DISCRIMINANTE: cada herramienta de tools/list trae annotations.readOnlyHint === true', implode(', ', $sinSoloLectura));
+            //Las anotaciones dicen el efecto registrado: una de lectura, solo readOnlyHint true; una que escribe, false y destructiveHint.
+            $esperadas = fn(string $efecto): array => match ($efecto) {
+                McpTool::EFFECT_READ => ['readOnlyHint' => true],
+                McpTool::EFFECT_WRITE => ['readOnlyHint' => false, 'destructiveHint' => false],
+                default => ['readOnlyHint' => false, 'destructiveHint' => true],
+            };
+            $malAnotadas = array_column(array_filter($pedir($root, 'tools/list')['result']['tools'] ?? [], fn(array $t): bool => ($t['annotations'] ?? null) !== $esperadas(McpToolRegistry::get((string) $t['name'])?->effect() ?? 'zz')), 'name');
+            $check($malAnotadas === [] && count($pedir($root, 'tools/list')['result']['tools'] ?? []) >= (NotificationsRoutes::ENABLE ? 3 : 2) && ($esperadas(McpToolRegistry::get('panel_find')?->effect() ?? 'zz') === ['readOnlyHint' => true]), 'D1 DISCRIMINANTE: cada herramienta de tools/list trae las annotations de su efecto (panel_find, de lectura: solo readOnlyHint true)', implode(', ', $malAnotadas));
         }
         echoTerminal(' ');
 
@@ -335,6 +341,123 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
             $check(lang(McpProtocol::LANG_GROUP, 'Herramienta desconocida: ${name}.', 'en') === 'Unknown tool: ${name}.' && McpProtocol::text('Herramienta desconocida: ${name}.', ['${name}' => 'zz']) === 'Herramienta desconocida: zz.', 'G0 el diccionario inglés tiene «Herramienta desconocida» y text() pone el parámetro');
         }
         echoTerminal(' ');
+
+        //─── W · Efecto y público (ADR 0083) ───────────────────────────────────────────────────────
+        echoTerminal('[W] Efecto y público: lo que escribe espera la confirmación; lo de otro público no existe');
+        $corridas = [];
+        $contar = function (string $key) use (&$corridas): callable {
+            $corridas[$key] = 0;
+            return function () use (&$corridas, $key): array {
+                $corridas[$key]++;
+                return ['hecho' => $key];
+            };
+        };
+        $esquemaNombre = ['type' => 'object', 'properties' => ['nombre' => ['type' => 'string', 'maxLength' => 20]], 'required' => ['nombre'], 'additionalProperties' => false];
+        $con = fn(string $key, string $ruta, string $efecto, array $publicos, ?array $esquema = null): McpTool => new McpTool($key, 'Zz', 'Zz de prueba', $esquema ?? $esquemaNombre, $ruta, $contar($key), $efecto, array_values(array_filter($publicos, 'is_string')));
+        $definicionEnLista = fn(UserDataPackage $u, string $key): ?array => array_values(array_filter($pedir($u, 'tools/list')['result']['tools'] ?? [], fn(array $t): bool => $t['name'] === $key))[0] ?? null;
+        //Lo que responde tools/call a una que no existe: se llama, se quita y se vuelve a llamar.
+        $comoInexistente = function (UserDataPackage $u, string $key, array $argumentos) use ($llamar): bool {
+            $antes = $llamar($u, $key, $argumentos);
+            $herramientaQuitada = McpToolRegistry::get($key);
+            McpToolRegistry::remove($key);
+            $despues = $llamar($u, $key, $argumentos);
+            if ($herramientaQuitada !== null) {
+                McpToolRegistry::register($herramientaQuitada);
+            }
+            return $antes === $despues && ($antes['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS;
+        };
+
+        //(a) Una declarada como hasta ahora, sin los dos argumentos nuevos.
+        McpToolRegistry::register(new McpTool('zz_prueba_antigua', 'Zz', 'Zz de prueba', $esquemaVacio, 'admin', $contar('zz_prueba_antigua')));
+        $antigua = McpToolRegistry::get('zz_prueba_antigua');
+        $enLista = $definicionEnLista($root, 'zz_prueba_antigua');
+        $check($antigua !== null && $antigua->effect() === McpTool::EFFECT_READ && $antigua->audiences() === [McpTool::AUDIENCE_ASSISTANT] && !$antigua->writes() && $enLista === ['name' => 'zz_prueba_antigua', 'title' => 'Zz', 'description' => 'Zz de prueba', 'inputSchema' => $esquemaVacio, 'annotations' => ['readOnlyHint' => true]], 'Wa una herramienta declarada sin efecto ni público: read y asistente, y en tools/list idéntica a antes (solo readOnlyHint true, sin destructiveHint)', (string) json_encode($enLista));
+
+        //(b) Valores que no están en sus listas.
+        $malos = [
+            'efecto zz' => fn() => new McpTool('zz_mal', 'Zz', 'Zz', $esquemaVacio, 'admin', fn() => [], 'zz'),
+            'efecto READ' => fn() => new McpTool('zz_mal', 'Zz', 'Zz', $esquemaVacio, 'admin', fn() => [], 'READ'),
+            'efecto vacío' => fn() => new McpTool('zz_mal', 'Zz', 'Zz', $esquemaVacio, 'admin', fn() => [], ''),
+            'público zz' => fn() => new McpTool('zz_mal', 'Zz', 'Zz', $esquemaVacio, 'admin', fn() => [], McpTool::EFFECT_READ, ['zz']),
+            'público both' => fn() => new McpTool('zz_mal', 'Zz', 'Zz', $esquemaVacio, 'admin', fn() => [], McpTool::EFFECT_READ, ['both']),
+            'sin público' => fn() => new McpTool('zz_mal', 'Zz', 'Zz', $esquemaVacio, 'admin', fn() => [], McpTool::EFFECT_READ, []),
+            'uno bueno y uno desconocido' => fn() => new McpTool('zz_mal', 'Zz', 'Zz', $esquemaVacio, 'admin', fn() => [], McpTool::EFFECT_READ, [McpTool::AUDIENCE_ASSISTANT, 'zz']),
+        ];
+        $aceptadosMalos = array_keys(array_filter($malos, fn(callable $f): bool => !$lanza($f)));
+        $rechazadosBuenos = [];
+        foreach (McpTool::EFFECTS as $efecto) {
+            foreach (array_merge(array_map(fn(string $publico): array => [$publico], McpTool::AUDIENCES), [McpTool::AUDIENCES]) as $publicos) {
+                if ($lanza(fn() => new McpTool('zz_bien', 'Zz', 'Zz', $esquemaVacio, 'admin', fn() => [], $efecto, $publicos))) {
+                    $rechazadosBuenos[] = $efecto . '/' . implode('+', $publicos);
+                }
+            }
+        }
+        $check($aceptadosMalos === [] && $rechazadosBuenos === [], 'Wb un efecto o un público fuera de su lista, o una lista de públicos vacía, lanza InvalidArgumentException; cada efecto con cada público y con todos, no', 'aceptados: ' . implode(', ', $aceptadosMalos) . '; rechazados: ' . implode(', ', $rechazadosBuenos));
+
+        //(c) Las anotaciones de las que escriben.
+        McpToolRegistry::register($con('zz_prueba_escribe', 'admin', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT]));
+        McpToolRegistry::register($con('zz_prueba_borra', 'admin', McpTool::EFFECT_DESTRUCTIVE, [McpTool::AUDIENCE_ASSISTANT]));
+        $escribe = $definicionEnLista($root, 'zz_prueba_escribe');
+        $borra = $definicionEnLista($root, 'zz_prueba_borra');
+        $check(($escribe['annotations'] ?? null) === ['readOnlyHint' => false, 'destructiveHint' => false] && ($borra['annotations'] ?? null) === ['readOnlyHint' => false, 'destructiveHint' => true], 'Wc en tools/list, una write: readOnlyHint false y destructiveHint false; una destructive: destructiveHint true', (string) json_encode([$escribe['annotations'] ?? null, $borra['annotations'] ?? null]));
+        $herramientaBorra = McpToolRegistry::get('zz_prueba_borra');
+        $check($herramientaBorra !== null && $herramientaBorra->writes() && $herramientaBorra->isDestructive() && McpToolRegistry::get('zz_prueba_escribe')?->writes() === true && McpToolRegistry::get('zz_prueba_escribe')->isDestructive() === false, 'Wc2 writes() e isDestructive(): una destructive también escribe');
+
+        //(d) Otro público.
+        McpToolRegistry::register($con('zz_prueba_externa', 'admin', McpTool::EFFECT_READ, [McpTool::AUDIENCE_EXTERNAL], $esquemaVacio));
+        McpToolRegistry::register($con('zz_prueba_ambos', 'admin', McpTool::EFFECT_READ, [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL], $esquemaVacio));
+        $check($definicionEnLista($root, 'zz_prueba_externa') === null && $definicionEnLista($general, 'zz_prueba_externa') === null, 'Wd1 una herramienta external no sale en tools/list del panel');
+        $check($comoInexistente($root, 'zz_prueba_externa', []) && $corridas['zz_prueba_externa'] === 0, 'Wd2 DISCRIMINANTE: tools/call de una external responde EXACTAMENTE como una que no existe, y su función no corre', 'corridas: ' . $corridas['zz_prueba_externa']);
+        $ambos = $llamar($root, 'zz_prueba_ambos', []);
+        $check($definicionEnLista($root, 'zz_prueba_ambos') !== null && ($ambos['result']['isError'] ?? null) === false && $corridas['zz_prueba_ambos'] === 1, 'Wd3 una del asistente y de los externos sale en tools/list y se ejecuta por tools/call', 'corridas: ' . $corridas['zz_prueba_ambos']);
+
+        //(e) Lo que escribe no se ejecuta por tools/call.
+        $pide = $llamar($root, 'zz_prueba_escribe', ['nombre' => 'zz']);
+        $estructura = $pide['result']['structuredContent'] ?? null;
+        $check($corridas['zz_prueba_escribe'] === 0 && is_object($estructura) && ($estructura->{PanelServer::CONFIRMATION_REQUIRED} ?? null) === true && ($estructura->tool ?? null) === 'zz_prueba_escribe' && ($estructura->title ?? null) === 'Zz' && (array) ($estructura->arguments ?? []) === ['nombre' => 'zz'] && is_string($estructura->message ?? null) && ($pide['result']['isError'] ?? null) === true, 'We1 DISCRIMINANTE: una write por tools/call NO ejecuta su función y devuelve confirmationRequired true con tool, title y arguments', 'corridas: ' . $corridas['zz_prueba_escribe'] . '; ' . mb_substr((string) json_encode($pide), 0, 300));
+        $pideBorra = $llamar($root, 'zz_prueba_borra', ['nombre' => 'zz']);
+        $check($corridas['zz_prueba_borra'] === 0 && ($pideBorra['result']['structuredContent']->{PanelServer::CONFIRMATION_REQUIRED} ?? null) === true, 'We2 una destructive, igual: no corre y pide la confirmación', 'corridas: ' . $corridas['zz_prueba_borra']);
+        $faltaNombre = $llamar($root, 'zz_prueba_escribe', []);
+        $sobra = $llamar($root, 'zz_prueba_escribe', ['nombre' => 'zz', 'zz' => 1]);
+        $check(($faltaNombre['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && str_contains((string) ($faltaNombre['error']['message'] ?? ''), '«nombre»') && ($sobra['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && $corridas['zz_prueba_escribe'] === 0, 'We3 con argumentos malos, el error de siempre (-32602 que nombra el argumento) y la función no corre', (string) ($faltaNombre['error']['message'] ?? ''));
+        McpToolRegistry::register($con('zz_prueba_escribe_root', 'system-status-health', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT]));
+        $check($comoInexistente($general, 'zz_prueba_escribe_root', ['nombre' => 'zz']) && $corridas['zz_prueba_escribe_root'] === 0, 'We4 DISCRIMINANTE: una write sin permiso responde EXACTAMENTE como una que no existe');
+
+        //(f) executeConfirmed().
+        $hecho = PanelServer::executeConfirmed('zz_prueba_escribe', ['nombre' => 'zz'], $root);
+        $check(($hecho['ok'] ?? null) === true && ($hecho['result'] ?? null) === ['hecho' => 'zz_prueba_escribe'] && array_key_exists('error', $hecho) && $hecho['error'] === null && $corridas['zz_prueba_escribe'] === 1, 'Wf1 confirmada y con permiso: se ejecuta UNA vez, ok true con su result', 'corridas: ' . $corridas['zz_prueba_escribe'] . '; ' . (string) json_encode($hecho));
+        McpToolRegistry::register($con('zz_prueba_externa_escribe', 'admin', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_EXTERNAL]));
+        $rechazos = [
+            'sin permiso' => [PanelServer::executeConfirmed('zz_prueba_escribe_root', ['nombre' => 'zz'], $general), 'zz_prueba_escribe_root'],
+            'de otro público' => [PanelServer::executeConfirmed('zz_prueba_externa_escribe', ['nombre' => 'zz'], $root), 'zz_prueba_externa_escribe'],
+            'de lectura' => [PanelServer::executeConfirmed('zz_prueba_antigua', [], $root), 'zz_prueba_antigua'],
+            'inexistente' => [PanelServer::executeConfirmed('zz_no_existe_w', ['nombre' => 'zz'], $root), null],
+            'sin el argumento' => [PanelServer::executeConfirmed('zz_prueba_escribe', [], $root), 'zz_prueba_escribe'],
+            'con uno de más' => [PanelServer::executeConfirmed('zz_prueba_escribe', ['nombre' => 'zz', 'zz' => 1], $root), 'zz_prueba_escribe'],
+            'de tipo equivocado' => [PanelServer::executeConfirmed('zz_prueba_escribe', ['nombre' => 5], $root), 'zz_prueba_escribe'],
+        ];
+        $esperadasCorridas = ['zz_prueba_escribe_root' => 0, 'zz_prueba_externa_escribe' => 0, 'zz_prueba_antigua' => 0, 'zz_prueba_escribe' => 1];
+        $noRechazados = [];
+        foreach ($rechazos as $caso => [$respuesta, $key]) {
+            if (($respuesta['ok'] ?? null) !== false || !array_key_exists('result', $respuesta) || $respuesta['result'] !== null || !is_string($respuesta['error'] ?? null) || ($key !== null && $corridas[$key] !== $esperadasCorridas[$key])) {
+                $noRechazados[] = $caso;
+            }
+        }
+        $check($noRechazados === [], 'Wf2 DISCRIMINANTE: sin permiso, de otro público, de lectura, inexistente o con argumentos malos → ok false, un error y la función no corre', implode(', ', $noRechazados) . ' ' . (string) json_encode($corridas));
+        McpToolRegistry::register(new McpTool('zz_prueba_escribe_lanza', 'Zz', 'Zz de prueba', $esquemaVacio, 'admin', function () use ($secreto): array {
+            throw new \RuntimeException($secreto);
+        }, McpTool::EFFECT_WRITE));
+        $lanzada = PanelServer::executeConfirmed('zz_prueba_escribe_lanza', [], $root);
+        $check(($lanzada['ok'] ?? null) === false && array_key_exists('result', $lanzada) && $lanzada['result'] === null && ($lanzada['error'] ?? null) === __(McpLang::LANG_GROUP, 'La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.') && !str_contains((string) json_encode($lanzada), $secreto), 'Wf3 una función que lanza: ok false con el error genérico, sin el mensaje de la excepción', (string) json_encode($lanzada));
+
+        //(g) visibleFor() por público.
+        $externas = array_keys(McpToolRegistry::visibleFor(UsersModel::TYPE_USER_ROOT, McpTool::AUDIENCE_EXTERNAL));
+        $delAsistente = array_keys(McpToolRegistry::visibleFor(UsersModel::TYPE_USER_ROOT));
+        $externasGeneral = array_keys(McpToolRegistry::visibleFor(UsersModel::TYPE_USER_GENERAL, McpTool::AUDIENCE_EXTERNAL));
+        $check(in_array('zz_prueba_externa', $externas, true) && in_array('zz_prueba_ambos', $externas, true) && !in_array('zz_prueba_antigua', $externas, true) && !in_array('zz_prueba_escribe', $externas, true)
+            && in_array('zz_prueba_antigua', $delAsistente, true) && in_array('zz_prueba_ambos', $delAsistente, true) && !in_array('zz_prueba_externa', $delAsistente, true)
+            && in_array('zz_prueba_externa', $externasGeneral, true), 'Wg visibleFor() con external: las que tienen ese público (solas o con otro), no las solo del asistente; por omisión, al revés', implode(', ', $externas));
+        echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'la parte en proceso corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getLine());
     } finally {
@@ -513,4 +636,4 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('El servidor MCP del panel (ADR 0075): el registro de herramientas (key, esquema, remove/replace), tools/list y tools/call con los permisos de quien pregunta (sin permiso = no existe), los argumentos contra el esquema, el protocolo, una herramienta que lanza, panel_find contra Ctrl K, el manual en el buscador por permisos y panel_find por palabras y por palabras clave, y notifications_mine contra Notifications::page(); y la ruta por HTTP (sin sesión, 415, Origin ajeno 403, JSON roto, lote, notificación y tools/list). Crea y borra un usuario, sus sesiones y sus intentos de acceso.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('El servidor MCP del panel (ADR 0075): el registro de herramientas (key, esquema, remove/replace), tools/list y tools/call con los permisos de quien pregunta (sin permiso = no existe), los argumentos contra el esquema, el protocolo, una herramienta que lanza, el efecto y el público (ADR 0083: lo que escribe no corre por tools/call y solo executeConfirmed() lo ejecuta, con todo comprobado de nuevo; lo de otro público responde como lo que no existe; visibleFor() por público), panel_find contra Ctrl K, el manual en el buscador por permisos y panel_find por palabras y por palabras clave, y notifications_mine contra Notifications::page(); y la ruta por HTTP (sin sesión, 415, Origin ajeno 403, JSON roto, lote, notificación y tools/list). Crea y borra un usuario, sus sesiones y sus intentos de acceso.')->setEffects([CliActions::EFFECT_DATABASE])->register();

@@ -935,6 +935,10 @@ class APIController extends AdminPanelController
         if (!is_string($to) || !in_array($to, Config::get_allowed_langs(), true)) {
             return __(self::LANG_GROUP, 'El idioma de destino no está permitido.');
         }
+        //El idioma por omisión es el de origen: traducir a él guardaría la clave como traducción de sí misma.
+        if ($to === Config::get_default_lang()) {
+            return __(self::LANG_GROUP, 'El idioma de destino es el idioma por omisión del sitio: no se traduce.');
+        }
         if (!is_string($group) || preg_match(DynamicTranslationsHelper::GROUP_PATTERN, $group) !== 1) {
             return __(self::LANG_GROUP, 'El grupo de traducción no es válido.');
         }

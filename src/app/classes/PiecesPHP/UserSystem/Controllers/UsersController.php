@@ -2107,7 +2107,7 @@ class UsersController extends AdminPanelController
                 },
                 true,
                 function ($value) {
-                    return self::uppercaseInitials($value);
+                    return self::nameInitialsOrReject('firstname', $value);
                 }
             ),
             new Parameter(
@@ -2118,7 +2118,7 @@ class UsersController extends AdminPanelController
                 },
                 true,
                 function ($value) {
-                    return self::uppercaseInitials($value);
+                    return self::nameInitialsOrReject('secondname', $value);
                 }
             ),
             new Parameter(
@@ -2129,7 +2129,7 @@ class UsersController extends AdminPanelController
                 },
                 true,
                 function ($value) {
-                    return self::uppercaseInitials($value);
+                    return self::nameInitialsOrReject('first_lastname', $value);
                 }
             ),
             new Parameter(
@@ -2140,7 +2140,7 @@ class UsersController extends AdminPanelController
                 },
                 true,
                 function ($value) {
-                    return self::uppercaseInitials($value);
+                    return self::nameInitialsOrReject('second_lastname', $value);
                 }
             ),
             new Parameter(
@@ -2319,6 +2319,14 @@ class UsersController extends AdminPanelController
                     $password_ok = is_string($currentPassword) && password_verify($currentPassword, $userMapper->password);
                 }
 
+                //Sobre lo ya normalizado y con las mismas reglas que la asignación de abajo: solo cambia el mensaje, no lo
+                //que se guarda. El estado y la organización no cuentan: en el perfil no se asignan.
+                $nothing_to_save = $isProfile && !$change_password && !$identity_changed
+                    && ($firstname === null || $firstname === (string) $userMapper->firstname)
+                    && ($secondname === null || $secondname === (string) $userMapper->secondname)
+                    && ($first_lastname === null || $first_lastname === (string) $userMapper->firstLastname)
+                    && ($second_lastname === null || $second_lastname === (string) $userMapper->secondLastname);
+
                 if (!$username_duplicate && !$email_duplicate && $password_match && $password_ok) {
 
                     $userMapper->username = $username;
@@ -2366,7 +2374,7 @@ class UsersController extends AdminPanelController
                         $result->setValue('reload', true);
 
                         $result
-                            ->setMessage($message_edit);
+                            ->setMessage($nothing_to_save ? __(self::LANG_GROUP, 'No hay cambios que guardar.') : $message_edit);
                         //La operación se creó con este nombre en el constructor: si faltara, es un fallo de verdad.
                         ($result->operation($operation_name) ?? throw new \LogicException('La operación del resultado no existe.'))->setSuccess(true);
 
@@ -2381,8 +2389,14 @@ class UsersController extends AdminPanelController
 
                     if (!$password_ok) {
 
+                        //Vacía no es «errónea»: el usuario no sabía que hacía falta escribirla.
+                        $currentPasswordEmpty = $currentPassword === null || $currentPassword === '';
                         $result
-                            ->setMessage($message_password_wrong);
+                            ->setMessage(match (true) {
+                                $currentPasswordEmpty && $identity_changed => __(self::LANG_GROUP, 'Para cambiar tu usuario o tu correo, escribe tu contraseña actual.'),
+                                $currentPasswordEmpty && $change_password => __(self::LANG_GROUP, 'Escribe tu contraseña actual.'),
+                                default => $message_password_wrong,
+                            });
 
                     } elseif (!$password_match) {
 
@@ -2664,6 +2678,24 @@ class UsersController extends AdminPanelController
     public static function passwordTooLong(mixed $password): bool
     {
         return is_string($password) && strlen($password) > self::PASSWORD_MAX_BYTES;
+    }
+
+    /**
+     * El parse de los cuatro nombres en edit(). `Parameter::isValid()` da por válido un array cuando el valor por omisión es
+     * null (`[] == null`): sin esta comprobación, uppercaseInitials() recibía el array y lanzaba un TypeError (500).
+     *
+     * @param string $name
+     * @param mixed $value
+     * @return string
+     * @throws InvalidParameterValueException
+     */
+    private static function nameInitialsOrReject(string $name, mixed $value): string
+    {
+        if (!is_string($value)) {
+            //El mismo texto que Parameter::onError(), para que la respuesta sea la de siempre.
+            throw new InvalidParameterValueException("El parámetro {$name} ha recibido un tipo no permitido (" . gettype($value) . ')');
+        }
+        return self::uppercaseInitials($value);
     }
 
     /**

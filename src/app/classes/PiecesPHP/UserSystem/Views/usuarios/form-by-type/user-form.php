@@ -110,7 +110,7 @@ $textField = function (string $inputName, string $property, string $label, bool 
                     'id' => $idOf('current-password'),
                     'inputName' => 'current-password',
                     'label' => __($langGroup, 'current-password'),
-                    'fieldExtra' => '<div class="description">' . __($langGroup, 'Para cambiar tu usuario, tu correo o tu contraseña, escribe tu contraseña actual.') . '</div>',
+                    'fieldExtra' => '<div class="description">' . escape_html(__($langGroup, 'Para cambiar tu usuario, tu correo o tu contraseña, escribe tu contraseña actual.')) . '</div>',
                 ]);
             ?>
         </div>

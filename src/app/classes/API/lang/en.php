@@ -23,6 +23,7 @@ return [
     "Debe instalar ffmpeg y ffprobe (o configurar las rutas correctamente)" => "You must install ffmpeg and ffprobe (or set their paths correctly)",
     "El grupo de traducción no es válido." => "The translation group is not valid.",
     "El idioma de destino no está permitido." => "The target language is not allowed.",
+    "El idioma de destino es el idioma por omisión del sitio: no se traduce." => "The target language is the site's default language: it is not translated.",
     "Esta acción solo admite POST." => "This action only accepts POST.",
     "Las claves deben ser una lista no vacía y dentro del tope." => "The keys must be a non-empty list within the limit.",
     "No hay claves pendientes de traducción." => "There are no keys pending translation.",

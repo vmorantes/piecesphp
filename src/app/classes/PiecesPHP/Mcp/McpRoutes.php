@@ -6,6 +6,8 @@
 
 namespace PiecesPHP\Mcp;
 
+use EventsLog\LogsRoutes;
+use EventsLog\Mappers\LogsMapper;
 use PiecesPHP\AdminPanel\PanelSearchSource;
 use PiecesPHP\AI\AICapability;
 use PiecesPHP\AI\AICapabilityRegistry;
@@ -51,6 +53,7 @@ class McpRoutes
             McpLang::injectLang();
             $groupAdministration = McpController::routes($groupAdministration);
             self::staticResolver($groupAdministration);
+            self::registerLogMessages();
             if (McpToolRegistry::get(self::TOOL_PANEL_FIND) === null) {
                 McpToolRegistry::register(self::panelFindTool());
             }
@@ -61,6 +64,30 @@ class McpRoutes
             }
         }
         return $groupAdministration;
+    }
+
+    /**
+     * Declara en el registro de eventos los tipos de las acciones confirmadas del asistente (Assistant::LOG_*). Con el
+     * módulo de eventos apagado no declara nada; uno ya declarado no se vuelve a declarar (registerMessage() lanzaría).
+     *
+     * @return void
+     */
+    public static function registerLogMessages(): void
+    {
+        if (!LogsRoutes::enabled()) {
+            return;
+        }
+        $messages = [
+            Assistant::LOG_WRITE_DONE => 'El asistente del panel ejecutó «%tool%», confirmado por %username%. Argumentos: %arguments%',
+            Assistant::LOG_WRITE_FAILED => 'El asistente del panel no pudo ejecutar «%tool%», confirmado por %username%. Argumentos: %arguments%',
+            Assistant::LOG_CONFIRMATION_REJECTED => 'El asistente del panel rechazó sin ejecutar una confirmación de %username% para «%tool%». Argumentos: %arguments%',
+            Assistant::LOG_WRITE_DECLINED => '%username% no confirmó «%tool%» en el asistente del panel. Argumentos: %arguments%',
+        ];
+        foreach ($messages as $code => $text) {
+            if (!array_key_exists($code, LogsMapper::messages())) {
+                LogsMapper::registerMessage($code, $text);
+            }
+        }
     }
 
     /**

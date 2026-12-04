@@ -6,6 +6,8 @@
 
 namespace PiecesPHP\Mcp;
 
+use EventsLog\LogsRoutes;
+use EventsLog\Mappers\LogsMapper;
 use PiecesPHP\AI\AIGateway;
 use PiecesPHP\AI\AIUnavailableException;
 use PiecesPHP\AI\Providers\AIChatProvider;
@@ -15,6 +17,7 @@ use PiecesPHP\Core\Mcp\McpProtocol;
 use PiecesPHP\Core\Mcp\McpTool;
 use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\Core\Mcp\PanelServer;
+use PiecesPHP\Core\SessionDataHandler;
 use PiecesPHP\UserSystem\UserDataPackage;
 
 /**
@@ -23,6 +26,9 @@ use PiecesPHP\UserSystem\UserDataPackage;
  *
  * Cada herramienta que el modelo pide se ejecuta por PanelServer::handle(), con la misma comprobación de permiso y de
  * argumentos que el servidor MCP del panel. No guarda la conversación: el historial lo trae el cliente en cada pregunta.
+ *
+ * Una herramienta que escribe no se ejecuta al pedirla (ADR 0083 §3): la pregunta termina con una acción pendiente y su
+ * testigo, y solo confirmPending() la ejecuta cuando la persona dice que sí. El testigo nunca va al modelo.
  *
  * @package     PiecesPHP\Mcp
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -72,6 +78,34 @@ final class Assistant
     const FORGET_AFTER_MINUTES_MAX = 1440;
 
     /**
+     * La acción pendiente de confirmar: segundos que vale su testigo, cuántas guarda la sesión como mucho (al pasar se
+     * descarta la más vieja) y el contexto de SessionDataHandler donde viven, por el sha256 del testigo.
+     */
+    const PENDING_TTL_SECONDS = 300;
+    const MAX_PENDING = 10;
+    const PENDING_SESSION_CONTEXT = 'mcp-assistant-pending';
+
+    /**
+     * Las respuestas de confirmPending().
+     */
+    const DECISION_YES = 'yes';
+    const DECISION_NO = 'no';
+
+    /**
+     * Los tipos del registro de eventos (EventsLog) de una acción confirmada; los declara McpRoutes::registerLogMessages().
+     */
+    const LOG_WRITE_DONE = 'MCP_ASSISTANT_WRITE_DONE';
+    const LOG_WRITE_FAILED = 'MCP_ASSISTANT_WRITE_FAILED';
+    const LOG_CONFIRMATION_REJECTED = 'MCP_ASSISTANT_CONFIRMATION_REJECTED';
+    const LOG_WRITE_DECLINED = 'MCP_ASSISTANT_WRITE_DECLINED';
+
+    /**
+     * Los caracteres que se guardan en el registro de cada valor de un argumento, y de todos juntos.
+     */
+    const LOG_ARGUMENT_VALUE_CHARS = 200;
+    const LOG_ARGUMENTS_TOTAL_CHARS = 2000;
+
+    /**
      * SOLO PARA PRUEBAS: sustituye al adaptador del proveedor.
      *
      * @var \Closure():object|null
@@ -97,10 +131,13 @@ final class Assistant
      * La respuesta a una pregunta. El historial es una lista de {role: user|assistant, content: string}; un turno del
      * asistente solo cuenta si trae la signature que devolvió el servidor (ver cleanHistory()); lo demás se descarta.
      *
+     * Si el modelo pide una herramienta que escribe, la pregunta termina ahí: pending trae la acción y su testigo, que
+     * solo confirmPending() acepta. Si en la misma vuelta pidió más de una, solo la primera queda pendiente.
+     *
      * @param UserDataPackage $user El usuario de la sesión
      * @param string $question
      * @param array<mixed> $history
-     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,error:?string,kind:?string}
+     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,pending:array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}|null,error:?string,kind:?string}
      */
     public static function reply(UserDataPackage $user, string $question, array $history = []): array
     {
@@ -148,6 +185,7 @@ final class Assistant
         $recordId = $adapter instanceof AIChatProvider ? $adapter->recordId() : null;
         $toolsUsed = [];
         $links = [];
+        $pending = null;
         $requestID = 0;
         $resultChars = 0;
         $start = self::now();
@@ -189,6 +227,11 @@ final class Assistant
                 ];
                 foreach ($turn['toolCalls'] as $position => $call) {
                     $toolsUsed[] = $call['name'];
+                    //Con una acción ya pendiente no se ejecuta nada más: la pregunta termina en cuanto acabe la vuelta.
+                    if ($pending !== null) {
+                        $messages[] = ['role' => 'tool', 'tool_call_id' => $call['id'], 'content' => McpProtocol::text('Una acción cada vez: la anterior espera la confirmación de la persona.')];
+                        continue;
+                    }
                     if ($position >= self::MAX_TOOL_CALLS_PER_ROUND) {
                         $messages[] = ['role' => 'tool', 'tool_call_id' => $call['id'], 'content' => McpProtocol::text('Demasiadas herramientas en una vuelta: pide como mucho ${n}.', ['${n}' => self::MAX_TOOL_CALLS_PER_ROUND])];
                         continue;
@@ -196,12 +239,15 @@ final class Assistant
                     if ($resultChars >= self::MAX_TOOL_RESULTS_TOTAL_CHARS) {
                         return $unfinished();
                     }
-                    $content = self::runTool($user, $call, ++$requestID, $links);
+                    $content = self::runTool($user, $call, ++$requestID, $links, $pending);
                     if (mb_strlen($content) > self::MAX_TOOL_RESULT_CHARS) {
                         $content = mb_substr($content, 0, self::MAX_TOOL_RESULT_CHARS) . ' […' . McpProtocol::text('recortado') . ']';
                     }
                     $resultChars += mb_strlen($content);
                     $messages[] = ['role' => 'tool', 'tool_call_id' => $call['id'], 'content' => $content];
+                }
+                if ($pending !== null) {
+                    return self::success(McpProtocol::text('Para hacerlo necesito que lo confirmes.'), $links, $toolsUsed, $pending);
                 }
                 if ($resultChars >= self::MAX_TOOL_RESULTS_TOTAL_CHARS) {
                     return $unfinished();
@@ -314,6 +360,225 @@ final class Assistant
     }
 
     /**
+     * La respuesta de la persona a una acción pendiente. Primero, si la función no se ofrece al usuario (la cuota agotada
+     * no cuenta: lo confirmado ya se pidió), el testigo se consume y se responde «no disponible» sin anotar nada: apagar
+     * el asistente anula lo pendiente. Si no, el testigo se consume ANTES de mirar nada más: pase lo que pase, no vuelve a
+     * valer. Se rechaza sin ejecutar si no existe, caducó, es de otro usuario o la herramienta o los argumentos no son los
+     * que se pidieron; el rechazo no dice cuál de esas falló. Con DECISION_YES la ejecuta PanelServer::executeConfirmed(),
+     * que vuelve a comprobar el permiso. Queda en el registro de eventos todo menos un testigo que no corresponde a ninguna
+     * acción pendiente: anotarlo dejaría que cualquiera con sesión llenara el registro y empujara fuera su historial. El
+     * rechazo de una que existía anota lo GUARDADO (la herramienta y el hash de los argumentos), nunca lo que manda el
+     * cliente: si no, cualquiera escribiría en el registro lo que quisiera con un testigo ajeno o caducado.
+     *
+     * @param UserDataPackage $user El usuario de la sesión
+     * @param string $token
+     * @param string $decision DECISION_YES o DECISION_NO
+     * @param string $tool
+     * @param array<mixed> $arguments
+     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,error:?string,kind:?string}
+     */
+    public static function confirmPending(UserDataPackage $user, string $token, string $decision, string $tool, array $arguments): array
+    {
+        try {
+            $hidden = AIGateway::availability(self::CAPABILITY, $user)['state'] === AIGateway::AVAILABILITY_HIDDEN;
+        } catch (\Throwable $e) {
+            log_exception($e);
+            $hidden = true;
+        }
+        if ($hidden) {
+            //RETORNO-IGNORADO: solo se anula la pendiente; con el asistente oculto da igual si existía.
+            self::consumePending($token);
+            return self::confirmFailure(McpProtocol::text('El asistente no está disponible ahora.'), self::KIND_UNAVAILABLE);
+        }
+        $entry = self::consumePending($token);
+        if ($entry === null) {
+            return self::confirmFailure(McpProtocol::text('Esta confirmación ya no vale. Vuelve a pedirlo.'), self::KIND_ERROR);
+        }
+        $valid = $entry['userId'] === (int) $user->id
+            && self::now() < $entry['expiresAt']
+            && hash_equals($entry['tool'], $tool)
+            && hash_equals($entry['argumentsHash'], self::argumentsHash($arguments))
+            && in_array($decision, [self::DECISION_YES, self::DECISION_NO], true);
+        if (!$valid) {
+            self::log(self::LOG_CONFIRMATION_REJECTED, $user, $entry['tool'], [], 'hash ' . $entry['argumentsHash']);
+            return self::confirmFailure(McpProtocol::text('Esta confirmación ya no vale. Vuelve a pedirlo.'), self::KIND_ERROR);
+        }
+        if ($decision === self::DECISION_NO) {
+            self::log(self::LOG_WRITE_DECLINED, $user, $tool, $arguments);
+            return self::confirmSuccess(McpProtocol::text('De acuerdo: no lo hago.'), []);
+        }
+        try {
+            $execution = PanelServer::executeConfirmed($tool, $arguments, $user);
+        } catch (\Throwable $e) {
+            log_exception($e);
+            $execution = ['ok' => false, 'result' => null, 'error' => McpProtocol::text('La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.')];
+        }
+        if (!$execution['ok']) {
+            self::log(self::LOG_WRITE_FAILED, $user, $tool, $arguments);
+            //«Herramienta desconocida» cubre también sin permiso y de otro público: a la ventana, el rechazo genérico.
+            $unknown = McpProtocol::text('Herramienta desconocida: ${name}.', ['${name}' => $tool]);
+            $error = (string) $execution['error'];
+            return self::confirmFailure($error === '' || $error === $unknown ? McpProtocol::text('Esta confirmación ya no vale. Vuelve a pedirlo.') : $error, self::KIND_ERROR);
+        }
+        self::log(self::LOG_WRITE_DONE, $user, $tool, $arguments);
+        $result = is_array($execution['result']) ? $execution['result'] : [];
+        $answer = is_string($result['message'] ?? null) && trim($result['message']) !== '' ? $result['message'] : McpProtocol::text('Hecho.');
+        $links = [];
+        $link = $result['link'] ?? null;
+        //Solo un enlace del propio sitio: la ventana lo pinta como botón.
+        if (is_array($link) && is_string($link['title'] ?? null) && is_string($link['url'] ?? null) && str_starts_with($link['url'], baseurl())) {
+            $links[] = ['title' => $link['title'], 'url' => $link['url']];
+        }
+        return self::confirmSuccess($answer, $links);
+    }
+
+    /**
+     * El hash de unos argumentos: sha256 de su JSON canónico (claves de los objetos ordenadas, en todos los niveles).
+     *
+     * @param array<mixed> $arguments
+     * @return string
+     */
+    public static function argumentsHash(array $arguments): string
+    {
+        return hash('sha256', (string) json_encode(self::canonical($arguments), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE));
+    }
+
+    /**
+     * @param array<mixed> $value
+     * @return array<mixed>
+     */
+    private static function canonical(array $value): array
+    {
+        if (!array_is_list($value)) {
+            ksort($value, \SORT_STRING);
+        }
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $value[$key] = self::canonical($item);
+            }
+        }
+        return $value;
+    }
+
+    /**
+     * Crea la acción pendiente y guarda su testigo, por su sha256: el testigo en claro solo lo tiene la persona.
+     *
+     * @param UserDataPackage $user
+     * @param string $tool
+     * @param string $title
+     * @param array<mixed> $arguments
+     * @return array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}
+     */
+    private static function createPending(UserDataPackage $user, string $tool, string $title, array $arguments): array
+    {
+        $token = bin2hex(random_bytes(32));
+        $now = self::now();
+        $expiresAt = $now + self::PENDING_TTL_SECONDS;
+        $store = self::pendingStore();
+        $entries = [];
+        foreach ($store->getAllData() as $key => $entry) {
+            //Lo caducado no se guarda: no podría confirmarse.
+            if (is_string($key) && is_array($entry) && is_float($entry['expiresAt'] ?? null) && $entry['expiresAt'] > $now) {
+                $entries[$key] = $entry;
+            } else {
+                $store->removeData((string) $key);
+            }
+        }
+        uasort($entries, fn(array $a, array $b): int => ($a['createdAt'] ?? 0.0) <=> ($b['createdAt'] ?? 0.0));
+        while (count($entries) >= self::MAX_PENDING) {
+            $oldest = (string) array_key_first($entries);
+            unset($entries[$oldest]);
+            $store->removeData($oldest);
+        }
+        $store->addData(hash('sha256', $token), [
+            'userId' => (int) $user->id,
+            'tool' => $tool,
+            'argumentsHash' => self::argumentsHash($arguments),
+            'createdAt' => (float) $now,
+            'expiresAt' => (float) $expiresAt,
+        ]);
+        return ['token' => $token, 'tool' => $tool, 'title' => $title, 'arguments' => $arguments, 'expiresAt' => (int) floor($expiresAt)];
+    }
+
+    /**
+     * Saca del almacén la acción de un testigo y la borra: un testigo vale una sola vez, valga o no.
+     *
+     * @param string $token
+     * @return array{userId:int,tool:string,argumentsHash:string,expiresAt:float}|null
+     */
+    private static function consumePending(string $token): ?array
+    {
+        if (preg_match('/^[0-9a-f]{64}$/', $token) !== 1) {
+            return null;
+        }
+        $key = hash('sha256', $token);
+        $store = self::pendingStore();
+        $entry = $store->getData($key);
+        $store->removeData($key);
+        if (!is_array($entry) || !is_int($entry['userId'] ?? null) || !is_string($entry['tool'] ?? null) || !is_string($entry['argumentsHash'] ?? null) || !is_float($entry['expiresAt'] ?? null)) {
+            return null;
+        }
+        return ['userId' => $entry['userId'], 'tool' => $entry['tool'], 'argumentsHash' => $entry['argumentsHash'], 'expiresAt' => $entry['expiresAt']];
+    }
+
+    /**
+     * @return SessionDataHandler
+     */
+    private static function pendingStore(): SessionDataHandler
+    {
+        return new SessionDataHandler(self::PENDING_SESSION_CONTEXT);
+    }
+
+    /**
+     * Anota en el registro de eventos una acción confirmada, fallida, rechazada o declinada: quién, qué herramienta y sus
+     * argumentos sin secretos. Nunca el testigo. Con el módulo de eventos apagado, o sin el tipo declarado, no anota.
+     *
+     * @param string $type Un LOG_*
+     * @param UserDataPackage $user
+     * @param string $tool
+     * @param array<mixed> $arguments
+     * @param string|null $argumentsText Si se da, va en %arguments% en lugar de $arguments
+     * @return void
+     */
+    private static function log(string $type, UserDataPackage $user, string $tool, array $arguments, ?string $argumentsText = null): void
+    {
+        if (!LogsRoutes::enabled() || !array_key_exists($type, LogsMapper::messages())) {
+            return;
+        }
+        $json = (string) json_encode(self::loggableArguments($arguments), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE);
+        LogsMapper::addLogSafe($type, [
+            '%username%' => (string) $user->username,
+            '%tool%' => mb_substr($tool, 0, 100),
+            '%arguments%' => mb_substr($argumentsText ?? $json, 0, self::LOG_ARGUMENTS_TOTAL_CHARS),
+        ]);
+    }
+
+    /**
+     * Los argumentos tal como se pueden guardar: sin las claves que parecen secretas, en todos los niveles, y cada valor
+     * recortado a LOG_ARGUMENT_VALUE_CHARS.
+     *
+     * @param array<mixed> $arguments
+     * @return array<mixed>
+     */
+    public static function loggableArguments(array $arguments): array
+    {
+        $clean = [];
+        foreach ($arguments as $key => $value) {
+            if (is_string($key) && preg_match('/pass|token|secret|key|credential|auth|clave|contrase/i', $key) === 1) {
+                continue;
+            }
+            if (is_array($value)) {
+                $clean[$key] = self::loggableArguments($value);
+            } elseif (is_string($value)) {
+                $clean[$key] = mb_substr($value, 0, self::LOG_ARGUMENT_VALUE_CHARS);
+            } else {
+                $clean[$key] = is_scalar($value) || $value === null ? $value : '';
+            }
+        }
+        return $clean;
+    }
+
+    /**
      * SOLO PARA PRUEBAS: la fábrica del adaptador (callable(): AIChatProvider u otro objeto con chatWithTools); null la quita.
      *
      * @internal
@@ -352,9 +617,11 @@ final class Assistant
      * @param array{id:string,name:string,arguments:string} $call
      * @param int $requestID
      * @param array<string,array{title:string,url:string}> $links Las de panel_find, por url
+     * @param array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}|null $pending La acción que
+     * queda pendiente, si la herramienta escribe
      * @return string
      */
-    private static function runTool(UserDataPackage $user, array $call, int $requestID, array &$links): string
+    private static function runTool(UserDataPackage $user, array $call, int $requestID, array &$links, ?array &$pending): string
     {
         $arguments = json_decode($call['arguments'], true);
         if (json_last_error() !== \JSON_ERROR_NONE || !is_array($arguments) || ($arguments !== [] && array_is_list($arguments))) {
@@ -365,6 +632,14 @@ final class Assistant
             return (string) ($answer['error']['message'] ?? McpProtocol::text('Petición JSON-RPC 2.0 no válida.'));
         }
         $result = $answer['result'];
+        //PanelServer no ejecuta lo que escribe: lo marca, y aquí nace la acción pendiente. Al modelo solo le llega el aviso.
+        //Solo si la herramienta pedida escribe: el resultado de una de lectura con esa misma forma no crea nada.
+        $calledTool = McpToolRegistry::get($call['name']);
+        $data = $calledTool !== null && $calledTool->writes() && ($result['isError'] ?? false) === true && is_object($result['structuredContent'] ?? null) ? json_decode((string) ($result['content'][0]['text'] ?? ''), true) : null;
+        if (is_array($data) && ($data[PanelServer::CONFIRMATION_REQUIRED] ?? null) === true && ($data['tool'] ?? null) === $call['name'] && is_array($data['arguments'] ?? null)) {
+            $pending = self::createPending($user, $data['tool'], is_string($data['title'] ?? null) ? $data['title'] : $data['tool'], $data['arguments']);
+            return (string) ($data['message'] ?? '');
+        }
         if ($call['name'] === McpRoutes::TOOL_PANEL_FIND && ($result['isError'] ?? true) === false) {
             $data = json_decode((string) ($result['content'][0]['text'] ?? ''), true);
             foreach (is_array($data['results'] ?? null) ? $data['results'] : [] as $entry) {
@@ -432,20 +707,41 @@ final class Assistant
      * @param string $answer
      * @param array<string,array{title:string,url:string}> $links
      * @param list<string> $toolsUsed
-     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,error:?string,kind:?string}
+     * @param array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}|null $pending
+     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,pending:array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}|null,error:?string,kind:?string}
      */
-    private static function success(string $answer, array $links, array $toolsUsed): array
+    private static function success(string $answer, array $links, array $toolsUsed, ?array $pending = null): array
     {
-        return ['ok' => true, 'answer' => $answer, 'signature' => self::sign($answer), 'links' => array_values($links), 'toolsUsed' => $toolsUsed, 'error' => null, 'kind' => null];
+        return ['ok' => true, 'answer' => $answer, 'signature' => self::sign($answer), 'links' => array_values($links), 'toolsUsed' => $toolsUsed, 'pending' => $pending, 'error' => null, 'kind' => null];
+    }
+
+    /**
+     * @param string $answer
+     * @param list<array{title:string,url:string}> $links
+     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,error:?string,kind:?string}
+     */
+    private static function confirmSuccess(string $answer, array $links): array
+    {
+        return ['ok' => true, 'answer' => $answer, 'signature' => self::sign($answer), 'links' => $links, 'error' => null, 'kind' => null];
     }
 
     /**
      * @param string $error
      * @param string $kind KIND_UNAVAILABLE o KIND_ERROR
-     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,error:?string,kind:?string}
+     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,error:?string,kind:?string}
+     */
+    private static function confirmFailure(string $error, string $kind): array
+    {
+        return ['ok' => false, 'answer' => '', 'signature' => null, 'links' => [], 'error' => $error, 'kind' => $kind];
+    }
+
+    /**
+     * @param string $error
+     * @param string $kind KIND_UNAVAILABLE o KIND_ERROR
+     * @return array{ok:bool,answer:string,signature:?string,links:list<array{title:string,url:string}>,toolsUsed:list<string>,pending:array{token:string,tool:string,title:string,arguments:array<mixed>,expiresAt:int}|null,error:?string,kind:?string}
      */
     private static function failure(string $error, string $kind): array
     {
-        return ['ok' => false, 'answer' => '', 'signature' => null, 'links' => [], 'toolsUsed' => [], 'error' => $error, 'kind' => $kind];
+        return ['ok' => false, 'answer' => '', 'signature' => null, 'links' => [], 'toolsUsed' => [], 'pending' => null, 'error' => $error, 'kind' => $kind];
     }
 }

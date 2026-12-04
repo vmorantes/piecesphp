@@ -7,9 +7,11 @@ porque exige el permiso de una ruta, el mismo que ya decide si ve una pantalla. 
 
 !!! warning "Provisional"
 
-    Hoy existen el registro, el servidor, dos herramientas de lectura y el asistente por dentro (abajo, «El
-    asistente»), apagado por omisión, y su ventana en el panel (abajo, «La ventana»). Las herramientas
-    son de **solo lectura**: las que escriban llegarán más adelante, con una marca explícita.
+    Hoy existen el registro, el servidor, cuatro herramientas de lectura (dos del panel y dos de Publicaciones), el
+    asistente por dentro (abajo, «El asistente»), apagado por omisión, y su ventana en el panel (abajo, «La ventana»).
+    Una herramienta ya puede declarar que **escribe**: el asistente no la ejecuta sin el «sí» de la persona (abajo,
+    «Las que escriben»). Ninguna herramienta del framework escribe todavía: la primera llegará como una puerta a la
+    acción que ya existe (el mismo «Guardar» del panel), no como una función propia.
 
 ## Cómo funciona
 
@@ -23,9 +25,13 @@ porque exige el permiso de una ruta, el mismo que ya decide si ve una pantalla. 
 - **Si tu función lanza una excepción**, la respuesta es un error genérico (`isError: true`) y la excepción va al
   registro de errores como cualquier otra: nunca llega al asistente.
 - **Solo acepta** `Content-Type: application/json`, peticiones del mismo origen y mensajes de hasta 64 KiB (más, `413`).
-- **Cada herramienta se anuncia de solo lectura** (`annotations.readOnlyHint: true` en `tools/list`). En esta versión no
-  hay herramientas que escriban: **tu función no puede cambiar nada** (ni marcar como leído, ni guardar), porque el
-  asistente decide a qué llamar guiado por texto que puede salir de la base.
+- **Cada herramienta anuncia su efecto** en `tools/list`: `annotations.readOnlyHint` es `true` en las de lectura y
+  `false` en las que escriben, y las destructivas llevan además `destructiveHint: true`. **Una herramienta de lectura no
+  puede cambiar nada** (ni marcar como leído, ni guardar): el asistente decide a qué llamar guiado por texto que puede
+  salir de la base.
+- **Cada herramienta dice para quién es**: hoy, el asistente del panel (`McpTool::AUDIENCE_ASSISTANT`, por omisión) o
+  los programas de fuera (`AUDIENCE_EXTERNAL`, para cuando exista su servidor). El panel lista y ejecuta solo las
+  suyas.
 
 ## Registrar una herramienta
 
@@ -68,11 +74,31 @@ Las piezas de `new McpTool(...)`, en orden:
 | esquema | Los argumentos, en el subconjunto de JSON Schema de abajo |
 | ruta de permiso | El nombre de una ruta registrada. La herramienta la ve quien tiene ese permiso, ni más ni menos. **Solo se comprueba el rol**: lo que el controlador de esa ruta compruebe además (una pestaña solo para root, la organización del usuario…) tu función tiene que comprobarlo también |
 | función | `fn(UserDataPackage $user, array $arguments): array`. Filtra SIEMPRE por `$user`, nunca por un identificador que llegue en los argumentos |
+| efecto (opcional) | `McpTool::EFFECT_READ` (por omisión), `EFFECT_WRITE` o `EFFECT_DESTRUCTIVE` (borra o sustituye) |
+| públicos (opcional) | Una lista: `[McpTool::AUDIENCE_ASSISTANT]` por omisión; `AUDIENCE_EXTERNAL` para los programas de fuera. Vacía o con un valor desconocido, se rechaza al construir |
 
 **El esquema admite**, en la raíz, `type: object`, `properties`, `required`, `additionalProperties` y `description`; y en
 cada propiedad, `type` (`string`, `integer` o `boolean`), `enum`, `minimum`, `maximum`, `minLength`, `maxLength`,
 `description` y `default`. Un esquema con algo más se rechaza al registrar, con el motivo. **`default` solo informa al
 modelo**: el servidor no rellena nada, así que tu función pone el valor por omisión (`$arguments['limit'] ?? 10`).
+
+**Un ejemplo real, para copiar**: `src/app/classes/Publications/Mcp/PublicationsTools.php`. `publications_search` y
+`publications_get` devuelven solo lo que el listado de Publicaciones le enseñaría a ese usuario, porque usan el mismo
+criterio que el listado (`PublicationsController::listWhereString()` y `listHavingItems()`), no una copia. Si tu módulo
+ya tiene un listado, haz lo mismo: saca su criterio a un método y que lo usen los dos.
+
+## Las que escriben
+
+Una herramienta con efecto `write` o `destructive` **no se ejecuta cuando el modelo la pide**:
+
+1. El asistente responde con una **acción pendiente**: la herramienta, su título y sus argumentos legibles, más un
+   testigo de **un solo uso**, atado al usuario, a la herramienta y a esos argumentos, que caduca a los 5 minutos.
+2. La ventana enseña la tarjeta «Esto va a hacer: …» con **Sí, hazlo** y **No**. Todo se pinta como texto.
+3. Con «sí», `POST admin/assistant/confirm/` (ruta `mcp-assistant-confirm`, la misma defensa de origen) comprueba el
+   testigo, vuelve a comprobar el permiso y entonces ejecuta. Con un testigo reusado, caducado, de otro usuario o con
+   otros argumentos, rechaza sin ejecutar. Por `tools/call` directo, una herramienta que escribe tampoco se ejecuta.
+4. Toda ejecución (y todo rechazo de una acción pendiente que existía) queda en el registro de eventos del panel, con
+   quién, qué herramienta y sus argumentos, sin contraseñas.
 
 Un clon quita o sustituye una herramienta como las tarjetas: `McpToolRegistry::remove('notifications_mine')` o
 `McpToolRegistry::replace(new McpTool('notifications_mine', …))`, desde su configuración.

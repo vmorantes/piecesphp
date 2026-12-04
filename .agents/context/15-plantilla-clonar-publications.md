@@ -26,6 +26,7 @@ Antes de tocar nada, decide qué conservas. De ello dependen los barridos del pa
 | :-- | :-- | :-- |
 | Categorías | Sub-entidad con CRUD propio | `PublicationsCategoryController`, `PublicationCategoryMapper`, `Views/categories/`, `Statics/js/categories/` |
 | Adjuntos | Relación 1-N de archivos | `AttachmentPublicationMapper`, `Util/AttachmentPackage.php` |
+| Criterio del listado | Qué publicaciones ve cada usuario: `listWhereString()` (no eliminadas) y `listHavingItems(UserDataPackage)` (organización y autoría), extraídos de `dataTables()` en JRL (`d8a2e429c`); los usa también el MCP | `PublicationsController`, `Mcp/PublicationsTools.php` (pasará a `PublicationsMcp.php`, ADR 0097) |
 | Zona pública | Listado y detalle públicos | `PublicationsPublicController`, `Views/publications/public/`, `Statics/js/publications/public/`, `lang/lang-public/` |
 | Aprobaciones | Flujo de `SystemApprovals` | Referencias en `PublicationsController` y `PublicationMapper` |
 | Caché | `CacheControllersManager` | `PublicationsController` (hoy `ENABLE_CACHE = false`) |
