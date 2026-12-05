@@ -618,4 +618,13 @@ return [
     'El logo del cargador, bajo la animación.' => 'The loader logo, below the animation.',
     'La de escritorio y la de móvil a la vez.' => 'The desktop and the mobile one at once.',
     'Las imágenes de marca ya no se eliminan: cámbiala por otra o apágala con su interruptor en «Qué enseña el cargador».' => 'Brand images can no longer be deleted: replace it with another one or turn it off with its switch in “What the loader shows”.',
+    'Intensidad de razonamiento' => 'Reasoning effort',
+    'La de fábrica del modelo' => 'The model default',
+    'Mínima' => 'Minimal',
+    'Baja' => 'Low',
+    'Media' => 'Medium',
+    'Alta' => 'High',
+    'Solo se manda si el modelo la admite. Las opciones son las del tipo del proveedor elegido.' => 'It is only sent if the model supports it. The options are those of the chosen provider type.',
+    'Guarda el proveedor para pedir sus modelos con la clave del archivo.' => 'Save the provider to request its models with the key from the file.',
+    'Escribe la clave para pedir sus modelos.' => 'Write the key to request its models.',
 ];

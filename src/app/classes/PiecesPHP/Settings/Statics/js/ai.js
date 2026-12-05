@@ -28,10 +28,18 @@ window.addEventListener('load', () => {
 		onSetFormData: (formData) => {
 			return onSetFormData(formData)
 		},
+		onSuccess: (formProcess, formData, response) => {
+			applyNewProviderIds(response)
+		},
+		onError: (formProcess, formData, response) => {
+			applyNewProviderIds(response)
+		},
 	})
 
 	form.find('.ui.checkbox').checkbox()
-	form.find('select.ui.dropdown').not('[data-ai-model-select]').dropdown()
+	//«Ninguno» y «La de fábrica» (valor vacío) se pueden volver a elegir: con placeholder 'auto' salían del menú.
+	form.find('select.ui.dropdown').not('[data-ai-model-select], [data-ai-capability-provider], [data-ai-reasoning-effort]').dropdown()
+	form.find('select[data-ai-capability-provider], select[data-ai-reasoning-effort]').dropdown({ placeholder: false })
 
 	//Las pestañas (General, Proveedores, Funciones, Registro): la activa vive en la URL (#general… #registro), y la
 	//cuota de tokens, que es otro formulario, solo se ve con General.
@@ -108,8 +116,11 @@ window.addEventListener('load', () => {
 		select.append($('<option></option>').val(OTHER).text(otherText))
 		select.val(current !== '' ? current : (names[0] || OTHER))
 		select.attr('data-ai-model-provider', providerID)
+		other.prop('hidden', select.val() !== OTHER)
+		//Ya montado, el componente rehace su menú solo al ver cambiar las opciones. Desmontarlo y volver a montarlo le
+		//añadía un segundo menú, que no se cerraba ni al elegir un modelo ni al pulsar fuera.
 		if (select.parent().hasClass('dropdown')) {
-			select.dropdown('destroy')
+			return
 		}
 		select.dropdown({
 			fullTextSearch: true,
@@ -122,11 +133,105 @@ window.addEventListener('load', () => {
 	}
 	form.find('select[data-ai-model-select]').each(function () {
 		const select = $(this)
+		select.attr('data-ai-saved-provider', String(select.attr('data-ai-model-provider') || ''))
 		fillModels(select, String(select.attr('data-ai-model-provider') || ''), String(select.attr('data-current') || ''))
 	})
+	//Solo si cambió de verdad: rehacer sus opciones (refreshCapabilityProviders) también dispara «change».
+	form.find('select[data-ai-capability-provider]').each(function () {
+		$(this).attr('data-ai-last-provider', String($(this).val() || ''))
+	})
 	form.on('change', 'select[data-ai-capability-provider]', function () {
-		const select = $(this).closest('[data-ai-capability]').find('select[data-ai-model-select]')
-		fillModels(select, String($(this).val() || ''), '')
+		const providerID = String($(this).val() || '')
+		if (providerID === String($(this).attr('data-ai-last-provider') || '')) {
+			return
+		}
+		$(this).attr('data-ai-last-provider', providerID)
+		const section = $(this).closest('[data-ai-capability]')
+		const model = section.find('select[data-ai-model-select]')
+		//De vuelta al proveedor guardado, su modelo guardado; si no, el primero de la lista del nuevo.
+		fillModels(model, providerID, providerID === String(model.attr('data-ai-saved-provider') || '') ? String(model.attr('data-current') || '') : '')
+		refreshEfforts(section)
+	})
+
+	//«Funciones» sale de las filas de «Proveedores» tal como están en la página: sobrenombre y tipo editados, filas quitadas.
+	//Una fila nueva entra al guardarla, con el id que le da el servidor.
+	const parseData = (element, name) => {
+		try {
+			return JSON.parse(String(element.attr(name) || '{}')) || {}
+		} catch (error) {
+			return {}
+		}
+	}
+	const typeInfo = parseData(providers, 'data-ai-types')
+	const effortLabels = parseData(providers, 'data-ai-effort-labels')
+	const fitsNeeds = (type, needs) => {
+		const capabilities = Array.isArray((typeInfo[type] || {}).capabilities) ? typeInfo[type].capabilities : []
+		return needs === 'speech' ? capabilities.includes('speech') : capabilities.includes('chat') && (needs !== 'tools' || capabilities.includes('tools'))
+	}
+	const savedProviderRows = () => form.find('[data-ai-provider]').toArray().map((element) => {
+		const row = $(element)
+		return { id: String(row.attr('data-ai-provider-id') || ''), alias: String(row.find('input[name$="[alias]"]').val() || '').trim(), type: String(row.find('select[data-ai-provider-type]').val() || '') }
+	}).filter((provider) => provider.id !== '')
+	//Las opciones nuevas solo si cambian: el componente rehace su menú solo al verlas cambiar (nunca se vuelve a montar).
+	const setOptions = (select, choices, value) => {
+		const before = JSON.stringify(select.find('option').toArray().map((option) => [option.value, option.textContent]))
+		if (before === JSON.stringify(choices)) {
+			return
+		}
+		select.empty()
+		choices.forEach(([optionValue, text]) => select.append($('<option></option>').val(optionValue).text(text)))
+		select.val(value)
+	}
+	const refreshEfforts = function (section) {
+		const effortSelect = section.find('select[data-ai-reasoning-effort]')
+		const providerID = String(section.find('select[data-ai-capability-provider]').val() || '')
+		const provider = savedProviderRows().find((candidate) => candidate.id === providerID)
+		if (effortSelect.length === 0 || (providerID !== '' && provider === undefined)) {
+			return
+		}
+		const efforts = provider !== undefined && Array.isArray((typeInfo[provider.type] || {}).efforts) ? typeInfo[provider.type].efforts : []
+		const values = [''].concat(efforts)
+		const current = String(effortSelect.val() || '')
+		setOptions(effortSelect, values.map((effort) => [effort, String(effortLabels[effort] || effort)]), values.includes(current) ? current : '')
+	}
+	//La que una función ya usa se queda en ella aunque se quite o deje de servirle: al guardar, el servidor dice por qué no.
+	const refreshCapabilityProviders = function () {
+		const saved = savedProviderRows()
+		form.find('select[data-ai-capability-provider]').each(function () {
+			const select = $(this)
+			const current = String(select.val() || '')
+			const needs = String(select.attr('data-ai-needs') || 'chat')
+			const choices = [['', select.find('option').filter((index, option) => option.value === '').text()]]
+			saved.filter((provider) => provider.id === current || fitsNeeds(provider.type, needs)).forEach((provider) => {
+				choices.push([provider.id, `${provider.alias} (${String((typeInfo[provider.type] || {}).name || provider.type)})`])
+			})
+			if (current !== '' && !choices.some(([id]) => id === current)) {
+				choices.push([current, select.find('option').filter((index, option) => option.value === current).text()])
+			}
+			setOptions(select, choices, current)
+			refreshEfforts(select.closest('[data-ai-capability]'))
+		})
+	}
+	//Tras guardar, las filas nuevas toman su id: así salen en «Funciones» y el guardado siguiente no las da por nuevas.
+	const applyNewProviderIds = function (response) {
+		const ids = response && response.values && typeof response.values.aiNewProviderIds === 'object' && response.values.aiNewProviderIds !== null ? response.values.aiNewProviderIds : {}
+		Object.entries(ids).forEach(([index, id]) => {
+			const idInput = form.find('[data-ai-provider] input[type="hidden"]').filter((position, input) => input.name.endsWith(`[providers][${index}][id]`))
+			const row = idInput.closest('[data-ai-provider]')
+			if (row.length === 0 || typeof id !== 'string' || id === '') {
+				return
+			}
+			const testSelect = row.find('select[data-ai-provider-test-model]')
+			modelLists[id] = Object.assign({}, modelLists[unsavedListID(row)] || {})
+			idInput.val(id)
+			row.attr('data-ai-provider-id', id)
+			testSelect.attr('data-ai-model-provider', id)
+			lastRequested.delete(row.get(0))
+		})
+		refreshCapabilityProviders()
+	}
+	form.on('input change', '[data-ai-provider] input[name$="[alias]"], [data-ai-provider] select[data-ai-provider-type]', function () {
+		refreshCapabilityProviders()
 	})
 
 	//«Añadir precio» (ADR 0077 §8): una fila más con el modelo de la lista cerrada del registro, o «Otro…».
@@ -183,9 +288,7 @@ window.addEventListener('load', () => {
 		list.append(row)
 		form.find('[data-ai-providers-empty]').remove()
 		row.find('select.ui.dropdown').not('[data-ai-model-select]').dropdown()
-		row.find('select[data-ai-model-select]').each(function () {
-			fillModels($(this), '', '')
-		})
+		showTypeModels(row)
 		row.find('.ui.checkbox').checkbox()
 		row.find('select[data-ai-period]').each(function () {
 			showLength(this)
@@ -194,6 +297,7 @@ window.addEventListener('load', () => {
 	})
 	form.on('click', '[data-ai-provider-remove]', function () {
 		$(this).closest('[data-ai-provider]').remove()
+		refreshCapabilityProviders()
 	})
 
 	//«Probar»: una llamada mínima con los campos de la fila (o su id, si está guardada); no guarda nada.
@@ -242,6 +346,10 @@ window.addEventListener('load', () => {
 		const button = $(this)
 		const row = button.closest('[data-ai-provider]')
 		const providerID = String(row.attr('data-ai-provider-id') || '')
+		if (providerID === '') {
+			loadUnsavedModels(row)
+			return
+		}
 		const source = row.find('[data-ai-models-source]')
 		const data = new FormData()
 		data.set('id', providerID)
@@ -280,6 +388,107 @@ window.addEventListener('load', () => {
 				button.removeClass('loading disabled')
 			})
 	})
+
+	//Un proveedor sin guardar: los modelos de respaldo de su tipo y, con la clave escrita, los del proveedor (POST, sin
+	//guardar nada). La clave no se guarda en ningún atributo: lo pedido por última vez vive en memoria.
+	const unsavedListID = (row) => 'new:' + String(row.find('select[data-ai-provider-test-model]').attr('id') || '')
+	const lastRequested = new WeakMap()
+	const showTypeModels = function (row) {
+		const select = row.find('select[data-ai-provider-test-model]')
+		let byType = {}
+		try {
+			byType = JSON.parse(String(select.attr('data-ai-type-models') || '{}')) || {}
+		} catch (error) {
+			byType = {}
+		}
+		const fallback = byType[String(row.find('select[data-ai-provider-type]').val() || '')] || {}
+		const listID = unsavedListID(row)
+		modelLists[listID] = { chat: Array.isArray(fallback.chat) ? fallback.chat : [], speech: Array.isArray(fallback.speech) ? fallback.speech : [] }
+		row.find('[data-ai-models-source]').text(typeof fallback.text === 'string' ? fallback.text : '').removeClass('red').addClass('muted')
+		lastRequested.delete(row.get(0))
+		fillModels(select, listID, '')
+	}
+	const loadUnsavedModels = function (row, onlyIfChanged = false) {
+		const field = (name) => String(row.find(`[name$="[${name}]"]`).val() || '')
+		const data = new FormData()
+		data.set('id', '')
+		for (const name of ['type', 'baseUrl', 'keyHeader', 'keySource', 'key']) {
+			data.set(name, field(name))
+		}
+		const signature = JSON.stringify([...data.values()])
+		if (onlyIfChanged && (field('key').trim() === '' || lastRequested.get(row.get(0)) === signature)) {
+			return
+		}
+		lastRequested.set(row.get(0), signature)
+		const source = row.find('[data-ai-models-source]')
+		const button = row.find('[data-ai-provider-models-refresh]').addClass('loading disabled')
+		const isLatest = () => lastRequested.get(row.get(0)) === signature
+		const showFailure = (message) => {
+			//El tema solo colorea un span.ui.*.text: en el <p> de la fuente, la clase red no pinta nada.
+			source.empty().append($('<span class="ui red text"></span>').text(message)).removeClass('red muted')
+		}
+		postRequest(modelsURL, data)
+			.done(function (response) {
+				if (!isLatest()) {
+					return
+				}
+				const message = typeof response.message === 'string' ? response.message : ''
+				if (response.ok === true && Array.isArray(response.models)) {
+					const listID = unsavedListID(row)
+					const select = row.find('select[data-ai-provider-test-model]')
+					const current = String(select.val() || '')
+					modelLists[listID] = { chat: response.models, speech: response.models }
+					fillModels(select, listID, response.models.includes(current) ? current : '')
+					source.text(message).removeClass('red').addClass('muted')
+				} else {
+					showFailure(message)
+				}
+			})
+			.fail(function (jqXHR) {
+				if (isLatest()) {
+					const response = jqXHR.responseJSON || {}
+					showFailure(typeof response.message === 'string' ? response.message : '')
+				}
+			})
+			.always(function () {
+				button.removeClass('loading disabled')
+			})
+	}
+	if (modelsURL !== '') {
+		const unsavedRow = (element) => {
+			const row = $(element).closest('[data-ai-provider]')
+			return String(row.attr('data-ai-provider-id') || '') === '' ? row : null
+		}
+		let typing = null
+		form.on('input', '[data-ai-provider] input[name$="[key]"]', function () {
+			const row = unsavedRow(this)
+			clearTimeout(typing)
+			if (row !== null) {
+				typing = setTimeout(() => loadUnsavedModels(row, true), 800)
+			}
+		})
+		form.on('change', '[data-ai-provider] input[name$="[key]"], [data-ai-provider] input[name$="[baseUrl]"], [data-ai-provider] input[name$="[keyHeader]"], [data-ai-provider] select[data-ai-key-source]', function () {
+			const row = unsavedRow(this)
+			if (row !== null) {
+				clearTimeout(typing)
+				loadUnsavedModels(row, true)
+			}
+		})
+		form.on('change', '[data-ai-provider] select[data-ai-provider-type]', function () {
+			const row = unsavedRow(this)
+			if (row !== null) {
+				showTypeModels(row)
+				loadUnsavedModels(row, true)
+			}
+		})
+	} else {
+		form.on('change', '[data-ai-provider] select[data-ai-provider-type]', function () {
+			const row = $(this).closest('[data-ai-provider]')
+			if (String(row.attr('data-ai-provider-id') || '') === '') {
+				showTypeModels(row)
+			}
+		})
+	}
 
 	//«Reiniciar el contador»: el periodo empieza ahora; lo gastado se conserva en su fila.
 	form.find('[data-ai-usage-reset]').on('click', function () {

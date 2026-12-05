@@ -38,8 +38,11 @@ final class AIProviderCatalog
      * «Personalizado», '/models' por convención: si falla, queda «Otro…»). fallbackModels: la lista de respaldo por capacidad
      * (como mucho 8, sin los marcados en desuso), medida en su documentación en fallbackMeasured; OpenRouter no publica una
      * lista recomendada, así que va vacía.
+     * reasoningEffort: el campo, sus valores de menor a mayor y los modelos EXACTOS que lo admiten (otro modelo da 400); lowest, el
+     * que manda el asistente sin opción elegida (sin él, nada: lo de antes de que el tipo lo declarara). noTemperature: esos mismos
+     * modelos no aceptan otra temperatura que la de fábrica, y el adaptador nunca se la manda.
      *
-     * @var array<string,array{name:string,baseUrl:?string,keyHeader:?string,maxTokensField:string,translation:array{temperature:?float,responseFormat:?string},reasoningEffort?:array{field:string,lowest:string,models:list<string>},reportsCost?:bool,capabilities:list<string>,chatClass:class-string<AIChatProvider>,docs:list<string>,measured:string,modelsPath:?string,fallbackModels:array{chat:list<string>,speech:list<string>},fallbackMeasured:string}>
+     * @var array<string,array{name:string,baseUrl:?string,keyHeader:?string,maxTokensField:string,translation:array{temperature:?float,responseFormat:?string},reasoningEffort?:array{field:string,values:list<string>,lowest?:string,models:list<string>,noTemperature?:bool},reportsCost?:bool,capabilities:list<string>,chatClass:class-string<AIChatProvider>,docs:list<string>,measured:string,modelsPath:?string,fallbackModels:array{chat:list<string>,speech:list<string>},fallbackMeasured:string}>
      */
     const TYPES = [
         'openai' => [
@@ -48,6 +51,8 @@ final class AIProviderCatalog
             'keyHeader' => null,
             'maxTokensField' => 'max_completion_tokens',
             'translation' => ['temperature' => null, 'responseFormat' => null],
+            //Solo la familia gpt-5 de agosto de 2025 (minimal a high); gpt-5-chat-latest no razona y las gpt-5.x no están medidas.
+            'reasoningEffort' => ['field' => 'reasoning_effort', 'values' => ['minimal', 'low', 'medium', 'high'], 'models' => ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-5-2025-08-07', 'gpt-5-mini-2025-08-07', 'gpt-5-nano-2025-08-07'], 'noTemperature' => true],
             'capabilities' => [self::CAPABILITY_CHAT, self::CAPABILITY_TOOLS, self::CAPABILITY_SPEECH],
             'chatClass' => OpenAICompatibleChatProvider::class,
             'docs' => ['https://raw.githubusercontent.com/openai/openai-openapi/master/openapi.yaml', 'https://developers.openai.com/api/docs/models'],
@@ -77,7 +82,7 @@ final class AIProviderCatalog
             'maxTokensField' => 'max_completion_tokens',
             'translation' => ['temperature' => null, 'responseFormat' => 'json_object'],
             //Solo los gpt-oss (low, medium o high; medium por omisión): otro valor u otro modelo da 400.
-            'reasoningEffort' => ['field' => 'reasoning_effort', 'lowest' => 'low', 'models' => ['openai/gpt-oss-20b', 'openai/gpt-oss-120b']],
+            'reasoningEffort' => ['field' => 'reasoning_effort', 'values' => ['low', 'medium', 'high'], 'lowest' => 'low', 'models' => ['openai/gpt-oss-20b', 'openai/gpt-oss-120b']],
             'capabilities' => [self::CAPABILITY_CHAT, self::CAPABILITY_TOOLS, self::CAPABILITY_SPEECH],
             'chatClass' => OpenAICompatibleChatProvider::class,
             'docs' => ['https://console.groq.com/docs/openai', 'https://console.groq.com/docs/tool-use', 'https://console.groq.com/docs/api-reference', 'https://console.groq.com/docs/models', 'https://console.groq.com/docs/speech-to-text', 'https://console.groq.com/docs/reasoning'],
@@ -218,11 +223,64 @@ final class AIProviderCatalog
 
     /**
      * @param string $type
-     * @return array{name:string,baseUrl:?string,keyHeader:?string,maxTokensField:string,translation:array{temperature:?float,responseFormat:?string},reasoningEffort?:array{field:string,lowest:string,models:list<string>},reportsCost?:bool,capabilities:list<string>,chatClass:class-string<AIChatProvider>,docs:list<string>,measured:string,modelsPath:?string,fallbackModels:array{chat:list<string>,speech:list<string>},fallbackMeasured:string}|null
+     * @return array{name:string,baseUrl:?string,keyHeader:?string,maxTokensField:string,translation:array{temperature:?float,responseFormat:?string},reasoningEffort?:array{field:string,values:list<string>,lowest?:string,models:list<string>,noTemperature?:bool},reportsCost?:bool,capabilities:list<string>,chatClass:class-string<AIChatProvider>,docs:list<string>,measured:string,modelsPath:?string,fallbackModels:array{chat:list<string>,speech:list<string>},fallbackMeasured:string}|null
      */
     public static function get(string $type): ?array
     {
         return self::TYPES[$type] ?? null;
+    }
+
+    /**
+     * Los valores de la intensidad de razonamiento que declara el tipo, de menor a mayor; [] si no la declara.
+     *
+     * @param string $type
+     * @return list<string>
+     */
+    public static function reasoningEfforts(string $type): array
+    {
+        return self::get($type)['reasoningEffort']['values'] ?? [];
+    }
+
+    /**
+     * Si el modelo razona: está en la lista exacta de reasoningEffort de su tipo.
+     *
+     * @param string $type
+     * @param string $model
+     * @return bool
+     */
+    public static function isReasoningModel(string $type, string $model): bool
+    {
+        return in_array($model, self::get($type)['reasoningEffort']['models'] ?? [], true);
+    }
+
+    /**
+     * Si el modelo acepta una temperatura: no la acepta un modelo que razona de un tipo con noTemperature.
+     *
+     * @param string $type
+     * @param string $model
+     * @return bool
+     */
+    public static function acceptsTemperature(string $type, string $model): bool
+    {
+        return !(self::isReasoningModel($type, $model) && (self::get($type)['reasoningEffort']['noTemperature'] ?? false) === true);
+    }
+
+    /**
+     * El parámetro de la intensidad de razonamiento para ese tipo, ese modelo y ese valor; [] si el tipo no lo declara, el
+     * modelo no está en su lista exacta o el valor no es uno de los suyos. Va en $extraParameters de chatWithTools().
+     *
+     * @param string $type
+     * @param string $model
+     * @param string $value
+     * @return array<string,string>
+     */
+    public static function reasoningEffortParameter(string $type, string $model, string $value): array
+    {
+        $effort = self::get($type)['reasoningEffort'] ?? null;
+        if ($effort === null || !in_array($model, $effort['models'], true) || !in_array($value, $effort['values'], true)) {
+            return [];
+        }
+        return [$effort['field'] => $value];
     }
 
     /**

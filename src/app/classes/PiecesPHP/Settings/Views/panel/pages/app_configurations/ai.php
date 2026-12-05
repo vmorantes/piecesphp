@@ -99,8 +99,14 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
                 ? strReplaceTemplate($providerListTemplate, ['%fecha%' => SettingsController::aiPeriodStartText((string) $list['fetchedAt'])])
                 : strReplaceTemplate($fallbackListTemplate, ['%fecha%' => SettingsController::aiPeriodStartText($list['fallbackMeasured'] . ' 00:00:00')]);
             $modelsURL = SettingsController::allowedRoute('integrations-ai-provider-models') ? (string) SettingsController::routeName('integrations-ai-provider-models') : '';
+            //Por tipo, lo que ai.js necesita para rehacer las opciones de «Funciones» sin recargar: nombre, capacidades e intensidades.
+            $effortLabels = ['' => __(SettingsController::LANG_GROUP, 'La de fábrica del modelo'), 'minimal' => __(SettingsController::LANG_GROUP, 'Mínima'), 'low' => __(SettingsController::LANG_GROUP, 'Baja'), 'medium' => __(SettingsController::LANG_GROUP, 'Media'), 'high' => __(SettingsController::LANG_GROUP, 'Alta')];
+            $typesForScript = [];
+            foreach ($typeOptions as $typeKey => $typeName) {
+                $typesForScript[$typeKey] = ['name' => $typeName, 'capabilities' => AIProviderCatalog::get($typeKey)['capabilities'] ?? [], 'efforts' => AIProviderCatalog::reasoningEfforts($typeKey)];
+            }
         ?>
-        <section aria-labelledby="ai-provider-title" data-ai-providers data-test-url="<?= escape_html(SettingsController::allowedRoute('integrations-ai-provider-test') ? (string) SettingsController::routeName('integrations-ai-provider-test') : ''); ?>" data-models-url="<?= escape_html($modelsURL); ?>" data-ai-models="<?= escape_html((string) json_encode($modelLists, \JSON_UNESCAPED_UNICODE)); ?>" data-other-text="<?= escape_html(__($langGroup, 'Otro…')); ?>" data-provider-list-template="<?= escape_html($providerListTemplate); ?>">
+        <section aria-labelledby="ai-provider-title" data-ai-providers data-test-url="<?= escape_html(SettingsController::allowedRoute('integrations-ai-provider-test') ? (string) SettingsController::routeName('integrations-ai-provider-test') : ''); ?>" data-models-url="<?= escape_html($modelsURL); ?>" data-ai-models="<?= escape_html((string) json_encode($modelLists, \JSON_UNESCAPED_UNICODE)); ?>" data-other-text="<?= escape_html(__($langGroup, 'Otro…')); ?>" data-provider-list-template="<?= escape_html($providerListTemplate); ?>" data-ai-types="<?= escape_html((string) json_encode($typesForScript, \JSON_UNESCAPED_UNICODE)); ?>" data-ai-effort-labels="<?= escape_html((string) json_encode($effortLabels, \JSON_UNESCAPED_UNICODE)); ?>">
             <?php
                 $helpController->_render('panel/built-in/content/section-header.php', [
                     'id' => 'ai-provider-title',
@@ -218,7 +224,7 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
                 <div class="two fields">
                     <div class="field">
                         <label for="<?= escape_html($idBase); ?>-provider"><?= __($langGroup, 'Proveedor'); ?></label>
-                        <select id="<?= escape_html($idBase); ?>-provider" name="<?= escape_html($field); ?>[provider]" class="ui fluid selection dropdown" data-ai-capability-provider>
+                        <select id="<?= escape_html($idBase); ?>-provider" name="<?= escape_html($field); ?>[provider]" class="ui fluid selection dropdown" data-ai-capability-provider data-ai-needs="<?= escape_html($isSpeech ? AIProviderCatalog::CAPABILITY_SPEECH : ($capability->usesTools() ? AIProviderCatalog::CAPABILITY_TOOLS : AIProviderCatalog::CAPABILITY_CHAT)); ?>">
                             <?= array_to_html_options($choices, $selection['provider'] ?? ''); ?>
                         </select>
                     </div>
@@ -234,6 +240,24 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
                         <div class="description" id="<?= escape_html($idBase); ?>-model-description"><?= __($langGroup, 'Obligatorio si eliges un proveedor.'); ?></div>
                     </div>
                 </div>
+                <?php if (!$isSpeech): ?>
+                <?php
+                    //Los valores que el catálogo declara para el tipo del proveedor elegido; vacía, no se manda nada.
+                    $selectedRecord = $selection['provider'] !== null ? AIProviderRegistry::get($selection['provider']) : null;
+                    $effortChoices = ['' => $effortLabels['']];
+                    foreach ($selectedRecord !== null ? AIProviderCatalog::reasoningEfforts($selectedRecord->type()) : [] as $effort) {
+                        $effortChoices[$effort] = $effortLabels[$effort] ?? $effort;
+                    }
+                    $currentEffort = $selectedRecord !== null ? (string) AIGateway::reasoningEffortFor($capabilityKey, $selectedRecord->type()) : '';
+                ?>
+                <div class="field">
+                    <label for="<?= escape_html($idBase); ?>-reasoning"><?= __(SettingsController::LANG_GROUP, 'Intensidad de razonamiento'); ?></label>
+                    <select id="<?= escape_html($idBase); ?>-reasoning" name="<?= escape_html($field); ?>[reasoningEffort]" class="ui fluid selection dropdown" data-ai-reasoning-effort aria-describedby="<?= escape_html($idBase); ?>-reasoning-description">
+                        <?= array_to_html_options($effortChoices, $currentEffort); ?>
+                    </select>
+                    <div class="description" id="<?= escape_html($idBase); ?>-reasoning-description"><?= __(SettingsController::LANG_GROUP, 'Solo se manda si el modelo la admite. Las opciones son las del tipo del proveedor elegido.'); ?></div>
+                </div>
+                <?php endif; ?>
                 <div class="three fields">
                     <div class="field">
                         <label for="<?= escape_html($idBase); ?>-quota"><?= __($langGroup, 'Cuota (tokens)'); ?></label>

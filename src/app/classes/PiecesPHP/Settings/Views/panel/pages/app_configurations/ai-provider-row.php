@@ -165,20 +165,30 @@ $priceRow = function (string $priceIndex, ?string $model, ?array $price) use ($p
         <div class="field">
             <label for="<?= escape_html($domId); ?>-test-model"><?= __($langGroup, 'Modelo para probar'); ?></label>
             <?php //Sin name: «Probar» lo lee de aquí y no se guarda. Las opciones las pone ai.js con las listas de la página. ?>
-            <select id="<?= escape_html($domId); ?>-test-model" class="ui fluid search selection dropdown" data-ai-model-select data-ai-model-capability="<?= escape_html(AIProviderCatalog::CAPABILITY_CHAT); ?>" data-ai-model-provider="<?= escape_html($id); ?>" data-ai-provider-test-model data-current="<?= escape_html($testModel); ?>">
+            <?php
+                //Sin guardar: las listas de respaldo de cada tipo, hasta que la clave escrita traiga la del proveedor (ai.js).
+                $typeModels = [];
+                if ($id === '') {
+                    foreach (array_keys($typeOptions) as $typeKey) {
+                        $typeCatalog = AIProviderCatalog::get($typeKey) ?? [];
+                        $typeList = ['chat' => array_values($typeCatalog['fallbackModels'][AIProviderCatalog::CAPABILITY_CHAT] ?? []), 'source' => 'fallback', 'fetchedAt' => null, 'fallbackMeasured' => (string) ($typeCatalog['fallbackMeasured'] ?? '')];
+                        $typeModels[$typeKey] = ['chat' => $typeList['chat'], 'speech' => array_values($typeCatalog['fallbackModels'][AIProviderCatalog::CAPABILITY_SPEECH] ?? []), 'text' => $typeList['chat'] !== [] && $typeList['fallbackMeasured'] !== '' ? strReplaceTemplate(__(SettingsController::LANG_GROUP, 'Lista de respaldo (documentación del %fecha%)'), ['%fecha%' => SettingsController::aiPeriodStartText($typeList['fallbackMeasured'] . ' 00:00:00')]) : ''];
+                    }
+                }
+            ?>
+            <select id="<?= escape_html($domId); ?>-test-model" class="ui fluid search selection dropdown" data-ai-model-select data-ai-model-capability="<?= escape_html(AIProviderCatalog::CAPABILITY_CHAT); ?>" data-ai-model-provider="<?= escape_html($id); ?>" data-ai-provider-test-model data-current="<?= escape_html($testModel); ?>"<?= $id === '' ? ' data-ai-type-models="' . escape_html((string) json_encode($typeModels, \JSON_UNESCAPED_UNICODE)) . '"' : ''; ?>>
                 <?php if ($testModel !== ''): ?>
                 <option value="<?= escape_html($testModel); ?>" selected><?= escape_html($testModel); ?></option>
                 <?php endif; ?>
             </select>
             <input type="text" value="" autocomplete="off" spellcheck="false" aria-label="<?= escape_html(__($langGroup, 'Otro modelo')); ?>" placeholder="<?= escape_html(__($langGroup, 'Escribe el modelo')); ?>" data-ai-model-other hidden>
         </div>
-        <?php if ($id !== ''): ?>
         <div class="field">
             <label>&nbsp;</label>
+            <?php //Sin guardar también: con el tipo, la dirección y la clave escritos (ai.js). ?>
             <button type="button" class="ui basic button" data-ai-provider-models-refresh><i class="sync alternate icon" aria-hidden="true"></i><?= __($langGroup, 'Actualizar modelos'); ?></button>
-            <p class="ui muted text" data-ai-models-source><?= $testModels !== null ? escape_html($modelsSourceText($testModels)) : ''; ?></p>
+            <p class="ui muted text" role="status" aria-live="polite" data-ai-models-source><?= $testModels !== null ? escape_html($modelsSourceText($testModels)) : ''; ?></p>
         </div>
-        <?php endif; ?>
     </div>
     <div class="field" data-ai-prices>
         <h4 class="ui header" id="<?= escape_html($domId); ?>-prices-title"><?= __($langGroup, 'Precios (USD por millón de tokens, opcional)'); ?></h4>

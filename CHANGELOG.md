@@ -1,3 +1,22 @@
+# 10.81.0 (sin publicar)
+
+# 10.80.1 (04-12-2026)
+
+- **Los desplegables del centro de IA ya se cierran** al elegir, al pulsar fuera y con Esc. Se rompían al recargar sus
+  opciones (el componente del tema dejaba un segundo menú). Se revisaron los 373 desplegables de 98 pantallas del panel:
+  solo pasaba ahí. **Al actualizar**: si tu proyecto copió `ai.js` o recarga un desplegable con `dropdown('destroy')` y
+  volviéndolo a montar, móntalo una vez y cambia solo las opciones del `select`; la suite `core/dropdown-no-remount` lo
+  vigila en tu código.
+- **«Probar» un proveedor ya funciona con los modelos que razonan** (la familia gpt-5 de OpenAI): no manda temperatura,
+  deja margen de tokens y, si el proveedor falla, enseña su mensaje. **Y esos modelos no reciben temperatura en ninguna
+  llamada**: el asistente y la traducción con gpt-5 ya no fallan por eso, y el asistente les da más margen de respuesta.
+- **La intensidad de razonamiento, por función**: en Configuración › IA, cada función de chat elige «La de fábrica del
+  modelo» o un valor del proveedor (para OpenAI: minimal, low, medium, high); solo se manda a los modelos que la admiten.
+- **«Modelo para probar» carga los modelos de un proveedor sin guardar**, con la clave que acabas de escribir.
+- **Las pestañas del centro siguen a los proveedores sin recargar**: uno nuevo aparece en «Funciones», uno renombrado
+  cambia y uno quitado desaparece; y «Ninguno» y «La de fábrica» se pueden volver a elegir.
+  **Al actualizar**: nada que hacer.
+
 # 10.80.0 (04-12-2026)
 
 ## ⚠ CAMBIOS INCOMPATIBLES — el MCP de Publicaciones cambia de sitio, y dos métodos del MCP son internos

@@ -11,6 +11,7 @@ use API\Controllers\APIController;
 use PiecesPHP\AI\AIGateway;
 use PiecesPHP\AI\AITranslator;
 use PiecesPHP\AI\Mappers\AIUsageMapper;
+use PiecesPHP\AI\Providers\AIProviderRecord;
 use PiecesPHP\AI\Providers\AIProviderRegistry;
 use PiecesPHP\AI\Providers\OpenAICompatibleChatProvider;
 use PiecesPHP\BuiltIn\Helpers\Mappers\GenericContentPseudoMapper;
@@ -142,6 +143,24 @@ CliActions::make('unit-tests:core/ai-translator', function ($args) {
         $elegido->translate($entrada, 'es', 'en');
         $cuerpoElegido = is_array($captura['cuerpo'] ?? null) ? $captura['cuerpo'] : [];
         $check($elegido->provider()->recordId() === 'zz-prov-tr' && $elegido->provider()->model() === 'zz-modelo-tr' && ($captura['url'] ?? null) === 'https://api.deepseek.com/chat/completions' && ($cuerpoElegido['response_format'] ?? null) === ['type' => 'json_object'] && !array_key_exists('temperature', $cuerpoElegido), '6a con provider y model: ese registro (DeepSeek), su modelo y sus parámetros de traducción (json_object, sin temperature)', (string) json_encode(array_keys($cuerpoElegido)));
+        //La intensidad de razonamiento de la traducción: la elegida, si el modelo la admite; sin elegir, nada (la de fábrica).
+        $esfuerzoTraduccion = function (string $modeloElegido, ?string $esfuerzo) use ($encendida, $captura, $root, $entrada): string {
+            set_config(AIProviderRegistry::KEYS_CONFIG_NAME, AIProviderRegistry::sealKeys(['zz-prov-tr' => 'zz-clave-tr']));
+            set_config(AIGateway::CONFIG_NAME, ['enabled' => true, 'providers' => [['id' => 'zz-prov-tr', 'type' => 'openai', 'alias' => 'Zz traducción']], 'capabilities' => [AIGateway::TRANSLATION_CAPABILITY => $encendida + ['provider' => 'zz-prov-tr', 'model' => $modeloElegido] + ($esfuerzo !== null ? ['reasoningEffort' => $esfuerzo] : [])]]);
+            $captura->exchangeArray([]);
+            AIGateway::translator($root)->translate($entrada, 'es', 'en');
+            return (string) (((array) ($captura['cuerpo'] ?? []))['reasoning_effort'] ?? '(sin)');
+        };
+        $esfuerzos = [$esfuerzoTraduccion('gpt-5-nano', 'medium'), $esfuerzoTraduccion('gpt-5-nano', null), $esfuerzoTraduccion('gpt-5-chat-latest', 'medium'), $esfuerzoTraduccion('gpt-5-nano', 'zz-invalido')];
+        //Con gpt-5, la traducción no manda temperature aunque su tipo pidiera una (aquí, 0.0 a mano); otro modelo, sí.
+        $temperaturaTraduccion = [];
+        foreach (['gpt-5', 'zz-modelo'] as $modeloT) {
+            $captura->exchangeArray([]);
+            (new AITranslator(new OpenAICompatibleChatProvider(new AIProviderRecord('zz-prov-tr', 'openai', 'Zz traducción', 'zz-clave-tr'), $modeloT, $cliente), ['temperature' => 0.0, 'responseFormat' => null]))->translate($entrada, 'es', 'en');
+            $temperaturaTraduccion[$modeloT] = array_key_exists('temperature', (array) ($captura['cuerpo'] ?? [])) ? 'con' : 'sin';
+        }
+        $check($temperaturaTraduccion === ['gpt-5' => 'sin', 'zz-modelo' => 'con'], '6d la traducción con gpt-5: sin temperature aunque se pida 0.0; con otro modelo, con ella', (string) json_encode($temperaturaTraduccion));
+        $check($esfuerzos === ['medium', '(sin)', '(sin)', '(sin)'], '6c la traducción con «medium» (gpt-5-nano) manda reasoning_effort=medium; sin elegir, con un modelo que no lo admite o con un valor fuera de la lista, no', (string) json_encode($esfuerzos));
         set_config('translationAI', AI_OPENAI);
         set_config(AIGateway::CONFIG_NAME, ['enabled' => true, 'capabilities' => [AIGateway::TRANSLATION_CAPABILITY => $encendida, Assistant::CAPABILITY => $encendida]]);
         $check(AIGateway::translator($root)->provider()->recordId() === AIProviderRegistry::CONVERTED_OPENAI, '6b sin ellos: el convertido de «IA para traducciones» (sin la conversión escrita)');

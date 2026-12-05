@@ -37,6 +37,11 @@ final class AITranslator
     private $parameters;
 
     /**
+     * @var array<string,string>
+     */
+    private $reasoning;
+
+    /**
      * @var array<int,array<mixed>>
      */
     private $lastUsage = [];
@@ -49,16 +54,18 @@ final class AITranslator
     /**
      * @param AIChatProvider $provider
      * @param array{temperature:?float,responseFormat:?string} $parameters Los de traducción de su tipo (AIProviderCatalog)
+     * @param array<string,string> $reasoning La intensidad de razonamiento elegida para la traducción ({campo: valor}); [] nada
      */
-    public function __construct(AIChatProvider $provider, array $parameters)
+    public function __construct(AIChatProvider $provider, array $parameters, array $reasoning = [])
     {
         $this->provider = $provider;
         $this->parameters = $parameters;
+        $this->reasoning = $reasoning;
     }
 
     /**
      * Traduce los valores de $input. Manda el prompt sin tope de tokens, con la temperatura y el response_format de su
-     * tipo. Con json_object, el contenido que parece JSON llega a $parseJSON ya decodificado (como hacía Mistral).
+     * tipo y, si se eligió, la intensidad de razonamiento. Con json_object, el contenido que parece JSON llega a $parseJSON ya decodificado (como hacía Mistral).
      *
      * @param array<mixed> $input
      * @param string $from
@@ -72,7 +79,7 @@ final class AITranslator
         $this->lastUsage = [];
         $this->lastAskToChatOriginalResponse = [];
         $responseFormat = $this->parameters['responseFormat'];
-        $answer = $this->provider->chatWithTools([['role' => 'user', 'content' => self::prompt($input, $from, $to)]], [], $this->parameters['temperature'], null, $responseFormat !== null ? ['response_format' => ['type' => $responseFormat]] : []);
+        $answer = $this->provider->chatWithTools([['role' => 'user', 'content' => self::prompt($input, $from, $to)]], [], $this->parameters['temperature'], null, ($responseFormat !== null ? ['response_format' => ['type' => $responseFormat]] : []) + $this->reasoning);
         $this->lastAskToChatOriginalResponse = $this->provider->lastRawResponse();
         if (is_array($this->lastAskToChatOriginalResponse['usage'] ?? null)) {
             $this->lastUsage[] = $this->lastAskToChatOriginalResponse['usage'];
