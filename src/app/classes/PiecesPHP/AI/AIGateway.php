@@ -14,6 +14,7 @@ use PiecesPHP\AI\Providers\AIProviderCatalog;
 use PiecesPHP\AI\Providers\AIProviderRecord;
 use PiecesPHP\AI\Providers\AIProviderRegistry;
 use PiecesPHP\AI\Providers\AISpeechProvider;
+use PiecesPHP\AI\Providers\OpenAICompatibleChatProvider;
 use PiecesPHP\BuiltIn\Helpers\Mappers\GenericContentPseudoMapper;
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\Config;
@@ -38,7 +39,7 @@ final class AIGateway
 {
     /**
      * {"enabled", "capabilities": {"<key>": {"enabled", "userTypes", "quota", "period", "periodLength", "periodAnchor", "provider",
-     * "model"}}, "providers": [{"id", "type", "alias", …, "keySource", "keyFile"}], "legacyConverted"} (AIProviderRegistry)
+     * "model", "reasoningEffort"}}, "providers": [{"id", "type", "alias", …, "keySource", "keyFile"}], "legacyConverted"} (AIProviderRegistry)
      */
     const CONFIG_NAME = 'ai_center';
 
@@ -57,9 +58,10 @@ final class AIGateway
     const SPEECH_CAPABILITY = 'speech-to-text';
 
     /**
-     * El tope de tokens de la respuesta de «Probar»: 16, el mínimo que OpenRouter documenta para algunos proveedores.
+     * El tope de tokens de la respuesta de «Probar». Un modelo que razona gasta en pensar parte del tope antes de escribir:
+     * con 16 no le llega ni para «ok». 1024 le deja margen y sigue siendo una llamada barata.
      */
-    const TEST_MAX_TOKENS = 16;
+    const TEST_MAX_TOKENS = 1024;
 
     /**
      * La capacidad de la traducción con IA (la registra APIRoutes).
@@ -217,7 +219,8 @@ final class AIGateway
         $provider = self::resolveChatProvider(self::TRANSLATION_CAPABILITY, $user, AITranslator::TIMEOUT_SECONDS);
         $type = AIProviderRegistry::get($provider->recordId())?->type() ?? AIProviderCatalog::TYPE_CUSTOM;
         $parameters = AIProviderCatalog::get($type)['translation'] ?? ['temperature' => null, 'responseFormat' => null];
-        return new AITranslator($provider, $parameters);
+        //Sin intensidad elegida, la de fábrica del modelo: la traducción nunca mandó una.
+        return new AITranslator($provider, $parameters, self::reasoningParametersFor(self::TRANSLATION_CAPABILITY, $provider) ?? []);
     }
 
     /**
@@ -358,8 +361,10 @@ final class AIGateway
 
     /**
      * «Probar» un registro (ADR 0077 §5): UNA llamada mínima («Responde solo: ok», TEST_MAX_TOKENS, sin herramientas) con ese
-     * modelo. No pasa por los controles, no anota consumo y no guarda nada. El mensaje, traducido, nunca lleva la
-     * respuesta del proveedor ni la clave.
+     * modelo, sin temperatura (la de fábrica: gpt-5 no admite otra) y con la intensidad de razonamiento más baja que declare
+     * el catálogo para ese modelo (la primera de su lista), para que salga barata. No pasa por los controles, no anota consumo
+     * y no guarda nada. El mensaje, traducido, nunca lleva la clave; tras un error que no sea de la clave, lleva el
+     * error.message del proveedor (recortado y con la clave tapada).
      *
      * @param AIProviderRecord $record
      * @param string $model
@@ -368,15 +373,24 @@ final class AIGateway
     public static function testProvider(AIProviderRecord $record, string $model): array
     {
         AILang::injectLang();
+        $provider = null;
         try {
-            AIProviderCatalog::makeChatProvider($record, $model, self::$providerHttpClient)->chatWithTools([['role' => 'user', 'content' => 'Responde solo: ok']], [], 0.0, self::TEST_MAX_TOKENS);
+            $provider = AIProviderCatalog::makeChatProvider($record, $model, self::$providerHttpClient);
+            $lowest = AIProviderCatalog::reasoningEfforts($record->type())[0] ?? null;
+            $reasoning = $lowest !== null && $provider instanceof OpenAICompatibleChatProvider ? $provider->reasoningEffort($lowest) : [];
+            $provider->chatWithTools([['role' => 'user', 'content' => 'Responde solo: ok']], [], null, self::TEST_MAX_TOKENS, $reasoning);
         } catch (\RuntimeException $e) {
+            //El de la clave, nunca con el texto del proveedor: el de OpenAI repite trozos de ella.
+            $said = !in_array($e->getCode(), [401, 403], true) && $provider instanceof OpenAICompatibleChatProvider ? $provider->lastErrorMessage() : null;
             $message = match (true) {
                 in_array($e->getCode(), [401, 403], true) => __(AILang::LANG_GROUP, 'El proveedor rechazó la clave.'),
                 $e->getCode() === 404 => __(AILang::LANG_GROUP, 'El proveedor no encuentra ese modelo (o la dirección no es la de un proveedor compatible).'),
                 $e->getCode() === 0 => __(AILang::LANG_GROUP, 'Sin conexión con el proveedor, o se agotó el tiempo de espera.'),
                 default => strReplaceTemplate(__(AILang::LANG_GROUP, 'El proveedor respondió con un error (HTTP %status%).'), ['%status%' => (string) $e->getCode()]),
             };
+            if ($said !== null) {
+                $message .= ' ' . strReplaceTemplate(__(AILang::LANG_GROUP, 'El proveedor dice: «%message%»'), ['%message%' => $said]);
+            }
             return ['ok' => false, 'message' => $message];
         } catch (\InvalidArgumentException $e) {
             return ['ok' => false, 'message' => __(AILang::LANG_GROUP, 'El proveedor necesita un modelo para probarlo.')];
@@ -561,6 +575,44 @@ final class AIGateway
             }
         }
         return $selection;
+    }
+
+    /**
+     * La intensidad de razonamiento elegida para la función (capabilities.<clave>.reasoningEffort): null si no hay ninguna
+     * («la de fábrica del modelo») o si no es una de las que el catálogo declara para $type; la que no vale se anota.
+     *
+     * @param string $capability
+     * @param string $type El tipo del proveedor elegido
+     * @return string|null
+     */
+    public static function reasoningEffortFor(string $capability, string $type): ?string
+    {
+        $capabilities = self::center()['capabilities'] ?? [];
+        $saved = is_array($capabilities) && is_array($capabilities[$capability] ?? null) ? ($capabilities[$capability]['reasoningEffort'] ?? null) : null;
+        if ($saved === null || $saved === '') {
+            return null;
+        }
+        $allowed = AIProviderCatalog::reasoningEfforts($type);
+        if (!is_string($saved) || !in_array($saved, $allowed, true)) {
+            self::logInvalid("capabilities.{$capability}.reasoningEffort", $allowed !== [] ? 'uno de ' . implode(', ', $allowed) . ', o nada' : 'nada: el tipo de su proveedor no la declara');
+            return null;
+        }
+        return $saved;
+    }
+
+    /**
+     * Lo que se manda de la intensidad de razonamiento elegida para la función con ese proveedor: null si no hay ninguna que
+     * valga para su tipo (quien llama pone lo suyo); [] si el modelo no la admite; si no, {campo: valor}.
+     *
+     * @param string $capability
+     * @param AIChatProvider $provider
+     * @return array<string,string>|null
+     */
+    public static function reasoningParametersFor(string $capability, AIChatProvider $provider): ?array
+    {
+        $type = AIProviderRegistry::get($provider->recordId())?->type() ?? AIProviderCatalog::TYPE_CUSTOM;
+        $value = self::reasoningEffortFor($capability, $type);
+        return $value === null ? null : AIProviderCatalog::reasoningEffortParameter($type, $provider->model(), $value);
     }
 
     /**

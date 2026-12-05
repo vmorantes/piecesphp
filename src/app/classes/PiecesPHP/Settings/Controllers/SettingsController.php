@@ -2910,6 +2910,10 @@ class SettingsController extends AdminPanelController
                             $success = false;
                             $unknowErrorMessage = $errorSomesOptions;
                         }
+                        //Los ids que el servidor dio a las filas nuevas, por su índice: ai.js se los pone, y el guardado siguiente no las da por nuevas.
+                        if ($providersSent) {
+                            $resultOperation->setValue('aiNewProviderIds', self::aiNewProviderIds($inputData));
+                        }
                         //Quitar un convertido, o «Quitar la guardada» en él, vacía también su opción de antes, que siguen leyendo
                         //los caminos en desuso. Solo con la conversión escrita, y nunca la que fija el archivo.
                         if ($providersSent && $converted) {
@@ -4880,6 +4884,21 @@ class SettingsController extends AdminPanelController
                     $entry['model'] = $model;
                 }
             }
+            //La intensidad de razonamiento de una función de chat: vacía, la de fábrica; si no, una de las que el catálogo declara para
+            //el tipo de su proveedor (se mira abajo, con el registro elegido).
+            if (array_key_exists('reasoningEffort', $fields)) {
+                $effort = $fields['reasoningEffort'];
+                if ($effort === '' || $effort === null) {
+                    unset($entry['reasoningEffort']);
+                } elseif ($capability->providerType() !== AICapability::PROVIDER_CHAT || !is_string($effort)) {
+                    $invalid($name, __(self::LANG_GROUP, 'Intensidad de razonamiento'));
+                } else {
+                    $entry['reasoningEffort'] = $effort;
+                }
+            }
+            if (!isset($entry['provider'])) {
+                unset($entry['reasoningEffort']);
+            }
 
             $capabilities[$key] = $entry;
         }
@@ -4921,6 +4940,9 @@ class SettingsController extends AdminPanelController
                 : $record->supports(AIProviderCatalog::CAPABILITY_CHAT) && !($capability !== null && $capability->usesTools() && !$record->supports(AIProviderCatalog::CAPABILITY_TOOLS));
             if (!$fits) {
                 $invalid($name, __(self::LANG_GROUP, 'Proveedor'));
+            }
+            if (isset($entry['reasoningEffort']) && !in_array($entry['reasoningEffort'], AIProviderCatalog::reasoningEfforts($record->type()), true)) {
+                $invalid($name, __(self::LANG_GROUP, 'Intensidad de razonamiento'));
             }
             if (isset($byId[$chosen]) && is_string($entry['model'] ?? null)) {
                 $models = is_array($byId[$chosen]['models'] ?? null) ? $byId[$chosen]['models'] : [];
@@ -5109,6 +5131,24 @@ class SettingsController extends AdminPanelController
             }
         }
         return $entries;
+    }
+
+    /**
+     * Los ids que aiAssignProviderIds() dio a las filas de proveedor nuevas, por el índice de su fila en el formulario.
+     *
+     * @param mixed $input El cuerpo de la petición, ya con los _newId
+     * @return array<string,string>
+     */
+    public static function aiNewProviderIds($input): array
+    {
+        $ids = [];
+        $rows = is_array($input) && is_array($input[AIGateway::CONFIG_NAME]['providers'] ?? null) ? $input[AIGateway::CONFIG_NAME]['providers'] : [];
+        foreach ($rows as $index => $row) {
+            if (is_array($row) && is_string($row['_newId'] ?? null)) {
+                $ids[(string) $index] = $row['_newId'];
+            }
+        }
+        return $ids;
     }
 
     /**
@@ -5346,8 +5386,8 @@ class SettingsController extends AdminPanelController
 
     /**
      * «Actualizar modelos» de un registro guardado (o, sin la conversión escrita, convertido) por su id: pide la lista al
-     * proveedor (AIGateway::refreshProviderModels()) y la guarda en la caché. Responde 200 con {ok, name, message, models,
-     * fetchedAt}.
+     * proveedor (AIGateway::refreshProviderModels()) y la guarda en la caché. Sin id, la de un proveedor sin guardar
+     * (aiUnsavedProviderModels()). Responde 200 con {ok, name, message, models, fetchedAt}.
      *
      * @param Request $req
      * @param Response $res
@@ -5356,13 +5396,99 @@ class SettingsController extends AdminPanelController
     public function aiProviderModels(Request $req, Response $res)
     {
         $body = $req->getParsedBody();
-        $id = is_array($body) && is_string($body['id'] ?? null) ? trim($body['id']) : '';
-        $answer = fn(array $result): Response => $res->withJson(['ok' => $result['ok'], 'name' => __(self::LANG_GROUP, 'Actualizar modelos'), 'message' => $result['message'], 'models' => $result['models'], 'fetchedAt' => $result['fetchedAt']]);
-        $record = $id !== '' ? AIProviderRegistry::get($id) : null;
-        if ($record === null) {
-            return $answer(['ok' => false, 'message' => __(self::LANG_GROUP, 'Guarda el proveedor para actualizar sus modelos.'), 'models' => [], 'fetchedAt' => null]);
+        $body = is_array($body) ? $body : [];
+        $id = is_string($body['id'] ?? null) ? trim($body['id']) : '';
+        if ($id === '') {
+            return self::aiModelsAnswer($res, self::aiUnsavedProviderModels($body));
         }
-        return $answer(AIGateway::refreshProviderModels($record));
+        $record = AIProviderRegistry::get($id);
+        if ($record === null) {
+            return self::aiModelsAnswer($res, ['ok' => false, 'message' => __(self::LANG_GROUP, 'Guarda el proveedor para actualizar sus modelos.'), 'models' => [], 'fetchedAt' => null]);
+        }
+        return self::aiModelsAnswer($res, AIGateway::refreshProviderModels($record));
+    }
+
+    /**
+     * La respuesta de «Actualizar modelos».
+     *
+     * @param Response $res
+     * @param array{ok:bool,message:string,models:list<string>,fetchedAt:?string} $result
+     * @return Response
+     */
+    private static function aiModelsAnswer(Response $res, array $result): Response
+    {
+        return $res->withJson(['ok' => $result['ok'], 'name' => __(self::LANG_GROUP, 'Actualizar modelos'), 'message' => $result['message'], 'models' => $result['models'], 'fetchedAt' => $result['fetchedAt']]);
+    }
+
+    /**
+     * La lista de modelos de un proveedor SIN GUARDAR, con su tipo, su dirección y la clave escrita: las mismas defensas que
+     * «Probar» (la dirección de un «Personalizado», nunca la clave del archivo). No queda nada: la caché que escribe
+     * refreshProviderModels() va a un id de paso y se quita en seguida. La respuesta y los mensajes, sin la clave.
+     *
+     * @param array<mixed> $body type, baseUrl, keyHeader, keySource y key
+     * @return array{ok:bool,message:string,models:list<string>,fetchedAt:null}
+     */
+    public static function aiUnsavedProviderModels(array $body): array
+    {
+        $type = self::aiBodyText($body, 'type');
+        if (AIProviderCatalog::get($type) === null) {
+            return self::aiModelsFailure(__(self::LANG_GROUP, 'Elige el tipo del proveedor.'));
+        }
+        $isCustom = $type === AIProviderCatalog::TYPE_CUSTOM;
+        $baseUrl = $isCustom ? self::aiBodyText($body, 'baseUrl') : null;
+        $keyHeader = $isCustom && self::aiBodyText($body, 'keyHeader') !== '' ? self::aiBodyText($body, 'keyHeader') : null;
+        if ($baseUrl !== null && !AIProviderCatalog::isValidCustomBaseUrl($baseUrl)) {
+            return self::aiModelsFailure(__(self::LANG_GROUP, 'La dirección base no vale: https://, o http://localhost o http://127.0.0.1.'));
+        }
+        //La clave del archivo, nunca sin guardar: un «Personalizado» mandaría a su dirección una llave del servidor.
+        if (self::aiBodyText($body, 'keySource') === AIProviderRecord::KEY_SOURCE_FILE) {
+            return self::aiModelsFailure(__(self::LANG_GROUP, 'Guarda el proveedor para pedir sus modelos con la clave del archivo.'));
+        }
+        if (self::aiBodyText($body, 'keySource') !== '' && self::aiBodyText($body, 'keySource') !== AIProviderRecord::KEY_SOURCE_STORED) {
+            return self::aiModelsFailure(__(self::LANG_GROUP, 'Elige de dónde sale la clave.'));
+        }
+        $key = self::aiBodyText($body, 'key');
+        if ($key === '') {
+            return self::aiModelsFailure(__(self::LANG_GROUP, 'Escribe la clave para pedir sus modelos.'));
+        }
+        do {
+            $temporaryId = AIProviderRegistry::newId();
+        } while (AIProviderRegistry::get($temporaryId) !== null || isset(AIGateway::modelsCache()[$temporaryId]));
+        try {
+            $record = new AIProviderRecord($temporaryId, $type, 'sin guardar', $key, $baseUrl, $keyHeader);
+        } catch (\InvalidArgumentException $e) {
+            return self::aiModelsFailure(__(self::LANG_GROUP, 'Los datos del proveedor no valen: revisa la cabecera de la clave.'));
+        }
+        $result = AIGateway::refreshProviderModels($record);
+        $cached = array_keys(AIGateway::modelsCache());
+        if (in_array($temporaryId, $cached, true) && !AIGateway::pruneModelsCache(array_values(array_diff($cached, [$temporaryId])))) {
+            //Queda una entrada sin dueño y sin clave; la quita el siguiente guardado de la pantalla (pruneModelsCache()).
+            log_exception(new \RuntimeException('No se pudo quitar de la caché de modelos la lista de un proveedor sin guardar.'));
+        }
+        return ['ok' => $result['ok'], 'message' => $result['message'], 'models' => $result['ok'] ? $result['models'] : [], 'fetchedAt' => null];
+    }
+
+    /**
+     * Un campo de texto del cuerpo, recortado; '' si no es texto.
+     *
+     * @param array<mixed> $body
+     * @param string $name
+     * @return string
+     */
+    private static function aiBodyText(array $body, string $name): string
+    {
+        return is_string($body[$name] ?? null) ? trim($body[$name]) : '';
+    }
+
+    /**
+     * La respuesta de aiUnsavedProviderModels() cuando no se pide nada al proveedor.
+     *
+     * @param string $message
+     * @return array{ok:bool,message:string,models:list<string>,fetchedAt:null}
+     */
+    private static function aiModelsFailure(string $message): array
+    {
+        return ['ok' => false, 'message' => $message, 'models' => [], 'fetchedAt' => null];
     }
 
     /**

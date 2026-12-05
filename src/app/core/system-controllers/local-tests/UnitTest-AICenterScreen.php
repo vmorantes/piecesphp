@@ -356,6 +356,37 @@ CliActions::make('unit-tests:core/ai-center-screen', function ($args) {
         $check($cuota !== false && $cuota->length === 1 && $cuotaDentro === 0, 's10c DISCRIMINANTE: el formulario de la cuota existe y NO está dentro del principal (nada anidado)', 'cuota: ' . ($cuota !== false ? $cuota->length : -1) . ', formularios dentro: ' . $cuotaDentro);
         echoTerminal(' ');
 
+        //─── s11 · La intensidad de razonamiento ────────────────────────────────────────────────────────
+        echoTerminal('[s11] La intensidad de razonamiento: en cada función de chat, con los valores del tipo de su proveedor');
+        set_config(AIGateway::CONFIG_NAME, ['enabled' => true, AIProviderRegistry::CONVERTED_FLAG => true, 'providers' => [['id' => 'zz-prov-s11', 'type' => 'openai', 'alias' => 'Zz s11']], 'capabilities' => ['translation' => ['enabled' => true, 'provider' => 'zz-prov-s11', 'model' => 'gpt-5-nano', 'reasoningEffort' => 'low']]]);
+        $vistaS11 = (function (): string {
+            $langGroup = SettingsController::LANG_GROUP;
+            $title = 'zz';
+            $description = '';
+            $actionURL = '';
+            $indexLink = '';
+            $helpController = new \PiecesPHP\AdminPanel\Controllers\HelperController();
+            ob_start();
+            include basepath('app/classes/PiecesPHP/Settings/Views/panel/pages/app_configurations/ai.php');
+            return (string) ob_get_clean();
+        })();
+        $domS11 = new \DOMDocument();
+        //RETORNO-IGNORADO: el HTML del panel trae etiquetas que libxml no conoce; lo que cuenta es lo que se busca después.
+        @$domS11->loadHTML('<?xml encoding="utf-8"?>' . $vistaS11);
+        $xpathS11 = new \DOMXPath($domS11);
+        $opcionesDe = function (string $capacidad) use ($xpathS11): array {
+            $opcionesS11 = [];
+            foreach ($xpathS11->query("//*[@data-ai-capability='{$capacidad}']//select[@data-ai-reasoning-effort]/option") ?: [] as $nodo) {
+                $opcionesS11[] = $nodo instanceof \DOMElement ? $nodo->getAttribute('value') . ($nodo->hasAttribute('selected') ? '*' : '') : '';
+            }
+            return $opcionesS11;
+        };
+        $traduccionS11 = $opcionesDe('translation');
+        $vozS11 = $opcionesDe(AIGateway::SPEECH_CAPABILITY);
+        $nombreS11 = $xpathS11->query("//*[@data-ai-capability='translation']//select[@data-ai-reasoning-effort]/@name");
+        $check($traduccionS11 === ['', 'minimal', 'low*', 'medium', 'high'] && $vozS11 === [] && $nombreS11 !== false && $nombreS11->length === 1 && $nombreS11->item(0)?->nodeValue === AIGateway::CONFIG_NAME . '[capabilities][translation][reasoningEffort]', 's11a la traducción con OpenAI: «la de fábrica» y minimal-high, con «low» elegido; la voz a texto, sin desplegable', (string) json_encode([$traduccionS11, $vozS11]));
+        echoTerminal(' ');
+
         //─── s6 · Sin permiso ───────────────────────────────────────────────────────────────────────────
         echoTerminal('[s6] Permisos de las rutas (lo que index.php comprueba antes de llamar)');
         foreach (['configurations-integrations-ai', 'configurations-integrations-ai-usage-reset', 'configurations-integrations-ai-provider-models'] as $ruta) {

@@ -185,7 +185,16 @@ try {
 - **Cuota por registro**: además de la de cada función, cada registro guardado tiene la suya (sumando todas las funciones
   que lo usan); manda la primera que se alcance.
 - **Probar** (Configuración › IA) hace una llamada mínima con `AIGateway::testProvider()`, sin controles, sin consumo y sin
-  guardar nada.
+  guardar nada: sin temperatura (la de fábrica del modelo), con un tope de 1024 tokens y el esfuerzo de razonamiento más
+  bajo que admita el modelo. Si el proveedor falla, enseña su mensaje recortado y con la clave tapada (nunca con 401 o
+  403).
+- **Los modelos que razonan** (los que el catálogo lista en `reasoningEffort` de su tipo; para OpenAI, la familia gpt-5)
+  **no reciben temperatura en ninguna llamada** (`noTemperature`): ni del asistente, ni de la traducción, ni de la prueba.
+  El asistente les da 4000 tokens de respuesta en vez de 800, para que el razonamiento no se coma la respuesta.
+- **La intensidad de razonamiento se elige por función** (`ai_center.capabilities.<función>.reasoningEffort`), en cada
+  función de chat de Configuración › IA: «La de fábrica del modelo» por omisión, o uno de los valores del tipo del
+  proveedor (OpenAI: minimal, low, medium, high). Solo se manda si el modelo la admite, y se valida al guardar. Una
+  función de chat de tu proyecto que llame a `chatProvider()` no la recibe sola: pásala tú en `$extraParameters`.
 - `chatWithTools()` devuelve `content`, `toolCalls`, `usage`, `inputTokens` y `outputTokens`, con 30 segundos de tiempo
   máximo. Un error del proveedor lanza `RuntimeException` sin la clave ni la respuesta del proveedor.
 - Como `chatHandler()`, cierra antes la conexión a la base.
@@ -250,8 +259,13 @@ escribirla. Así una clave no puede acabar en otro servicio sin que alguien la e
 - **`AIGateway::refreshProviderModels($record)`** la pide al proveedor y la guarda: un `GET` a la dirección base más
   `modelsPath`, con la clave del registro y 10 segundos de tiempo máximo. Un error deja la lista anterior y da el motivo,
   nunca la respuesta del proveedor.
-- **En la pantalla**, cada proveedor guardado tiene «Actualizar modelos». El modelo de cada función y el de «Probar» se
-  eligen de la lista, y «Otro…» deja escribir cualquiera: el servidor lo acepta como texto.
+- **En la pantalla**, cada proveedor tiene «Actualizar modelos», también uno sin guardar: con la clave que acabas de
+  escribir, la lista llega del proveedor (la clave nunca va en la dirección, en la respuesta ni en el registro). El
+  modelo de cada función y el de «Probar» se eligen de la lista, y «Otro…» deja escribir cualquiera: el servidor lo
+  acepta como texto. Añadir, renombrar o quitar un proveedor se ve en las demás pestañas sin recargar.
+- **Un desplegable del panel se monta una vez**: para cambiar sus opciones se cambian las del `select` y se refresca, nunca
+  con `dropdown('destroy')` y volver a montar (el componente deja entonces un segundo menú y no se cierra). Lo vigila la
+  suite `core/dropdown-no-remount`.
 
 ## Enseñar una función solo si se puede usar
 

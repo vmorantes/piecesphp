@@ -51,6 +51,8 @@ final class Assistant
     const MAX_TOOL_RESULT_CHARS = 8000;
     const MAX_TOOL_RESULTS_TOTAL_CHARS = 32000;
     const MAX_ANSWER_TOKENS = 800;
+    //Un modelo que razona gasta el tope pensando antes de escribir: con «Alta», 800 no bastan (cinco veces lo de un modelo normal).
+    const MAX_REASONING_ANSWER_TOKENS = 4000;
     const MAX_TOTAL_SECONDS = 90;
 
     /**
@@ -185,11 +187,12 @@ final class Assistant
             return self::failure($e->getMessage(), self::KIND_UNAVAILABLE);
         }
         $chat = $adapter !== null ? [$adapter, 'chatWithTools'] : null;
-        //Un modelo que razona gasta en pensar parte del tope de la respuesta: se le pide el esfuerzo más bajo documentado.
-        $reasoning = $adapter instanceof OpenAICompatibleChatProvider ? $adapter->lowestReasoningEffort() : [];
+        //Un modelo que razona gasta en pensar parte del tope de la respuesta: la intensidad elegida o, sin ella, la más baja documentada.
+        $reasoning = $adapter instanceof OpenAICompatibleChatProvider ? (AIGateway::reasoningParametersFor(self::CAPABILITY, $adapter) ?? $adapter->lowestReasoningEffort()) : [];
         if ($chat === null || !is_callable($chat)) {
             return self::failure(McpProtocol::text('No hay ningún proveedor de inteligencia artificial configurado.'), self::KIND_UNAVAILABLE);
         }
+        $maxAnswerTokens = $adapter instanceof OpenAICompatibleChatProvider && $adapter->isReasoningModel() ? self::MAX_REASONING_ANSWER_TOKENS : self::MAX_ANSWER_TOKENS;
 
         $messages = [['role' => 'system', 'content' => self::instructions()]];
         foreach (self::cleanHistory($history) as $message) {
@@ -229,7 +232,7 @@ final class Assistant
                 if ($reason !== null) {
                     return self::failure($reason, self::KIND_UNAVAILABLE);
                 }
-                $turn = self::normalizeTurn(($chat)($messages, $tools, 0.2, self::MAX_ANSWER_TOKENS, $reasoning));
+                $turn = self::normalizeTurn(($chat)($messages, $tools, 0.2, $maxAnswerTokens, $reasoning));
                 self::$lastTurn = ['finishReason' => $turn['finishReason'], 'reasoningTokens' => $turn['reasoningTokens'], 'outputTokens' => $turn['outputTokens']];
                 AIGateway::recordUsage(self::CAPABILITY, $provider, $turn['usage'], $turn['inputTokens'], $turn['outputTokens'], $model, $recordId, $turn['reportedCostUsd']);
                 if ($turn['toolCalls'] === []) {

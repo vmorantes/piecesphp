@@ -429,16 +429,36 @@ CliActions::make('unit-tests:core/ai-providers', function ($args) {
             $resultados[$estado] = AIGateway::testProvider($registroNueve, 'zz-modelo-9') + ['peticion' => $captura->getArrayCopy()];
         }
         $cliente->falla = false;
-        $esperados = [200 => [true, 'Funciona.'], 401 => [false, 'El proveedor rechazó la clave.'], 404 => [false, 'El proveedor no encuentra ese modelo (o la dirección no es la de un proveedor compatible).'], 0 => [false, 'Sin conexión con el proveedor, o se agotó el tiempo de espera.']];
+        //El 404 lleva además el error.message del proveedor (el de $cuerpoError, con OTRA clave: la del registro no está en él).
+        $dice = fn(string $texto): string => ' ' . strReplaceTemplate(__('ai', 'El proveedor dice: «%message%»'), ['%message%' => $texto]);
+        $esperados = [200 => [true, __('ai', 'Funciona.')], 401 => [false, __('ai', 'El proveedor rechazó la clave.')], 404 => [false, __('ai', 'El proveedor no encuentra ese modelo (o la dirección no es la de un proveedor compatible).') . $dice("Incorrect API key provided: {$claveSecreta}")], 0 => [false, __('ai', 'Sin conexión con el proveedor, o se agotó el tiempo de espera.')]];
         $malos = [];
         foreach ($esperados as $estado => [$ok, $texto]) {
             $r = $resultados[$estado];
-            if ($r['ok'] !== $ok || $r['message'] !== __('ai', $texto) || mb_strpos($r['message'], $claveNueve) !== false || mb_strpos($r['message'], 'Incorrect') !== false) {
+            if ($r['ok'] !== $ok || $r['message'] !== $texto || mb_strpos($r['message'], $claveNueve) !== false || ($estado !== 404 && mb_strpos($r['message'], 'Incorrect') !== false)) {
                 $malos[] = "{$estado}: " . json_encode($r['message']);
             }
         }
         $peticion = $resultados[200]['peticion']['cuerpo'] ?? [];
-        $check($malos === [] && ($peticion['max_completion_tokens'] ?? null) === 16 && !isset($peticion['tools']), '9a 200, 401, 404 y sin respuesta: «Funciona.» o su motivo, sin la clave ni el cuerpo; 16 tokens y sin herramientas', implode(' · ', $malos));
+        $check($malos === [] && ($peticion['max_completion_tokens'] ?? null) === AIGateway::TEST_MAX_TOKENS && !isset($peticion['tools']) && !array_key_exists('reasoning_effort', $peticion), '9a 200, 401, 404 y sin respuesta: «Funciona.» o su motivo, sin la clave; el 401 sin el texto del proveedor y el 404 con él; el tope de «Probar», sin herramientas y, con un modelo que no razona, sin reasoning_effort', implode(' · ', $malos));
+        //Como gpt-5-nano: sin temperature (la de fábrica), con el tope nuevo y la intensidad más baja que declara el catálogo.
+        $cliente->status = 200;
+        $cliente->body = $respuestaConHerramientas;
+        $captura->exchangeArray([]);
+        $conNano = AIGateway::testProvider($registroNueve, 'gpt-5-nano');
+        $peticionNano = is_array($captura['cuerpo'] ?? null) ? $captura['cuerpo'] : [];
+        $check($conNano['ok'] && !array_key_exists('temperature', $peticionNano) && ($peticionNano['max_completion_tokens'] ?? null) === AIGateway::TEST_MAX_TOKENS && ($peticionNano['max_completion_tokens'] ?? 0) >= 512 && !array_key_exists('max_tokens', $peticionNano) && ($peticionNano['reasoning_effort'] ?? null) === 'minimal', '9c «Probar» con gpt-5-nano (openai): SIN temperature, max_completion_tokens con el tope nuevo (no 16) y reasoning_effort «minimal»', (string) json_encode($peticionNano));
+        //Un 400 con error.message: el texto del proveedor; con la clave dentro, tapada; sin mensaje, el de siempre.
+        $cuatrocientos = [];
+        foreach (['texto' => ['error' => ['message' => "Unsupported value: 'temperature' does not support 0.0 with this model."]], 'clave' => ['error' => ['message' => "zz eco de {$claveNueve} y del trozo " . substr($claveNueve, 0, 12)]], 'sin' => ['error' => ['type' => 'zz']], 'largo' => ['error' => ['message' => str_repeat('zz ', 400)]]] as $caso => $cuerpo) {
+            $cliente->status = 400;
+            $cliente->body = (string) json_encode($cuerpo);
+            $cuatrocientos[$caso] = AIGateway::testProvider($registroNueve, 'gpt-5-nano')['message'];
+        }
+        $base400 = strReplaceTemplate(__('ai', 'El proveedor respondió con un error (HTTP %status%).'), ['%status%' => '400']);
+        $check($cuatrocientos['texto'] === $base400 . $dice("Unsupported value: 'temperature' does not support 0.0 with this model."), '9d un 400 con error.message: «HTTP 400» y el texto del proveedor', (string) $cuatrocientos['texto']);
+        $check(mb_strpos($cuatrocientos['clave'], $claveNueve) === false && mb_strpos($cuatrocientos['clave'], substr($claveNueve, 0, 12)) === false && mb_strpos($cuatrocientos['clave'], 'zz eco de *** y del trozo ***') !== false, '9e DISCRIMINANTE: un error.message con la clave (entera y un trozo de 12) la enseña tapada', (string) $cuatrocientos['clave']);
+        $check($cuatrocientos['sin'] === $base400 && mb_strlen($cuatrocientos['largo']) < mb_strlen($base400) + 340, '9f sin error.message, el de siempre; uno de 1200 caracteres, recortado', (string) json_encode([$cuatrocientos['sin'], mb_strlen($cuatrocientos['largo'])]));
         $check($filasDe() === $antesNueve, '9b DISCRIMINANTE: «Probar» no anota consumo', "{$antesNueve} → {$filasDe()}");
         AIGateway::setProviderHttpClientForTesting(null);
         echoTerminal(' ');
@@ -806,6 +826,83 @@ CliActions::make('unit-tests:core/ai-providers', function ($args) {
             $database?->prepare('DELETE FROM `' . AIUsageMapper::TABLE . '` WHERE capability = ? OR (capability = ? AND provider = ? AND periodStart = ?)')->execute(['zz-m2', AIGateway::PROVIDER_USAGE_ROW, 'openai', '2001-02-03 04:05:06']);
         }
         echoTerminal(' ');
+
+        //─── 17 · La intensidad de razonamiento por función ──────────────────────────────────────
+        echoTerminal('[17] La intensidad de razonamiento: por función, solo si el modelo la admite y el valor es de su tipo');
+        $check(AIProviderCatalog::reasoningEfforts('openai') === ['minimal', 'low', 'medium', 'high'] && AIProviderCatalog::reasoningEfforts('groq') === ['low', 'medium', 'high'] && AIProviderCatalog::reasoningEfforts('deepseek') === [] && AIProviderCatalog::reasoningEffortParameter('openai', 'gpt-5-chat-latest', 'low') === [] && AIProviderCatalog::reasoningEffortParameter('openai', 'gpt-5-nano', 'low') === ['reasoning_effort' => 'low'] && AIProviderCatalog::reasoningEffortParameter('openai', 'gpt-5-nano', 'zz') === [], '17a el catálogo: openai minimal-high (gpt-5, -mini, -nano y sus fechas; gpt-5-chat-latest no), groq low-high, deepseek nada; un valor ajeno, nada');
+        if (!McpRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 17b-17e: esta instalación tiene MCP apagado y la capacidad del asistente no está registrada.");
+        } else {
+            set_config(AIProviderRegistry::KEYS_CONFIG_NAME, AIProviderRegistry::sealKeys(['zz-prov-a' => 'zz-clave-a']));
+            AIGateway::setProviderHttpClientForTesting($cliente);
+            $cliente->status = 200;
+            $cliente->body = (string) json_encode(['id' => 'zz', 'object' => 'chat.completion', 'created' => 1, 'model' => 'zz', 'choices' => [['index' => 0, 'message' => ['role' => 'assistant', 'content' => 'zz-razonada'], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1, 'total_tokens' => 2]]);
+            $esfuerzoMandado = function (string $tipo, string $modeloElegido, $esfuerzo) use ($captura, $idRoot): string {
+                $asistente = ['enabled' => true, 'userTypes' => [], 'quota' => 0, 'provider' => 'zz-prov-a', 'model' => $modeloElegido] + ($esfuerzo !== null ? ['reasoningEffort' => $esfuerzo] : []);
+                set_config(AIGateway::CONFIG_NAME, ['enabled' => true, 'providers' => [['id' => 'zz-prov-a', 'type' => $tipo, 'alias' => 'Zz R']], 'capabilities' => [Assistant::CAPABILITY => $asistente]]);
+                $captura->exchangeArray([]);
+                $respuestaR = Assistant::reply(new UserDataPackage($idRoot), 'zz');
+                return $respuestaR['ok'] ? (string) (((array) ($captura['cuerpo'] ?? []))['reasoning_effort'] ?? '(sin)') : 'ERROR ' . (string) $respuestaR['error'];
+            };
+            $check($esfuerzoMandado('openai', 'gpt-5-nano', 'low') === 'low' && $esfuerzoMandado('groq', 'openai/gpt-oss-20b', 'high') === 'high', '17b el asistente con «low» (openai, gpt-5-nano) manda reasoning_effort=low; con «high» (groq, gpt-oss-20b), high');
+            $deFabrica = [$esfuerzoMandado('openai', 'gpt-5-nano', null), $esfuerzoMandado('openai', 'gpt-5-nano', ''), $esfuerzoMandado('groq', 'openai/gpt-oss-20b', null)];
+            $check($deFabrica === ['(sin)', '(sin)', 'low'], '17c sin elegir: openai no lo manda (la de fábrica); groq con gpt-oss, el más bajo de siempre (low)', (string) json_encode($deFabrica));
+            $noAdmite = [$esfuerzoMandado('openai', 'gpt-5-chat-latest', 'low'), $esfuerzoMandado('openai', 'zz-modelo', 'low'), $esfuerzoMandado('deepseek', 'zz-modelo', 'low')];
+            $check($noAdmite === ['(sin)', '(sin)', '(sin)'], '17d un modelo que no lo admite (gpt-5-chat-latest, uno cualquiera) o un tipo sin él (DeepSeek) no lo recibe', (string) json_encode($noAdmite));
+            $fuera = [$esfuerzoMandado('openai', 'gpt-5-nano', 'zz-invalido'), $esfuerzoMandado('groq', 'openai/gpt-oss-20b', 'minimal'), $esfuerzoMandado('openai', 'gpt-5-nano', 7)];
+            $check($fuera === ['(sin)', 'low', '(sin)'], '17e DISCRIMINANTE: un valor guardado fuera de la lista de su tipo no se manda (openai: la de fábrica; groq «minimal»: el más bajo de siempre)', (string) json_encode($fuera));
+            //La temperatura y el tope del asistente: un modelo que razona, sin temperature (si su tipo lo declara) y con el tope alto.
+            $temperaturaYTope = function (string $tipo, string $modeloElegido) use ($captura, $idRoot): string {
+                set_config(AIGateway::CONFIG_NAME, ['enabled' => true, 'providers' => [['id' => 'zz-prov-a', 'type' => $tipo, 'alias' => 'Zz R']], 'capabilities' => [Assistant::CAPABILITY => ['enabled' => true, 'userTypes' => [], 'quota' => 0, 'provider' => 'zz-prov-a', 'model' => $modeloElegido]]]);
+                $captura->exchangeArray([]);
+                $respuestaT = Assistant::reply(new UserDataPackage($idRoot), 'zz');
+                $cuerpoT = (array) ($captura['cuerpo'] ?? []);
+                return $respuestaT['ok'] ? (array_key_exists('temperature', $cuerpoT) ? (string) json_encode($cuerpoT['temperature']) : '(sin)') . '/' . (string) ($cuerpoT['max_completion_tokens'] ?? $cuerpoT['max_tokens'] ?? '(sin)') : 'ERROR ' . (string) $respuestaT['error'];
+            };
+            $topes = ['nano' => $temperaturaYTope('openai', 'gpt-5-nano'), 'openaiNormal' => $temperaturaYTope('openai', 'gpt-4.1-mini'), 'chatLatest' => $temperaturaYTope('openai', 'gpt-5-chat-latest'), 'groqNormal' => $temperaturaYTope('groq', 'llama-3.3-70b-versatile'), 'groqOss' => $temperaturaYTope('groq', 'openai/gpt-oss-20b')];
+            $alto = (string) Assistant::MAX_REASONING_ANSWER_TOKENS;
+            $normal = (string) Assistant::MAX_ANSWER_TOKENS;
+            $check($topes['nano'] === "(sin)/{$alto}", '17i el asistente con gpt-5-nano: SIN temperature y con el tope alto (' . $alto . ')', (string) json_encode($topes));
+            $check($topes['openaiNormal'] === "0.2/{$normal}" && $topes['chatLatest'] === "0.2/{$normal}" && $topes['groqNormal'] === "0.2/{$normal}", '17j DISCRIMINANTE: un modelo normal (openai fuera de la lista, gpt-5-chat-latest, Groq llama) sigue con temperature 0.2 y ' . $normal . ', como hoy', (string) json_encode($topes));
+            $check($topes['groqOss'] === "0.2/{$alto}", '17k Groq gpt-oss razona: el tope alto, pero con temperature (Groq no declara noTemperature)', (string) json_encode($topes));
+            AIGateway::setProviderHttpClientForTesting(null);
+        }
+        //El adaptador no manda temperature a gpt-5, la pida quien la pida; a otro modelo, sí.
+        $cliente->status = 200;
+        $cliente->body = $respuestaConHerramientas;
+        $conTemperatura = [];
+        foreach (['gpt-5-mini', 'gpt-5-2025-08-07', 'zz-modelo'] as $modeloT) {
+            $captura->exchangeArray([]);
+            (new OpenAICompatibleChatProvider(new AIProviderRecord('zz-temp', 'openai', 'Zz temp', 'zz'), $modeloT, $cliente))->chatWithTools([['role' => 'user', 'content' => 'zz']], [], 0.7, 50);
+            $conTemperatura[$modeloT] = ((array) ($captura['cuerpo'] ?? []))['temperature'] ?? '(sin)';
+        }
+        $check($conTemperatura === ['gpt-5-mini' => '(sin)', 'gpt-5-2025-08-07' => '(sin)', 'zz-modelo' => 0.7], '17l chatWithTools con temperature 0.7: a gpt-5-mini y gpt-5-2025-08-07 no se le manda; a otro modelo, sí', (string) json_encode($conTemperatura));
+        //El guardado: lista blanca del catálogo y, con el proveedor elegido, la de su tipo; vacía, se quita.
+        $guardadoR = ['providers' => [['id' => 'zz-prov-a', 'type' => 'openai', 'alias' => 'Zz R'], ['id' => 'zz-prov-g', 'type' => 'groq', 'alias' => 'Zz G']]];
+        $conEsfuerzo = fn(string $clave, array $campos): array => ['enabled' => '1', 'capabilities' => [$clave => array_merge(['enabled' => '1', 'userTypes' => [''], 'quota' => '0', 'period' => 'accumulated', 'periodLength' => '1'], $campos)]];
+        $guardar = function (string $clave, array $campos) use ($conEsfuerzo, $guardadoR) {
+            try {
+                return SettingsController::aiCenterFromInput($conEsfuerzo($clave, $campos), $guardadoR)['capabilities'][$clave] ?? [];
+            } catch (\Throwable $e) {
+                return $e->getMessage();
+            }
+        };
+        $campoR = __('appConfig', 'Intensidad de razonamiento');
+        $chatR = McpRoutes::ENABLE ? Assistant::CAPABILITY : (AICapabilityRegistry::get(AIGateway::TRANSLATION_CAPABILITY) !== null ? AIGateway::TRANSLATION_CAPABILITY : null);
+        if ($chatR === null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 17f-17g: no hay ninguna función de chat registrada.");
+        } else {
+            $bueno = $guardar($chatR, ['provider' => 'zz-prov-a', 'model' => 'gpt-5-nano', 'reasoningEffort' => 'low']);
+            $vacio = $guardar($chatR, ['provider' => 'zz-prov-a', 'model' => 'gpt-5-nano', 'reasoningEffort' => '']);
+            $sinProveedor = $guardar($chatR, ['provider' => '', 'model' => '', 'reasoningEffort' => 'low']);
+            $check(is_array($bueno) && ($bueno['reasoningEffort'] ?? null) === 'low' && is_array($vacio) && !array_key_exists('reasoningEffort', $vacio) && is_array($sinProveedor) && !array_key_exists('reasoningEffort', $sinProveedor), '17f guardar «low» con OpenAI se guarda; vacío («la de fábrica») o sin proveedor, no queda', (string) json_encode([$bueno, $vacio, $sinProveedor]));
+            $inventado = $guardar($chatR, ['provider' => 'zz-prov-a', 'model' => 'gpt-5-nano', 'reasoningEffort' => 'zz-invalido']);
+            $deOtroTipo = $guardar($chatR, ['provider' => 'zz-prov-g', 'model' => 'openai/gpt-oss-20b', 'reasoningEffort' => 'minimal']);
+            $check(is_string($inventado) && mb_strpos($inventado, $campoR) !== false && is_string($deOtroTipo) && mb_strpos($deOtroTipo, $campoR) !== false, '17g DISCRIMINANTE: un valor fuera de la lista blanca, o «minimal» con un proveedor Groq, se rechaza nombrando el campo', (string) json_encode([$inventado, $deOtroTipo], \JSON_UNESCAPED_UNICODE));
+        }
+        $deVoz = $guardar(AIGateway::SPEECH_CAPABILITY, ['reasoningEffort' => 'low']);
+        $check(is_string($deVoz) && mb_strpos($deVoz, $campoR) !== false, '17h la voz a texto no tiene intensidad de razonamiento: mandarla se rechaza', is_string($deVoz) ? $deVoz : (string) json_encode($deVoz));
+        echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getLine());
     } finally {
@@ -942,4 +1039,4 @@ CliActions::make('unit-tests:core/ai-providers', function ($args) {
         : "\e[31m BALANCE FINAL: {$passed}/{$total} PASADAS, {$failed} FALLIDAS \e[39m");
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('Proveedores de IA extensibles (ADR 0077, ronda 1), sin red: el catálogo medido, la petición y la respuesta de cada tipo con un cliente HTTP simulado (dirección, cabecera de la clave, max_tokens, tool_calls y usage), un 401 y un 429 sin la clave ni el cuerpo, los registros heredados y personalizados, la clave que no se ve, la puerta (función → registro → modelo, sus motivos y denialReason antes) y el asistente por la puerta. Anota consumo zz-prov-a y lo borra.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('Proveedores de IA extensibles (ADR 0077, ronda 1), sin red: el catálogo medido, la petición y la respuesta de cada tipo con un cliente HTTP simulado (dirección, cabecera de la clave, max_tokens, tool_calls y usage), un 401 y un 429 sin la clave ni el cuerpo, los registros heredados y personalizados, la clave que no se ve, la puerta (función → registro → modelo, sus motivos y denialReason antes) el asistente por la puerta, «Probar» (sin temperature, con el error.message del proveedor y la clave tapada) y la intensidad de razonamiento por función. Anota consumo zz-prov-a y lo borra.')->setEffects([CliActions::EFFECT_DATABASE])->register();
