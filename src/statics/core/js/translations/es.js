@@ -202,8 +202,13 @@ var PCSPHP_TRANSLATIONS_ES = {
 		'Será solucionada muy pronto, por favor verifique su correo en las próximas horas. <br> El correo puede estar en "No deseado", por favor revise la carpeta de Spam. El remitente del correo es <strong>%r</strong>.': 'Será solucionada muy pronto, por favor verifique su correo en las próximas horas. <br> El correo puede estar en "No deseado", por favor revise la carpeta de Spam. El remitente del correo es <strong>%r</strong>.',
 		'Ingrese el código enviado a su correo, el correo puede estar en "No deseado", por favor revise la carpeta de Spam. El remitente del correo es <strong>%r</strong>.': 'Ingrese el código enviado a su correo, el correo puede estar en "No deseado", por favor revise la carpeta de Spam. El remitente del correo es <strong>%r</strong>.',
 		'El código ingresado está errado, por favor vuelva a ingresar el código, solicite uno nuevo o cree una solicitud de soporte para informar del error.': 'El código ingresado está errado, por favor vuelva a ingresar el código, solicite uno nuevo o cree una solicitud de soporte para informar del error.',
+		'Ingrese con su correo y la nueva contraseña': 'Ingrese con su correo y la nueva contraseña',
 		'Ingrese con su usuario y la nueva contraseña': 'Ingrese con su usuario y la nueva contraseña',
 		'Las contraseñas no coinciden': 'Las contraseñas no coinciden',
+		'ERROR CONTRASEÑAS DISTINTAS': 'ERROR CONTRASEÑAS DISTINTAS',
+		'Las contraseñas no coinciden: escriba la misma en los dos campos.': 'Las contraseñas no coinciden: escriba la misma en los dos campos.',
+		'NO SE PUDO COMPLETAR': 'NO SE PUDO COMPLETAR',
+		'Si el correo está registrado, recibirá un código en él. Si pidió uno hace menos de un minuto, use ese.': 'Si el correo está registrado, recibirá un código en él. Si pidió uno hace menos de un minuto, use ese.',
 	},
 	avatar: {
 		'Confirmación': 'Confirmación',

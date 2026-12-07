@@ -116,6 +116,10 @@
                             <p>
                                 Enter the code sent to your email, the email may be in Junk, please check your Spam folder. The sender of the email is <span>${valueMailUser}</span>
                             </p>
+                            <div class="field" has-code-user hidden>
+                                <label>Your email</label>
+                                <input type="email" name="username" autocomplete="email" placeholder="name@domain.com">
+                            </div>
                             <div class="field">
                                 <input type="text" name="code" placeholder="Ingrese el código">
                             </div>
@@ -123,7 +127,7 @@
 
                         <div class="step-3">
                             <p>
-                                Its users are: <span user-name></span>
+                                Your email is: <span user-name></span>
                             </p>
                             <div class="field">
                                 <input type="password" name="password" placeholder="Ingrese su nueva contraseña">
