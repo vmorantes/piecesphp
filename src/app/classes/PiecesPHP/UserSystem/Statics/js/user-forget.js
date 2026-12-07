@@ -2,6 +2,17 @@
 
 $(document).ready(function (e) {
 
+	//Mientras su petición está en vuelo, el formulario no se vuelve a enviar (dos clics mandaban dos).
+	const lockForm = (form, locked) => {
+		form.data('sending', locked)
+		form.find('.field').toggleClass('disabled', locked)
+		form.find('button[type=submit]').prop('disabled', locked)
+	}
+	//Recorta antes de enviar: lo que se valida es lo que viaja.
+	const trimFields = (form) => form.find('input[name]:not([type=password]):not([type=hidden]), textarea[name]').each((index, field) => {
+		field.value = field.value.trim()
+	})
+
 	let delayHide = 500
 	let delayShow = 500
 
@@ -35,6 +46,7 @@ $(document).ready(function (e) {
 
 	let recoveryForm = recoveryContainer.find('form')
 	let codeForm = codeContainer.find('form')
+	codeForm.find("[name='code']").prop('required', true)
 
 	let lang = pcsphpGlobals.lang == pcsphpGlobals.defaultLang ? '' : pcsphpGlobals.lang + '/'
 
@@ -46,13 +58,21 @@ $(document).ready(function (e) {
 
 		e.preventDefault()
 
+		if (recoveryForm.data('sending') === true) {
+			return false
+		}
+		trimFields(recoveryForm)
+		if (!recoveryForm[0].reportValidity()) {
+			return false
+		}
+
 		let formData = new FormData(recoveryForm[0])
 
 		formData.set('type', 'TYPE_USER_FORGET')
 
 		let recovery = postRequest(lang + 'users/user-forget-code', formData)
 
-		recoveryForm.find('.field').addClass('disabled')
+		lockForm(recoveryForm, true)
 
 		recovery.done(function (res) {
 
@@ -91,7 +111,7 @@ $(document).ready(function (e) {
 
 		recovery.always(function () {
 
-			recoveryForm.find('.field').removeClass('disabled')
+			lockForm(recoveryForm, false)
 
 		})
 
@@ -102,13 +122,21 @@ $(document).ready(function (e) {
 
 		e.preventDefault()
 
+		if (codeForm.data('sending') === true) {
+			return false
+		}
+		trimFields(codeForm)
+		if (!codeForm[0].reportValidity()) {
+			return false
+		}
+
 		let formData = new FormData(codeForm[0])
 
 		formData.set('type', 'TYPE_USER_FORGET')
 
 		let recovery = postRequest(lang + 'users/get-username', formData)
 
-		codeForm.find('.field').addClass('disabled')
+		lockForm(codeForm, true)
 
 		recovery.done(function (res) {
 
@@ -157,7 +185,7 @@ $(document).ready(function (e) {
 
 		recovery.always(function () {
 
-			codeForm.find('.field').removeClass('disabled')
+			lockForm(codeForm, false)
 
 		})
 

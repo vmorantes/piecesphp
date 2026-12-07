@@ -164,6 +164,7 @@
         ".agents/docs/adr/0095-*",
         ".agents/docs/adr/0096-*",
         ".agents/docs/adr/0097-*",
+        ".agents/docs/adr/0098-*",
         ".agents/scripts/vikunja.py",
         ".agents/docs/auditorias/*",
         ".agents/estado/AHORA.md",

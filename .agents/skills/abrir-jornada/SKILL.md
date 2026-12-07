@@ -89,6 +89,10 @@ Se contestan **en voz alta, en el chat, numeradas**, antes de hacer nada más. C
 4. **¿Qué espera al PO, con su `P<n>` y su predeterminado?** Y **¿hay avisos sin marcar en el buzón
    de `PO.md`?**
 5. **¿Cuál es el objetivo vigente y quién lo nombró?** El arquitecto no elige en qué se trabaja.
+   **La respuesta es SIEMPRE el primer punto sin cerrar de `AHORA.md` §6** (el orden del PO, 2026-12-07: urgente, a
+   medias, lo que falta de la 10.x y la 11). Ni el «lo primero del día» de un cierre, ni lo que parezca más importante:
+   si algo parece que debería ir antes, se le pregunta al PO y, mientras contesta, se trabaja ese primer punto. Nace de su
+   queja: «cuando cierro jornada y abro empiezas por donde quieres».
 6. **¿Qué falta, medible, para cerrar ese objetivo?** Si la respuesta no es una lista de
    condiciones comprobables, el estado no sirve.
 7. **¿Qué se decidió y no se ha implementado?** Los ADR recientes contra el código: una decisión

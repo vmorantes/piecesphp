@@ -47,11 +47,19 @@ $actionButtonBackground: rgba(128, 128, 128, 0.194);
                 padding-right: 50px;
                 padding-top: 34px;
 
-                > i {
+                > i,
+                > button {
                     margin: 0;
                     padding: 0;
                     color: white;
                     cursor: pointer;
+                }
+
+                > button {
+                    border: none;
+                    background: transparent;
+                    font-size: 1rem;
+                    line-height: 1;
                 }
             }
 
@@ -126,7 +134,8 @@ $actionButtonBackground: rgba(128, 128, 128, 0.194);
                         grid-template-columns: 49% 24% 24%;
                         gap: 7px;
 
-                        > button {
+                        > button,
+                        > a {
                             width: 100%;
                             padding-block: 12px;
                             border: 1px solid gray;
@@ -144,6 +153,15 @@ $actionButtonBackground: rgba(128, 128, 128, 0.194);
                                 background-color: $mainBrandColor;
                                 color: white;
                             }
+                        }
+
+                        //«Iniciar sesión» del paso final: un enlace con el aspecto de los botones.
+                        > a {
+                            display: block;
+                            text-align: center;
+                            text-decoration: none;
+                            background-color: $mainBrandColor;
+                            color: white;
                         }
                     }
                 }
@@ -228,9 +246,11 @@ $actionButtonBackground: rgba(128, 128, 128, 0.194);
     align-items: center;
 
     .card-ui-center {
-        width: 600px;
-        height: 400px;
-        padding: 10px;
+        width: min(600px, 92vw);
+        height: auto;
+        max-height: 92vh;
+        overflow-y: auto;
+        padding: 32px 24px;
         background-color: var(--theme-surface);
         border-radius: 25px;
         box-shadow: 0 8px 16px 0 palette.$colorShadowSoft;
@@ -245,6 +265,11 @@ $actionButtonBackground: rgba(128, 128, 128, 0.194);
             margin-bottom: 5%;
             font-weight: 500;
             font-size: 1.1rem;
+
+            //Recibe el foco al abrir el aviso para que el lector de pantalla lo lea; no es un control.
+            &:focus {
+                outline: none;
+            }
         }
 
         // @en-desuso 11.0.0: sin uso en el framework (JDU); se borra en la 11.0.0
@@ -272,6 +297,7 @@ $actionButtonBackground: rgba(128, 128, 128, 0.194);
             display: flex;
             justify-content: center;
             flex-direction: row;
+            flex-wrap: wrap;
             gap: 10px;
             margin-top: 8%;
 
@@ -283,7 +309,11 @@ $actionButtonBackground: rgba(128, 128, 128, 0.194);
 
             .btn {
                 width: 200px;
+                max-width: 100%;
                 height: 45px;
+                border: none;
+                cursor: pointer;
+                font-family: inherit;
                 color: white;
                 border-radius: 4px;
                 display: flex;
@@ -349,7 +379,6 @@ $actionButtonBackground: rgba(128, 128, 128, 0.194);
 }
 
 
-[modal-type="USER_NO_EXISTS"],
 [modal-type="EXPIRED_OR_NOT_EXIST_CODE"] {
     .title {
         color: red !important;

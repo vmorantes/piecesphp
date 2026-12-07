@@ -207,7 +207,7 @@ if (!defined('APP_VERSION')) {
     /**
      * Versión de la aplicación
      */
-    define('APP_VERSION', 'v10.80.2');
+    define('APP_VERSION', 'v10.80.3');
     /**
      * Fecha de la versión de la aplicación
      */

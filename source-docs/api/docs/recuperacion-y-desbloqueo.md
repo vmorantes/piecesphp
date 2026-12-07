@@ -108,7 +108,7 @@ Ruta interna: `api-admin-users-actions` · acción `change-password-code`.
 
 Autenticación: sin sesión.
 
-Cambia la contraseña con el código recibido por correo. El código solo vale para su usuario, y tras varios fallos la ruta responde 429 con la cabecera Retry-After (límite de otp_security). Al cambiar la contraseña se cierran las sesiones del usuario; si la petición lleva la sesión viva de ese mismo usuario, esa sesión se conserva y se cierran las demás. No usa sesión. El cuerpo debe traer exactamente username, code, password y repassword. `updated` informa si la contraseña se cambió. Solo con la bandera API_USERS.
+Cambia la contraseña con el código recibido por correo. El código solo vale para su usuario, y tras varios fallos la ruta responde 429 con la cabecera Retry-After (límite de otp_security). Al cambiar la contraseña se cierran las sesiones del usuario; si la petición lleva la sesión viva de ese mismo usuario, esa sesión se conserva y se cierran las demás. Si la contraseña nueva no se puede guardar, responde success false con NO_ERROR y un mensaje, y el código sigue valiendo. No usa sesión. El cuerpo debe traer exactamente username, code, password y repassword. `updated` informa si la contraseña se cambió. Solo con la bandera API_USERS.
 
 ### Cuerpo
 
@@ -241,7 +241,7 @@ Ruta interna: `users-blocked-request-code`.
 
 Autenticación: sin sesión.
 
-Envía al correo del usuario un código (vale 24 horas) para el problema indicado en type. La ruta comparte manejador con users-forget-request-code (/users/user-forget-code/): lo que decide el problema es type, no la ruta, así que acepta TYPE_USER_BLOCKED y TYPE_USER_FORGET. No usa sesión. Responde igual exista o no el usuario, y a quien no está bloqueado no se le crea ni se le envía código (la respuesta es la de un envío). Hay un límite de códigos por usuario, y un código nuevo deja sin valor a los anteriores del mismo tipo. El cuerpo debe traer exactamente username y type.
+Envía al correo del usuario un código (vale 24 horas) para el problema indicado en type. La ruta comparte manejador con users-forget-request-code (/users/user-forget-code/): lo que decide el problema es type, no la ruta, así que acepta TYPE_USER_BLOCKED y TYPE_USER_FORGET. No usa sesión. Responde igual exista o no el usuario, y a quien no está bloqueado no se le crea ni se le envía código (la respuesta es la de un envío). Hay un límite de códigos por usuario, y un código nuevo deja sin valor a los anteriores del mismo tipo cuando su correo sale, y nunca coincide con otro vigente. El cuerpo debe traer exactamente username y type.
 
 ### Cuerpo
 
@@ -319,7 +319,7 @@ Ruta interna: `users-blocked-resolve`.
 
 Autenticación: sin sesión.
 
-Verifica el código recibido por correo y, si corresponde a un problema de tipo TYPE_USER_BLOCKED y el usuario está bloqueado por intentos, lo desbloquea (vuelve al estado que tenía al bloquearse). La ruta comparte manejador con users-forget-get (/users/get-username/): lo que decide qué se resuelve es type. No usa sesión. El código se consume al usarse. El cuerpo debe traer exactamente code y type. Tras varios códigos que no valen desde la misma dirección responde 429 con Retry-After (límite de otp_security, compartido con la recuperación y el código de un solo uso).
+Verifica el código recibido por correo y, si corresponde a un problema de tipo TYPE_USER_BLOCKED y el usuario está bloqueado por intentos, lo desbloquea (vuelve al estado que tenía al bloquearse). La ruta comparte manejador con users-forget-get (/users/get-username/): lo que decide qué se resuelve es type. No usa sesión. El código se consume al usarse. Un código que coincide con el de otra solicitud vigente no resuelve ninguna (EXPIRED_OR_NOT_EXIST_CODE). Si el desbloqueo no se puede hacer, el código no se gasta. El cuerpo debe traer exactamente code y type. Tras varios códigos que no valen desde la misma dirección responde 429 con Retry-After (límite de otp_security, compartido con la recuperación y el código de un solo uso).
 
 ### Cuerpo
 
@@ -422,7 +422,7 @@ Ruta interna: `users-forget-get`.
 
 Autenticación: sin sesión.
 
-Verifica el código recibido por correo y, si corresponde a un problema de tipo TYPE_USER_FORGET, devuelve el nombre de usuario en username. Comparte manejador con users-blocked-resolve (/users/unblock-user/): lo que decide qué se resuelve es type, no la ruta. No usa sesión. El código se consume al usarse. El cuerpo debe traer exactamente code y type. Tras varios códigos que no valen desde la misma dirección responde 429 con Retry-After (límite de otp_security, compartido con la recuperación y el código de un solo uso).
+Verifica el código recibido por correo y, si corresponde a un problema de tipo TYPE_USER_FORGET, devuelve el nombre de usuario en username. Comparte manejador con users-blocked-resolve (/users/unblock-user/): lo que decide qué se resuelve es type, no la ruta. No usa sesión. El código se consume al usarse. Un código que coincide con el de otra solicitud vigente no resuelve ninguna (EXPIRED_OR_NOT_EXIST_CODE). El cuerpo debe traer exactamente code y type. Tras varios códigos que no valen desde la misma dirección responde 429 con Retry-After (límite de otp_security, compartido con la recuperación y el código de un solo uso).
 
 ### Cuerpo
 
@@ -525,7 +525,7 @@ Ruta interna: `users-forget-request-code`.
 
 Autenticación: sin sesión.
 
-Envía al correo del usuario un código (vale 24 horas) para el problema indicado en type. Comparte manejador con users-blocked-request-code (/users/user-blocked-code/): lo que decide el problema es type, no la ruta, así que acepta TYPE_USER_FORGET y TYPE_USER_BLOCKED. No usa sesión. Responde igual exista o no el usuario. Hay un límite de códigos por usuario, y un código nuevo deja sin valor a los anteriores del mismo tipo. El cuerpo debe traer exactamente username y type.
+Envía al correo del usuario un código (vale 24 horas) para el problema indicado en type. Comparte manejador con users-blocked-request-code (/users/user-blocked-code/): lo que decide el problema es type, no la ruta, así que acepta TYPE_USER_FORGET y TYPE_USER_BLOCKED. No usa sesión. Responde igual exista o no el usuario. Hay un límite de códigos por usuario, y un código nuevo deja sin valor a los anteriores del mismo tipo cuando su correo sale, y nunca coincide con otro vigente. El cuerpo debe traer exactamente username y type.
 
 ### Cuerpo
 
@@ -666,7 +666,7 @@ Ruta interna: `users-new-password-create-code`.
 
 Autenticación: sin sesión.
 
-Cambia la contraseña con el código recibido por correo. Mismo manejador que /core/api/users/change-password-code/. El código solo vale para su usuario, y tras varios fallos responde 429 con Retry-After (otp_security). Al cambiar la contraseña se cierran las sesiones del usuario; si la petición lleva la sesión viva de ese mismo usuario, esa sesión se conserva y se cierran las demás. No usa sesión. El cuerpo debe traer exactamente username, code, password y repassword.
+Cambia la contraseña con el código recibido por correo. Mismo manejador que /core/api/users/change-password-code/. El código solo vale para su usuario, y tras varios fallos responde 429 con Retry-After (otp_security). Al cambiar la contraseña se cierran las sesiones del usuario; si la petición lleva la sesión viva de ese mismo usuario, esa sesión se conserva y se cierran las demás. Si la contraseña nueva no se puede guardar, responde success false con NO_ERROR y un mensaje, y el código sigue valiendo. No usa sesión. El cuerpo debe traer exactamente username, code, password y repassword.
 
 ### Cuerpo
 
@@ -898,7 +898,7 @@ Ruta interna: `users-other-problems-send`.
 
 Autenticación: sin sesión.
 
-Envía un mensaje de soporte para los problemas de acceso que no cubren las otras rutas. Crea un ticket en osTicket si la instalación lo configura; si no, o si falla, lo manda por correo a other_problems_recipients (sin una lista válida no se envía nada y send_mail es false). No usa sesión. Requiere name, email y message.
+Envía un mensaje de soporte para los problemas de acceso que no cubren las otras rutas. Crea un ticket en osTicket si la instalación lo configura; si no, o si falla, lo manda por correo a other_problems_recipients (sin una lista válida no se envía nada y send_mail es false). No usa sesión. Requiere name, email y message: un nombre o un mensaje vacíos, o un correo no válido, se rechazan con MISSING_OR_UNEXPECTED_PARAMS antes de contar el envío.
 
 Por lectura del código: `extra` es opcional y es un arreglo de objetos `{display: texto, text: texto}` que la plantilla del correo (usuarios/mail/other-problems.php, líneas 11-16) muestra como pares; lo que no tenga esa forma se ignora. Si `extra` trae además la clave `subject` (un texto no vacío), sustituye al asunto del correo (OtherProblemsMail.php, línea 50). Admite un número limitado de mensajes por hora desde la misma dirección; pasado el tope responde 429 con Retry-After.
 

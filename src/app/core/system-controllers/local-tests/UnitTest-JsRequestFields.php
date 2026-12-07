@@ -58,7 +58,8 @@ CliActions::make('unit-tests:core/js-request-fields', function ($args) {
 
     echoTerminal('[2] La forma del fallo de la v8.0.0: el paso 3 de user-problem-list.js sin «username»');
     $original = is_file($root . '/' . $script) ? (string) file_get_contents($root . '/' . $script) : '';
-    $broken = (string) preg_replace('/^[ \t]*formData\.set\("username", recoveryUsername\(dataObject\)\)\R(?=(?:[^\n]*\n){0,4}[^\n]*users\/create-password-code)/m', '', $original, 1);
+    //El paso 3 manda su petición con la URL de `data-create-password-code` (la pinta problems-list.php).
+    $broken = (string) preg_replace('/^[ \t]*formData\.set\("username", passwordUsername\(\)\)\R(?=(?:[^\n]*\n){0,4}[^\n]*data-create-password-code)/m', '', $original, 1);
     $check($broken !== $original, '2a la copia en memoria pierde el set de «username» del paso 3');
     $mutated = JsRequestFields::compareJs(JsRequestFields::censusJs($root, [$script => $broken])['requests'], $declared ?? [], $routes);
     $check($has($mutated['failures'], 'no manda `username` y `users-new-password-create-code` lo exige'), '2b cae nombrando la ruta y el campo', implode(' | ', $mutated['failures']));
