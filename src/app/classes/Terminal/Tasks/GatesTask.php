@@ -20,6 +20,7 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
 use Terminal\ConfigConditions;
 use Terminal\Distribution;
 use Terminal\FormActionFields;
+use Terminal\JsRequestFields;
 use Terminal\Shell;
 use Terminal\TestLeftovers;
 
@@ -101,6 +102,7 @@ class GatesTask extends TerminalTaskAbstract
         //Instrumentos y líneas base de files/dev/ y bin/ que no viajan.
         'unit-tests:core/artefactos' => ['bin/artefactos'],
         'unit-tests:core/form-action-fields' => [FormActionFields::DECLARED_RELATIVE_PATH],
+        'unit-tests:core/js-request-fields' => [JsRequestFields::DECLARED_RELATIVE_PATH],
         'unit-tests:core/panel-page-titles' => ['files/dev/forbidden-routes.json'],
         'unit-tests:core/scss-census-ratchet' => ['files/dev/scss-census-baseline.json'],
         'unit-tests:core/session-contract' => ['files/dev/login-user-data-declared.json'],

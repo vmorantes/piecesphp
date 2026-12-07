@@ -1,5 +1,20 @@
 # 10.81.0 (sin publicar)
 
+# 10.80.2 (07-12-2026)
+
+- **«Restablecer contraseña» vuelve a funcionar desde «Problemas para ingresar».** Desde la 8.0.0, la ventana no
+  mandaba el correo en los pasos de comprobar el código y de poner la contraseña nueva, y el servidor lo exige (el
+  código va ligado a la persona y tiene límite de intentos): todo intento terminaba en «ERROR DESCONOCIDO». Ahora la
+  persona escribe solo su correo, una vez, y la ventana lo usa en los tres pasos; por «Ya tengo un código» se le pide el
+  correo junto al código. La ventana dice «correo», nunca «usuario».
+- **Los avisos de «Problemas para ingresar» dicen lo que pasa**: «contraseñas distintas» con su aviso propio, y
+  cualquier otro rechazo enseña el mensaje del servidor en vez de «ERROR DESCONOCIDO». «Nuevo Código» vuelve a pedir
+  uno.
+  **Al actualizar**: si tu proyecto sustituyó `user-problem-list.js` o `app/lang/files/usersProblems/PROBLEMS_LIST-*.html`,
+  copia los del framework. Y **recompila las traducciones de JavaScript** (`cd src && gulp js-vendor`): los textos
+  nuevos viven en `statics/core/js/translations/` y llegan al navegador por `configurations.min.js`, que no se versiona;
+  sin recompilar, en inglés se verán en español.
+
 # 10.80.1 (04-12-2026)
 
 - **Los desplegables del centro de IA ya se cierran** al elegir, al pulsar fuera y con Esc. Se rompían al recargar sus

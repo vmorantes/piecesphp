@@ -33,6 +33,24 @@ $(document).ready(function (e) {
 	const hasCode = recoveryModalUserAndPass.find("button[has-code]")
 	const allSteps = recoveryModalUserAndPass.find(".steps").children()
 	const mainForm = recoveryModalUserAndPass.find("[steps-form]")
+	//El servidor pide «username» en los tres pasos (cuenta los intentos por persona): es el correo del paso 1, o el de este
+	//campo si la persona llegó por «Ya tengo un código»; resolveUser() lo acepta como correo.
+	const hasCodeUser = recoveryModalUserAndPass.find("[has-code-user]")
+	//Por «Ya tengo un código» el correo va en el paso 2; si no, el del paso 1 es obligatorio.
+	//Desactivado, el campo que no se usa no valida ni viaja: uno viejo bloqueaba el envío o pisaba al otro correo.
+	const showHasCodeUser = (show) => {
+		hasCodeUser.prop("hidden", !show).find("input").prop({ required: show, disabled: !show })
+		if (!show) {
+			hasCodeUser.find("input").val("")
+		}
+		recoveryModalUserAndPass.find("[name='email']").prop({ required: !show, disabled: show })
+	}
+	const recoveryUsername = (data) => String(data.username || data.email || "").trim()
+	//Un rechazo que no llega con 200 (el límite de intentos, 429; un cuerpo inválido, 400) trae su mensaje en el JSON.
+	const showFailure = (jqXHR) => {
+		const body = jqXHR && typeof jqXHR.responseJSON === "object" && jqXHR.responseJSON !== null ? jqXHR.responseJSON : {}
+		openModalByType(typeof body.error === "string" ? body.error : "", typeof body.message === "string" ? body.message : "")
+	}
 
 	$("#modalNoUserButton").on('click', function (e) {
 		e.preventDefault()
@@ -54,7 +72,8 @@ $(document).ready(function (e) {
 		if (counter == 2) {
 			$(allSteps[1]).hide()
 			$(allSteps[0]).show()
-			$("[only-start]").css("opacity", "1")
+			recoveryModalUserAndPass.find("[only-start]").css("opacity", "1").prop("disabled", false)
+			showHasCodeUser(false)
 		} else if (counter == 3) {
 			$(allSteps[2]).hide()
 			$(allSteps[1]).show()
@@ -69,7 +88,8 @@ $(document).ready(function (e) {
 		evt.preventDefault()
 		$(allSteps[0]).hide()
 		$(allSteps[1]).show()
-		$("[only-start]").css("opacity", "0")
+		recoveryModalUserAndPass.find("[only-start]").css("opacity", "0").prop("disabled", true)
+		showHasCodeUser(true)
 		counter++
 		stepsPlaceCounter.text(counter)
 	})
@@ -91,39 +111,47 @@ $(document).ready(function (e) {
 			postRequest(lang + "users/recovery-code", formData)
 				.done((res) => {
 					if (res.send_mail || res.success) {
-						successMessage(res.message)
+						//El texto del servidor habla de «usuario»; esta ventana solo pide el correo.
+						successMessage(_i18n("userProblems", "Si el correo está registrado, recibirá un código en él. Si pidió uno hace menos de un minuto, use ese."))
 						$(allSteps[0]).hide()
 						$(allSteps[1]).show()
-						$("[only-start]").css("opacity", "0")
+						recoveryModalUserAndPass.find("[only-start]").css("opacity", "0").prop("disabled", true)
+						showHasCodeUser(false)
 						counter++
 						stepsPlaceCounter.text(counter)
 					} else {
-						openModalByType(res.error)
+						openModalByType(res.error, res.message)
 					}
 				})
+				.fail(showFailure)
 				.always(() => {
 					removeGenericLoader(LOADER_NAME)
 				})
 		} else if (counter == 2) {
+			formData.set("username", recoveryUsername(dataObject))
 			formData.set("code", dataObject.code)
 
 			postRequest(lang + "users/verify-create-password-code", formData)
 				.done((res) => {
 					if (res.success) {
-						successMessage(res.message)
-						$("[user-name]").text(res.userName)
+						if (typeof res.message === "string" && res.message !== "") {
+							successMessage(res.message)
+						}
+						$("[user-name]").text(recoveryUsername(dataObject))
 						$(allSteps[1]).hide()
 						$(allSteps[2]).show()
 						counter++
 						stepsPlaceCounter.text(counter)
 					} else {
-						openModalByType(res.error)
+						openModalByType(res.error, res.message)
 					}
 				})
+				.fail(showFailure)
 				.always(() => {
 					removeGenericLoader(LOADER_NAME)
 				})
 		} else if (counter == 3) {
+			formData.set("username", recoveryUsername(dataObject))
 			formData.set("code", dataObject.code)
 			formData.set("password", dataObject.password)
 			formData.set("repassword", dataObject.password2)
@@ -135,15 +163,17 @@ $(document).ready(function (e) {
 						$(allSteps[2]).hide()
 						$(allSteps[0]).show()
 						counter = 1
-						$("[only-start]").css("opacity", "1")
+						recoveryModalUserAndPass.find("[only-start]").css("opacity", "1").prop("disabled", false)
 						stepsPlaceCounter.text(counter)
 						mainForm.trigger("reset")
+						showHasCodeUser(false)
 						recoveryModalUserAndPass.modal("hide")
 						openModalByType("SUCCESS_PASSWORD_CHANGE")
 					} else {
-						openModalByType(res.error)
+						openModalByType(res.error, res.message)
 					}
 				})
+				.fail(showFailure)
 				.always(() => {
 					removeGenericLoader(LOADER_NAME)
 				})
@@ -158,12 +188,14 @@ $(document).ready(function (e) {
 					stepsPlaceCounter.text(counter)
 					allSteps.hide()
 					$(allSteps[0]).show()
+					recoveryModalUserAndPass.find("[only-start]").css("opacity", "1").prop("disabled", false)
+					showHasCodeUser(false)
 				}
 			})
 			.modal("show")
 	})
 
-	const openModalByType = (type) => {
+	const openModalByType = (type, serverMessage = "") => {
 		const notificationsModal = $("[notifications-modal]")
 		const modalsData = {
 			USER_NO_EXISTS: {
@@ -187,11 +219,16 @@ $(document).ready(function (e) {
                         <a class="btn support green" other-code>${_i18n("userProblems", "Nuevo Código")}</a>
                     </div>`,
 			},
+			NOT_MATCH_PASSWORDS: {
+				title: _i18n("userProblems", "ERROR CONTRASEÑAS DISTINTAS"),
+				message: _i18n("userProblems", "Las contraseñas no coinciden: escriba la misma en los dos campos."),
+				options: "",
+			},
 			SUCCESS_PASSWORD_CHANGE: {
 				title: _i18n("userProblems", "SU CONTRASEÑA HA SIDO CAMBIADA"),
 				message: _i18n(
 					"userProblems",
-					"Ingrese con su usuario y la nueva contraseña"
+					"Ingrese con su correo y la nueva contraseña"
 				),
 				options: `<div class="actions login">
                         <a class="btn support" href="${USER_FORM_LOGIN}">${_i18n("userProblems", "Iniciar Sesión")}</a>
@@ -207,12 +244,16 @@ $(document).ready(function (e) {
 				.find(".alert-modal-options")
 				.html(modalsData[type].options)
 		} else {
+			//Un código que esta ventana no conoce: el mensaje del servidor; «ERROR DESCONOCIDO» solo si no manda ninguno.
+			const hasMessage = typeof serverMessage === "string" && serverMessage.trim() !== ""
+			notificationsModal.attr("modal-type", "")
 			notificationsModal
 				.find(".title")
-				.text(_i18n("userProblems", "ERROR DESCONOCIDO"))
+				.text(hasMessage ? _i18n("userProblems", "NO SE PUDO COMPLETAR") : _i18n("userProblems", "ERROR DESCONOCIDO"))
 			notificationsModal
 				.find("p")
-				.text(_i18n("userProblems", "Por favor intente nuevamente."))
+				.text(hasMessage ? serverMessage : _i18n("userProblems", "Por favor intente nuevamente."))
+			notificationsModal.find(".alert-modal-options").html("")
 		}
 
 		notificationsModal.removeClass("modal-no-user")
@@ -226,6 +267,21 @@ $(document).ready(function (e) {
 		notificationsModal.find("[other-code]").on("click", (e) => {
 			notificationsModal.addClass("modal-no-user")
 			recoveryModalUserAndPass.find("[name='code']").val("")
+			if (!recoveryModalUserAndPass.modal("is active")) {
+				return
+			}
+			//«Nuevo Código» pide otro: vuelve al paso 1 con el correo que ya se escribió y lo envía.
+			const email = recoveryUsername(Object.fromEntries(new FormData(mainForm.get(0))))
+			allSteps.hide()
+			$(allSteps[0]).show()
+			recoveryModalUserAndPass.find("[only-start]").css("opacity", "1").prop("disabled", false)
+			showHasCodeUser(false)
+			counter = 1
+			stepsPlaceCounter.text(counter)
+			recoveryModalUserAndPass.find("[name='email']").val(email)
+			if (email !== "") {
+				mainForm.trigger("submit")
+			}
 		})
 	}
 
@@ -238,7 +294,7 @@ $(document).ready(function (e) {
 					counter = 1
 					userNameAllsteps.hide()
 					$(userNameAllsteps[0]).show()
-					$("[only-start]").css("opacity", "1")
+					recoveryModalUserName.find("[only-start]").css("opacity", "1").prop("disabled", false)
 					stepsIndicator.text(counter)
 				}
 			})
@@ -255,7 +311,7 @@ $(document).ready(function (e) {
 		if (counter == 2) {
 			$(userNameAllsteps[1]).hide()
 			$(userNameAllsteps[0]).show()
-			$("[only-start]").css("opacity", "1")
+			recoveryModalUserName.find("[only-start]").css("opacity", "1").prop("disabled", false)
 		} else if (counter == 3) {
 			$(userNameAllsteps[2]).hide()
 			$(userNameAllsteps[1]).show()
@@ -270,7 +326,7 @@ $(document).ready(function (e) {
 		evt.preventDefault()
 		$(userNameAllsteps[0]).hide()
 		$(userNameAllsteps[1]).show()
-		$("[only-start]").css("opacity", "0")
+		recoveryModalUserName.find("[only-start]").css("opacity", "0").prop("disabled", true)
 		counter++
 		stepsIndicator.text(counter)
 	})
@@ -292,13 +348,14 @@ $(document).ready(function (e) {
 					if (res.error == 'NO_ERROR') {
 						$(userNameAllsteps[0]).hide()
 						$(userNameAllsteps[1]).show()
-						$("[only-start]").css("opacity", "0")
+						recoveryModalUserName.find("[only-start]").css("opacity", "0").prop("disabled", true)
 						counter++
 						stepsIndicator.text(counter)
 					} else {
-						openModalByType(res.error)
+						openModalByType(res.error, res.message)
 					}
 				})
+				.fail(showFailure)
 				.always(() => {
 					removeGenericLoader(LOADER_NAME)
 				})
@@ -313,9 +370,10 @@ $(document).ready(function (e) {
 						counter++
 						stepsIndicator.text(counter)
 					} else {
-						openModalByType(res.error)
+						openModalByType(res.error, res.message)
 					}
 				})
+				.fail(showFailure)
 				.always(() => {
 					removeGenericLoader(LOADER_NAME)
 				})
@@ -345,7 +403,7 @@ $(document).ready(function (e) {
 					counter = 1
 					userBlokedAllsteps.hide()
 					$(userBlokedAllsteps[0]).show()
-					$("[only-start]").css("opacity", "1")
+					recoveryModalUserBloked.find("[only-start]").css("opacity", "1").prop("disabled", false)
 					stepsBlokedIndicator.text(counter)
 				}
 			})
@@ -357,7 +415,7 @@ $(document).ready(function (e) {
 		if (counter == 2) {
 			$(userBlokedAllsteps[1]).hide()
 			$(userBlokedAllsteps[0]).show()
-			$("[only-start]").css("opacity", "1")
+			recoveryModalUserBloked.find("[only-start]").css("opacity", "1").prop("disabled", false)
 		} else if (counter == 3) {
 			$(userBlokedAllsteps[2]).hide()
 			$(userBlokedAllsteps[1]).show()
@@ -372,7 +430,7 @@ $(document).ready(function (e) {
 		evt.preventDefault()
 		$(userBlokedAllsteps[0]).hide()
 		$(userBlokedAllsteps[1]).show()
-		$("[only-start]").css("opacity", "0")
+		recoveryModalUserBloked.find("[only-start]").css("opacity", "0").prop("disabled", true)
 		counter++
 		stepsBlokedIndicator.text(counter)
 	})
@@ -394,13 +452,14 @@ $(document).ready(function (e) {
 					if (res.error == 'NO_ERROR') {
 						$(userBlokedAllsteps[0]).hide()
 						$(userBlokedAllsteps[1]).show()
-						$("[only-start]").css("opacity", "0")
+						recoveryModalUserBloked.find("[only-start]").css("opacity", "0").prop("disabled", true)
 						counter++
 						stepsBlokedIndicator.text(counter)
 					} else {
-						openModalByType(res.error)
+						openModalByType(res.error, res.message)
 					}
 				})
+				.fail(showFailure)
 				.always(() => {
 					removeGenericLoader(LOADER_NAME)
 				})
@@ -415,9 +474,10 @@ $(document).ready(function (e) {
 						counter++
 						stepsBlokedIndicator.text(counter)
 					} else {
-						openModalByType(res.error)
+						openModalByType(res.error, res.message)
 					}
 				})
+				.fail(showFailure)
 				.always(() => {
 					removeGenericLoader(LOADER_NAME)
 				})
@@ -459,9 +519,10 @@ $(document).ready(function (e) {
 					$(supportAllSteps[1]).show()
 					userProblemModal.find('form').find('button[type=submit]').hide()
 				} else {
-					openModalByType(res.error)
+					openModalByType(res.error, res.message)
 				}
 			})
+			.fail(showFailure)
 			.always(() => {
 				removeGenericLoader(LOADER_NAME)
 			})
