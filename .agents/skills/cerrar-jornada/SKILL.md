@@ -110,7 +110,7 @@ sin que haga falta otro archivo, **las nueve preguntas de `abrir-jornada` §3**:
 | **Los contadores** (`#NNN` y `A-NNN`) | 3 |
 | **Espera al PO** (cada punto con su `P<n>` y su predeterminado) | 4 |
 | **Mandato vigente**, con quién lo nombró | 5 |
-| **Qué falta**, como condiciones comprobables | 6 |
+| **Qué falta**: EL ORDEN DEL PO (§6, escalones A urgente, B a medias, C lo que falta de la versión, D la siguiente mayor), con lo cerrado fuera y lo nuevo al final de su escalón; «Al retomar» apunta a su primer punto y no nombra trabajo elegido por el arquitecto | 5 y 6 |
 | **Decidido y sin implementar**, con su ADR | 7 |
 | **Autorizaciones vigentes**, con su ADR | 8 |
 | **Trampas del área en curso**, con su puntero a `.agents/context/` | 9 |

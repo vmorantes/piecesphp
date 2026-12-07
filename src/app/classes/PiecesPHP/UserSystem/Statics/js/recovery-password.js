@@ -2,6 +2,17 @@
 
 $(document).ready(function (e) {
 
+	//Mientras su petición está en vuelo, el formulario no se vuelve a enviar (dos clics mandaban dos).
+	const lockForm = (form, locked) => {
+		form.data('sending', locked)
+		form.find('.field').toggleClass('disabled', locked)
+		form.find('button[type=submit]').prop('disabled', locked)
+	}
+	//Recorta antes de enviar: lo que se valida es lo que viaja.
+	const trimFields = (form) => form.find('input[name]:not([type=password]):not([type=hidden]), textarea[name]').each((index, field) => {
+		field.value = field.value.trim()
+	})
+
 	let delayHide = 500
 	let delayShow = 500
 
@@ -39,6 +50,7 @@ $(document).ready(function (e) {
 
 	let recoveryForm = recoveryContainer.find('form')
 	let codeForm = codeContainer.find('form')
+	codeForm.find("[name='code']").prop('required', true)
 	let changePasswordForm = changePasswordContainer.find('form')
 
 	codeContainer.hide()
@@ -50,9 +62,17 @@ $(document).ready(function (e) {
 
 		e.preventDefault()
 
+		if (recoveryForm.data('sending') === true) {
+			return false
+		}
+		trimFields(recoveryForm)
+		if (!recoveryForm[0].reportValidity()) {
+			return false
+		}
+
 		let recovery = postRequest(lang + 'users/recovery-code', new FormData(recoveryForm[0]))
 
-		recoveryForm.find('.field').addClass('disabled')
+		lockForm(recoveryForm, true)
 
 		recovery.done(function (res) {
 
@@ -97,7 +117,7 @@ $(document).ready(function (e) {
 
 		recovery.always(function () {
 
-			recoveryForm.find('.field').removeClass('disabled')
+			lockForm(recoveryForm, false)
 
 		})
 
@@ -108,9 +128,17 @@ $(document).ready(function (e) {
 
 		e.preventDefault()
 
+		if (codeForm.data('sending') === true) {
+			return false
+		}
+		trimFields(codeForm)
+		if (!codeForm[0].reportValidity()) {
+			return false
+		}
+
 		let recovery = postRequest(lang + 'users/verify-create-password-code', new FormData(codeForm[0]))
 
-		codeForm.find('.field').addClass('disabled')
+		lockForm(codeForm, true)
 
 		recovery.done(function (res) {
 
@@ -162,7 +190,7 @@ $(document).ready(function (e) {
 
 		recovery.always(function () {
 
-			codeForm.find('.field').removeClass('disabled')
+			lockForm(codeForm, false)
 
 		})
 
@@ -173,9 +201,17 @@ $(document).ready(function (e) {
 
 		e.preventDefault()
 
+		if (changePasswordForm.data('sending') === true) {
+			return false
+		}
+		trimFields(changePasswordForm)
+		if (!changePasswordForm[0].reportValidity()) {
+			return false
+		}
+
 		let recovery = postRequest(lang + 'users/create-password-code', new FormData(changePasswordForm[0]))
 
-		codeForm.find('.field').addClass('disabled')
+		lockForm(changePasswordForm, true)
 
 		recovery.done(function (res) {
 
@@ -187,7 +223,7 @@ $(document).ready(function (e) {
 				headerFinish.show(delayShow)
 				finishContainer.show(delayShow)
 
-				messageBox.html(`<h1>${_i18n('userProblems', 'Ingrese con su usuario y la nueva contraseña')}</h1>`)
+				messageBox.html(`<h1>${_i18n('userProblems', 'Ingrese con su correo y la nueva contraseña')}</h1>`)
 
 				changePasswordForm[0].reset()
 
@@ -196,11 +232,11 @@ $(document).ready(function (e) {
 				if (res.error == 'NOT_MATCH_PASSWORDS') {
 
 					messageBox.html(_i18n('userProblems', 'Las contraseñas no coinciden'))
-					codeForm.find("[type='password']").parent().addClass('error')
+					changePasswordForm.find("[type='password']").parent().addClass('error')
 
 				} else {
 
-					codeForm.find("[type='password']").parent().removeClass('error')
+					changePasswordForm.find("[type='password']").parent().removeClass('error')
 					messageBox.html(res.message)
 
 				}
@@ -222,7 +258,7 @@ $(document).ready(function (e) {
 
 		recovery.always(function () {
 
-			changePasswordForm.find('.field').removeClass('disabled')
+			lockForm(changePasswordForm, false)
 
 		})
 

@@ -33,6 +33,17 @@
     '${mailSystem}' => escape_html((string) \PiecesPHP\Core\ConfigHelpers\MailConfig::getValue('user')),
 ]); ?>
     <?php $accessContent = (string) ob_get_clean(); require dirname(__DIR__) . '/inc/access-frame.php'; ?>
+    <?php //El JS (user-problem-list.js) lee aquí sus URLs: no tiene otras. ?>
+    <div hidden data-problems-routes
+        data-recovery-code="<?= escape_html(\PiecesPHP\UserSystem\Controllers\UsersController::routeName('recovery-password-request-code')); ?>"
+        data-verify-password-code="<?= escape_html(\PiecesPHP\UserSystem\Controllers\UsersController::routeName('new-password-verify-code')); ?>"
+        data-create-password-code="<?= escape_html(\PiecesPHP\UserSystem\Controllers\UsersController::routeName('new-password-create-code')); ?>"
+        data-forget-code="<?= escape_html(\PiecesPHP\UserSystem\Controllers\UsersController::routeName('forget-request-code')); ?>"
+        data-forget-resolve="<?= escape_html(\PiecesPHP\UserSystem\Controllers\UsersController::routeName('forget-get')); ?>"
+        data-blocked-code="<?= escape_html(\PiecesPHP\UserSystem\Controllers\UsersController::routeName('blocked-request-code')); ?>"
+        data-blocked-resolve="<?= escape_html(\PiecesPHP\UserSystem\Controllers\UsersController::routeName('blocked-resolve')); ?>"
+        data-other-problems="<?= escape_html(\PiecesPHP\UserSystem\Controllers\UsersController::routeName('other-problems-send')); ?>"
+        data-login="<?= escape_html(\PiecesPHP\UserSystem\Controllers\UsersController::routeName('form-login')); ?>"></div>
     <?php load_js(['base_url' => "", 'custom_url' => ""]); ?>
 </body>
 

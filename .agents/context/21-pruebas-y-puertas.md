@@ -608,3 +608,30 @@ lo oculta y la fila se queda. Un registro de prueba creado por la aplicación **
 ENTERA «parte SUCIA» y no avala una etiqueta. Pasó dos veces el 27 (la publicación 37043 de JPU y el tipo de documento
 11220 del censo funcional de JPY), y hubo que borrarlos por una acción temporal con `bin/cli db-backup` antes. Quien
 firma un censo funcional enumera lo creado **con su comprobación en la base**.
+
+## Recorridos reales (ADR 0098; desde la 10.80.3)
+
+`bin/recorridos` (`bin/tools/recorridos/`) recorre pantallas con Chromium como una persona y comprueba lo que se ve. Cómo
+se escribe uno: `source-docs/project/docs/piecesphp/new-features/unit-testing.md`, «Recorridos reales». `bin/verify` los
+corre en la entera (a la vez que PHPStan; en serie con menos de 3 GiB libres) y, en la parcial, las piezas cuyos
+`archivos` cortan lo cambiado (`bin/recorridos --toca`). Lo que muerde:
+
+- **El servidor no se reinicia entre casos**: los frenos por usuario y por IP (`otp_security`, común a todas las vías
+  OTP y al inicio de sesión) y la regla del minuto entre códigos pasan de un caso a otro. El ORDEN de los casos es parte
+  del diseño (cabecera de `problemas-para-ingresar.js`); el 429 real, el último.
+- **Los datos son efímeros**: `bin/cli recorridos-datos` (solo local; no viaja) crea `zz-agente-recorrido-<pieza>-<k>`
+  y poda SOLO las filas posteriores a la marca tomada al empezar; la marca se valida contra `AUTO_INCREMENT-1`, no
+  contra `MAX(id)` (que baja al borrar). Se niega sin marcas válidas. Varios usuarios (`--usuarios`, 3 por omisión)
+  solapan la espera del minuto: con 1, la batería tardaba 358 s; con 3, 224 s.
+- **Fallos que no llevan el usuario**: el corredor cuenta los que manda y la poda borra como mucho esos, con su IP y su
+  vía; si encuentra más, no borra ninguno.
+- **El bloqueo de una cuenta por intentos no se alcanza desde una sola máquina**: `recorridos-datos block=yes` la
+  bloquea con `UsersModel::changeStatus()`, como la aplicación; el desbloqueo real pide además los fallos que exige el
+  controlador (léelos en `UserProblemsController`, no los copies aquí).
+- **El correo se lee de Mailpit filtrando por el destinatario efímero** (la bandeja es compartida).
+- **Lo que podría salir de la máquina se simula** (`ctx.simula`): el envío real de «Otro problema» puede ir a osTicket o a
+  destinatarios reales. Un censo que lo envíe de verdad deja entradas SIN MARCA en el registro real (pasó en JRU,
+  V2: `ERR-20261207-5C951F`, `-4837A1`, `-A03637`); no se podan.
+- **Un fallo del instrumento no es un fallo del producto**: las transiciones de Fomantic y las animaciones de jQuery dan
+  falsos «MAL» si el caso no espera; un caso nuevo se ve fallar por su motivo antes de darlo por bueno (en JRU, el
+  provocado con `--js-de v10.80.1`).

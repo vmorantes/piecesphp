@@ -46,6 +46,10 @@ class UserProblemsController extends UsersController
     const CODE_MAX_PER_HOUR = 5;
     //Intentos de envío del formulario de otros problemas por IP y hora: cada uno es un correo o un ticket.
     const OTHER_PROBLEMS_MAX_PER_HOUR = 5;
+    //El motivo del rechazo en Registros › Tokens y códigos cuando dos solicitudes vigentes comparten el código.
+    const REASON_SHARED_CODE = 'código compartido por varias solicitudes vigentes';
+    //Intentos para dar con un código que no tenga otra solicitud vigente: con 6 cifras basta uno casi siempre.
+    const CODE_GENERATION_ATTEMPTS = 10;
 
     /**
      * @var UsersModel
@@ -288,6 +292,12 @@ class UserProblemsController extends UsersController
      */
     private function generateCodeAfterResponse($username, $type): void
     {
+        //Los caducados ya no sirven a nadie, pero solo los de fuera de la hora: codeLimitReached() cuenta los sustituidos de
+        //la última hora, y borrarlos antes dejaría pedir un código por minuto sin tope.
+        $now = new \DateTime();
+        //RETORNO-IGNORADO: si no se borran, solo ocupan; validIDsByCode() no los mira.
+        UserProblemsModel::purgeExpired($now, (clone $now)->modify('-1 hour'));
+
         //Un solo dueño aunque el texto nombre a dos cuentas: resolveByIdentifier, sin distinguir mayúsculas, la exacta primero.
         $usuario = UserIdentity::resolveByIdentifier((string) $username);
         //El usuario de sistema no pide códigos, y un eliminado tampoco (P380): para quien pide, no existen.
@@ -309,22 +319,49 @@ class UserProblemsController extends UsersController
         //Verificación de existencia
         if ($usuario !== null) {
 
+            //Un código que ninguna otra solicitud vigente tenga: con dos iguales no se resuelve ninguna, y una coincidencia
+            //buscada con una cuenta propia diría que el código es de otra persona. Sin uno libre, nada se crea ni se envía.
+            $code = null;
+            for ($attempt = 0; $attempt < self::CODE_GENERATION_ATTEMPTS && $code === null; $attempt++) {
+                $candidate = $this->problemCode();
+                $code = count(UserProblemsModel::validIDsByCode($candidate, new \DateTime())) === 0 ? $candidate : null;
+            }
+            if ($code === null) {
+                log_exception(new \RuntimeException('No se encontró un código de problemas de acceso libre en ' . self::CODE_GENERATION_ATTEMPTS . ' intentos para el usuario ' . $usuario->id . '.'));
+                return;
+            }
+
             //Datos de recuperación
             $problems = new UserProblemsModel();
             $problems->created = new \DateTime();
             //Sobre una copia: modify() cambia el objeto, y movía también la creación.
             $problems->expired = (clone $problems->created)->modify('+24 hour');
             $problems->email = $usuario->email;
-            $problems->code = generate_code(6);
+            $problems->code = $code;
             $problems->type = $type;
-            //Los anteriores vigentes de ese correo y tipo caducan, sin borrarse: el tope por correo los sigue contando.
-            //RETORNO-IGNORADO: si no caducan, latestIDFor() en resolveProblem() ya los rechaza.
-            UserProblemsModel::expireValidFor((string) $usuario->email, (string) $type, $problems->created);
             $problems->save();
+            $newCodeID = (int) $problems->id;
             TokenEvents::log(LogsMapper::MSG_TOKEN_ISSUED, self::tokenKind((string) $type), (int) $usuario->id, (string) $usuario->username);
 
             //Envío de correo de recuperación
-            $sent = $this->sendCode($problems->code, $usuario, $type);
+            try {
+                $sent = $this->sendCode($problems->code, $usuario, $type);
+            } catch (\Throwable $exception) {
+                log_exception($exception);
+                $sent = false;
+            }
+            //Los anteriores caducan solo si el nuevo salió: uno que no llegó no deja sin valor el que está en el buzón.
+            if ($sent) {
+                //Sin borrarse: el tope por correo los sigue contando.
+                //RETORNO-IGNORADO: si no caducan, latestValidIDFor() en resolveProblem() ya los rechaza.
+                UserProblemsModel::expireValidFor((string) $usuario->email, (string) $type, $problems->created, $newCodeID);
+            } else {
+                if ($newCodeID > 0) {
+                    //RETORNO-IGNORADO: si no caduca, el que vale es el nuevo que no llegó; el fallo del envío ya queda anotado.
+                    UserProblemsModel::expireByID($newCodeID);
+                }
+                log_exception(new \RuntimeException('Falló el envío del código de problemas de acceso para el usuario ' . $usuario->id . '.'));
+            }
 
             $logRequest = new TicketsLogModel();
             $logRequest->created = $problems->created;
@@ -342,6 +379,16 @@ class UserProblemsController extends UsersController
             $logRequest->save();
         }
         //Quien no existe no crea ni envía nada; ya recibió la respuesta de un envío: no se delata (P201).
+    }
+
+    /**
+     * Un código de problema nuevo. Aparte para que la prueba de la colisión pueda darlo fijo.
+     *
+     * @return string
+     */
+    protected function problemCode(): string
+    {
+        return generate_code(6);
     }
 
     /**
@@ -382,95 +429,111 @@ class UserProblemsController extends UsersController
                 return OTPRateLimiter::lockedResponse($response, OTPRateLimiter::VIA_USER_PROBLEM_CODE, '', $secondsToUnlock);
             }
             $resolvedUser = null;
+            $now = new \DateTime();
 
-            //Verificar si existe
-            $exist = UserProblemsModel::exist($code);
+            //El código se busca sin el correo (el contrato pide solo code y type): si dos solicitudes vigentes lo comparten, no se
+            //sabe de quién es, y elegir una a ciegas resolvería el problema de otra persona. Se rechaza y ninguna se gasta.
+            $validIDs = UserProblemsModel::validIDsByCode($code, $now);
 
-            if ($exist) {
+            if (count($validIDs) > 1) {
 
-                $problems = UserProblemsModel::instanceByCode($code);
+                $first = new UserProblemsModel($validIDs[0]);
+                TokenEvents::log(LogsMapper::MSG_TOKEN_REJECTED, self::tokenKind((string) $first->type), null, '', ['%reason%' => self::REASON_SHARED_CODE]);
+                $json_response['error'] = self::EXPIRED_OR_NOT_EXIST_CODE;
+                $json_response['message'] = $this->getMessage(self::EXPIRED_OR_NOT_EXIST_CODE);
+            } else {
 
-                $user = new UsersModel();
-                $user = $problems !== null ? $user->getByEmail($problems->email) : null;
-                //Una fila de la base (stdClass), y nunca el usuario de sistema ni un eliminado (P380): un código de antes
-                //de la baja responde como el de un usuario que ya no existe.
-                $user = $user instanceof \stdClass && !UsersModel::isSystemUser((int) $user->id) && (int) $user->status !== UsersModel::STATUS_USER_DELETED ? $user : null;
+                //La vigente si la hay; si no, la más reciente, para anotar el rechazo como caducado y no como inexistente.
+                $problems = count($validIDs) === 1 ? new UserProblemsModel($validIDs[0]) : UserProblemsModel::instanceByCode($code);
 
-                //Verificar que el usuario existe
-                if ($user !== null && $problems !== null) {
+                if ($problems !== null) {
 
-                    $resolvedUser = $user;
+                    $user = new UsersModel();
+                    $user = $user->getByEmail($problems->email);
+                    //Una fila de la base (stdClass), y nunca el usuario de sistema ni un eliminado (P380): un código de antes
+                    //de la baja responde como el de un usuario que ya no existe.
+                    $user = $user instanceof \stdClass && !UsersModel::isSystemUser((int) $user->id) && (int) $user->status !== UsersModel::STATUS_USER_DELETED ? $user : null;
 
-                    $now = new \DateTime();
-                    $expired = $problems->expired <= $now;
-                    //Solo vale el último código de ese correo y tipo: uno nuevo deja sin valor a los anteriores, sin borrarlos.
-                    $superseded = (int) $problems->id !== UserProblemsModel::latestIDFor((string) $problems->email, (string) $problems->type);
+                    //Verificar que el usuario existe
+                    if ($user !== null) {
 
-                    if ($superseded) {
-                        TokenEvents::log(LogsMapper::MSG_TOKEN_REJECTED, self::tokenKind((string) $problems->type), (int) $user->id, (string) $user->username, ['%reason%' => TokenEvents::REASON_EXPIRED]);
-                        $json_response['error'] = self::EXPIRED_OR_NOT_EXIST_CODE;
-                        $json_response['message'] = $this->getMessage($json_response['error']);
-                    } elseif (!$expired) {
+                        $resolvedUser = $user;
 
-                        if ($problems->type == self::TYPE_USER_FORGET && $type == self::TYPE_USER_FORGET) {
+                        $expired = $problems->expired <= $now;
+                        //Solo vale el último código vigente de ese correo y tipo: uno nuevo deja sin valor a los anteriores.
+                        $superseded = (int) $problems->id !== UserProblemsModel::latestValidIDFor((string) $problems->email, (string) $problems->type, $now);
 
-                            $json_response['success'] = true;
-                            $json_response['username'] = $user->username;
-                            $json_response['message'] = __(self::LANG_GROUP, 'Su nombre de usuario es') . ': ' . $user->username;
-                            TokenEvents::log(LogsMapper::MSG_TOKEN_USED, TokenEvents::KIND_FORGOTTEN_USER, (int) $user->id, (string) $user->username);
+                        if ($superseded) {
+                            TokenEvents::log(LogsMapper::MSG_TOKEN_REJECTED, self::tokenKind((string) $problems->type), (int) $user->id, (string) $user->username, ['%reason%' => TokenEvents::REASON_EXPIRED]);
+                            $json_response['error'] = self::EXPIRED_OR_NOT_EXIST_CODE;
+                            $json_response['message'] = $this->getMessage($json_response['error']);
+                        } elseif (!$expired) {
 
-                            $problems->getModel()->delete("id = '$problems->id'")->execute();
-                        } elseif ($problems->type == self::TYPE_USER_BLOCKED && $type == self::TYPE_USER_BLOCKED) {
+                            if ($problems->type == self::TYPE_USER_FORGET && $type == self::TYPE_USER_FORGET) {
 
-                            $is_block = $user->status == UsersModel::STATUS_USER_ATTEMPTS_BLOCK;
-                            $blocked_by_attempts = $user->failedAttempts >= UsersController::MAX_ATTEMPTS;
+                                $json_response['success'] = true;
+                                $json_response['username'] = $user->username;
+                                $json_response['message'] = __(self::LANG_GROUP, 'Su nombre de usuario es') . ': ' . $user->username;
+                                TokenEvents::log(LogsMapper::MSG_TOKEN_USED, TokenEvents::KIND_FORGOTTEN_USER, (int) $user->id, (string) $user->username);
 
-                            //Solo el bloqueado: antes, con los intentos al máximo, dejaba activo a cualquiera (pendiente, rechazado,
-                            //inactivo o borrado). Vuelve al estado que tenía al bloquearse.
-                            if ($is_block && $blocked_by_attempts) {
-                                $user = new UsersModel($user->id);
-                                [$statusIfNoneSaved, $statusOverride] = self::statusesForUnblock($user);
-                                $unblocked = $user->unblockFromAttempts((int) $user->id, $statusIfNoneSaved, $statusOverride);
+                                $problems->getModel()->delete("id = '$problems->id'")->execute();
+                            } elseif ($problems->type == self::TYPE_USER_BLOCKED && $type == self::TYPE_USER_BLOCKED) {
 
-                                if ($unblocked) {
-                                    TokenEvents::log(LogsMapper::MSG_TOKEN_USED, TokenEvents::KIND_BLOCKED_USER, (int) $user->id, (string) $user->username);
-                                    $json_response['success'] = true;
-                                    $json_response['username'] = $user->username;
-                                    $json_response['message'] = __(self::LANG_GROUP, 'Su usuario ha sido desbloqueado.');
+                                $is_block = $user->status == UsersModel::STATUS_USER_ATTEMPTS_BLOCK;
+                                $blocked_by_attempts = $user->failedAttempts >= UsersController::MAX_ATTEMPTS;
+                                $consumeCode = true;
+
+                                //Solo el bloqueado: antes, con los intentos al máximo, dejaba activo a cualquiera (pendiente,
+                                //rechazado, inactivo o borrado). Vuelve al estado que tenía al bloquearse.
+                                if ($is_block && $blocked_by_attempts) {
+                                    $user = new UsersModel($user->id);
+                                    [$statusIfNoneSaved, $statusOverride] = self::statusesForUnblock($user);
+                                    $unblocked = $user->unblockFromAttempts((int) $user->id, $statusIfNoneSaved, $statusOverride);
+
+                                    if ($unblocked) {
+                                        TokenEvents::log(LogsMapper::MSG_TOKEN_USED, TokenEvents::KIND_BLOCKED_USER, (int) $user->id, (string) $user->username);
+                                        $json_response['success'] = true;
+                                        $json_response['username'] = $user->username;
+                                        $json_response['message'] = __(self::LANG_GROUP, 'Su usuario ha sido desbloqueado.');
+                                    } else {
+                                        $json_response['message'] = __(self::LANG_GROUP, 'No se ha podido procesar la información, intente más tarde.');
+                                        //El código no se gasta: «intente más tarde» tiene que poder hacerse con el mismo.
+                                        $consumeCode = false;
+                                    }
                                 } else {
-                                    $json_response['message'] = __(self::LANG_GROUP, 'No se ha podido procesar la información, intente más tarde.');
+                                    if ($is_block) {
+                                        $json_response['message'] = __(self::LANG_GROUP, 'El usuario no ha podido desbloquearse, contacte con el soporte.');
+                                    } else {
+                                        $json_response['message'] = __(self::LANG_GROUP, 'El usuario no está bloqueado.');
+                                    }
+                                }
+
+                                if ($consumeCode) {
+                                    $problems->getModel()->delete("id = '$problems->id'")->execute();
                                 }
                             } else {
-                                if ($is_block) {
-                                    $json_response['message'] = __(self::LANG_GROUP, 'El usuario no ha podido desbloquearse, contacte con el soporte.');
-                                } else {
-                                    $json_response['message'] = __(self::LANG_GROUP, 'El usuario no está bloqueado.');
-                                }
+                                $json_response['error'] = self::EXPIRED_OR_NOT_EXIST_CODE;
+                                $json_response['message'] = $this->getMessage($json_response['error']);
                             }
-
-                            $problems->getModel()->delete("id = '$problems->id'")->execute();
                         } else {
+                            TokenEvents::log(LogsMapper::MSG_TOKEN_REJECTED, self::tokenKind((string) $problems->type), (int) $user->id, (string) $user->username, ['%reason%' => TokenEvents::REASON_EXPIRED]);
                             $json_response['error'] = self::EXPIRED_OR_NOT_EXIST_CODE;
                             $json_response['message'] = $this->getMessage($json_response['error']);
                         }
                     } else {
-                        TokenEvents::log(LogsMapper::MSG_TOKEN_REJECTED, self::tokenKind((string) $problems->type), (int) $user->id, (string) $user->username, ['%reason%' => TokenEvents::REASON_EXPIRED]);
+                        //El usuario del código ya no existe: se responde como a un código que no vale, sin delatarlo.
                         $json_response['error'] = self::EXPIRED_OR_NOT_EXIST_CODE;
                         $json_response['message'] = $this->getMessage($json_response['error']);
                     }
                 } else {
-                    //El usuario del código ya no existe: se responde como a un código que no vale, sin delatarlo.
+
+                    //Sin la fila no se sabe de quién era el código.
+                    if (in_array($type, [self::TYPE_USER_FORGET, self::TYPE_USER_BLOCKED], true)) {
+                        TokenEvents::log(LogsMapper::MSG_TOKEN_REJECTED, self::tokenKind($type), null, '', ['%reason%' => TokenEvents::REASON_NOT_FOUND]);
+                    }
                     $json_response['error'] = self::EXPIRED_OR_NOT_EXIST_CODE;
                     $json_response['message'] = $this->getMessage($json_response['error']);
                 }
-            } else {
-
-                //Sin la fila no se sabe de quién era el código.
-                if (in_array($type, [self::TYPE_USER_FORGET, self::TYPE_USER_BLOCKED], true)) {
-                    TokenEvents::log(LogsMapper::MSG_TOKEN_REJECTED, self::tokenKind($type), null, '', ['%reason%' => TokenEvents::REASON_NOT_FOUND]);
-                }
-                $json_response['error'] = self::EXPIRED_OR_NOT_EXIST_CODE;
-                $json_response['message'] = $this->getMessage($json_response['error']);
             }
 
             //Un código bueno de alguien que no está bloqueado no es un fallo: solo cuenta el que no vale.
@@ -528,10 +591,20 @@ class UserProblemsController extends UsersController
         //Si los parámetros son válidos en nombre y en cantidad se inicia el proceso de recuperación
         if ($parametros_ok) {
 
-            $name = $params['name'] . (isset($params['lastname']) ? ' ' . $params['lastname'] : '');
-            $email = $params['email'];
-            $message = $params['message'];
+            $name = trim($params['name']);
+            $lastname = isset($params['lastname']) ? trim($params['lastname']) : '';
+            $email = trim($params['email']);
+            $message = trim($params['message']);
             $extra = $params['extra'] ?? null;
+
+            //ANTES DEL TOPE: una solicitud vacía no es un correo ni un ticket, y su rechazo no gasta el presupuesto de la IP.
+            //filter_var y no Validator::isEmail(): ese consulta el DNS en cada llamada.
+            if ($name === '' || $message === '' || filter_var($email, \FILTER_VALIDATE_EMAIL) === false) {
+                $json_response['error'] = self::MISSING_OR_UNEXPECTED_PARAMS;
+                $json_response['message'] = __(self::LANG_GROUP, 'Escriba su nombre, un correo válido y el mensaje.');
+                return $response->withJson($json_response);
+            }
+            $name .= $lastname !== '' ? ' ' . $lastname : '';
 
             //EL TOPE VA ANTES DE ENVIAR: sin él, cada petición es un correo o un ticket.
             if (OTPRateLimiter::ipSendLimitReached(OTPRateLimiter::VIA_OTHER_PROBLEMS_SEND, OTPRateLimiter::clientIP(), self::OTHER_PROBLEMS_MAX_PER_HOUR)) {

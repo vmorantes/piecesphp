@@ -12,7 +12,9 @@
 #    el JS (su formateador necesita el TypeScript de package.json) y mira PHP, SCSS y CSS.
 #
 # 2. CAMINO DEL REPOSITORIO DE DESARROLLO (sin esa marca): en orden, check-routes, formato, artefactos, phpstan, lo que
-#    sale de phpstan, verify-integrity y gates. `--changed-since=<commit>` hace la parcial (ADR 0062).
+#    sale de phpstan, verify-integrity, gates y los recorridos reales (bin/recorridos, ADR 0098; en la entera, a la vez
+#    que phpstan). `--changed-since=<commit>` hace la parcial (ADR 0062): las suites del área tocada y, tras gates, los
+#    recorridos de las piezas tocadas.
 #
 # Los dos paran en el primer paso que falla y salen con su código. check-routes va primero porque una
 # ruta con patrón inválido tumba bin/cli, y con él a verify-integrity y a gates.
@@ -248,6 +250,102 @@ paso_gates() {
     return $codigo
 }
 
+# Los recorridos reales (ADR 0098): la entera corre todos; la parcial, solo los de las piezas cuyos archivos declarados
+# cortan lo cambiado desde el commit (lo commiteado, lo del árbol y lo nuevo sin seguimiento). Van tras gates porque
+# abren un navegador y escriben en la base, y con bin/con-marca para que sus errores no se queden en los registros.
+# En la ENTERA corren a la vez que phpstan, que no toca la base, y se juntan antes de verify-integrity y de gates (gates
+# atribuye los restos por suite y vería los del recorrido). Cada uno escribe en su archivo y la salida de los recorridos
+# se imprime entera al juntarse. Con menos de 3 GiB libres, en serie tras gates, y se dice (#3702).
+RECORRIDOS_PID=""
+RECORRIDOS_SALIDA=""
+RECORRIDOS_JUNTADOS=0
+recorridos_arranca() {
+    [ -z "$CHANGED_SINCE" ] || return 0
+    local libres_kib
+    libres_kib=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null)
+    if [ -z "$libres_kib" ] || [ "$libres_kib" -lt $((3 * 1024 * 1024)) ]; then
+        echo "recorridos: EN SERIE, tras gates: $(( ${libres_kib:-0} / 1024 )) MiB libres, menos de 3 GiB para el navegador junto a phpstan."
+        return 0
+    fi
+    RECORRIDOS_SALIDA=$(mktemp)
+    # En su propio grupo de procesos, con su id igual a $! (set -m; setsid se bifurca y $! no sería el grupo): para
+    # detenerlos hay que avisar también al corredor, que es nieto.
+    set -m
+    bin/con-marca -- bin/recorridos > "$RECORRIDOS_SALIDA" 2>&1 &
+    RECORRIDOS_PID=$!
+    set +m
+    echo "recorridos: EN PARALELO con phpstan (pid ${RECORRIDOS_PID}, $(( libres_kib / 1024 )) MiB libres al arrancar); su salida, al juntarse."
+}
+
+recorridos_junta() {
+    [ -n "$RECORRIDOS_PID" ] || return 0
+    echo "== recorridos (en paralelo con phpstan) =="
+    wait "$RECORRIDOS_PID"
+    local codigo=$?
+    RECORRIDOS_PID=""
+    RECORRIDOS_JUNTADOS=1
+    cat "$RECORRIDOS_SALIDA"
+    rm -f "$RECORRIDOS_SALIDA"
+    if [ $codigo -ne 0 ]; then
+        echo "VERIFICACIÓN: FALLÓ EN recorridos (código ${codigo})"
+    fi
+    return $codigo
+}
+
+# Si la cadena para antes de juntarlos, los recorridos no se quedan huérfanos: se avisa a TODO su grupo (el corredor poda
+# al recibir TERM) y se espera a que no quede ninguno antes de imprimir su salida. con-marca muere al momento y poda antes
+# que el corredor: lo que este escriba en los registros al pararse puede quedar sin podar, y se dice.
+recorridos_al_salir() {
+    if [ -n "$RECORRIDOS_PID" ]; then
+        kill -TERM -- "-$RECORRIDOS_PID" 2>/dev/null
+        echo "== recorridos (detenidos: la verificación paró antes de juntarlos) =="
+        local espera=0
+        while kill -0 -- "-$RECORRIDOS_PID" 2>/dev/null && [ $espera -lt 120 ]; do
+            sleep 1
+            espera=$((espera + 1))
+        done
+        if kill -0 -- "-$RECORRIDOS_PID" 2>/dev/null; then
+            echo "recorridos: siguen vivos tras ${espera} s; se cortan sin su poda: pueden quedar usuarios zz-agente-recorrido- en la base local."
+            kill -KILL -- "-$RECORRIDOS_PID" 2>/dev/null
+        fi
+        cat "$RECORRIDOS_SALIDA"
+        rm -f "$RECORRIDOS_SALIDA"
+        echo "recorridos: lo que el corredor escribiera en los registros de errores al pararse puede no estar podado (con-marca murió antes)."
+    fi
+}
+trap recorridos_al_salir EXIT
+
+paso_recorridos() {
+    [ "$RECORRIDOS_JUNTADOS" -eq 0 ] || return 0
+    echo "== recorridos =="
+    if [ -z "$CHANGED_SINCE" ]; then
+        bin/con-marca -- bin/recorridos
+    else
+        local tocados
+        tocados=$({ git diff --name-only "$CHANGED_SINCE" --; git ls-files --others --exclude-standard; } | sort -u | paste -sd, -)
+        local piezas
+        if ! piezas=$(bin/recorridos --toca "$tocados"); then
+            echo "VERIFICACIÓN: FALLÓ EN recorridos (no se pudo saber qué piezas toca lo cambiado)"
+            return 1
+        fi
+        if [ -z "$piezas" ]; then
+            echo "recorridos ejecutada: 0 casos, 0 mal, en 0 s · ninguna pieza con recorridos toca lo cambiado desde ${CHANGED_SINCE}"
+            return 0
+        fi
+        local argumentos=()
+        local pieza
+        while IFS= read -r pieza; do
+            argumentos+=(--pieza "$pieza")
+        done <<< "$piezas"
+        bin/con-marca -- bin/recorridos "${argumentos[@]}"
+    fi
+    local codigo=$?
+    if [ $codigo -ne 0 ]; then
+        echo "VERIFICACIÓN: FALLÓ EN recorridos (código ${codigo})"
+    fi
+    return $codigo
+}
+
 veredicto() {
     if [ -n "$CHANGED_SINCE" ]; then
         echo "VERIFICACIÓN PARCIAL (por área desde ${CHANGED_SINCE}): OK · NO vale para cerrar un bloque ni para avalar una etiqueta"
@@ -297,9 +395,12 @@ cd "$ROOT" \
     && paso check-routes bin/check-routes \
     && paso formato formato \
     && paso artefactos artefactos --antes-de-phpstan \
+    && recorridos_arranca \
     && paso phpstan bin/phpstan \
     && paso artefactos-tras-phpstan artefactos --solo-phpstan \
+    && recorridos_junta \
     && paso verify-integrity bin/cli verify-integrity \
     && paso_gates \
+    && paso_recorridos \
     && veredicto \
     && aviso_arbol

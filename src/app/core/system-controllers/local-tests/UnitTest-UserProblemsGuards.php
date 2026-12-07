@@ -15,6 +15,7 @@ use PiecesPHP\UserSystem\Authentication\OTPRateLimiter;
 use PiecesPHP\UserSystem\Controllers\UserProblemsController;
 use PiecesPHP\UserSystem\Controllers\UsersController;
 use PiecesPHP\UserSystem\ORM\LoginAttemptsModel;
+use PiecesPHP\UserSystem\ORM\UserProblemsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use Slim\Psr7\Factory\StreamFactory;
 use Slim\Psr7\Factory\UriFactory;
@@ -22,7 +23,7 @@ use Slim\Psr7\Headers;
 
 $cliTaskName = 'unit-tests';
 $cliTaskFlag = 'core/user-problems-guards';
-$cliTaskDescription = 'Los problemas de acceso: el tipo se recorta una vez y se compara estricto, resolver un código frena por IP y el formulario de otros problemas tiene un tope de envíos por IP. Escribe usuarios y códigos zz-agente-jpd- y los borra';
+$cliTaskDescription = 'Los problemas de acceso: el tipo se recorta una vez y se compara estricto, resolver un código frena por IP el formulario de otros problemas tiene un tope de envíos por IP y rechaza lo vacío antes de contarlo, un código compartido por dos solicitudes vigentes no resuelve ninguna, pedir un código purga los caducados, un desbloqueo fallido no gasta el código y un envío fallido no deja sin valor el anterior y un código nuevo nunca repite uno vigente. Escribe usuarios y códigos zz-agente-jpd- y los borra; pedir un código, como en producción, borra además los códigos caducados de hace más de una hora de CUALQUIER correo de la base local';
 
 CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
 
@@ -144,8 +145,8 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         } while ($contar("SELECT COUNT(*) FROM `{$tablaProblemas}` WHERE code = ?", [$codigo]) > 0);
         return $codigo;
     };
-    $plantarCodigo = function (string $correo, string $tipo, string $vigencia = '+24 hour', string $creacion = 'now') use ($database, $tablaProblemas, $codigoLibre): string {
-        $codigo = $codigoLibre();
+    $plantarCodigo = function (string $correo, string $tipo, string $vigencia = '+24 hour', string $creacion = 'now', ?string $codigoFijo = null) use ($database, $tablaProblemas, $codigoLibre): string {
+        $codigo = $codigoFijo ?? $codigoLibre();
         $creado = new \DateTime($creacion);
         $database->prepare("INSERT INTO `{$tablaProblemas}` (email, code, created, expired, type) VALUES (?, ?, ?, ?, ?)")
             ->execute([$correo, $codigo, $creado->format('Y-m-d H:i:s'), (clone $creado)->modify($vigencia)->format('Y-m-d H:i:s'), $tipo]);
@@ -167,7 +168,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
 
     try {
         //──── 1. El tipo de un problema ───────────────────────────────────────────────────────────
-        echoTerminal('[1/4] generateCode(): el tipo se recorta una vez, se compara estricto y se guarda recortado');
+        echoTerminal('[1/5] generateCode(): el tipo se recorta una vez, se compara estricto y se guarda recortado');
         if ($check(MailDelivery::goesToSink(), 'p1 PRE: el correo va al sumidero local: el código que se pide no sale de la máquina')) {
             $crearUsuario('olvido');
             $correo = "{$prefijo}-olvido@example.invalid";
@@ -193,7 +194,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         echoTerminal(' ');
 
         //──── 2. Resolver un código frena por IP ──────────────────────────────────────────────────
-        echoTerminal('[2/4] resolveProblem(): el freno por IP va antes de mirar el código, y comparte el presupuesto del OTP y la recuperación');
+        echoTerminal('[2/5] resolveProblem(): el freno por IP va antes de mirar el código, y comparte el presupuesto del OTP y la recuperación');
         $limpiarIPs();
         $tope = OTPRateLimiter::config()['maxFailuresPerIP'];
         $olvido = UserProblemsController::TYPE_USER_FORGET;
@@ -245,7 +246,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         echoTerminal(' ');
 
         //──── 3. Lo que dejó el auditor de JPD ──────────────────────────────────────────────────────
-        echoTerminal('[3/4] El freno no amplifica ni carga el fallo a su dueño, el tipo cambiado es un fallo, y solo vale el último código');
+        echoTerminal('[3/5] El freno no amplifica ni carga el fallo a su dueño, el tipo cambiado es un fallo, y solo vale el último código');
         $limpiarIPs();
         $ahoraBD = new \DateTime((string) $database->query('SELECT NOW()')->fetchColumn());
 
@@ -352,7 +353,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         echoTerminal(' ');
 
         //──── 4. El tope de envíos de otros problemas ─────────────────────────────────────────────
-        echoTerminal('[4/4] sendMailOtherProblems(): un tope de intentos de envío por IP y hora, contado antes de enviar');
+        echoTerminal('[4/5] sendMailOtherProblems(): un tope de intentos de envío por IP y hora, contado antes de enviar');
         $via = OTPRateLimiter::VIA_OTHER_PROBLEMS_SEND;
         $maximo = UserProblemsController::OTHER_PROBLEMS_MAX_PER_HOUR;
         $ahora = new \DateTime('2026-01-10 12:00:00');
@@ -414,6 +415,135 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
                 "o2 DISCRIMINANTE: con {$maximo} intentos de la IP en la hora, el siguiente da 429 y no crea fila en el registro de solicitudes ni envía",
                 $describir([$topado[0], $topado[1], $topado[2]['error'] ?? null, 'tickets' => $tickets]));
         }
+        echoTerminal(' ');
+
+        //──── 5. Lo que arregló JRU ────────────────────────────────────────────────────────────────
+        echoTerminal('[5/5] Código compartido, purga de caducados, desbloqueo fallido, envío fallido y otros problemas vacíos');
+        $limpiarIPs();
+        [$ip1, $ip2, $ip3, $ip4, $ip5, $ip6] = $ipsPropias;
+        $olvido = UserProblemsController::TYPE_USER_FORGET;
+        $bloqueo = UserProblemsController::TYPE_USER_BLOCKED;
+        $filasDe = fn (string $codigo): int => $contar("SELECT COUNT(*) FROM `{$tablaProblemas}` WHERE code = ?", [$codigo]);
+
+        //c1: dos solicitudes vigentes de dos correos con el mismo código: no se sabe de quién es, se rechaza y ninguna se gasta.
+        $crearUsuario('compartido-a');
+        $crearUsuario('compartido-b');
+        $compartido = $codigoLibre();
+        $plantarCodigo("{$prefijo}-compartido-a@example.invalid", $olvido, '+24 hour', '-10 minutes', $compartido);
+        $plantarCodigo("{$prefijo}-compartido-b@example.invalid", $olvido, '+24 hour', '-5 minutes', $compartido);
+        $ambiguo = $llamar($ip1, 'resolveProblem', ['code' => $compartido, 'type' => $olvido]);
+        $check(($ambiguo[2]['error'] ?? null) === UsersController::EXPIRED_OR_NOT_EXIST_CODE && ($ambiguo[2]['success'] ?? null) === false
+            && !isset($ambiguo[2]['username']) && $filasDe($compartido) === 2,
+            'c1 DISCRIMINANTE: dos solicitudes vigentes con el mismo código dan EXPIRED_OR_NOT_EXIST_CODE, no devuelven ningún usuario y las dos filas siguen',
+            $describir([$ambiguo[2], 'filas' => $filasDe($compartido)]));
+
+        //c2: si el código lo comparte una caducada, vale la vigente, aunque la caducada sea la más reciente.
+        $crearUsuario('compartido-vigente');
+        $crearUsuario('compartido-caducado');
+        $mixto = $codigoLibre();
+        $plantarCodigo("{$prefijo}-compartido-vigente@example.invalid", $olvido, '+24 hour', '-10 minutes', $mixto);
+        $plantarCodigo("{$prefijo}-compartido-caducado@example.invalid", $olvido, '+1 minute', '-5 minutes', $mixto);
+        $conVigente = $llamar($ip1, 'resolveProblem', ['code' => $mixto, 'type' => $olvido]);
+        $check(($conVigente[2]['success'] ?? null) === true && ($conVigente[2]['username'] ?? null) === "{$prefijo}-compartido-vigente",
+            'c2 con una vigente y una caducada (más reciente) del mismo código, resuelve la vigente', $describir($conVigente[2]));
+
+        //c3: pedir un código purga los caducados de fuera de la hora, de cualquier correo; no los vigentes ni los sustituidos de la hora.
+        if ($check(MailDelivery::goesToSink(), 'p4 PRE: el correo va al sumidero local: el código que se pide no sale de la máquina')) {
+            $viejo = $plantarCodigo("{$prefijo}-purga-ajeno@example.invalid", $olvido, '+1 hour', '-3 hour');
+            $sustituido = $plantarCodigo("{$prefijo}-purga-ajeno@example.invalid", $olvido, '+1 minute', '-10 minutes');
+            $vigente = $plantarCodigo("{$prefijo}-purga-vigente@example.invalid", $bloqueo, '+24 hour', '-2 hour');
+            $crearUsuario('purga');
+            $llamar($ip2, 'generateCode', ['username' => "{$prefijo}-purga", 'type' => $olvido]);
+            $nuevas = $contar("SELECT COUNT(*) FROM `{$tablaProblemas}` WHERE email = ?", ["{$prefijo}-purga@example.invalid"]);
+            $check($filasDe($viejo) === 0 && $filasDe($sustituido) === 1 && $filasDe($vigente) === 1 && $nuevas === 1,
+                'c3 DISCRIMINANTE: pedir un código borra el caducado de hace horas de otro correo, y deja el sustituido de la última hora (lo cuenta el tope), el vigente y el nuevo',
+                $describir(['caducado viejo' => $filasDe($viejo), 'sustituido' => $filasDe($sustituido), 'vigente' => $filasDe($vigente), 'nuevo' => $nuevas]));
+        }
+
+        //c4: un desbloqueo que falla no gasta el código. Claves duplicadas en meta: PHP lee la última y la base la primera, así
+        //que el UPDATE de unblockFromAttempts() no casa nunca y devuelve false.
+        $idFalla = $crearUsuario('desbloqueo-falla', UsersModel::STATUS_USER_ATTEMPTS_BLOCK, UsersController::MAX_ATTEMPTS);
+        $clave = UsersModel::META_STATUS_BEFORE_BLOCK;
+        $database->prepare("UPDATE `{$tablaUsuarios}` SET meta = ? WHERE id = ?")->execute(['{"' . $clave . '":' . UsersModel::STATUS_USER_ACTIVE . ',"' . $clave . '":"zz"}', $idFalla]);
+        $codigoFalla = $plantarCodigo("{$prefijo}-desbloqueo-falla@example.invalid", $bloqueo);
+        $fallido = $llamar($ip3, 'resolveProblem', ['code' => $codigoFalla, 'type' => $bloqueo]);
+        $estadoFalla = (int) $contar("SELECT status FROM `{$tablaUsuarios}` WHERE id = ?", [$idFalla]);
+        if ($check($estadoFalla === UsersModel::STATUS_USER_ATTEMPTS_BLOCK && ($fallido[2]['success'] ?? null) === false, 'p5 PRE: el desbloqueo provocado falla de verdad (sigue bloqueado y success false)', $describir([$fallido[2], 'estado' => $estadoFalla]))) {
+            $check($filasDe($codigoFalla) === 1 && ($fallido[2]['error'] ?? null) === UsersController::NO_ERROR && (string) ($fallido[2]['message'] ?? '') !== '',
+                'c4 DISCRIMINANTE: un desbloqueo que falla responde success false con su mensaje y NO borra el código', $describir([$fallido[2], 'filas' => $filasDe($codigoFalla)]));
+        }
+
+        //c5: si el correo del código nuevo no sale, el anterior sigue valiendo y el nuevo queda caducado.
+        $crearUsuario('envio-falla');
+        $correoFalla = "{$prefijo}-envio-falla@example.invalid";
+        //Un correo sin @: PHPMailer lo rechaza al añadir el destinatario y el envío falla sin salir de la máquina.
+        $database->prepare("UPDATE `{$tablaUsuarios}` SET email = ? WHERE username = ?")->execute(["{$prefijo}-envio-falla.example.invalid", "{$prefijo}-envio-falla"]);
+        $correoFalla = "{$prefijo}-envio-falla.example.invalid";
+        $anterior = $plantarCodigo($correoFalla, $olvido, '+24 hour', '-5 minutes');
+        $llamar($ip4, 'generateCode', ['username' => "{$prefijo}-envio-falla", 'type' => $olvido]);
+        $nuevo = $database->prepare("SELECT code, expired FROM `{$tablaProblemas}` WHERE email = ? AND code <> ?");
+        $nuevo->execute([$correoFalla, $anterior]);
+        $nuevo = $nuevo->fetchAll(\PDO::FETCH_ASSOC);
+        $conAnterior = $llamar($ip4, 'resolveProblem', ['code' => $anterior, 'type' => $olvido]);
+        $check(count($nuevo) === 1 && (string) $nuevo[0]['expired'] === UserProblemsModel::EXPIRED_UNSENT
+            && ($conAnterior[2]['success'] ?? null) === true && ($conAnterior[2]['username'] ?? null) === "{$prefijo}-envio-falla",
+            'c5 DISCRIMINANTE: con el envío del código nuevo fallido, el nuevo queda caducado y el anterior sigue resolviendo',
+            $describir(['nuevo' => $nuevo, 'anterior' => $conAnterior[2]]));
+
+        //c6: otros problemas con nombre o mensaje vacíos o un correo no válido: rechazo antes de contar el envío.
+        $osTicket = get_config('osTicketAPI');
+        $osTicketClave = get_config('osTicketAPIKey');
+        $conOsTicket = is_string($osTicket) && trim($osTicket) !== '' && is_string($osTicketClave) && trim($osTicketClave) !== '';
+        if ($check(!$conOsTicket && MailDelivery::goesToSink(), 'p6 PRE: sin osTicket y con el correo al sumidero local: si la guarda fallara, nada saldría de la máquina')) {
+            $limpiarIPs();
+            $correoVacio = "{$prefijo}-otros-vacio@example.invalid";
+            $vacios = [
+                ['name' => '  ', 'email' => $correoVacio, 'message' => 'zz-agente-jpd: sin nombre'],
+                ['name' => 'Zz', 'email' => $correoVacio, 'message' => " \n "],
+                ['name' => 'Zz', 'email' => "{$prefijo}-otros-vacio.example.invalid", 'message' => 'zz-agente-jpd: correo no válido'],
+            ];
+            $respuestas = array_map(fn (array $cuerpo): array => $llamar($ip6, 'sendMailOtherProblems', $cuerpo), $vacios);
+            $intentos = $contar("SELECT COUNT(*) FROM `{$tablaIntentos}` WHERE ip = ? AND extraData LIKE ?", [$ip6, '%' . OTPRateLimiter::VIA_OTHER_PROBLEMS_SEND . '%']);
+            $tickets = $contar("SELECT COUNT(*) FROM `{$tablaTickets}` WHERE email LIKE ?", ["{$prefijo}-otros-vacio%"]);
+            $rechazadas = array_filter($respuestas, fn (array $r): bool => $r[0] === 200 && ($r[2]['error'] ?? null) === UsersController::MISSING_OR_UNEXPECTED_PARAMS && ($r[2]['send_mail'] ?? null) === false && (string) ($r[2]['message'] ?? '') !== '');
+            $check(count($rechazadas) === 3 && $intentos === 0 && $tickets === 0,
+                'c6 DISCRIMINANTE: sin nombre, sin mensaje o con un correo no válido, otros problemas da MISSING_OR_UNEXPECTED_PARAMS con su mensaje, no cuenta el intento en el freno de la IP y no crea solicitud',
+                $describir(['respuestas' => array_map(fn (array $r): array => $r[2], $respuestas), 'intentos' => $intentos, 'tickets' => $tickets]));
+        }
+
+        //c7: el código nuevo nunca repite uno vigente de otra solicitud. El generador da primero el código ya plantado.
+        $crearUsuario('codigo-libre');
+        $correoLibre = "{$prefijo}-codigo-libre@example.invalid";
+        $ocupado = $plantarCodigo("{$prefijo}-codigo-ajeno@example.invalid", $olvido);
+        $libre = $codigoLibre();
+        $generador = new class ([$ocupado, $libre]) extends UserProblemsController {
+            /** @var string[] */
+            private static array $queue = [];
+
+            /**
+             * @param string[] $codes
+             */
+            public function __construct(array $codes = [])
+            {
+                parent::__construct();
+                if ($codes !== []) {
+                    self::$queue = $codes;
+                }
+            }
+
+            protected function problemCode(): string
+            {
+                return array_shift(self::$queue) ?? parent::problemCode();
+            }
+        };
+        $_SERVER['REMOTE_ADDR'] = $ip4;
+        $generador->generateCode($peticion(['username' => "{$prefijo}-codigo-libre", 'type' => $olvido]), new ResponseRoute());
+        $suyo = $database->prepare("SELECT code FROM `{$tablaProblemas}` WHERE email = ?");
+        $suyo->execute([$correoLibre]);
+        $suyo = array_map('strval', $suyo->fetchAll(\PDO::FETCH_COLUMN));
+        $check($suyo === [$libre],
+            'c7 DISCRIMINANTE: si el generador da un código que ya tiene otra solicitud vigente, se descarta y se guarda el siguiente libre',
+            $describir(['ocupado' => $ocupado, 'libre' => $libre, 'guardados' => $suyo]));
         echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'e* el recorrido corre entero', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));

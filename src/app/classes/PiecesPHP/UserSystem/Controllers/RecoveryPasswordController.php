@@ -231,6 +231,10 @@ class RecoveryPasswordController extends UsersController
                         $json_response['message'] = __(self::LANG_GROUP, 'Contraseña cambiada.');
                         RecoveryPasswordModel::deleteByEmail((string) $user->email);
                         TokenEvents::log(LogsMapper::MSG_TOKEN_USED, TokenEvents::KIND_RECOVERY, (int) $user->id, (string) $user->username);
+                    } else {
+                        //NO_ERROR con success false, como el desbloqueo que falla: el código sigue valiendo, así que
+                        //EXPIRED_OR_NOT_EXIST_CODE mentiría y llevaría a pedir otro. Ningún código nuevo: el enum está publicado.
+                        $json_response['message'] = __(self::LANG_GROUP, 'No se pudo cambiar la contraseña. Inténtelo de nuevo.');
                     }
                 } else {
                     $this->logRejected($user, $code);

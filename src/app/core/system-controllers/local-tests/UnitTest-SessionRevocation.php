@@ -839,6 +839,10 @@ $sessionRevocation = function (bool $revokeAllReal) {
             'app/classes/Terminal/Seeding/SeedContext.php#passwordHash' => 'siembra: fuera',
             'app/classes/Terminal/Tasks/GeoLoadFixtureTask.php#write' => 'siembra: fuera',
         ];
+        //El usuario efímero de bin/recorridos (ADR 0098): nuevo y sin sesiones. Su archivo no viaja a la distribución.
+        if (is_file(basepath('app/core/extensions/recorridos-datos.php'))) {
+            $declarados['app/core/extensions/recorridos-datos.php#createUser'] = 'usuario nuevo efímero, sin sesiones: solo local';
+        }
         $encontrados = [];
         $raizCenso = rtrim(str_replace('\\', '/', basepath('')), '/');
         foreach (['app/classes', 'app/core'] as $carpeta) {

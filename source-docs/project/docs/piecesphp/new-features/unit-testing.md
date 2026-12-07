@@ -19,6 +19,8 @@
 > siempre. `bin/verify --changed-since=<commit>` hace lo mismo con la verificación entera, y lo dice en su última
 > línea: esa verificación parcial no sirve para dar algo por terminado.
 
+> **Las pantallas se prueban con recorridos reales**, no solo con suites: ver «Recorridos reales», al final.
+
 PiecesPHP integra un sistema de pruebas unitarias personalizadas que se ejecutan directamente desde la línea de comandos, permitiendo validar componentes del core y clases del negocio de forma rápida y desacoplada del servidor web.
 
 ---
@@ -184,3 +186,77 @@ Un ejemplo completo y real, con limpieza de sus datos de prueba, es
 ### Configuración de Mautic
 Para las pruebas de integración con Mautic, debes configurar tus credenciales en `secure-keys/mautic` con este formato:
 `[API_URL]::[CLIENT_ID]::[CLIENT_SECRET]::[EMAIL_FROM]`
+
+---
+
+## Recorridos reales
+
+Una suite que llama al servidor con un cuerpo escrito por ella misma no ve si la pantalla manda otra cosa. Un
+**recorrido real** abre la pantalla en un navegador, rellena y pulsa como lo haría una persona, y comprueba **lo que se
+ve**: el aviso, el paso siguiente, el dato guardado. Recorre también los errores: un código malo, demasiados intentos
+(429), una petición rechazada (400) y el servidor sin respuesta.
+
+### Correrlos
+
+```bash
+bin/recorridos                           # todas las piezas
+bin/recorridos --pieza problemas-para-ingresar
+bin/recorridos --lista                   # piezas, sus archivos y sus casos, sin abrir el navegador
+bin/recorridos --base https://mi-sitio.local/src/   # otra instalación local
+```
+
+Necesita Chromium (`--ejecutable` si no está en `/usr/bin/chromium`), una instalación **local** servida y, para los
+casos que leen un correo, Mailpit (ver «Correo»). Cada línea de salida es `bien …`, `MAL …` u `omitido …` con su
+motivo, y la última es siempre `recorridos ejecutada: N casos, M mal, en S s`. Sale con 0 si todo está bien, con 1 si
+algo salió MAL y con 2 si no pudo correr.
+
+`bin/verify` los corre: **todos** en la verificación entera (a la vez que PHPStan, o en serie si hay poca memoria
+libre) y, en la parcial (`--changed-since`), solo las piezas que declaran algún archivo tocado.
+
+### Escribir uno
+
+Un recorrido es un módulo de `bin/tools/recorridos/` que exporta su pieza, los archivos que la forman y sus casos:
+
+```js
+'use strict'
+
+const archivos = [
+    'src/app/classes/MiModulo/Statics/js/mi-pantalla.js',
+    'src/app/classes/MiModulo/Controllers/MiController.php',
+]
+
+const casos = []
+const caso = (nombre, correr, extra = {}) => casos.push({ nombre, correr, ...extra })
+
+caso('el formulario vacío no se envía', async (ctx) => {
+    await ctx.abre('mi-modulo/forms/add/')
+    await ctx.pagina.click('form [type=submit]')
+    const enviado = await ctx.pagina.evaluate(() => document.querySelector('.ui.form').classList.contains('error'))
+    ctx.anota(enviado, 'el formulario marca sus campos obligatorios')
+})
+
+caso('el servidor caído enseña un aviso', async (ctx) => {
+    ctx.simula('mi-modulo/action/add/', { estado: 500, cuerpo: '' }) // la respuesta la da el navegador
+    await ctx.abre('mi-modulo/forms/add/')
+    // … rellenar y enviar …
+    ctx.anota(true /* lo que mida tu caso */, 'sale «ERROR DESCONOCIDO»')
+})
+
+module.exports = { pieza: 'mi-pantalla', archivos, casos }
+```
+
+- **`archivos`** dice qué cambios hacen correr la pieza en la verificación parcial.
+- **`ctx`** da la página del navegador (`ctx.pagina`), `ctx.abre(ruta)`, `ctx.anota(bien, texto)` y las reglas que
+  cambian lo que el navegador recibe sin tocar el servidor: `ctx.simula(ruta, { estado, json | cuerpo })`, `ctx.aborta`, `ctx.altera` (un cuerpo
+  alterado, para el 400), `ctx.retiene` y `ctx.cuenta`. El modelo completo, con todos los casos de la recuperación de
+  la contraseña, está en `bin/tools/recorridos/problemas-para-ingresar.js`; su cabecera explica por qué el orden de
+  los casos importa cuando el servidor tiene frenos.
+- **`necesita`**: `'servidor'` si alguna petición del caso llega de verdad al servidor (con `--sin-servidor` esos casos
+  salen «omitido»), `'usuario'` si necesita un usuario efímero y `'bloqueo'` si además lo necesita bloqueado.
+- **Los datos son efímeros.** Un caso que necesita un usuario (`necesita: ['usuario']`) recibe uno que el corredor
+  crea al empezar y borra al terminar con `bin/cli recorridos-datos`: solo en una instalación local, solo usuarios
+  `zz-agente-recorrido-…`, y solo las filas posteriores a la marca que tomó al empezar. Esa acción no viaja en la
+  distribución.
+
+Cada fila que un censo funcional comprueba a mano se queda como caso de su recorrido: el censo deja de ser de un solo
+uso.

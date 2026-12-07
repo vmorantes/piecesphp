@@ -2,6 +2,17 @@
 
 $(document).ready(function (e) {
 
+	//Mientras su petición está en vuelo, el formulario no se vuelve a enviar (dos clics mandaban dos).
+	const lockForm = (form, locked) => {
+		form.data('sending', locked)
+		form.find('.field').toggleClass('disabled', locked)
+		form.find('button[type=submit]').prop('disabled', locked)
+	}
+	//Recorta antes de enviar: lo que se valida es lo que viaja.
+	const trimFields = (form) => form.find('input[name]:not([type=password]):not([type=hidden]), textarea[name]').each((index, field) => {
+		field.value = field.value.trim()
+	})
+
 	let delayHide = 500
 	let delayShow = 500
 
@@ -33,11 +44,19 @@ $(document).ready(function (e) {
 
 		e.preventDefault()
 
+		if (form.data('sending') === true) {
+			return false
+		}
+		trimFields(form)
+		if (!form[0].reportValidity()) {
+			return false
+		}
+
 		let formData = new FormData(form[0])
 
 		let request = postRequest(lang + 'users/other-problems', formData)
 
-		form.find('.field').addClass('disabled')
+		lockForm(form, true)
 
 		request.done(function (res) {
 
@@ -81,7 +100,7 @@ $(document).ready(function (e) {
 
 		request.always(function () {
 
-			form.find('.field').removeClass('disabled')
+			lockForm(form, false)
 
 		})
 

@@ -1,5 +1,43 @@
 # 10.81.0 (sin publicar)
 
+# 10.80.3 (07-12-2026)
+
+- **«Problemas para ingresar», entera: cada ventana termina, avisa y pide su propio código.** La 10.80.2 arregló
+  «Restablecer contraseña»; sus ventanas hermanas, que comparten el mismo código, tenían fallos que nada veía:
+  - el último paso de «Recuperar usuario» y «Usuario bloqueado» podía dejar la pantalla tapada por el «cargando»; ahora
+    termina con «Iniciar sesión» y «Cerrar»;
+  - «Usuario bloqueado» enseñaba como éxito un rechazo (por ejemplo, «el usuario no está bloqueado»); ahora sale como
+    aviso, con «Solicitar soporte»;
+  - «Nuevo Código» pide otro código en la ventana desde la que se pulsa;
+  - el correo y el código son obligatorios, «Otro problema» no envía una solicitud vacía y un doble Enter envía una
+    sola vez;
+  - al abrir una ventana, sus campos están vacíos, y «Ya tengo un código» reutiliza el correo ya escrito;
+  - al pedir un código, el aviso dice cuándo usar el anterior y cuántos se pueden pedir por hora; el aviso de
+    «demasiados intentos» dice cuánto esperar;
+  - el aviso común se cierra con su botón o con Escape, se anuncia a los lectores de pantalla, no tapa el botón de
+    cerrar en un móvil y cabe en una pantalla estrecha;
+  - textos exactos y en «usted»; la plantilla inglesa ya no tiene textos en español.
+- **El servidor de «Problemas para ingresar»**: «Usuario bloqueado» no gasta el código si el desbloqueo falla; «Otro
+  problema» rechaza un nombre o un mensaje vacíos, o un correo no válido, antes de contar el envío; un código nuevo deja
+  sin valor a los anteriores solo si su correo salió; un código nuevo nunca coincide con otro vigente, y uno que
+  coincida (dos peticiones a la vez) no resuelve ninguna de las dos solicitudes. Si el cambio de contraseña no se puede
+  guardar, la respuesta lo dice y el código sigue valiendo.
+- **Los recorridos reales.** `bin/recorridos` recorre las pantallas con un navegador, como lo haría una persona, y
+  comprueba lo que se ve, también en los errores (demasiados intentos, una petición rechazada, el servidor sin
+  respuesta). La primera batería es «Problemas para ingresar»: 102 casos, que con la 10.80.2 daban 42 fallos. `bin/verify`
+  los corre todos en la verificación entera, a la vez que PHPStan, y en la parcial solo los de lo tocado. Cómo se
+  escribe uno: «Pruebas unitarias», sección «Recorridos reales».
+
+  **Al actualizar**:
+  - si tu proyecto sustituyó `user-problem-list.js`, `app/lang/files/usersProblems/PROBLEMS_LIST-*.html` o
+    `usuarios/problems/problems-list.php`, copia los del framework. **El JavaScript exige ahora en la vista el elemento
+    `[data-problems-routes]`** con las direcciones de la pieza (`data-recovery-code`, `data-verify-password-code`,
+    `data-create-password-code`, `data-forget-code`, `data-forget-resolve`, `data-blocked-code`,
+    `data-blocked-resolve`, `data-other-problems` y `data-login`); sin él, todas las acciones dan «ERROR DESCONOCIDO»;
+  - `UserProblemsModel::latestIDFor()` se retira; lo sustituye `UserProblemsModel::latestValidIDFor(string $email,
+    string $type, \DateTime $now)`;
+  - recompila las traducciones de JavaScript y los estilos de la pieza (`cd src && gulp js-vendor sass-modules`).
+
 # 10.80.2 (07-12-2026)
 
 - **«Restablecer contraseña» vuelve a funcionar desde «Problemas para ingresar».** Desde la 8.0.0, la ventana no
