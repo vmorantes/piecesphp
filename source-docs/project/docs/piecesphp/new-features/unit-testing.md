@@ -253,6 +253,15 @@ module.exports = { pieza: 'mi-pantalla', archivos, casos }
   los casos importa cuando el servidor tiene frenos.
 - **`necesita`**: `'servidor'` si alguna petición del caso llega de verdad al servidor (con `--sin-servidor` esos casos
   salen «omitido»), `'usuario'` si necesita un usuario efímero y `'bloqueo'` si además lo necesita bloqueado.
+- **Un caso con sesión** declara `necesita: ['sesion-admin']` (un administrador general efímero) o `['sesion-general']`
+  (un usuario general) y entra con `await ctx.entra('admin')`: el corredor rellena el formulario de acceso como una
+  persona y falla con su motivo si no consigue entrar. Un caso sin `ctx.entra` es un visitante.
+- **`preparar()` y `limpiar()`**: un módulo puede exportarlos junto a `casos`. `preparar()` corre antes de sus casos y
+  devuelve las líneas que quiere enseñar; `limpiar()` corre después, **siempre**, también si un caso falló, y antes de
+  la poda de los usuarios efímeros. Sirve para lo que la pieza escribe fuera de los usuarios: la pieza «traducciones
+  dinámicas» (`bin/tools/recorridos/traducciones-dinamicas.js`) copia las traducciones dinámicas al empezar con
+  `bin/cli recorridos-datos translations-save=yes file=<copia>` y las repone al terminar con `translations-restore`,
+  que comprueba la huella contra la copia (`translations-check` solo compara).
 - **Los datos son efímeros.** Un caso que necesita un usuario (`necesita: ['usuario']`) recibe uno que el corredor
   crea al empezar y borra al terminar con `bin/cli recorridos-datos`: solo en una instalación local, solo usuarios
   `zz-agente-recorrido-…`, y solo las filas posteriores a la marca que tomó al empezar. Esa acción no viaja en la

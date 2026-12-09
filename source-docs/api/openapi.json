@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PiecesPHP API",
-    "version": "10.80.3",
+    "version": "10.81.0",
     "description": "API HTTP de PiecesPHP: todo lo que un cliente de fuera (una app, otro sitio, un cron, un buscador) consume por URL. Responde JSON, salvo los archivos del sitio (robots.txt, humans.txt, llms.txt y sitemap.xml). Los textos de mensaje salen en el idioma activo de la petición. Los ejemplos de este documento están recortados y usan valores de prueba (los que empiezan por zz-siembra-); no son datos reales. Cada operación lleva `x-piecesphp-ruta` con el nombre interno de su ruta; lo que no se pudo determinar queda marcado con `x-piecesphp-sin-verificar`, con su motivo.\n\n## Autenticación\n\nLas rutas que piden sesión se identifican con el token que entrega el inicio de sesión (`POST /users/login/`, campo `token` de la respuesta).\n\n- **Cabecera.** El token va en una cabecera cuyo nombre sale de `SessionToken::headerName()`: `JWTAuth` por omisión, o el valor de `session_token_name` en `src/app/config/config.php` si la instalación lo cambia, **con guion en vez de guion bajo**. El guion tiene su porqué: Apache descarta las cabeceras con guion bajo, y PHP convierte el guion en guion bajo al leerlas. Una cabecera vacía cuenta como ausente.\n- **Cookie.** Si no llega la cabecera, el servidor lee la cookie con el mismo nombre (`SessionToken::tokenName()`). Esa cookie solo la pone el servidor al navegador del propio sitio (HttpOnly, SameSite Lax, Secure en https) cuando el inicio de sesión se hace con `X-Requested-With: XMLHttpRequest`; un cliente de otro origen debe usar solo la cabecera. Si llegan las dos, manda la cabecera.\n- **Cambiar el nombre.** Si una instalación lo cambia, cada cliente externo tiene que mandar el nombre nuevo. `bin/cli session-name escribir=yes` propone uno y lo escribe.\n- **Sin sesión.** Una ruta que la exige responde `401` con `WWW-Authenticate: Bearer` y el cuerpo `{error: RESTRICTED_AREA, message}` si la petición lleva `X-Requested-With: XMLHttpRequest`; sin esa cabecera redirige al acceso.\n- **Rutas que no exigen sesión en su declaración.** Las de `/core/api/users/` y `/core/api/reports/` no la piden en su declaración, pero el controlador responde `403` cuando falta.\n- **Rutas sin sesión.** Las marcadas con `security` vacío no la necesitan.\n- **Tareas programadas.** Usan otra clave: la cabecera `Cron-Job-Key`.\n\n## La sesión, desde la 9.0.0\n\n- **Cada inicio de sesión tiene su fila en el servidor** y el token lleva su identificador: en cada petición se comprueba que la fila exista, sea del mismo usuario, no esté cerrada y no haya caducado.\n- **Un token anterior a la 9.0.0 no tiene fila**: al actualizar, todos vuelven a iniciar sesión una vez.\n- **Caduca por inactividad y por tope**: `session_inactivity` (31 días sin uso, por omisión) y `session_ceiling` (365 días desde que se abrió).\n- **El `exp` del token es el tope, no el momento en que la sesión muere**: una sesión puede estar cerrada con el `exp` vivo, porque caducó por inactividad o porque se cerró desde el panel.\n- **Comprobar si un token vale**: `POST /users/verify/` con el token en la cabecera responde `{auth: false, isAuth: true|false}`; `isAuth` es `false` también si la organización del usuario no puede entrar.\n- **Cerrar la sesión**: `POST /admin/users/sessions/logout/` con el token responde `{success: true}` y cierra la fila. Borrar el token solo en el cliente la deja abierta hasta que caduque.\n\n## La sesión de una app\n\nUna app móvil puede entrar una vez y renovar su token sin volver a pedir la contraseña: entra con `isExternalLogin: yes` y `deviceKey` (la clave pública P-256 de su dispositivo) en `POST /users/login/`, y renueva con `POST /core/api/users/renew-session/`, firmando cada renovación con esa clave. Su token no se ata a la red y vive una hora por omisión; la sesión, lo que digan `session_app_inactivity` y `session_app_ceiling`. Qué hacer con cada respuesta, en la descripción de renew-session.\n\n## Desde otro origen (CORS): el token va en la cabecera, no en la cookie\n\nUn cliente servido desde **otro origen** (una aplicación web aparte, una app que carga su interfaz en un `WebView`) se identifica **solo con la cabecera de sesión**. Desde la `v8.0.0`:\n\n- **Solo con la bandera `API_MODULE`.** Las cabeceras CORS solo se ponen si la instalación la tiene activa; sin ella no hay ninguna y un navegador de otro origen no puede leer las respuestas. Con ella, la API responde a cualquier origen con `Access-Control-Allow-Origin` igual al origen que pide (o `*` si la petición no trae `Origin`), `Access-Control-Allow-Methods` con la lista completa de métodos y `Vary: Origin`; el preflight (`OPTIONS`) responde `204`.\n- **`Access-Control-Allow-Headers` repite lo que pide el preflight.** Si la petición trae `Access-Control-Request-Headers`, se devuelve ese mismo valor, así que cualquier cabecera propia del cliente (por ejemplo `PCSPHP-Response-Expected-Language`) queda permitida; si no lo trae, va una lista fija (`Content-Type`, `Authorization`, `isWebApp`, `isExternalLogin` y los dos nombres del token de sesión). La respuesta de un error interno (500) lleva siempre la lista fija.\n- **No hay `Access-Control-Max-Age`**: el navegador decide cuánto recuerda un preflight y puede repetirlo antes de cada petición.\n- **No hay `Access-Control-Expose-Headers`**: desde otro origen, el código del cliente solo lee las cabeceras que el navegador siempre deja ver. `Retry-After` y `WWW-Authenticate` no son legibles. Cuando hace falta saber cuánto esperar, el cuerpo de un 429 trae `retryAfter` (segundos); el 503 de mantenimiento no lo trae en el cuerpo, solo en la cabecera.\n- **No responde `Access-Control-Allow-Credentials: true` a un origen ajeno**, salvo que la instalación lo declare en `cors_credentials_origins`. Por eso **un `fetch` con `credentials: 'include'` desde otro origen falla**: el navegador descarta la respuesta. Lo mismo vale para `XMLHttpRequest` con `withCredentials = true`: con credenciales solo se responde bien al propio origen del sitio (`base_url`) y a los declarados. Use el valor por omisión de `credentials` (o `'omit'`) y mande el token en la cabecera:\n\n```js\nconst res = await fetch(`${API}/publications/all/`, {\n    method: 'GET',\n    mode: 'cors',\n    headers: { JWTAuth: token },\n})\n```\n\n- La cookie de sesión del panel lleva `SameSite=Lax`: un navegador no la manda en peticiones de otro sitio.\n\n## Idioma de la respuesta\n\nLa cabecera `PCSPHP-Response-Expected-Language` fija el idioma de los mensajes de esa petición. Su valor tiene que ser uno de los idiomas que la instalación tiene permitidos (`es`, `en`…); si es otro, se usa el idioma por omisión de la instalación, y vacía se ignora. Desde otro origen, el preflight la permite porque repite lo que el cliente pide (ver arriba).\n\n## Los cuerpos del 403 y del 404\n\nLos arma el servidor para las rutas de este documento; algunas rutas del panel devuelven su propio cuerpo JSON de 403 o 404. Responden JSON solo si la petición lleva `X-Requested-With: XMLHttpRequest` o una cabecera `Accept` que sea exactamente `application/json` (sin otros tipos en la lista: `application/json, text/plain` no cuenta); en ese caso el cuerpo es una cadena JSON, `\"403 Forbidden\"` o `\"404 Not Found\"`, no un objeto. En cualquier otro caso la respuesta es una página HTML. Un cliente de API debe mandar una de las dos cosas si quiere datos y no una página.\n\n## Modo mantenimiento (503)\n\nCon el modo mantenimiento encendido, la instalación responde `503` con `Retry-After` (segundos; una hora por omisión, configurable) en todas las rutas salvo las del acceso (`/users/login/`, `/users/verify/`, la consulta de si un usuario tiene el segundo factor, `generate-otp`, el cierre de sesión, los archivos estáticos, la hoja de variables del panel y la pantalla de mantenimiento; la comprobación de un código del segundo factor, `check-totp`, SÍ responde 503), para todos los tipos de usuario salvo root y los que el administrador haya dejado pasar. Eso incluye las rutas de `/core/api/users/` (`edit`, `register`, `change-password-code`, `renew-session`…). El cuerpo es `{\"error\": \"MAINTENANCE_MODE\", \"message\": \"…\"}` **sin `success`**, y solo es JSON si la petición lleva `X-Requested-With: XMLHttpRequest` o `Accept: application/json` exacto; si no, llega la página HTML de mantenimiento. Sin XHR ni ese `Accept`, una petición sin sesión a una ruta que exige sesión no recibe la página de mantenimiento: se redirige al acceso (con `control_access_login` activo, el valor por omisión). Con `API_MODULE`, también lleva las cabeceras CORS. El propio `/users/login/` no responde 503: en mantenimiento devuelve HTTP 200 con `error: MAINTENANCE_MODE` en el cuerpo, solo cuando la contraseña (y el segundo factor, si lo hay) son buenos y el tipo de usuario está detenido.\n\n## Integrar desde otro origen: lo que se configura en el sitio\n\nTres ajustes de `src/app/config/config.php` y una bandera de `src/app/config/constants.php` condicionan a un cliente de otro origen:\n\n- **`admin_path`**: el segmento donde cuelga el panel (`admin` por omisión; minúsculas, dígitos y guiones, sin barras). Las rutas del panel de este documento, como `POST /admin/users/sessions/logout/`, usan ese prefijo: si la instalación lo cambia (por ejemplo a `gestion`), cambia la URL. Las rutas de `core/api/` y las de acceso (`/users/login/`, `/users/verify/`) no dependen de él.\n- **`allowed_hosts`**: la lista de dominios que sirven la instalación. Con la lista vacía responde cualquier dominio; con lista, una petición cuyo `Host` no esté en ella recibe `400` sin cuerpo, antes de llegar a ninguna ruta. Una entrada `example.org` admite también `www.example.org` (salvo que `allowed_hosts_infer_www` sea `false`); una entrada que empiece por punto (`.example.org`) admite también sus subdominios. Un cliente debe llamar al dominio exacto que el administrador declaró.\n- **`cors_credentials_origins`**: los orígenes que reciben CORS con credenciales (ver arriba). Es independiente de `allowed_hosts`, que habla del dominio al que se llama, no del origen desde el que se llama.\n- **`API_MODULE`**: sin ella no hay cabeceras CORS en ninguna respuesta (ver arriba).\n\n## Qué rutas existen: las banderas\n\nLas rutas bajo `core/api/` se registran según constantes de `src/app/config/constants.php`, que cada despliegue fija; una ruta de un módulo apagado responde `404`.\n\n| Bandera | Qué registra |\n| :-- | :-- |\n| `API_MODULE` | Publicaciones y noticias (`core/api/publications/…`, `core/api/news/…`), cada una solo si su módulo también está encendido (`PUBLICATIONS_MODULE`, `NEWS_MODULE`) |\n| `API_USERS` | `core/api/users/…` (el inicio de sesión, `/users/login/`, no depende de ella) |\n| `API_PUBLIC_SIGNUP` | La acción `register` de `core/api/users/…`; apagada de fábrica, y exige además `API_USERS` |\n| `API_TRANSLATION_MODULE` | `core/api/translations/…` |\n| `API_REPORTS` | `core/api/reports/…` y además el módulo `ReportsManage` |\n| `API_CRONJOBS` | `core/api/cron-jobs/…`. **Basta ella sola**: también registra el grupo `core/api/` |\n| `API_AI_TRANSLATIONS_ACTIVE` | No registra rutas: muestra el botón de traducir en el formulario de publicaciones (junto con `API_TRANSLATION_MODULE`) |\n| `LOCATIONS_ENABLED` | Las rutas de Ubicaciones (`locations/…`); **no** dependen de las banderas de la API |\n\nSi ninguna de `API_MODULE`, `API_TRANSLATION_MODULE`, `API_USERS`, `API_REPORTS` o `API_CRONJOBS` está activa, no se registra ninguna ruta de `core/api/`.\n\n## Extensión apagada: la ruta `external`\n\n`APIController::externalActions()` es una **muestra** para integrar una API de terceros (usa `APIExternalAdapterExample`). Su ruta, `core/api/external/{context}/{actionType}/`, está **comentada** en `APIController::routes()` y no se registra, así que no aparece en este documento. Para usarla en un clon: descomentar la ruta, sustituir el adaptador de ejemplo por el real y decidir sus roles.\n\n## Errores internos (500)\n\nFuera de local, un error interno responde con estado `500` y este cuerpo, sin más detalle:\n\n```json\n{\"success\": false, \"message\": \"Ocurrió un error interno. Si lo reporta, indique la referencia ERR-20260919-A1B2C3.\", \"reference\": \"ERR-20260919-A1B2C3\"}\n```\n\nGuarde `reference` y comuníquelo a quien mantiene la instalación: con ese código encuentra el error completo en los registros.\n\n## Importar esta API en un cliente\n\nEste documento es OpenAPI 3.1: Postman, Insomnia y la mayoría de los clientes HTTP lo importan tal cual (en Postman, «Import» y el archivo `openapi.json`), con sus rutas, parámetros y ejemplos. Pon en la variable `baseURL` la dirección de tu instalación."
   },
   "servers": [
@@ -28,7 +28,7 @@
     },
     {
       "name": "Traducciones",
-      "description": "Traducción con un modelo de IA (adaptadores de OpenAI y Mistral, en `src/app/classes/API/Adapters/`). Solo con la bandera `API_TRANSLATION_MODULE`.\n\n- Las acciones `translate` y `translateGroup` solo existen si la configuración `translationAIEnable` está activa; si no, responden `404`.\n- Solo las puede usar el tipo de usuario elegido en Configuración, IA, «Quién puede traducir con IA» (opción `translationAIUserTypes`; por omisión los seis, y root siempre): los demás reciben `403`.\n- Cada traducción gasta créditos de pago del proveedor de IA.\n- **`text` es un objeto JSON `{clave: texto}`**, no un texto suelto: ver la descripción de `translate`."
+      "description": "Traducción con un modelo de IA (adaptadores de OpenAI y Mistral, en `src/app/classes/API/Adapters/`) y registro de los textos del diseño (`lang-group`) que faltan. Solo con la bandera `API_TRANSLATION_MODULE`.\n\n- **Las rutas son de root y del administrador general** (su lista de roles, desde la 10.81.0): los demás tipos reciben `403`.\n- Las acciones `translate` y `translateGroup` solo existen si la traducción con IA está encendida; si no, responden `404`. Además, solo las puede usar quien esté en Configuración, IA, «Quién puede traducir con IA» (opción `translationAIUserTypes`; root siempre): los demás reciben `403`. Cada traducción gasta créditos de pago del proveedor de IA.\n- `registerGroup` existe siempre, con la IA encendida o apagada, y no pasa por esa lista: no gasta créditos.\n- **`text` es un objeto JSON `{clave: texto}`**, no un texto suelto: ver la descripción de `translate`."
     },
     {
       "name": "Reportes",
@@ -608,7 +608,7 @@
           "Traducciones"
         ],
         "summary": "Traducir texto (forma corta, por GET)",
-        "description": "Forma corta de /core/api/translations/translate/: la acción es translate por omisión. Solo con la bandera API_TRANSLATION_MODULE, con translationAIEnable activa en la configuración (si no, 404) y para un tipo de usuario de los elegidos en Configuración, IA, «Quién puede traducir con IA» (opción translationAIUserTypes; por omisión los seis, y root siempre): los demás reciben 403. Cada traducción gasta créditos de pago del proveedor de IA. Los parámetros van en la consulta. Ver en /core/api/translations/translate/ cómo se interpreta `text`.",
+        "description": "Forma corta de /core/api/translations/translate/: la acción es translate por omisión. Solo con la bandera API_TRANSLATION_MODULE, con translationAIEnable activa en la configuración (si no, 404) y para un tipo de usuario de los elegidos en Configuración, IA, «Quién puede traducir con IA» (opción translationAIUserTypes; por omisión todos, y root siempre), dentro de los tipos que tienen la ruta, root y administrador general: los demás reciben 403. Cada traducción gasta créditos de pago del proveedor de IA. Los parámetros van en la consulta. Ver en /core/api/translations/translate/ cómo se interpreta `text`.",
         "security": [
           {
             "sessionHeader": []
@@ -740,7 +740,7 @@
           "Traducciones"
         ],
         "summary": "Traducir texto (acción translate, por GET)",
-        "description": "Traduce uno o varios textos con el proveedor de IA configurado (OpenAI o Mistral). Misma acción que /core/api/translations/. Solo con API_TRANSLATION_MODULE y translationAIEnable activa (si no, 404); 403 para un tipo de usuario no autorizado. El idioma de los mensajes sale de responseExpectedLang si está configurado.\n\n**Cómo se interpreta `text`** (medido en APIController::translations(), líneas 533-561 y 606): se acepta una cadena que contenga un objeto JSON `{clave: texto}` (o una lista JSON), o ese mismo JSON en base64 seguro para URL. **Un texto suelto que no sea JSON no se traduce**: el servidor lo decodifica como `null`, lo trata como un objeto vacío y no traduce nada. Lo mismo pasa si `text` llega como arreglo (`text[]=`): la validación lo deja pasar y el analizador lo descarta. Un JSON escalar (un número, o una cadena entre comillas) no pasa la validación del valor analizado y acaba en error interno (500, deducido por lectura). La respuesta trae en `result.translation` un objeto con las mismas claves (o `null` si no se pudo traducir); **no devuelve nunca una cadena suelta**. Si falta `text`, `from` o `to`, responde con HTTP 200 y `success: false` con el motivo en `error`.",
+        "description": "Traduce uno o varios textos con el proveedor de IA configurado (OpenAI o Mistral). Misma acción que /core/api/translations/. Solo con API_TRANSLATION_MODULE y translationAIEnable activa (si no, 404); 403 para un tipo de usuario sin la ruta (solo root y administrador general la tienen) o fuera de «Quién puede traducir con IA». El idioma de los mensajes sale de responseExpectedLang si está configurado.\n\n**Cómo se interpreta `text`** (medido en APIController::translations(), líneas 533-561 y 606): se acepta una cadena que contenga un objeto JSON `{clave: texto}` (o una lista JSON), o ese mismo JSON en base64 seguro para URL. **Un texto suelto que no sea JSON no se traduce**: el servidor lo decodifica como `null`, lo trata como un objeto vacío y no traduce nada. Lo mismo pasa si `text` llega como arreglo (`text[]=`): la validación lo deja pasar y el analizador lo descarta. Un JSON escalar (un número, o una cadena entre comillas) no pasa la validación del valor analizado y acaba en error interno (500, deducido por lectura). La respuesta trae en `result.translation` un objeto con las mismas claves (o `null` si no se pudo traducir); **no devuelve nunca una cadena suelta**. Si falta `text`, `from` o `to`, responde con HTTP 200 y `success: false` con el motivo en `error`.",
         "security": [
           {
             "sessionHeader": []
@@ -873,7 +873,7 @@
           "Traducciones"
         ],
         "summary": "Traducir un grupo de claves y guardarlo",
-        "description": "Recibe claves, nunca valores: el servidor traduce las que falten (al idioma por omisión de la instalación hacia el idioma to), filtra la respuesta del modelo y guarda lo aceptado sin sobrescribir nada. Es la acción que usa el navegador del propio sitio para las traducciones dinámicas: solo responde desde el mismo dominio (desde otro origen, 404). Solo POST (con GET, 405). Solo con API_TRANSLATION_MODULE y translationAIEnable activa (si no, 404); 403 para un tipo de usuario no autorizado.",
+        "description": "Recibe claves, nunca valores: el servidor traduce las que falten (al idioma por omisión de la instalación hacia el idioma to), filtra la respuesta del modelo y guarda lo aceptado sin sobrescribir nada. Es la acción que usa el navegador del propio sitio para las traducciones dinámicas: solo responde desde el mismo dominio (desde otro origen, 404). Solo POST (con GET, 405). Topes de lo guardado: 500 claves por idioma y grupo, 100 grupos por idioma y 2 MiB para todo; al pasarse, 400 y nada guardado. Solo con API_TRANSLATION_MODULE y la traducción con IA encendida (si no, 404); 403 para un tipo de usuario sin la ruta (solo root y administrador general la tienen) o fuera de «Quién puede traducir con IA».",
         "security": [
           {
             "sessionHeader": []
@@ -897,7 +897,7 @@
             }
           },
           "400": {
-            "description": "La entrada no es válida (idioma no permitido, grupo mal formado, claves vacías o fuera de tope). Mismo esquema, con success false y message con el motivo.",
+            "description": "La entrada no es válida (idioma no permitido o el idioma por omisión, grupo mal formado, claves vacías, fuera de tope o que no son UTF-8 válido), o lo guardado alcanzaría un tope global. Mismo esquema, con success false y message con el motivo.",
             "content": {
               "application/json": {
                 "schema": {
@@ -910,10 +910,70 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "El tipo de usuario no está entre los que pueden traducir."
+            "description": "El tipo de usuario no tiene la ruta (solo root y administrador general) o no está en «Quién puede traducir con IA»."
           },
           "404": {
             "description": "translationAIEnable está apagada, o la petición no viene del mismo dominio."
+          },
+          "405": {
+            "description": "El método no es POST."
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/core/api/translations/registerGroup/": {
+      "post": {
+        "operationId": "api-admin-translations-actions-full:registerGroup",
+        "x-piecesphp-ruta": "api-admin-translations-actions-full",
+        "x-piecesphp-accion": "registerGroup",
+        "tags": [
+          "Traducciones"
+        ],
+        "summary": "Registrar las claves que faltan de un grupo, sin traducirlas",
+        "description": "Recibe claves, nunca valores: el servidor guarda cada clave que ese idioma aún no tiene (ni estática, ni en el JSON dinámico, ni pendiente, ni en 'default') con la propia clave como valor, para que la traduzcan personas. Nunca sobrescribe, no llama a la IA y existe con la IA encendida o apagada; admite el idioma por omisión. Es la acción que usa el navegador del propio sitio para los textos `lang-group` en el idioma por omisión, en los de autoTranslateFromLangGroupHTMLIgnoreLangs y en cualquiera con la IA apagada: solo responde desde el mismo dominio (desde otro origen, 404). Solo POST (con GET, 405). Topes de lo guardado: 500 claves por idioma y grupo, 100 grupos por idioma y 2 MiB para todo; al pasarse, 400 y nada guardado. Solo con API_TRANSLATION_MODULE.",
+        "security": [
+          {
+            "sessionHeader": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/TranslateGroupRequest"
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado: message es «Los textos se registraron para traducirlos.» o «No hay textos pendientes de registro.».",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterGroupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "La entrada no es válida (idioma no permitido, grupo mal formado, claves vacías, fuera de tope o que no son UTF-8 válido), o lo guardado alcanzaría un tope global. Mismo esquema, con success false y message con el motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterGroupResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "El tipo de usuario no tiene la ruta (solo root y administrador general)."
+          },
+          "404": {
+            "description": "La petición no viene del mismo dominio."
           },
           "405": {
             "description": "El método no es POST."
@@ -934,7 +994,7 @@
           "Traducciones"
         ],
         "summary": "Guardar un grupo de traducciones (retirada)",
-        "description": "RETIRADA. Responde siempre 410 con success false y saved 0, sin guardar nada, también por GET. Use translateGroup. Sigue pasando antes por la comprobación de quién puede traducir (403 si no).",
+        "description": "RETIRADA. Responde siempre 410 con success false y saved 0, sin guardar nada, también por GET. Para registrar textos, registerGroup; para traducirlos, translateGroup. 403 para un tipo de usuario sin la ruta (solo root y administrador general).",
         "security": [
           {
             "sessionHeader": []
@@ -978,7 +1038,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "El tipo de usuario no está entre los que pueden traducir."
+            "description": "El tipo de usuario no tiene la ruta (solo root y administrador general)."
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -5173,7 +5233,7 @@
         "properties": {
           "to": {
             "type": "string",
-            "description": "Idioma de destino, uno de los permitidos por la instalación."
+            "description": "Idioma de destino, uno de los permitidos por la instalación. translateGroup no admite el idioma por omisión; registerGroup sí."
           },
           "group": {
             "type": "string",
@@ -5236,6 +5296,34 @@
                 "type": "integer"
               }
             }
+          }
+        },
+        "required": [
+          "success"
+        ]
+      },
+      "RegisterGroupResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saved": {
+            "type": "integer",
+            "description": "Cuántas claves se registraron."
+          },
+          "translation": {
+            "type": [
+              "object",
+              "array"
+            ],
+            "description": "{grupo: {clave: clave}} con lo registrado."
           }
         },
         "required": [

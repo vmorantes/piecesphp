@@ -70,6 +70,25 @@ $addDynamicTranslationsLogicFunction = function () {
                 log_exception(new \RuntimeException("Traducciones dinámicas: no se pudo escribir la copia {$fileByUpdateDate}; el JSON actual sí está escrito."));
             }
 
+            //Cada volcado deja una copia: se conservan las 20 más recientes. Solo los nombres <prefijo><fecha>.json, que
+            //ordenan por fecha; current-translations.json y los temporales no casan.
+            $datedCopyPattern = '/^' . preg_quote($filePrefix, '/') . '\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.json$/';
+            $folderEntries = scandir($langDynamicTranslationsDirectory->getPath());
+            $datedCopies = [];
+            foreach (is_array($folderEntries) ? $folderEntries : [] as $folderEntry) {
+                if (preg_match($datedCopyPattern, $folderEntry) === 1) {
+                    $datedCopies[] = $folderEntry;
+                }
+            }
+            sort($datedCopies, \SORT_STRING);
+            foreach (array_slice($datedCopies, 0, max(0, count($datedCopies) - 20)) as $oldCopy) {
+                $oldCopyPath = append_to_path_system($langDynamicTranslationsDirectory->getPath(), $oldCopy);
+                if (is_file($oldCopyPath)) {
+                    //RETORNO-IGNORADO: una copia antigua que no se pudo borrar se reintenta en el volcado siguiente.
+                    unlink($oldCopyPath);
+                }
+            }
+
         } else {
             log_exception(new \RuntimeException('Traducciones dinámicas: no se pudo escribir current-translations.json; las pendientes siguen en la base.'));
         }

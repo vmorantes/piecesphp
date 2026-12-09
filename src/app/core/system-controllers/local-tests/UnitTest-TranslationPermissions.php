@@ -1,6 +1,6 @@
 <?php
 
-//Quién traduce con IA (P202, P208 b): por omisión los seis tipos y root siempre; la lista, en Configuración › IA.
+//La ruta es de root y administrador general (P459); la lista de Configuración › IA recorta además translate y translateGroup.
 //En proceso, sin red: el permiso con Roles::hasPermissions(), la misma comprobación que da el 403 en index.php.
 //@areas src/app/classes/API/
 //@areas src/app/classes/Publications/
@@ -33,7 +33,7 @@ use SystemApprovals\Mappers\SystemApprovalsMapper;
 
 $cliTaskName = 'unit-tests';
 $cliTaskFlag = 'core/translation-permissions';
-$cliTaskDescription = 'La traducción con IA: por omisión los seis tipos, root siempre, la lista y su validación en Configuración › IA; y el botón de publicaciones sigue a la ruta';
+$cliTaskDescription = 'La traducción con IA: por omisión los seis tipos, root siempre, la lista y su validación en Configuración › IA; la ruta es de root y administrador general, y el botón de publicaciones exige la ruta y la lista';
 
 CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
 
@@ -59,9 +59,9 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
 
     $rutas = ['api-admin-translations-actions', 'api-admin-translations-actions-full'];
     $nombreOpcion = APIController::TRANSLATION_AI_USER_TYPES_CONFIG;
-    //r2, r3, b2 y b3 comparan lo que tiene Roles con la lista guardada; r0, la que queda sin opción.
+    //r0 mide la lista que queda sin opción. Las rutas ya no siguen la lista: son de root y administrador general.
     $configPrevia = get_config($nombreOpcion);
-    $conPermiso = APIController::translationUserTypes($configPrevia);
+    $conRuta = [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL];
 
     //──── 0. La regla, pura ────────────────────────────────────────────────────────────────────
     echoTerminal('[0/3] La regla: APIController::translationUserTypes() y el validador de Configuración › IA');
@@ -125,7 +125,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         $check(count($roles) === count(UserTypes::labels()), 'r1 CANARIO: hay un rol por cada tipo de usuario', count($roles) . ' de ' . count(UserTypes::labels()));
         foreach ($roles as $rol) {
             $tipo = (int) $rol['code'];
-            $esperado = in_array($tipo, $conPermiso, true);
+            $esperado = in_array($tipo, $conRuta, true);
             foreach ($rutas as $ruta) {
                 //index.php pregunta por el nombre del rol; routeName(), por el tipo. Los dos tienen que decir lo mismo.
                 $porNombre = Roles::hasPermissions($ruta, $rol['name'], true);
@@ -170,17 +170,21 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
             && str_contains($fuenteVista, "&& \$translationURL !== ''):?>"), 'b1 CANARIO: la vista calcula $translationURL así y el botón lo exige: lo de abajo prueba su condición');
 
         $comoUsuario($crearUsuario('general', UsersModel::TYPE_USER_GENERAL));
-        $check(($urlDelBoton() !== '') === in_array(UsersModel::TYPE_USER_GENERAL, $conPermiso, true), 'b2 un usuario general tiene la URL si la lista lo incluye, como la de por omisión: la vista pinta el botón', $urlDelBoton());
+        //DISCRIMINANTE: con la ruta de los seis tipos, el general estaría en la lista por omisión y tendría URL.
+        $check($urlDelBoton() === '', 'b2 un usuario general, aunque la lista por omisión lo incluya, no tiene la ruta: sin URL, la vista no pinta el botón', $urlDelBoton());
         $comoUsuario($crearUsuario('comunicaciones', UsersModel::TYPE_USER_COMUNICACIONES));
         $url = $urlDelBoton();
-        $check(in_array(UsersModel::TYPE_USER_COMUNICACIONES, $conPermiso, true) ? ($url !== '' && str_contains($url, 'translations')) : $url === '', 'b3 para comunicaciones, si la lista lo incluye, la URL de la ruta corta: la vista pinta el botón y el JS la recibe', $url);
+        $check($url === '', 'b3 comunicaciones tampoco tiene la ruta: sin URL', $url);
+        $comoUsuario($crearUsuario('admin', UsersModel::TYPE_USER_ADMIN_GRAL));
+        $url = $urlDelBoton();
+        $check($url !== '' && str_contains($url, 'translations'), 'b4 un administrador general, en la lista por omisión, tiene la URL de la ruta corta: la vista pinta el botón y el JS la recibe', $url);
 
         //──── 3. La lista, al atender ──────────────────────────────────────────────────────────────
         echoTerminal('[3/3] La lista elegida: el rechazo de translations(), en proceso y sin proveedor');
-        echoTerminal('   (una acción inexistente: quien pasa la lista cae en el 404, antes de llamar a nadie)');
-        $atender = function (): string {
+        echoTerminal('   (translate y translateGroup piden la lista; una acción inexistente da 404 a quien llega, antes de llamar a nadie)');
+        $atender = function (string $accion = 'zz-accion-inexistente'): string {
             $peticion = (new RequestRoute('POST', (new UriFactory())->createUri('http://localhost/zz-prueba-traduccion'), new Headers(), [], [], (new StreamFactory())->createStream('')))
-                ->withAttribute('actionType', 'zz-accion-inexistente')
+                ->withAttribute('actionType', $accion)
                 //Sin Slim delante no hay RouteContext: con 'route' presente, NotFoundException no lo pide.
                 ->withAttribute('route', null);
             try {
@@ -197,15 +201,23 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         set_config($nombreOpcion, [(string) UsersModel::TYPE_USER_GENERAL]);
         $comoUsuario($comunicaciones);
         $check(get_config($nombreOpcion) === [(string) UsersModel::TYPE_USER_GENERAL] && !APIController::currentUserCanTranslate(), 'l1 CANARIO: con una lista sin comunicaciones, la regla le dice que no');
+        $resultado = $atender('translateGroup') . ' ' . $atender('translate');
+        //DISCRIMINANTE: sin la lista en translations(), estas dos darían 404 (acción de IA con la IA encendida) o pasarían.
+        $check($resultado === '403 403', 'l2 DISCRIMINANTE: comunicaciones, fuera de la lista, recibe 403 en translateGroup y en translate', $resultado);
         $resultado = $atender();
-        $check($resultado === '403', 'l2 DISCRIMINANTE: comunicaciones, fuera de la lista, recibe 403 en la petición', $resultado);
-        $check(Roles::hasPermissions($rutas[0], UsersModel::TYPE_USER_COMUNICACIONES, true), 'l3 y aun así conserva la ruta: quien la frena es la lista, no Roles');
+        $check($resultado === '404', 'l2b y en una acción inexistente, 404: la lista solo recorta las dos acciones de IA', $resultado);
+        $check(!Roles::hasPermissions($rutas[0], UsersModel::TYPE_USER_COMUNICACIONES, true) && Roles::hasPermissions($rutas[0], UsersModel::TYPE_USER_ADMIN_GRAL, true), 'l3 la ruta es de root y administrador general, no de comunicaciones: ya no depende de la lista');
         $url = $urlDelBoton();
-        $check($url === '', 'l4 DISCRIMINANTE: fuera de la lista, la vista no recibe URL y no pinta el botón', $url);
+        $check($url === '', 'l4 comunicaciones, sin ruta y fuera de la lista: la vista no recibe URL y no pinta el botón', $url);
+        $comoUsuario($usuarios['admin']);
+        $url = $urlDelBoton();
+        $check($url === '' && $atender('translateGroup') === '403', 'l4b DISCRIMINANTE de la lista: el administrador general tiene la ruta pero, fuera de la lista, ni URL ni translateGroup', $url . ' ' . $atender('translateGroup'));
         $comoUsuario($general);
         $resultado = $atender();
-        $check($resultado === '404', 'l5 un general, en la lista, pasa la puerta y llega a la acción', $resultado);
-        $check($urlDelBoton() !== '', 'l6 y su vista sí recibe la URL');
+        $check($resultado === '404', 'l5 un general, en la lista, pasa la puerta de la lista y llega a la acción', $resultado);
+        set_config($nombreOpcion, [(string) UsersModel::TYPE_USER_GENERAL, (string) UsersModel::TYPE_USER_ADMIN_GRAL]);
+        $comoUsuario($usuarios['admin']);
+        $check(APIController::currentUserCanTranslate() && $urlDelBoton() !== '', 'l6 el administrador general, dentro de la lista, sí recibe la URL');
         //H129: un POST sin cuerpo da null en getParsedBody(), y setInputValues(array) lanzaba un TypeError (el 500).
         $sinCuerpo = (new RequestRoute('POST', (new UriFactory())->createUri('http://localhost/zz-prueba-traduccion'), new Headers(), [], [], (new StreamFactory())->createStream('')))
             ->withAttribute('route', null);

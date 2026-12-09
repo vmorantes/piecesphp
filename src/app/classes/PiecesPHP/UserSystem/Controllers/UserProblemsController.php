@@ -354,7 +354,7 @@ class UserProblemsController extends UsersController
             if ($sent) {
                 //Sin borrarse: el tope por correo los sigue contando.
                 //RETORNO-IGNORADO: si no caducan, latestValidIDFor() en resolveProblem() ya los rechaza.
-                UserProblemsModel::expireValidFor((string) $usuario->email, (string) $type, $problems->created, $newCodeID);
+                UserProblemsModel::expireAllValidFor((string) $usuario->email, (string) $type, $newCodeID);
             } else {
                 if ($newCodeID > 0) {
                     //RETORNO-IGNORADO: si no caduca, el que vale es el nuevo que no llegó; el fallo del envío ya queda anotado.

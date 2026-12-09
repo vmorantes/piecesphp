@@ -41,6 +41,7 @@ use PiecesPHP\Core\Validation\Parameters\Exceptions\MissingRequiredParameterExce
 use PiecesPHP\Core\Validation\Parameters\Parameter;
 use PiecesPHP\Core\Validation\Parameters\Parameters;
 use PiecesPHP\Core\Validation\Validator;
+use PiecesPHP\LocalizationSystem\Packages\JSONTranslationsPackage;
 use PiecesPHP\LocalizationSystem\Util\DynamicTranslationsHelper;
 use PiecesPHP\MailCatalog\Definitions\ApiUserCreatedMail;
 use PiecesPHP\RoutingUtils\DefaultAccessControlModules;
@@ -97,6 +98,13 @@ class APIController extends AdminPanelController
      * La opción con los tipos de usuario que pueden traducir con IA (P208 b): se cambia en Configuración › IA.
      */
     const TRANSLATION_AI_USER_TYPES_CONFIG = 'translationAIUserTypes';
+
+    //Topes de TODO lo guardado de las traducciones dinámicas (volcado + pendiente + lo nuevo): lo carga cada petición del
+    //sitio. Medido en los clones con lang-group (2026-12-09): como mucho 16 grupos, 54 claves por grupo y 69 KB.
+    private const DYNAMIC_KEYS_MAX_PER_LANG_GROUP = 500;
+    private const DYNAMIC_GROUPS_MAX_PER_LANG = 100;
+    private const DYNAMIC_KEYS_MAX_PER_LANG = 5000;
+    private const DYNAMIC_STORED_MAX_BYTES = 2 * 1024 * 1024;
 
     public function __construct()
     {
@@ -498,16 +506,21 @@ class APIController extends AdminPanelController
      */
     public function translations(Request $request, Response $response)
     {
-        if (!self::currentUserCanTranslate()) {
+        $actionType = $request->getAttribute('actionType', 'translate');
+
+        if (getLoggedFrameworkUser() === null) {
             return throw403($request);
         }
-
-        $actionType = $request->getAttribute('actionType', 'translate');
+        //La lista de quién traduce con IA recorta solo lo que gasta créditos: registrar textos no llama a la IA (H642).
+        if (in_array($actionType, ['translate', 'translateGroup'], true) && !self::currentUserCanTranslate()) {
+            return throw403($request);
+        }
 
         //Acciones permitidas
         $allowedActions = [
             self::translationAIAvailable() ? 'translate' : uniqid(),
             self::translationAIAvailable() ? 'translateGroup' : uniqid(),
+            'registerGroup',
             'saveGroup',
         ];
         if (!in_array($actionType, $allowedActions)) {
@@ -756,6 +769,17 @@ class APIController extends AdminPanelController
                         ],
                     ];
 
+                    //Antes de gastar créditos: si ni con la estimación cabe, la traducción no podría guardarse.
+                    $limitError = $this->dynamicTranslationsLimitError($to, $group, $this->dynamicTranslationsEstimate($pending), $pendingData);
+                    if ($limitError !== null) {
+                        return $response->withJson([
+                            'success' => false,
+                            'message' => $limitError,
+                            'translation' => [],
+                            'rejected' => [],
+                        ], 400);
+                    }
+
                     if (count($pending) > 0) {
                         $translationAI = get_config('translationAI');
                         $translationAI = is_string($translationAI) ? $translationAI : '';
@@ -775,6 +799,16 @@ class APIController extends AdminPanelController
                                 $aiResult = $this->translateWithAI($aiHandler, array_combine($pending, $pending), [], __('lang', Config::get_default_lang()), __('lang', $to));
                                 AIGateway::recordUsage('translation', (string) $translationAI, (int) $aiResult['tokensUsed'], $aiHandler->getInputTokensUsed($aiResult['lastUsage']), $aiHandler->getOutputTokensUsed($aiResult['lastUsage']), $aiHandler->provider()->model(), $aiHandler->provider()->recordId(), $aiHandler->reportedCostUsd($aiResult['lastUsage']));
                                 $filtered = DynamicTranslationsHelper::acceptTranslations($pending, $aiResult['translation'] ?? []);
+                                //Con lo traducido delante, el de bytes otra vez: la traducción puede ocupar más que la clave.
+                                $limitError = $this->dynamicTranslationsLimitError($to, $group, $filtered['accepted'], $this->pendingDynamicTranslations());
+                                if ($limitError !== null) {
+                                    return $response->withJson([
+                                        'success' => false,
+                                        'message' => $limitError,
+                                        'translation' => [],
+                                        'rejected' => $filtered['rejected'],
+                                    ], 400);
+                                }
                                 $responseJSON['saved'] = $this->saveDynamicTranslations($to, $group, $filtered['accepted']);
                                 $responseJSON['translation'] = [$group => $filtered['accepted']];
                                 $responseJSON['rejected'] = $filtered['rejected'];
@@ -789,12 +823,73 @@ class APIController extends AdminPanelController
                         }
                     }
 
+                } elseif ($actionType == 'registerGroup') {
+
+                    //Registra lo que falta con la clave como valor, para que lo traduzcan personas (H642). Ningún valor del
+                    //cuerpo se lee: solo las claves.
+                    if ($method !== 'POST') {
+                        return $response->withJson([
+                            'success' => false,
+                            'message' => __(self::LANG_GROUP, 'Esta acción solo admite POST.'),
+                        ], 405);
+                    }
+                    if (!$isSameDomain) {
+                        throw new NotFoundException($request, $response);
+                    }
+
+                    $body = $request->getParsedBody();
+                    $body = is_array($body) ? $body : [];
+                    $to = $body['to'] ?? null;
+                    $group = $body['group'] ?? null;
+                    $keys = $body['keys'] ?? null;
+                    $keys = is_string($keys) ? json_decode($keys, true) : $keys;
+                    $keys = is_array($keys) && array_is_list($keys) ? $keys : null;
+
+                    $inputError = $this->dynamicTranslationsInputError($to, $group, $keys, true);
+                    if ($inputError !== null || !is_string($to) || !is_string($group) || $keys === null) {
+                        return $response->withJson([
+                            'success' => false,
+                            'message' => $inputError,
+                            'translation' => [],
+                            'saved' => 0,
+                        ], 400);
+                    }
+
+                    $pendingData = $this->pendingDynamicTranslations();
+                    //Lo que tiene valor en 'default' ya se pinta: registrarlo clave→clave taparía esa reserva.
+                    $loaded = get_config('pcsphp_system_translations');
+                    $defaults = is_array($loaded) && isset($loaded['default'][$group]) && is_array($loaded['default'][$group]) ? $loaded['default'][$group] : [];
+                    $pending = [];
+                    foreach ($keys as $key) {
+                        if (is_string($key) && !in_array($key, $pending, true) && !isset($defaults[$key]) && !$this->hasTranslation($to, $group, $key, $pendingData)) {
+                            $pending[] = $key;
+                        }
+                    }
+                    $registered = array_combine($pending, $pending);
+                    $limitError = $this->dynamicTranslationsLimitError($to, $group, $registered, $pendingData);
+                    if ($limitError !== null) {
+                        return $response->withJson([
+                            'success' => false,
+                            'message' => $limitError,
+                            'translation' => [],
+                            'saved' => 0,
+                        ], 400);
+                    }
+                    $saved = $this->saveDynamicTranslations($to, $group, $registered);
+
+                    $responseJSON = [
+                        'success' => true,
+                        'message' => $saved > 0 ? __(self::LANG_GROUP, 'Los textos se registraron para traducirlos.') : __(self::LANG_GROUP, 'No hay textos pendientes de registro.'),
+                        'saved' => $saved,
+                        'translation' => [$group => $registered],
+                    ];
+
                 } elseif ($actionType == 'saveGroup') {
 
-                    //Retirada (#069): el navegador compilado pide translateGroup, que traduce, filtra y guarda.
+                    //Retirada (#069): aceptaba el valor que mandara el navegador. Registrar es registerGroup; traducir, translateGroup.
                     return $response->withJson([
                         'success' => false,
-                        'message' => __(self::LANG_GROUP, 'saveGroup ya no guarda traducciones: use translateGroup.'),
+                        'message' => __(self::LANG_GROUP, 'saveGroup ya no guarda traducciones: use registerGroup o translateGroup.'),
                         'error' => null,
                         'saved' => 0,
                         'rejected' => [],
@@ -923,34 +1018,156 @@ class APIController extends AdminPanelController
     }
 
     /**
-     * El error de entrada de saveGroup y translateGroup, dentro de __(), o null si todo es válido
+     * El error de entrada de registerGroup y translateGroup, dentro de __(), o null si todo es válido
      *
      * @param mixed $to
      * @param mixed $group
      * @param array<mixed>|null $keys
+     * @param bool $allowDefaultLang registerGroup admite el idioma por omisión; translateGroup no
      * @return string|null
      */
-    private function dynamicTranslationsInputError($to, $group, ?array $keys): ?string
+    private function dynamicTranslationsInputError($to, $group, ?array $keys, bool $allowDefaultLang = false): ?string
     {
         if (!is_string($to) || !in_array($to, Config::get_allowed_langs(), true)) {
             return __(self::LANG_GROUP, 'El idioma de destino no está permitido.');
         }
         //El idioma por omisión es el de origen: traducir a él guardaría la clave como traducción de sí misma.
-        if ($to === Config::get_default_lang()) {
+        if (!$allowDefaultLang && $to === Config::get_default_lang()) {
             return __(self::LANG_GROUP, 'El idioma de destino es el idioma por omisión del sitio: no se traduce.');
         }
-        if (!is_string($group) || preg_match(DynamicTranslationsHelper::GROUP_PATTERN, $group) !== 1) {
+        if (!is_string($group) || !mb_check_encoding($group, 'UTF-8') || preg_match(DynamicTranslationsHelper::GROUP_PATTERN, $group) !== 1) {
             return __(self::LANG_GROUP, 'El grupo de traducción no es válido.');
         }
         if ($keys === null || count($keys) === 0 || count($keys) > DynamicTranslationsHelper::KEYS_MAX_PER_GROUP) {
             return __(self::LANG_GROUP, 'Las claves deben ser una lista no vacía y dentro del tope.');
         }
         foreach ($keys as $key) {
+            //Un byte inválido haría que json_encode diera false y la opción guardara false.
+            if (is_string($key) && !mb_check_encoding($key, 'UTF-8')) {
+                return __(self::LANG_GROUP, 'Cada clave debe ser texto UTF-8 válido.');
+            }
             if (!is_string($key) || trim($key) === '' || mb_strlen($key) > DynamicTranslationsHelper::KEY_MAX_LENGTH) {
                 return __(self::LANG_GROUP, 'Cada clave debe ser un texto no vacío y dentro del tope.');
             }
         }
         return null;
+    }
+
+    /**
+     * El tope global que pasaría guardar $new en $lang/$group, dentro de __(), o null si cabe: se cuenta sobre la unión de
+     * lo volcado al JSON dinámico, lo pendiente en la base y lo nuevo, tal como la escribiría el volcado. Al pasarse no se
+     * guarda nada.
+     *
+     * @param string $lang
+     * @param string $group
+     * @param array<string,string> $new
+     * @param array<mixed> $pendingData
+     * @return string|null
+     */
+    private function dynamicTranslationsLimitError(string $lang, string $group, array $new, array $pendingData): ?string
+    {
+        if (count($new) === 0) {
+            return null;
+        }
+        $dumped = DynamicTranslationsHelper::getCurrentDynamicTranslationsJSON()->getData();
+
+        $keys = array_unique(array_merge($this->dynamicTranslationsKeysOf($dumped, $lang, $group), $this->dynamicTranslationsKeysOf($pendingData, $lang, $group), array_map('strval', array_keys($new))));
+        if (count($keys) > self::DYNAMIC_KEYS_MAX_PER_LANG_GROUP) {
+            return sprintf(__(self::LANG_GROUP, 'El grupo alcanzó el tope de %s textos por idioma: no se guardó nada.'), self::DYNAMIC_KEYS_MAX_PER_LANG_GROUP);
+        }
+        $groups = array_unique(array_merge($this->dynamicTranslationsKeysOf($dumped, $lang), $this->dynamicTranslationsKeysOf($pendingData, $lang), [$group]));
+        if (count($groups) > self::DYNAMIC_GROUPS_MAX_PER_LANG) {
+            return sprintf(__(self::LANG_GROUP, 'El idioma alcanzó el tope de %s grupos de traducción: no se guardó nada.'), self::DYNAMIC_GROUPS_MAX_PER_LANG);
+        }
+
+        $pendingAfter = $pendingData;
+        $pendingAfter[$lang] = isset($pendingAfter[$lang]) && is_array($pendingAfter[$lang]) ? $pendingAfter[$lang] : [];
+        $pendingAfter[$lang][$group] = isset($pendingAfter[$lang][$group]) && is_array($pendingAfter[$lang][$group]) ? $pendingAfter[$lang][$group] : [];
+        foreach ($new as $key => $value) {
+            if (!array_key_exists($key, $pendingAfter[$lang][$group])) {
+                $pendingAfter[$lang][$group][$key] = $value;
+            }
+        }
+        $merged = $this->dynamicTranslationsMerge($dumped, $pendingAfter);
+
+        $langEntries = 0;
+        $langLevel = $merged[$lang] ?? null;
+        if (is_array($langLevel)) {
+            foreach ($langLevel as $groupLevel) {
+                $langEntries += is_array($groupLevel) ? count($groupLevel) : 0;
+            }
+        }
+        if ($langEntries > self::DYNAMIC_KEYS_MAX_PER_LANG) {
+            return sprintf(__(self::LANG_GROUP, 'El idioma alcanzó el tope de %s textos entre todos sus grupos: no se guardó nada.'), self::DYNAMIC_KEYS_MAX_PER_LANG);
+        }
+
+        //Los indicadores de DynamicTranslationsHelper::writeJSONFile(): sin ellos una tilde cuenta 6 bytes y escrita ocupa 2.
+        $written = json_encode(new JSONTranslationsPackage(new \DateTime(), $merged), \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
+        if ($written === false || strlen($written) > self::DYNAMIC_STORED_MAX_BYTES) {
+            return sprintf(__(self::LANG_GROUP, 'Las traducciones dinámicas guardadas alcanzaron el tope de %s bytes: no se guardó nada.'), self::DYNAMIC_STORED_MAX_BYTES);
+        }
+        return null;
+    }
+
+    /**
+     * Lo volcado con lo pendiente encima, por idioma, grupo y clave: lo mismo que escribe el volcado de
+     * add-dynamic-translations.php
+     *
+     * @param array<mixed> $dumped
+     * @param array<mixed> $pending
+     * @return array<mixed>
+     */
+    private function dynamicTranslationsMerge(array $dumped, array $pending): array
+    {
+        $merged = $dumped;
+        foreach ($pending as $lang => $groups) {
+            if (!is_array($groups)) {
+                continue;
+            }
+            $merged[$lang] = isset($merged[$lang]) && is_array($merged[$lang]) ? $merged[$lang] : [];
+            foreach ($groups as $group => $translations) {
+                if (!is_array($translations)) {
+                    continue;
+                }
+                $merged[$lang][$group] = isset($merged[$lang][$group]) && is_array($merged[$lang][$group]) ? $merged[$lang][$group] : [];
+                foreach ($translations as $key => $value) {
+                    $merged[$lang][$group][$key] = $value;
+                }
+            }
+        }
+        return $merged;
+    }
+
+    /**
+     * Lo que ocuparían las traducciones de $pending antes de pedirlas: cada clave, con un valor del doble de su tamaño
+     *
+     * @param string[] $pending
+     * @return array<string,string>
+     */
+    private function dynamicTranslationsEstimate(array $pending): array
+    {
+        $estimate = [];
+        foreach ($pending as $key) {
+            $estimate[$key] = $key . $key;
+        }
+        return $estimate;
+    }
+
+    /**
+     * Las claves de $data[$lang][$group], o los grupos de $data[$lang] sin $group, como texto
+     *
+     * @param array<mixed> $data
+     * @param string $lang
+     * @param string|null $group
+     * @return string[]
+     */
+    private function dynamicTranslationsKeysOf(array $data, string $lang, ?string $group = null): array
+    {
+        $level = $data[$lang] ?? null;
+        if ($group !== null) {
+            $level = is_array($level) ? ($level[$group] ?? null) : null;
+        }
+        return is_array($level) ? array_map('strval', array_keys($level)) : [];
     }
 
     /**
@@ -1866,9 +2083,8 @@ class APIController extends AdminPanelController
 
         $news = $allRoles;
 
-        //Los seis tipos: aquí las opciones de la base aún no están aplicadas (index.php registra antes). La lista de quién
-        //traduce con IA se comprueba al atender, en translations().
-        $translations = $allRoles;
+        //Root y administradores (P459); la lista de quién traduce con IA recorta además la IA, al atender.
+        $translations = [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL];
 
         $usersActions = $allRoles;
 

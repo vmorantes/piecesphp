@@ -2,11 +2,11 @@
 
 # Traducciones
 
-Traducción con un modelo de IA (adaptadores de OpenAI y Mistral, en `src/app/classes/API/Adapters/`). Solo con la bandera `API_TRANSLATION_MODULE`.
+Traducción con un modelo de IA (adaptadores de OpenAI y Mistral, en `src/app/classes/API/Adapters/`) y registro de los textos del diseño (`lang-group`) que faltan. Solo con la bandera `API_TRANSLATION_MODULE`.
 
-- Las acciones `translate` y `translateGroup` solo existen si la configuración `translationAIEnable` está activa; si no, responden `404`.
-- Solo las puede usar el tipo de usuario elegido en Configuración, IA, «Quién puede traducir con IA» (opción `translationAIUserTypes`; por omisión los seis, y root siempre): los demás reciben `403`.
-- Cada traducción gasta créditos de pago del proveedor de IA.
+- **Las rutas son de root y del administrador general** (su lista de roles, desde la 10.81.0): los demás tipos reciben `403`.
+- Las acciones `translate` y `translateGroup` solo existen si la traducción con IA está encendida; si no, responden `404`. Además, solo las puede usar quien esté en Configuración, IA, «Quién puede traducir con IA» (opción `translationAIUserTypes`; root siempre): los demás reciben `403`. Cada traducción gasta créditos de pago del proveedor de IA.
+- `registerGroup` existe siempre, con la IA encendida o apagada, y no pasa por esa lista: no gasta créditos.
 - **`text` es un objeto JSON `{clave: texto}`**, no un texto suelto: ver la descripción de `translate`.
 
 ## Traducir texto (forma corta, por GET)
@@ -17,7 +17,7 @@ Ruta interna: `api-admin-translations-actions` · acción `translate`.
 
 Autenticación: [sessionHeader](index.md#autenticacion) (cabecera `JWTAuth`) o [sessionCookie](index.md#autenticacion) (cookie `JWTAuth`).
 
-Forma corta de /core/api/translations/translate/: la acción es translate por omisión. Solo con la bandera API_TRANSLATION_MODULE, con translationAIEnable activa en la configuración (si no, 404) y para un tipo de usuario de los elegidos en Configuración, IA, «Quién puede traducir con IA» (opción translationAIUserTypes; por omisión los seis, y root siempre): los demás reciben 403. Cada traducción gasta créditos de pago del proveedor de IA. Los parámetros van en la consulta. Ver en /core/api/translations/translate/ cómo se interpreta `text`.
+Forma corta de /core/api/translations/translate/: la acción es translate por omisión. Solo con la bandera API_TRANSLATION_MODULE, con translationAIEnable activa en la configuración (si no, 404) y para un tipo de usuario de los elegidos en Configuración, IA, «Quién puede traducir con IA» (opción translationAIUserTypes; por omisión todos, y root siempre), dentro de los tipos que tienen la ruta, root y administrador general: los demás reciben 403. Cada traducción gasta créditos de pago del proveedor de IA. Los parámetros van en la consulta. Ver en /core/api/translations/translate/ cómo se interpreta `text`.
 
 ### Parámetros
 
@@ -248,7 +248,7 @@ Ruta interna: `api-admin-translations-actions-full` · acción `translate`.
 
 Autenticación: [sessionHeader](index.md#autenticacion) (cabecera `JWTAuth`) o [sessionCookie](index.md#autenticacion) (cookie `JWTAuth`).
 
-Traduce uno o varios textos con el proveedor de IA configurado (OpenAI o Mistral). Misma acción que /core/api/translations/. Solo con API_TRANSLATION_MODULE y translationAIEnable activa (si no, 404); 403 para un tipo de usuario no autorizado. El idioma de los mensajes sale de responseExpectedLang si está configurado.
+Traduce uno o varios textos con el proveedor de IA configurado (OpenAI o Mistral). Misma acción que /core/api/translations/. Solo con API_TRANSLATION_MODULE y translationAIEnable activa (si no, 404); 403 para un tipo de usuario sin la ruta (solo root y administrador general la tienen) o fuera de «Quién puede traducir con IA». El idioma de los mensajes sale de responseExpectedLang si está configurado.
 
 **Cómo se interpreta `text`** (medido en APIController::translations(), líneas 533-561 y 606): se acepta una cadena que contenga un objeto JSON `{clave: texto}` (o una lista JSON), o ese mismo JSON en base64 seguro para URL. **Un texto suelto que no sea JSON no se traduce**: el servidor lo decodifica como `null`, lo trata como un objeto vacío y no traduce nada. Lo mismo pasa si `text` llega como arreglo (`text[]=`): la validación lo deja pasar y el analizador lo descarta. Un JSON escalar (un número, o una cadena entre comillas) no pasa la validación del valor analizado y acaba en error interno (500, deducido por lectura). La respuesta trae en `result.translation` un objeto con las mismas claves (o `null` si no se pudo traducir); **no devuelve nunca una cadena suelta**. Si falta `text`, `from` o `to`, responde con HTTP 200 y `success: false` con el motivo en `error`.
 
@@ -483,7 +483,7 @@ Ruta interna: `api-admin-translations-actions-full` · acción `translateGroup`.
 
 Autenticación: [sessionHeader](index.md#autenticacion) (cabecera `JWTAuth`) o [sessionCookie](index.md#autenticacion) (cookie `JWTAuth`).
 
-Recibe claves, nunca valores: el servidor traduce las que falten (al idioma por omisión de la instalación hacia el idioma to), filtra la respuesta del modelo y guarda lo aceptado sin sobrescribir nada. Es la acción que usa el navegador del propio sitio para las traducciones dinámicas: solo responde desde el mismo dominio (desde otro origen, 404). Solo POST (con GET, 405). Solo con API_TRANSLATION_MODULE y translationAIEnable activa (si no, 404); 403 para un tipo de usuario no autorizado.
+Recibe claves, nunca valores: el servidor traduce las que falten (al idioma por omisión de la instalación hacia el idioma to), filtra la respuesta del modelo y guarda lo aceptado sin sobrescribir nada. Es la acción que usa el navegador del propio sitio para las traducciones dinámicas: solo responde desde el mismo dominio (desde otro origen, 404). Solo POST (con GET, 405). Topes de lo guardado: 500 claves por idioma y grupo, 100 grupos por idioma y 2 MiB para todo; al pasarse, 400 y nada guardado. Solo con API_TRANSLATION_MODULE y la traducción con IA encendida (si no, 404); 403 para un tipo de usuario sin la ruta (solo root y administrador general la tienen) o fuera de «Quién puede traducir con IA».
 
 ### Cuerpo
 
@@ -495,7 +495,7 @@ Tipo: object (TranslateGroupRequest).
 
 | Campo | Tipo | Obligatorio | Descripción |
 | :-- | :-- | :-- | :-- |
-| `to` | string | sí | Idioma de destino, uno de los permitidos por la instalación. |
+| `to` | string | sí | Idioma de destino, uno de los permitidos por la instalación. translateGroup no admite el idioma por omisión; registerGroup sí. |
 | `group` | string | sí | Grupo de traducciones; solo letras, dígitos y los separadores que admite DynamicTranslationsHelper::GROUP_PATTERN. |
 | `keys` | array de string | sí | Lista de claves, o su JSON en una cadena. No vacía y dentro del tope de DynamicTranslationsHelper::KEYS_MAX_PER_GROUP; cada clave, un texto no vacío dentro de KEY_MAX_LENGTH. |
 
@@ -505,7 +505,7 @@ Tipo: object (TranslateGroupRequest).
 
 | Campo | Tipo | Obligatorio | Descripción |
 | :-- | :-- | :-- | :-- |
-| `to` | string | sí | Idioma de destino, uno de los permitidos por la instalación. |
+| `to` | string | sí | Idioma de destino, uno de los permitidos por la instalación. translateGroup no admite el idioma por omisión; registerGroup sí. |
 | `group` | string | sí | Grupo de traducciones; solo letras, dígitos y los separadores que admite DynamicTranslationsHelper::GROUP_PATTERN. |
 | `keys` | array de string | sí | Lista de claves, o su JSON en una cadena. No vacía y dentro del tope de DynamicTranslationsHelper::KEYS_MAX_PER_GROUP; cada clave, un texto no vacío dentro de KEY_MAX_LENGTH. |
 
@@ -532,7 +532,7 @@ Tipo: object (TranslateGroupResponse).
 
 #### 400
 
-La entrada no es válida (idioma no permitido, grupo mal formado, claves vacías o fuera de tope). Mismo esquema, con success false y message con el motivo.
+La entrada no es válida (idioma no permitido o el idioma por omisión, grupo mal formado, claves vacías, fuera de tope o que no son UTF-8 válido), o lo guardado alcanzaría un tope global. Mismo esquema, con success false y message con el motivo.
 
 `application/json`
 
@@ -568,11 +568,130 @@ Tipo: object.
 
 #### 403
 
-El tipo de usuario no está entre los que pueden traducir.
+El tipo de usuario no tiene la ruta (solo root y administrador general) o no está en «Quién puede traducir con IA».
 
 #### 404
 
 translationAIEnable está apagada, o la petición no viene del mismo dominio.
+
+#### 405
+
+El método no es POST.
+
+#### 500 (InternalError)
+
+Error interno. Fuera de local el cuerpo no da más detalle: guarde reference y comuníquelo a quien mantiene la instalación.
+
+`application/json`
+
+Tipo: object.
+
+| Campo | Tipo | Obligatorio | Descripción |
+| :-- | :-- | :-- | :-- |
+| `success` | boolean · siempre `false` | no |  |
+| `message` | string | no |  |
+| `reference` | string | no | Código ERR-AAAAMMDD-XXXXXX para buscar el error en los registros. |
+
+Ejemplo:
+
+```json
+{
+  "success": false,
+  "message": "Ocurrió un error interno. Si lo reporta, indique la referencia ERR-20260919-A1B2C3.",
+  "reference": "ERR-20260919-A1B2C3"
+}
+```
+
+## Registrar las claves que faltan de un grupo, sin traducirlas
+
+`POST /core/api/translations/registerGroup/`
+
+Ruta interna: `api-admin-translations-actions-full` · acción `registerGroup`.
+
+Autenticación: [sessionHeader](index.md#autenticacion) (cabecera `JWTAuth`) o [sessionCookie](index.md#autenticacion) (cookie `JWTAuth`).
+
+Recibe claves, nunca valores: el servidor guarda cada clave que ese idioma aún no tiene (ni estática, ni en el JSON dinámico, ni pendiente, ni en 'default') con la propia clave como valor, para que la traduzcan personas. Nunca sobrescribe, no llama a la IA y existe con la IA encendida o apagada; admite el idioma por omisión. Es la acción que usa el navegador del propio sitio para los textos `lang-group` en el idioma por omisión, en los de autoTranslateFromLangGroupHTMLIgnoreLangs y en cualquiera con la IA apagada: solo responde desde el mismo dominio (desde otro origen, 404). Solo POST (con GET, 405). Topes de lo guardado: 500 claves por idioma y grupo, 100 grupos por idioma y 2 MiB para todo; al pasarse, 400 y nada guardado. Solo con API_TRANSLATION_MODULE.
+
+### Cuerpo
+
+Obligatorio: sí. (TranslateGroupRequest)
+
+`application/x-www-form-urlencoded`
+
+Tipo: object (TranslateGroupRequest).
+
+| Campo | Tipo | Obligatorio | Descripción |
+| :-- | :-- | :-- | :-- |
+| `to` | string | sí | Idioma de destino, uno de los permitidos por la instalación. translateGroup no admite el idioma por omisión; registerGroup sí. |
+| `group` | string | sí | Grupo de traducciones; solo letras, dígitos y los separadores que admite DynamicTranslationsHelper::GROUP_PATTERN. |
+| `keys` | array de string | sí | Lista de claves, o su JSON en una cadena. No vacía y dentro del tope de DynamicTranslationsHelper::KEYS_MAX_PER_GROUP; cada clave, un texto no vacío dentro de KEY_MAX_LENGTH. |
+
+`multipart/form-data`
+
+Tipo: object (TranslateGroupRequest).
+
+| Campo | Tipo | Obligatorio | Descripción |
+| :-- | :-- | :-- | :-- |
+| `to` | string | sí | Idioma de destino, uno de los permitidos por la instalación. translateGroup no admite el idioma por omisión; registerGroup sí. |
+| `group` | string | sí | Grupo de traducciones; solo letras, dígitos y los separadores que admite DynamicTranslationsHelper::GROUP_PATTERN. |
+| `keys` | array de string | sí | Lista de claves, o su JSON en una cadena. No vacía y dentro del tope de DynamicTranslationsHelper::KEYS_MAX_PER_GROUP; cada clave, un texto no vacío dentro de KEY_MAX_LENGTH. |
+
+### Respuestas
+
+#### 200
+
+Resultado: message es «Los textos se registraron para traducirlos.» o «No hay textos pendientes de registro.».
+
+`application/json`
+
+Tipo: object (RegisterGroupResponse).
+
+| Campo | Tipo | Obligatorio | Descripción |
+| :-- | :-- | :-- | :-- |
+| `success` | boolean | sí |  |
+| `message` | string \| null | no |  |
+| `saved` | integer | no | Cuántas claves se registraron. |
+| `translation` | object \| array | no | {grupo: {clave: clave}} con lo registrado. |
+
+#### 400
+
+La entrada no es válida (idioma no permitido, grupo mal formado, claves vacías, fuera de tope o que no son UTF-8 válido), o lo guardado alcanzaría un tope global. Mismo esquema, con success false y message con el motivo.
+
+`application/json`
+
+Tipo: object (RegisterGroupResponse).
+
+| Campo | Tipo | Obligatorio | Descripción |
+| :-- | :-- | :-- | :-- |
+| `success` | boolean | sí |  |
+| `message` | string \| null | no |  |
+| `saved` | integer | no | Cuántas claves se registraron. |
+| `translation` | object \| array | no | {grupo: {clave: clave}} con lo registrado. |
+
+#### 401 (Unauthorized)
+
+Sin sesión en una ruta que la exige. Con X-Requested-With: XMLHttpRequest responde 401 con WWW-Authenticate: Bearer y este cuerpo; sin esa cabecera, redirige al acceso.
+
+| Cabecera | Tipo | Descripción |
+| :-- | :-- | :-- |
+| `WWW-Authenticate` | string | Bearer. |
+
+`application/json`
+
+Tipo: object.
+
+| Campo | Tipo | Obligatorio | Descripción |
+| :-- | :-- | :-- | :-- |
+| `error` | string · siempre `"RESTRICTED_AREA"` | no |  |
+| `message` | string | no |  |
+
+#### 403
+
+El tipo de usuario no tiene la ruta (solo root y administrador general).
+
+#### 404
+
+La petición no viene del mismo dominio.
 
 #### 405
 
@@ -612,7 +731,7 @@ Ruta interna: `api-admin-translations-actions-full` · acción `saveGroup`.
 
 Autenticación: [sessionHeader](index.md#autenticacion) (cabecera `JWTAuth`) o [sessionCookie](index.md#autenticacion) (cookie `JWTAuth`).
 
-RETIRADA. Responde siempre 410 con success false y saved 0, sin guardar nada, también por GET. Use translateGroup. Sigue pasando antes por la comprobación de quién puede traducir (403 si no).
+RETIRADA. Responde siempre 410 con success false y saved 0, sin guardar nada, también por GET. Para registrar textos, registerGroup; para traducirlos, translateGroup. 403 para un tipo de usuario sin la ruta (solo root y administrador general).
 
 ### Respuestas
 
@@ -651,7 +770,7 @@ Tipo: object.
 
 #### 403
 
-El tipo de usuario no está entre los que pueden traducir.
+El tipo de usuario no tiene la ruta (solo root y administrador general).
 
 #### 500 (InternalError)
 

@@ -242,7 +242,8 @@ class UserTokensController extends AdminPanelController
     }
 
     /**
-     * Deja un código sin valor YA: caduca el de un solo uso y borra los demás.
+     * Deja un código sin valor YA: caduca el de un solo uso, caduca todos los vigentes del correo en recuperación y en
+     * usuario olvidado o bloqueado (de ese tipo), y borra el token.
      *
      * @param Request $request
      * @param Response $response
@@ -262,14 +263,22 @@ class UserTokensController extends AdminPanelController
         if ($row === null || $database === null) {
             return self::notFound($response);
         }
-        $statement = match ($kind) {
-            TokenEvents::KIND_ONE_USE_CODE => $database->prepare('UPDATE `' . OTPSecretsUsersMapper::TABLE . "` SET oneUseCode = '', maxDate = '2000-01-01 00:00:00' WHERE id = ?"),
-            TokenEvents::KIND_RECOVERY => $database->prepare('DELETE FROM `' . (new RecoveryPasswordModel())->getModel()->getTable() . '` WHERE id = ?'),
-            TokenEvents::KIND_TOKEN => $database->prepare('DELETE FROM `' . (new TokenModel())->getTable() . '` WHERE id = ?'),
-            default => $database->prepare('DELETE FROM `' . (new UserProblemsModel())->getModel()->getTable() . '` WHERE id = ?'),
-        };
-        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o hace su trabajo o lanza.
-        $statement->execute([$row['id']]);
+        if ($kind === TokenEvents::KIND_RECOVERY) {
+            //Todos los del correo, y caducados, no borrados: la fila sigue contando para el tope por hora.
+            $expired = RecoveryPasswordModel::expireValidFor($row['email']);
+        } elseif ($kind === TokenEvents::KIND_FORGOTTEN_USER || $kind === TokenEvents::KIND_BLOCKED_USER) {
+            $expired = UserProblemsModel::expireAllValidFor($row['email'], self::problemType($kind));
+        } else {
+            $statement = $kind === TokenEvents::KIND_ONE_USE_CODE
+                ? $database->prepare('UPDATE `' . OTPSecretsUsersMapper::TABLE . "` SET oneUseCode = '', maxDate = '2000-01-01 00:00:00' WHERE id = ?")
+                : $database->prepare('DELETE FROM `' . (new TokenModel())->getTable() . '` WHERE id = ?');
+            //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o hace su trabajo o lanza.
+            $statement->execute([$row['id']]);
+            $expired = true;
+        }
+        if (!$expired) {
+            return self::notFound($response);
+        }
         $actor = getLoggedFrameworkUserOrFail();
         TokenEvents::log(LogsMapper::MSG_TOKEN_INVALIDATED, $kind, $row['userID'], $row['target'], ['%username%' => (string) $actor->username]);
         return $response->withJson([
@@ -381,8 +390,8 @@ class UserTokensController extends AdminPanelController
         return implode(' UNION ALL ', [
             "SELECT '{$kinds['oneUse']}' AS kind, x.id AS rowID, {$user}, u.email, NULL AS createdAt, x.maxDate AS expiresAt, NULL AS tokenType, NULL AS token FROM {$otp} x LEFT JOIN {$users} u ON u.id = x.user AND u.id != {$system} WHERE x.method = '{$oneUse}' AND x.oneUseCode != '' AND x.maxDate > NOW()",
             "SELECT '{$kinds['twoFactor']}' AS kind, x.id AS rowID, {$user}, u.email, NULL AS createdAt, NULL AS expiresAt, NULL AS tokenType, NULL AS token FROM {$otp} x LEFT JOIN {$users} u ON u.id = x.user AND u.id != {$system} WHERE x.method = '{$totp}' AND x.twoAuthFactor = '{$enabled}'",
-            "SELECT '{$kinds['recovery']}' AS kind, x.id AS rowID, {$user}, x.email, x.created AS createdAt, x.expired AS expiresAt, NULL AS tokenType, NULL AS token FROM {$recovery} x LEFT JOIN {$users} u ON u.email = x.email AND u.id != {$system} WHERE x.expired > NOW()",
-            "SELECT IF(x.type = '{$forget}', '{$kinds['forgotten']}', '{$kinds['blocked']}') AS kind, x.id AS rowID, {$user}, x.email, x.created AS createdAt, x.expired AS expiresAt, NULL AS tokenType, NULL AS token FROM {$problems} x LEFT JOIN {$users} u ON u.email = x.email AND u.id != {$system} WHERE x.expired > NOW()",
+            "SELECT '{$kinds['recovery']}' AS kind, x.id AS rowID, {$user}, x.email, x.created AS createdAt, x.expired AS expiresAt, NULL AS tokenType, NULL AS token FROM {$recovery} x LEFT JOIN {$users} u ON u.email = x.email AND u.id != {$system} WHERE x.expired > NOW() AND " . self::onlyLatestSQL($recovery, false),
+            "SELECT IF(x.type = '{$forget}', '{$kinds['forgotten']}', '{$kinds['blocked']}') AS kind, x.id AS rowID, {$user}, x.email, x.created AS createdAt, x.expired AS expiresAt, NULL AS tokenType, NULL AS token FROM {$problems} x LEFT JOIN {$users} u ON u.email = x.email AND u.id != {$system} WHERE x.expired > NOW() AND " . self::onlyLatestSQL($problems, true),
             "SELECT '{$kinds['token']}' AS kind, x.id AS rowID, NULL AS userID, NULL AS username, NULL AS userType, NULL AS userOrganization, NULL AS email, NULL AS createdAt, NULL AS expiresAt, x.type AS tokenType, x.token FROM {$tokens} x",
         ]);
     }
@@ -392,7 +401,7 @@ class UserTokensController extends AdminPanelController
      *
      * @param string $kind
      * @param mixed $id
-     * @return array{id:int,value:string,userID:int|null,target:string}|null
+     * @return array{id:int,value:string,email:string,userID:int|null,target:string}|null
      */
     protected static function liveRow(string $kind, $id): ?array
     {
@@ -405,11 +414,13 @@ class UserTokensController extends AdminPanelController
         }
         $users = UsersModel::TABLE;
         $system = UsersModel::SYSTEM_USER_ID;
+        $recovery = (new RecoveryPasswordModel())->getModel()->getTable();
+        $problems = (new UserProblemsModel())->getModel()->getTable();
         $sql = match ($kind) {
             TokenEvents::KIND_ONE_USE_CODE => 'SELECT x.id, x.oneUseCode AS value, u.id AS userID, u.username FROM `' . OTPSecretsUsersMapper::TABLE . "` x LEFT JOIN {$users} u ON u.id = x.user AND u.id != {$system} WHERE x.id = ? AND x.method = '" . OTPSecretsUsersMapper::METHOD_ONE_USE_CODE . "' AND x.oneUseCode != '' AND x.maxDate > NOW()",
             TokenEvents::KIND_TWO_FACTOR => "SELECT x.id, '' AS value, u.id AS userID, u.username FROM `" . OTPSecretsUsersMapper::TABLE . "` x LEFT JOIN {$users} u ON u.id = x.user AND u.id != {$system} WHERE x.id = ? AND x.method = '" . OTPSecretsUsersMapper::METHOD_TOTP . "' AND x.twoAuthFactor = '" . OTPSecretsUsersMapper::TWOAF_STATUS_ENABLED . "'",
-            TokenEvents::KIND_RECOVERY => 'SELECT x.id, x.code AS value, u.id AS userID, COALESCE(u.username, x.email) AS username FROM `' . (new RecoveryPasswordModel())->getModel()->getTable() . "` x LEFT JOIN {$users} u ON u.email = x.email AND u.id != {$system} WHERE x.id = ? AND x.expired > NOW()",
-            TokenEvents::KIND_FORGOTTEN_USER, TokenEvents::KIND_BLOCKED_USER => 'SELECT x.id, x.code AS value, u.id AS userID, COALESCE(u.username, x.email) AS username FROM `' . (new UserProblemsModel())->getModel()->getTable() . "` x LEFT JOIN {$users} u ON u.email = x.email AND u.id != {$system} WHERE x.id = ? AND x.expired > NOW() AND x.type = '" . ($kind === TokenEvents::KIND_FORGOTTEN_USER ? UserProblemsController::TYPE_USER_FORGET : UserProblemsController::TYPE_USER_BLOCKED) . "'",
+            TokenEvents::KIND_RECOVERY => "SELECT x.id, x.code AS value, x.email, u.id AS userID, COALESCE(u.username, x.email) AS username FROM `{$recovery}` x LEFT JOIN {$users} u ON u.email = x.email AND u.id != {$system} WHERE x.id = ? AND x.expired > NOW() AND " . self::onlyLatestSQL($recovery, false),
+            TokenEvents::KIND_FORGOTTEN_USER, TokenEvents::KIND_BLOCKED_USER => "SELECT x.id, x.code AS value, x.email, u.id AS userID, COALESCE(u.username, x.email) AS username FROM `{$problems}` x LEFT JOIN {$users} u ON u.email = x.email AND u.id != {$system} WHERE x.id = ? AND x.expired > NOW() AND x.type = '" . self::problemType($kind) . "' AND " . self::onlyLatestSQL($problems, true),
             TokenEvents::KIND_TOKEN => "SELECT x.id, '' AS value, NULL AS userID, x.type AS username FROM `" . (new TokenModel())->getTable() . '` x WHERE x.id = ?',
             default => null,
         };
@@ -426,9 +437,34 @@ class UserTokensController extends AdminPanelController
         return [
             'id' => (int) $row['id'],
             'value' => (string) $row['value'],
+            'email' => (string) ($row['email'] ?? ''),
             'userID' => $row['userID'] !== null ? (int) $row['userID'] : null,
             'target' => (string) ($row['username'] ?? ''),
         ];
+    }
+
+    /**
+     * La condición de que la fila x sea la última vigente de su correo (y de su tipo, en problemas): la única que vale.
+     *
+     * @param string $table
+     * @param bool $sameType
+     * @return string
+     */
+    protected static function onlyLatestSQL(string $table, bool $sameType): string
+    {
+        $type = $sameType ? ' AND y.type = x.type' : '';
+        return "NOT EXISTS (SELECT 1 FROM `{$table}` y WHERE y.email = x.email{$type} AND y.expired > NOW() AND y.id > x.id)";
+    }
+
+    /**
+     * El tipo de problema de una clase de código de usuario olvidado o bloqueado.
+     *
+     * @param string $kind
+     * @return string
+     */
+    protected static function problemType(string $kind): string
+    {
+        return $kind === TokenEvents::KIND_FORGOTTEN_USER ? UserProblemsController::TYPE_USER_FORGET : UserProblemsController::TYPE_USER_BLOCKED;
     }
 
     /**

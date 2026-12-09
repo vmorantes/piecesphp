@@ -1,4 +1,47 @@
-# 10.81.0 (sin publicar)
+# 10.81.0 (09-12-2026)
+
+## ⚠ CAMBIOS INCOMPATIBLES — traducir con IA y registrar textos, solo root y administrador general
+
+- **Las rutas de traducciones (`api-admin-translations-actions` y `-full`) pasan de todos los tipos de usuario a root y
+  administrador general.** Lo deciden los permisos normales de ruta. Para el resto de tipos desaparece el botón
+  «Traducir con IA» del formulario de Publicaciones, y una petición suya a esas rutas recibe 403. La lista «Quién puede
+  traducir con IA» de Configuración › IA sigue recortando la IA, pero dentro de esos dos tipos: la pantalla todavía ofrece
+  los demás tipos, que ya no pueden traducir. **Qué hacer**: si en tu proyecto traducía otro tipo de usuario, dale esas
+  rutas en su tipo de usuario.
+
+## Seguridad
+
+- **Invalidar un código desde la pestaña «Tokens y códigos» lo deja sin valor de verdad.** Al invalidar un código de
+  recuperación de contraseña, de «usuario olvidado» o de «usuario bloqueado», ahora caducan todos los códigos vigentes
+  de ese correo, y la pestaña enseña solo el código que vale. **Al actualizar**: nada que hacer; si tu proyecto recibe
+  parches en lugar de versiones, pide el suyo.
+
+## El registro de los textos del diseño vuelve
+
+- **Los textos marcados con `lang-group` que no tienen traducción se vuelven a registrar**, con su original como valor,
+  para que un grupo de personas los traduzca. Se había perdido en la 8.0.0: al retirar `saveGroup` (que aceptaba la
+  traducción que mandara el navegador) se fue también el registro, y con la configuración de fábrica, que no traduce
+  ningún idioma con IA, no se registraba ni se traducía nada. Ahora lo hace el servidor con la acción nueva
+  `registerGroup`: recibe solo las claves, nunca un valor, no sobrescribe nada y funciona con la IA apagada. Se registra en
+  el idioma por omisión, en los idiomas de `autoTranslateFromLangGroupHTMLIgnoreLangs` y en cualquiera con la IA
+  apagada; con la IA encendida, se traduce como hasta ahora. Lo hace quien visita la página con sesión de root o de
+  administrador general. Cómo funciona, en «Idiomas y traducciones», «Los textos del diseño».
+- **Topes para lo guardado**: además de los de cada petición, 500 textos por idioma y grupo, 5.000 por idioma entre
+  todos sus grupos, 100 grupos por idioma y 2 MiB para todo, medidos sobre lo que se escribe; al pasarse, no se guarda
+  nada. Una clave que no es texto UTF-8 válido se rechaza. Traducir con IA ya no gasta créditos cuando lo guardado no
+  tiene sitio para lo que se va a traducir (con una estimación del doble de cada texto).
+- **Las copias fechadas de las traducciones dinámicas se podan**: se conservan las 20 más recientes. El primer volcado
+  tras actualizar borra las que pasen de 20.
+- **El navegador recibe del servidor las direcciones de traducciones** (`dynamicTranslationsEndpoints`): un visitante o un
+  usuario sin permiso ya no hace ninguna petición.
+- `saveGroup` sigue respondiendo 410; su mensaje nombra ya `registerGroup` y `translateGroup`.
+- **Límite conocido**: un texto registrado con la IA apagada queda con su original como valor y, si después se enciende
+  la IA, no se traduce solo; se traduce a mano.
+- **Recorridos reales**: el corredor entra por el formulario de acceso con un usuario efímero de un tipo (`sesion-admin`,
+  `sesion-general`) y una pieza puede preparar y limpiar lo suyo; primera pieza con sesión, «traducciones dinámicas».
+  **Al actualizar**: recompila el JavaScript (`cd src && gulp js-vendor`); `configurations.min.js` no se versiona y,
+  sin recompilar, el navegador seguirá pidiendo `translateGroup` y no registrará nada. Si tu proyecto sustituyó
+  `configurations.js`, toma del framework `autoTranslateFromLangGroupHTML()`.
 
 # 10.80.3 (07-12-2026)
 
@@ -24,7 +67,8 @@
   guardar, la respuesta lo dice y el código sigue valiendo.
 - **Los recorridos reales.** `bin/recorridos` recorre las pantallas con un navegador, como lo haría una persona, y
   comprueba lo que se ve, también en los errores (demasiados intentos, una petición rechazada, el servidor sin
-  respuesta). La primera batería es «Problemas para ingresar»: 102 casos, que con la 10.80.2 daban 42 fallos. `bin/verify`
+  respuesta). La primera batería es «Problemas para ingresar»: 102 casos; la batería de entonces, 96, daba 42 fallos con la
+  10.80.2. `bin/verify`
   los corre todos en la verificación entera, a la vez que PHPStan, y en la parcial solo los de lo tocado. Cómo se
   escribe uno: «Pruebas unitarias», sección «Recorridos reales».
 
@@ -6972,6 +7016,8 @@ El guardado de traducciones por texto libre se retira.
   traducción automática no guardará nada. La página no se rompe.
 - **Si tu proyecto llamaba a `saveGroup` desde su propio JS**, cámbialo por `translateGroup` con
   las claves.
+- *Nota de la 10.81.0*: con `saveGroup` se fue también el **registro** de los textos sin traducción (el original
+  como valor, para traductores), y esta entrada no lo decía. Vuelve en la 10.81.0 con `registerGroup`.
 
 ### 19 · Los administradores de organización entran a Aprobaciones
 

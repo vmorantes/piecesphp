@@ -321,6 +321,94 @@ CliActions::make('unit-tests:core/tokens-tab', function ($args) {
         $check(str_contains($historiaGral, "{$prefijo}-general-a") && !str_contains($historiaGral, "{$prefijo}-root2"), 'f2 el administrador general, la de los generales y no la de root2');
         $check(!str_contains($historiaRoot, $codigo) && !str_contains($historiaRoot, $codigoRecuperacion), 'f3 ninguna línea de la historia lleva un valor');
 
+        //─── k · Invalidar caduca todos los del correo, y la pestaña solo enseña el que vale ──────
+        echoTerminal(' ');
+        echoTerminal('[k] Invalidar caduca todos los del correo, y solo se ve el código que vale');
+        $correoB = "{$prefijo}-general-b@example.com";
+        $quienB = "{$prefijo}-general-b";
+        $olvidado = UserProblemsController::TYPE_USER_FORGET;
+        $bloqueado = UserProblemsController::TYPE_USER_BLOCKED;
+        $codigosK = [];
+        while (count($codigosK) < 6) {
+            $codigosK[(string) random_int(100000, 999999)] = true;
+        }
+        [$cR1, $cR2, $cF1, $cF2, $cB1, $cB2] = array_map('strval', array_keys($codigosK));
+        $ahora = date('Y-m-d H:i:s');
+        $enUnaHora = date('Y-m-d H:i:s', time() + 3600);
+        $insertarRecuperacion = $database->prepare("INSERT INTO `{$tablaRecuperacion}` (email, code, created, expired) VALUES (?, ?, ?, ?)");
+        $insertarProblema = $database->prepare("INSERT INTO `{$tablaProblemas}` (email, code, created, expired, type) VALUES (?, ?, ?, ?, ?)");
+        $idsK = ['R1' => 0, 'R2' => 0, 'F1' => 0, 'F2' => 0, 'B1' => 0, 'B2' => 0];
+        $bancoK = true;
+        foreach (['R1' => $cR1, 'R2' => $cR2] as $nombre => $c) {
+            $bancoK = $insertarRecuperacion->execute([$correoB, $c, $ahora, $enUnaHora]) && $bancoK;
+            $idsK[$nombre] = (int) $database->lastInsertId();
+        }
+        foreach (['F1' => [$cF1, $olvidado], 'F2' => [$cF2, $olvidado], 'B1' => [$cB1, $bloqueado], 'B2' => [$cB2, $bloqueado]] as $nombre => [$c, $t]) {
+            $bancoK = $insertarProblema->execute([$correoB, $c, $ahora, $enUnaHora, $t]) && $bancoK;
+            $idsK[$nombre] = (int) $database->lastInsertId();
+        }
+        $check($bancoK && RecoveryPasswordModel::findValid($correoB, $cR2) !== null && RecoveryPasswordModel::findValid($correoB, $cR1) === null
+            && UserProblemsModel::latestValidIDFor($correoB, $olvidado, new \DateTime()) === $idsK['F2'] && UserProblemsModel::latestValidIDFor($correoB, $bloqueado, new \DateTime()) === $idsK['B2'],
+            'banco k: B tiene dos códigos de recuperación, dos de usuario olvidado y dos de bloqueado; de cada par solo vale el último (CANARIO)', json_encode($idsK) ?: '');
+
+        //k3: los id que la pestaña ofrece revelar para esa clase y ese usuario.
+        $listadoK = $filas($pedir($ruta('user-tokens-datatables'), $jwtRoot, null, $tabla));
+        $revelables = function (string $kind) use ($listadoK, $quienB): array {
+            $encontrados = [];
+            foreach ($listadoK as $f) {
+                if (strip_tags((string) ($f[0] ?? '')) . '|' . strip_tags((string) ($f[1] ?? '')) !== TokenEvents::label($kind) . "|{$quienB}") {
+                    continue;
+                }
+                $encontrados[] = preg_match('/data-token-reveal="[^"]*\/([0-9]+)\/?"/', (string) ($f[4] ?? ''), $m) === 1 ? (int) $m[1] : 0;
+            }
+            return $encontrados;
+        };
+        $enPestana = [
+            'R' => $revelables(TokenEvents::KIND_RECOVERY),
+            'F' => $revelables(TokenEvents::KIND_FORGOTTEN_USER),
+            'B' => $revelables(TokenEvents::KIND_BLOCKED_USER),
+        ];
+        $check($enPestana === ['R' => [$idsK['R2']], 'F' => [$idsK['F2']], 'B' => [$idsK['B2']]],
+            'k3 DISCRIMINANTE: la pestaña solo lista el último código vigente de cada correo y tipo, no los sustituidos', json_encode($enPestana) ?: '');
+
+        $sustituidos = [TokenEvents::KIND_RECOVERY => $idsK['R1'], TokenEvents::KIND_FORGOTTEN_USER => $idsK['F1'], TokenEvents::KIND_BLOCKED_USER => $idsK['B1']];
+        $estados = [];
+        foreach ($sustituidos as $kind => $id) {
+            $estados[] = $pedir($ruta('user-tokens-reveal', ['kind' => $kind, 'id' => $id]), $jwtRoot, [])['status'];
+            $estados[] = $pedir($ruta('user-tokens-invalidate', ['kind' => $kind, 'id' => $id]), $jwtRoot, [])['status'];
+        }
+        $check($estados === [404, 404, 404, 404, 404, 404], 'k4 DISCRIMINANTE: Mostrar e Invalidar un código sustituido responden 404, como uno que no existe', json_encode($estados) ?: '');
+
+        $invalidarR = $pedir($ruta('user-tokens-invalidate', ['kind' => TokenEvents::KIND_RECOVERY, 'id' => $idsK['R2']]), $jwtRoot, []);
+        $check($invalidarR['status'] === 200 && RecoveryPasswordModel::findValid($correoB, $cR2) === null && RecoveryPasswordModel::findValid($correoB, $cR1) === null,
+            'k1 DISCRIMINANTE: invalidar el último código de recuperación deja sin valor también el anterior', (string) $invalidarR['status']);
+        $filasRecuperacion = $database->prepare("SELECT COUNT(*) FROM `{$tablaRecuperacion}` WHERE email = ?");
+        //RETORNO-IGNORADO: lo que cuenta es la cifra que sigue, y se comprueba.
+        $filasRecuperacion->execute([$correoB]);
+        $check((int) $filasRecuperacion->fetchColumn() === 2, 'k1b y las dos filas siguen ahí, caducadas: invalidar no borra');
+
+        $invalidarF = $pedir($ruta('user-tokens-invalidate', ['kind' => TokenEvents::KIND_FORGOTTEN_USER, 'id' => $idsK['F2']]), $jwtRoot, []);
+        $check($invalidarF['status'] === 200 && UserProblemsModel::latestValidIDFor($correoB, $olvidado, new \DateTime()) === null
+            && UserProblemsModel::validIDsByCode($cF1, new \DateTime()) === [] && UserProblemsModel::validIDsByCode($cF2, new \DateTime()) === [],
+            'k2a DISCRIMINANTE: invalidar el último de usuario olvidado deja sin valor también el anterior', (string) $invalidarF['status']);
+        $check(UserProblemsModel::latestValidIDFor($correoB, $bloqueado, new \DateTime()) === $idsK['B2'], 'k2b y el de bloqueado del mismo correo sigue valiendo: otro tipo');
+        $invalidarB = $pedir($ruta('user-tokens-invalidate', ['kind' => TokenEvents::KIND_BLOCKED_USER, 'id' => $idsK['B2']]), $jwtRoot, []);
+        $check($invalidarB['status'] === 200 && UserProblemsModel::latestValidIDFor($correoB, $bloqueado, new \DateTime()) === null
+            && UserProblemsModel::validIDsByCode($cB1, new \DateTime()) === [] && UserProblemsModel::validIDsByCode($cB2, new \DateTime()) === [],
+            'k2c DISCRIMINANTE: invalidar el último de bloqueado deja sin valor también el anterior', (string) $invalidarB['status']);
+        $caducidadesProblemas = $database->prepare("SELECT expired FROM `{$tablaProblemas}` WHERE email = ? ORDER BY id");
+        //RETORNO-IGNORADO: lo que cuenta son las filas que siguen, y se comprueban.
+        $caducidadesProblemas->execute([$correoB]);
+        $caducidadesK = $caducidadesProblemas->fetchAll(\PDO::FETCH_COLUMN);
+        $fija = UserProblemsModel::EXPIRED_UNSENT;
+        $check($caducidadesK === [$fija, $fija, $fija, $fija], 'k6 DISCRIMINANTE: los de usuario olvidado y bloqueado invalidados quedan con la fecha fija, no con la hora del momento', json_encode($caducidadesK) ?: '');
+
+        //El tope por hora de las dos pantallas cuenta con countSince() (codeLimitReached()).
+        $haceUnaHora = (new \DateTime())->modify('-1 hour');
+        $check(RecoveryPasswordModel::countSince($correoB, $haceUnaHora) === 2 && UserProblemsModel::countSince($correoB, $haceUnaHora) === 4,
+            'k5 DISCRIMINANTE: los códigos invalidados siguen contando para el tope de peticiones por hora',
+            RecoveryPasswordModel::countSince($correoB, $haceUnaHora) . ' / ' . UserProblemsModel::countSince($correoB, $haceUnaHora));
+
     } catch (\Throwable $e) {
         $check(false, 'sin excepciones', get_class($e) . ': ' . $e->getMessage());
     } finally {
@@ -355,6 +443,7 @@ CliActions::make('unit-tests:core/tokens-tab', function ($args) {
         $quedan = (int) $database->query("SELECT COUNT(*) FROM `{$tablaUsuarios}` WHERE username LIKE '{$prefijo}%'")->fetchColumn();
         $quedan += (int) $database->query("SELECT COUNT(*) FROM `{$tablaRegistro}` WHERE id > {$maxRegistro} AND textMessageVariables LIKE '%{$prefijo}%'")->fetchColumn();
         $quedan += (int) $database->query("SELECT COUNT(*) FROM `{$tablaProblemas}` WHERE email LIKE '%{$marca}%'")->fetchColumn();
+        $quedan += (int) $database->query("SELECT COUNT(*) FROM `{$tablaRecuperacion}` WHERE email LIKE '%{$marca}%'")->fetchColumn();
         $quedan += (int) $database->query("SELECT COUNT(*) FROM `{$tablaTickets}` WHERE email LIKE '%{$marca}%'")->fetchColumn();
         $quedan += (int) $database->query('SELECT COUNT(*) FROM `' . SystemApprovalsMapper::TABLE . "` WHERE referenceTable = '{$tablaUsuarios}' AND referenceValue IN ('" . implode("','", array_map('intval', $usuarios ?: [0])) . "')")->fetchColumn();
         $check($quedan === 0, 'z1 no queda ningún usuario, aprobación, código, ticket ni registro de la prueba', (string) $quedan);
@@ -365,4 +454,4 @@ CliActions::make('unit-tests:core/tokens-tab', function ($args) {
 
     return $balance();
 
-})->setDescription('Registros › Tokens y códigos: las cinco rutas y su permiso; root ve los vigentes de todos y el administrador general solo los de rangos menores, sin acciones; Mostrar, Invalidar y Restablecer son de root y nunca suplantando; Mostrar deja un evento sin el valor, lo invalidado ya no entra ni recupera, el doble factor se apaga (el propio no); pedir un código deja su emisión; «usuario olvidado» ya no mueve la creación ni guarda el código en los tickets; y la historia con su jerarquía. Por HTTP. Crea y borra cinco usuarios y sus códigos; envía UN correo a zz-prueba-fr-tokens-*@mailinator.com.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_EMAIL])->register();
+})->setDescription('Registros › Tokens y códigos: las cinco rutas y su permiso; root ve los vigentes de todos y el administrador general solo los de rangos menores, sin acciones; Mostrar, Invalidar y Restablecer son de root y nunca suplantando; Mostrar deja un evento sin el valor, lo invalidado ya no entra ni recupera, invalidar caduca todos los códigos del correo sin borrarlos y la pestaña solo lista el que vale, el doble factor se apaga (el propio no); pedir un código deja su emisión; «usuario olvidado» ya no mueve la creación ni guarda el código en los tickets; y la historia con su jerarquía. Por HTTP. Crea y borra cinco usuarios y sus códigos; envía UN correo a zz-prueba-fr-tokens-*@mailinator.com.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_EMAIL])->register();

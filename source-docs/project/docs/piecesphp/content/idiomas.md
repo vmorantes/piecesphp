@@ -60,6 +60,44 @@ un texto, ponlo también en `es.js`.
 
 Un idioma permitido sin su archivo no rompe nada: el cargador lo salta y se ve la clave.
 
+## Los textos del diseño (`lang-group`)
+
+Un texto fijo de una vista o del diseño del sitio se marca con el atributo `lang-group`, que dice su grupo:
+
+```html
+<h2 lang-group="home">Nuestros servicios</h2>
+```
+
+Al cargar la página, el navegador busca cada texto marcado en las traducciones del idioma actual. Lo que no encuentra se
+**registra**: el servidor guarda el texto con su original como valor, para que un grupo de personas lo traduzca, o lo
+**traduce con IA** si está encendida. En la petición siguiente, lo registrado pasa al JSON de
+`app/lang/dynamic-translations/` y desde ahí se sirve como cualquier otra traducción. El texto que ya tiene traducción
+no se toca nunca.
+
+Quién registra o traduce es **quien visita la página con sesión de root o de administrador general**: las rutas de
+traducciones solo las tienen ellos (`api-admin-translations-actions` y `-full`), y el servidor manda al navegador las
+direcciones que puede usar cada uno (`dynamicTranslationsEndpoints`); a un visitante o a otro tipo de usuario le llegan
+vacías y su navegador no pide nada. Para registrar los textos de un sitio nuevo, recórrelo con esa sesión en cada idioma.
+
+Qué hace en cada idioma:
+
+| Idioma de la página | Qué pasa con lo que falta |
+| :-- | :-- |
+| El idioma por omisión, o uno de `autoTranslateFromLangGroupHTMLIgnoreLangs` (`lang.php`; de fábrica, los seis) | Se registra |
+| Otro idioma, con la traducción con IA encendida y el usuario en «Quién puede traducir con IA» | Se traduce con IA |
+| Otro idioma, con la IA encendida y el usuario fuera de esa lista | Nada: así no tapa la traducción que hará otro |
+| Otro idioma, con la IA apagada | Se registra |
+
+- **Un texto registrado con la IA apagada queda con su original como valor**: si después se enciende la IA, no se traduce
+  solo. Se traduce a mano en el JSON.
+- **Topes**, para que nadie pueda hacer crecer sin fin lo que se carga en cada petición: 100 textos por petición y 1.400
+  caracteres por texto; 500 textos por idioma y grupo, 5.000 por idioma entre todos sus grupos, 100 grupos por idioma y
+  2 MiB para todo lo guardado, medido sobre lo que se escribe. Al pasarse, no se guarda nada y la respuesta dice qué tope
+  se alcanzó.
+- Cada vez que lo registrado pasa al JSON, queda en `app/lang/dynamic-translations/` una copia fechada de cómo queda el
+  JSON en ese volcado; se conservan las 20 más recientes.
+- Los textos marcados no se anidan: un `lang-group` dentro de otro se ignora y se avisa en la consola.
+
 ## Añadir un idioma
 
 1. Descomenta su línea en `allowed_langs` (`lang.php`) y, si es un idioma que el framework no trae en sus tablas, sus

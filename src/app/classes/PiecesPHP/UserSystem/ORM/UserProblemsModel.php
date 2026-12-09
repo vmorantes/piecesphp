@@ -191,6 +191,33 @@ class UserProblemsModel extends BaseEntityMapper
     }
 
     /**
+     * Deja caducados (expired = EXPIRED_UNSENT) los códigos vigentes de ese correo y tipo, sin borrarlos: el tope de códigos
+     * por correo cuenta filas por su creación. Fecha fija, sin depender del reloj. Con $exceptID, solo los ANTERIORES a él:
+     * con dos peticiones a la vez, cada una caducaría la otra y no quedaría ninguno; así sobrevive siempre el último.
+     *
+     * @param string $email
+     * @param string $type
+     * @param int|null $exceptID El código recién enviado, que sigue vigente con los posteriores a él
+     * @return bool
+     */
+    public static function expireAllValidFor(string $email, string $type, ?int $exceptID = null): bool
+    {
+        $instance = new UserProblemsModel();
+        $criteria = [
+            WhereItem::isEqual('email', $email, WhereItem::AND_OPERATOR),
+            WhereItem::isEqual('type', $type, WhereItem::AND_OPERATOR),
+        ];
+        if ($exceptID !== null) {
+            $criteria[] = WhereItem::isLessThan('id', $exceptID, WhereItem::AND_OPERATOR);
+        }
+        $criteria[] = WhereItem::isGreaterThan('expired', date('Y-m-d H:i:s'));
+
+        return $instance->getModel()->update([
+            'expired' => self::EXPIRED_UNSENT,
+        ])->where(new WhereSegment($criteria))->execute() === true;
+    }
+
+    /**
      * Deja caducado (expired = EXPIRED_UNSENT) ese código, sin borrarlo: el tope de códigos por correo cuenta filas por su
      * creación.
      *

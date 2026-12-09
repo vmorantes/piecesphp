@@ -629,6 +629,12 @@ corre en la entera (a la vez que PHPStan; en serie con menos de 3 GiB libres) y,
   bloquea con `UsersModel::changeStatus()`, como la aplicación; el desbloqueo real pide además los fallos que exige el
   controlador (léelos en `UserProblemsController`, no los copies aquí).
 - **El correo se lee de Mailpit filtrando por el destinatario efímero** (la bandeja es compartida).
+- **Con sesión** (`necesita: ['sesion-admin'|'sesion-general']`, `ctx.entra(tipo)`; desde JRV, `ad298bf38`): el usuario
+  efímero lo crea `recorridos-datos` con la contraseña por el entorno, nunca por argumentos; solo hay esos dos tipos.
+  Lo que la pieza escribe fuera de los usuarios lo copia `preparar()` y lo repone `limpiar()`, que corre siempre.
+  **Trampa abierta**: `translations-restore` repone desde una copia y trata como «nuevo» todo lo que no estaba en ella;
+  con una copia vieja o con uso real en paralelo, pisa lo registrado después (abierto, restos de H642). No dejes una
+  copia de `pcsphp-recorridos-trad-*` y la restaures horas después.
 - **Lo que podría salir de la máquina se simula** (`ctx.simula`): el envío real de «Otro problema» puede ir a osTicket o a
   destinatarios reales. Un censo que lo envíe de verdad deja entradas SIN MARCA en el registro real (pasó en JRU,
   V2: `ERR-20261207-5C951F`, `-4837A1`, `-A03637`); no se podan.
