@@ -162,6 +162,25 @@ class RecoveryPasswordModel extends BaseEntityMapper
     }
 
     /**
+     * Deja caducados (expired = EXPIRED_UNSENT) todos los códigos vigentes de ese correo, sin borrarlos: el tope de códigos
+     * por correo cuenta filas por su creación.
+     *
+     * @param string $email
+     * @return bool
+     */
+    public static function expireValidFor(string $email): bool
+    {
+        $instance = new RecoveryPasswordModel();
+
+        return $instance->getModel()->update([
+            'expired' => self::EXPIRED_UNSENT,
+        ])->where(new WhereSegment([
+            WhereItem::isEqual('email', $email, WhereItem::AND_OPERATOR),
+            WhereItem::isGreaterThan('expired', date('Y-m-d H:i:s')),
+        ]))->execute() === true;
+    }
+
+    /**
      * Borra todos los códigos de ese correo.
      *
      * @param string $email

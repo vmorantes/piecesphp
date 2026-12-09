@@ -1295,18 +1295,22 @@ function autoTranslateFromLangGroupHTML() {
 
 				if (hasPendingTranslations) {
 
-					//NOTE: Ignoro el idioma y creo siempre los modelos de traducción para todo
-					//const currentLangIsDefault = pcsphpGlobals.defaultLang == pcsphpGlobals.lang
-					const currentLangIsDefault = false
+					//Las URL llegan del servidor, vacías sin permiso (H642). El idioma por omisión, uno ignorado o la IA apagada se
+					//registran; con la IA encendida se traduce, y fuera de la lista (translate vacía) nada: registrar taparía la traducción.
+					const endpoints = pcsphpGlobals.frontConfigurationsFromBackend.dynamicTranslationsEndpoints
+					const registerURL = typeof endpoints == 'object' && endpoints !== null && typeof endpoints.register == 'string' ? endpoints.register : ''
+					const translateURL = typeof endpoints == 'object' && endpoints !== null && typeof endpoints.translate == 'string' ? endpoints.translate : ''
+					const currentLangIsDefault = pcsphpGlobals.defaultLang == pcsphpGlobals.lang
 					const ignoreLang = ignoreLangs.includes(pcsphpGlobals.lang)
+					const aiEnabled = typeof endpoints == 'object' && endpoints !== null && endpoints.aiEnabled === true
+					const onlyRegister = currentLangIsDefault || ignoreLang || !aiEnabled
+					const endpointURL = onlyRegister ? registerURL : translateURL
 
-					if (!currentLangIsDefault) {
-						errors.push(`Hay elementos de pendientes de traducción: ${JSON.stringify(translationsObject, null, 4)}`)
-					}
+					errors.push(`Hay elementos de pendientes de traducción: ${JSON.stringify(translationsObject, null, 4)}`)
 
-					if (!currentLangIsDefault && !ignoreLang) {
+					if (endpointURL !== '') {
 
-						//El servidor traduce y guarda (#063): solo viajan las claves, UNA petición por grupo.
+						//El servidor registra o traduce y guarda (#063): solo viajan las claves, UNA petición por grupo.
 						const translations = {}
 						const translateGroupPromises = []
 						const loaderName = 'translationsLoader'
@@ -1321,13 +1325,12 @@ function autoTranslateFromLangGroupHTML() {
 
 							translateGroupPromises.push(new Promise(function (resolveGroup) {
 
-								const translateGroupURL = new URL('core/api/translations/translateGroup', pcsphpGlobals.baseURL)
 								const formData = new FormData()
 								formData.set('keys', JSON.stringify(keys))
 								formData.set('to', pcsphpGlobals.lang)
 								formData.set('group', langGroup)
 
-								postRequest(translateGroupURL, formData, {
+								postRequest(endpointURL, formData, {
 									'PCSPHP-Response-Expected-Language': pcsphpGlobals.lang,
 								}).done(function (response) {
 
@@ -1344,7 +1347,11 @@ function autoTranslateFromLangGroupHTML() {
 											pcsphpGlobals.messages[pcsphpGlobals.lang][langGroup][key] = groupTranslation[key]
 										}
 										translations[langGroup] = groupTranslation
-										console.info(`Traducción guardada: ${langGroup}`)
+										if (!onlyRegister) {
+											console.info(`Traducción guardada: ${langGroup}`)
+										} else if (typeof response.saved == 'number' && response.saved > 0) {
+											console.info(`Textos registrados: ${langGroup}`)
+										}
 									}
 
 									if (typeof response.rejected == 'object' && response.rejected !== null && Object.keys(response.rejected).length > 0) {

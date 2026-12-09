@@ -81,6 +81,20 @@ class APIRoutes
                         return $legacy;
                     },
                 ));
+                //Las URL de las traducciones dinámicas, del servidor: vacías sin permiso, y así el navegador no pide nada (H642).
+                \PiecesPHP\Core\Routing\InvocationStrategy::appendBeforeCallMethod(function () {
+                    $register = ['actionType' => 'registerGroup'];
+                    $translate = ['actionType' => 'translateGroup'];
+                    $canTranslate = APIController::translationAIAvailable() && APIController::currentUserCanTranslate() && APIController::allowedRoute('translations-actions-full', $translate);
+                    $registerURL = APIController::allowedRoute('translations-actions-full', $register) ? (string) APIController::routeName('translations-actions-full', $register) : '';
+                    add_to_front_configurations('dynamicTranslationsEndpoints', [
+                        'register' => $registerURL,
+                        'translate' => $canTranslate ? (string) APIController::routeName('translations-actions-full', $translate) : '',
+                        //Con la IA encendida y translate vacía (fuera de la lista), el navegador no registra: taparía la traducción.
+                        //Sin register, false: quien no puede registrar no aprende si la IA está encendida.
+                        'aiEnabled' => $registerURL !== '' && APIController::translationAIAvailable(),
+                    ]);
+                });
             }
 
             //La voz a texto, en el centro de mando de la IA (ADR 0077 §6): apagada, solo root y mensual hasta que se configure.

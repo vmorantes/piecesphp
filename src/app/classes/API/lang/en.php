@@ -29,5 +29,12 @@ return [
     "No hay claves pendientes de traducción." => "There are no keys pending translation.",
     "No se pudo establecer conexión con el proveedor de IA" => "Could not connect to the AI provider",
     "No se pudo obtener el token de Mautic:" => "Could not get the Mautic token:",
-    "saveGroup ya no guarda traducciones: use translateGroup." => "saveGroup no longer saves translations: use translateGroup.",
+    "saveGroup ya no guarda traducciones: use registerGroup o translateGroup." => "saveGroup no longer saves translations: use registerGroup or translateGroup.",
+    "Los textos se registraron para traducirlos." => "The texts were registered for translation.",
+    "No hay textos pendientes de registro." => "There are no texts pending registration.",
+    "Cada clave debe ser texto UTF-8 válido." => "Each key must be valid UTF-8 text.",
+    "El grupo alcanzó el tope de %s textos por idioma: no se guardó nada." => "The group reached the limit of %s texts per language: nothing was saved.",
+    "El idioma alcanzó el tope de %s grupos de traducción: no se guardó nada." => "The language reached the limit of %s translation groups: nothing was saved.",
+    "Las traducciones dinámicas guardadas alcanzaron el tope de %s bytes: no se guardó nada." => "The stored dynamic translations reached the limit of %s bytes: nothing was saved.",
+    "El idioma alcanzó el tope de %s textos entre todos sus grupos: no se guardó nada." => "The language reached the limit of %s texts across all its groups: nothing was saved.",
 ];

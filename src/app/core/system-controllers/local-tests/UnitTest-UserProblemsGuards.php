@@ -305,6 +305,14 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
             $codigos = $database->prepare("SELECT code FROM `{$tablaProblemas}` WHERE email = ? AND type = ? ORDER BY created ASC, id ASC");
             $codigos->execute([$correoDos, $olvido]);
             $codigos = array_map('strval', $codigos->fetchAll(\PDO::FETCH_COLUMN));
+            //r9e: antes de resolver nada, el anterior ya tiene la fecha fija y el nuevo sigue vigente.
+            $consultaDos = $database->prepare("SELECT expired, expired > NOW() AS vigente FROM `{$tablaProblemas}` WHERE email = ? AND type = ? ORDER BY id ASC");
+            $consultaDos->execute([$correoDos, $olvido]);
+            $caducidadesDos = $consultaDos->fetchAll(\PDO::FETCH_ASSOC);
+            $anteriorDos = is_array($caducidadesDos[0] ?? null) ? $caducidadesDos[0] : [];
+            $nuevoDos = is_array($caducidadesDos[1] ?? null) ? $caducidadesDos[1] : [];
+            $check(count($caducidadesDos) === 2 && (string) ($anteriorDos['expired'] ?? '') === UserProblemsModel::EXPIRED_UNSENT && (int) ($nuevoDos['vigente'] ?? 0) === 1,
+                'r9e DISCRIMINANTE: al enviar el código nuevo, el anterior queda con la fecha fija (no con la hora del nuevo) y el nuevo sigue vigente', $describir($caducidadesDos));
             $primero = count($codigos) === 2 ? $llamar($ip5, 'resolveProblem', ['code' => $codigos[0], 'type' => $olvido]) : [0, '', []];
             $otroTipo = $llamar($ip5, 'resolveProblem', ['code' => $codigoOtroTipo, 'type' => $bloqueo]);
             $segundo = count($codigos) === 2 ? $llamar($ip5, 'resolveProblem', ['code' => $codigos[1], 'type' => $olvido]) : [0, '', []];
