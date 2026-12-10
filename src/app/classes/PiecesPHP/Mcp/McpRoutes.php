@@ -11,6 +11,7 @@ use EventsLog\Mappers\LogsMapper;
 use PiecesPHP\AdminPanel\PanelSearchSource;
 use PiecesPHP\AI\AICapability;
 use PiecesPHP\AI\AICapabilityRegistry;
+use PiecesPHP\Core\ConfigHelpers\ConfigOptions;
 use PiecesPHP\Core\Mcp\McpRouteDispatcher;
 use PiecesPHP\Core\Mcp\McpTool;
 use PiecesPHP\Core\Mcp\McpToolRegistry;
@@ -19,12 +20,16 @@ use PiecesPHP\Core\RouteGroup;
 use PiecesPHP\Core\Routing\RequestRoute as Request;
 use PiecesPHP\Core\Routing\ResponseRoute as Response;
 use PiecesPHP\Core\Statics\ServerStatics;
+use PiecesPHP\Mcp\Controllers\McpApiKeysAdminController;
+use PiecesPHP\Mcp\Controllers\McpApiKeysMineController;
 use PiecesPHP\Mcp\Controllers\McpController;
+use PiecesPHP\Mcp\Controllers\McpExternalController;
 use PiecesPHP\UserSystem\UserDataPackage;
 
 /**
  * McpRoutes - El servidor MCP del panel (ADR 0075): su ruta y las herramientas del propio panel. Las de cada módulo las
- * registra ese módulo en su Routes, con McpToolRegistry::register().
+ * registra ese módulo en su Routes, con McpToolRegistry::register(). Y la entrada de los programas externos (ADR 0097,
+ * etapa E1), en la zona pública.
  *
  * @package     PiecesPHP\Mcp
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -46,15 +51,26 @@ class McpRoutes
 
     /**
      * @param RouteGroup $groupAdministration
+     * @param RouteGroup|null $groupPublic La zona pública, para la entrada externa (`POST mcp/`); sin ella no se registra
      * @return RouteGroup
      */
-    public static function routes(RouteGroup $groupAdministration)
+    public static function routes(RouteGroup $groupAdministration, ?RouteGroup $groupPublic = null)
     {
+        //La política de las claves de API (P470); fuera del if, como las demás: la fila existe aunque el módulo esté apagado.
+        ConfigOptions::declare(McpApiKeysPolicy::CONFIG_NAME, McpApiKeysPolicy::class, ConfigOptions::SHAPE_JSON);
         if (self::ENABLE) {
             McpLang::injectLang();
             $groupAdministration = McpController::routes($groupAdministration);
+            $groupAdministration = McpApiKeysAdminController::routes($groupAdministration);
+            $groupAdministration = McpApiKeysMineController::routes($groupAdministration);
+            //Sin ProjectStart::publicData() a propósito: es una API con clave, como la de las tareas, no el sitio público.
+            if ($groupPublic !== null) {
+                McpExternalController::routes($groupPublic);
+            }
             self::staticResolver($groupAdministration);
             self::registerLogMessages();
+            //Cada escritura de un programa externo queda referida a su clave: así se lee la actividad de cada una.
+            McpRouteDispatcher::useApiKeyReference(McpApiKeys::TABLE);
             if (McpToolRegistry::get(self::TOOL_PANEL_FIND) === null) {
                 McpToolRegistry::register(self::panelFindTool());
             }
@@ -91,6 +107,8 @@ class McpRoutes
         }
         //Los del resultado de una puerta (ADR 0097), que anota el despachador.
         McpRouteDispatcher::registerLogMessages();
+        //Los de las claves de API de la entrada externa.
+        McpApiKeys::registerLogMessages();
     }
 
     /**

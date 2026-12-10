@@ -135,8 +135,41 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         }
         return null;
     };
+    if (!class_exists('ZzJsbGanchosAsistente', false)) {
+        //Los ganchos de la tarjeta (withSummarizer(), withArgumentCheck()) de la prueba JSB.
+        final class ZzJsbGanchosAsistente
+        {
+            /** @return list<string> */
+            public static function lineas(array $arguments, UserDataPackage $user): array
+            {
+                return ["Título actual: zz\u{200B}viejo\u{202E}", 'Cambia: <b>' . (string) ($arguments['name'] ?? '') . '</b>', 'Quién: ' . (int) $user->id, str_repeat('y', 250)];
+            }
+            /** @return list<string> */
+            public static function lanza(array $arguments, UserDataPackage $user): array
+            {
+                throw new \RuntimeException('zz-jsb: el resumen lanza');
+            }
+            /** @return array<mixed> */
+            public static function noLista(array $arguments, UserDataPackage $user): array
+            {
+                return ['a' => 'zz', 'b' => 3];
+            }
+            public static function motivo(array $arguments, UserDataPackage $user): ?string
+            {
+                return ($arguments['name'] ?? null) === 'zz-malo' ? 'zz-jsb: falta al menos uno de los campos' : null;
+            }
+            public static function comprobacionLanza(array $arguments, UserDataPackage $user): ?string
+            {
+                throw new \RuntimeException('zz-jsb: la comprobación lanza');
+            }
+            public function noEstatico(array $arguments, UserDataPackage $user): array
+            {
+                return [];
+            }
+        }
+    }
     $ejecutadas = [];
-    $prueba = ['zz_prueba_solo_root', 'zz_prueba_bandera', 'zz_prueba_larga', 'zz_prueba_8000', 'zz_prueba_escribe', 'zz_prueba_imita', 'zz_prueba_puerta', 'zz_jrp_resumen', 'zz_jrp_documento', 'zz_jrp_html', 'zz_jrr_rechazo'];
+    $prueba = ['zz_prueba_solo_root', 'zz_prueba_bandera', 'zz_prueba_larga', 'zz_prueba_8000', 'zz_prueba_escribe', 'zz_prueba_imita', 'zz_prueba_puerta', 'zz_jrp_resumen', 'zz_jrp_documento', 'zz_jrp_html', 'zz_jrr_rechazo', 'zz_jsb_resumido', 'zz_jsb_comprobado'];
     //JRP: la ruta de prueba de Du, lo que cambia del proceso (inventario de rutas, permisos de los roles) y los archivos.
     $rutasAntesJrp = get_config('_routes_');
     $rolesPropiedadJrp = new \ReflectionProperty(Roles::class, 'roles');
@@ -681,6 +714,57 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
             $parrafos = Assistant::summary($herramientaParrafos, ['name' => "A\n\nB\r\nC\tD\u{202E}\x07\rE"])[0] ?? [];
             $plano = $herramientaResumen !== null ? (Assistant::summary($herramientaResumen, ['name' => "A\n\nB\r\nC\tD\u{202E}\x07\rE"])[0] ?? []) : [];
             $check(($parrafos['value'] ?? null) === "A\n\nB\nC D\nE" && ($parrafos['full'] ?? null) === "A\n\nB\nC D\nE" && ($parrafos['omitted'] ?? null) === 0 && ($plano['full'] ?? null) === 'ABCDE', 'Dsp DISCRIMINANTE: declarada, value y full conservan los saltos normalizados a \\n (\\r\\n y \\r también), el tabulador pasa a espacio, y U+202E y \\x07 se quitan; sin declarar, sin saltos', (string) json_encode([$parrafos, $plano], \JSON_UNESCAPED_UNICODE));
+            //JSB (H10b): los de formato invisibles (\p{Cf}) también se quitan, en el valor y en la etiqueta.
+            $invisibles = "zz\u{200B}a\u{2060}b\u{FEFF}c\u{00AD}d\u{200D}e";
+            $filaInvisible = Assistant::summary($herramientaResumen ?? $herramientaParrafos, ['name' => $invisibles])[0] ?? [];
+            $filaInvisibleVarias = Assistant::summary($herramientaParrafos, ['name' => $invisibles . "\n\u{200B}f"])[0] ?? [];
+            $etiquetaInvisible = Assistant::summary(McpTool::forRoute('zz_jsb_etiqueta', 'Zz', 'Zz', ['type' => 'object', 'properties' => ['name' => ['type' => 'string', 'description' => "Zz\u{200B} nom\u{00AD}bre"]], 'required' => ['name'], 'additionalProperties' => false], 'publications-category-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT]), ['name' => 'x'])[0] ?? [];
+            $marcaOculta = Assistant::summary($herramientaParrafos, ['name' => "java\u{200B}script:zz(1)"])[0] ?? [];
+            $check(($filaInvisible['full'] ?? null) === 'zzabcde' && ($filaInvisible['value'] ?? null) === 'zzabcde' && ($filaInvisibleVarias['full'] ?? null) === "zzabcde\nf" && ($etiquetaInvisible['label'] ?? null) === 'Zz nombre' && ($marcaOculta['markup'] ?? null) === true, 'Dsf DISCRIMINANTE (JSB H10b): U+200B, U+2060, U+FEFF, U+00AD y U+200D salen del valor (también el de varias líneas) y de la etiqueta; «java\\u200Bscript:» queda marcado', (string) json_encode([$filaInvisible, $filaInvisibleVarias, $etiquetaInvisible, $marcaOculta], \JSON_UNESCAPED_UNICODE));
+            //JSB: el resumen propio de la herramienta (withSummarizer()) sustituye al genérico, neutralizado igual.
+            $esquemaGancho = ['type' => 'object', 'properties' => ['name' => ['type' => 'string', 'description' => 'Zz nombre']], 'required' => ['name'], 'additionalProperties' => false];
+            $base = McpTool::forRoute('zz_jsb_resumido', 'Zz resumido', 'Zz de prueba', $esquemaGancho, 'publications-category-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['name' => [$idioma => $a['name']], 'baseLang' => $idioma]);
+            $resumida = $base->withSummarizer([ZzJsbGanchosAsistente::class, 'lineas']);
+            $lanzaGancho = function (callable $f): bool {
+                try {
+                    $f();
+                    return false;
+                } catch (\InvalidArgumentException $e) {
+                    return true;
+                }
+            };
+            $check($base->summarizer() === null && $resumida->summarizer() === [ZzJsbGanchosAsistente::class, 'lineas'] && $resumida !== $base && $resumida->isRouteDoor() && $lanzaGancho(fn() => $base->withSummarizer([ZzJsbGanchosAsistente::class, 'noEstatico'])) && $lanzaGancho(fn() => $base->withSummarizer([ZzJsbGanchosAsistente::class, 'noExiste'])) && $lanzaGancho(fn() => $base->withSummarizer(['ZzJsbNoExiste', 'lineas'])) && $lanzaGancho(fn() => $base->withArgumentCheck([ZzJsbGanchosAsistente::class])), 'Dsg withSummarizer() devuelve otra herramienta (la original sigue sin resumen) y lanza con un método que no es público y estático, que no existe o con una forma que no es [Clase, método]');
+            $largoGancho = str_repeat('y', 250);
+            $lineasEsperadas = [
+                ['label' => '', 'value' => 'Título actual: zzviejo', 'full' => 'Título actual: zzviejo', 'omitted' => 0, 'markup' => false],
+                ['label' => '', 'value' => 'Cambia: <b>zz-nuevo</b>', 'full' => 'Cambia: <b>zz-nuevo</b>', 'omitted' => 0, 'markup' => true],
+                ['label' => '', 'value' => 'Quién: ' . (int) $root->id, 'full' => 'Quién: ' . (int) $root->id, 'omitted' => 0, 'markup' => false],
+                ['label' => '', 'value' => mb_substr($largoGancho, 0, Assistant::SUMMARY_VALUE_CHARS), 'full' => $largoGancho, 'omitted' => 250 - Assistant::SUMMARY_VALUE_CHARS, 'markup' => false],
+            ];
+            $conGancho = Assistant::summary($resumida, ['name' => 'zz-nuevo'], $root);
+            $check($conGancho === $lineasEsperadas, 'Dsh DISCRIMINANTE: con resumen propio, sus líneas (con los argumentos y el usuario) son las filas, sin etiqueta: U+200B y U+202E fuera, la etiqueta HTML como texto y marcada, y la larga recortada con omitted y full', (string) json_encode($conGancho, \JSON_UNESCAPED_UNICODE));
+            $generico = Assistant::summary($base, ['name' => 'zz-nuevo']);
+            $conLanza = Assistant::summary($base->withSummarizer([ZzJsbGanchosAsistente::class, 'lanza']), ['name' => 'zz-nuevo'], $root);
+            $conNoLista = Assistant::summary($base->withSummarizer([ZzJsbGanchosAsistente::class, 'noLista']), ['name' => 'zz-nuevo'], $root);
+            $check($generico !== [] && ($generico[0]['label'] ?? null) === 'Zz nombre' && $conLanza === $generico && $conNoLista === $generico && Assistant::summary($resumida, ['name' => 'zz-nuevo']) === $generico, 'Dsi DISCRIMINANTE: un resumen propio que lanza, o que no da una lista de textos, deja el genérico (sin romper la tarjeta); sin usuario, también el genérico', (string) json_encode([$conLanza, $conNoLista], \JSON_UNESCAPED_UNICODE));
+            McpToolRegistry::register($resumida);
+            $dr = $pedirHerramienta('zz_jsb_resumido', ['name' => 'zz-nuevo']);
+            $check(($dr['pending']['tool'] ?? null) === 'zz_jsb_resumido' && ($dr['pending']['summary'] ?? null) === $lineasEsperadas, 'Dsj la pendiente del flujo real trae las líneas del resumen propio', (string) json_encode($dr['pending']['summary'] ?? $dr, \JSON_UNESCAPED_UNICODE));
+            Assistant::confirmPending($root, (string) ($dr['pending']['token'] ?? ''), Assistant::DECISION_NO, 'zz_jsb_resumido', ['name' => 'zz-nuevo']);
+            //JSB: la comprobación propia de los argumentos (withArgumentCheck()), antes de la pendiente.
+            $comprobada = $base->withArgumentCheck([ZzJsbGanchosAsistente::class, 'motivo']);
+            $check($base->argumentCheck() === null && $comprobada->argumentCheck() === [ZzJsbGanchosAsistente::class, 'motivo'], 'Dck0 withArgumentCheck() devuelve otra herramienta con su comprobación');
+            McpToolRegistry::register(McpTool::forRoute('zz_jsb_comprobado', 'Zz comprobado', 'Zz de prueba', $esquemaGancho, 'publications-category-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['name' => [$idioma => $a['name']], 'baseLang' => $idioma])->withArgumentCheck([ZzJsbGanchosAsistente::class, 'motivo']));
+            $dm = $pedirHerramienta('zz_jsb_comprobado', ['name' => 'zz-malo']);
+            $alModelo = $herramientaDe(1, 'r1');
+            $check(($dm['pending'] ?? null) === null && $alModelo === 'zz-jsb: falta al menos uno de los campos', 'Dck1 DISCRIMINANTE: con un motivo de la comprobación no hay pendiente (ni tarjeta ni testigo) y el motivo vuelve al modelo como resultado de la herramienta', (string) json_encode([$dm['pending'] ?? null, $alModelo], \JSON_UNESCAPED_UNICODE));
+            $db = $pedirHerramienta('zz_jsb_comprobado', ['name' => 'zz-bueno']);
+            $check(($db['pending']['tool'] ?? null) === 'zz_jsb_comprobado' && is_string($db['pending']['token'] ?? null), 'Dck2 la comprobación da null → la tarjeta de siempre', (string) json_encode($db['pending'] ?? $db, \JSON_UNESCAPED_UNICODE));
+            Assistant::confirmPending($root, (string) ($db['pending']['token'] ?? ''), Assistant::DECISION_NO, 'zz_jsb_comprobado', ['name' => 'zz-bueno']);
+            McpToolRegistry::remove('zz_jsb_comprobado');
+            McpToolRegistry::register(McpTool::forRoute('zz_jsb_comprobado', 'Zz comprobado', 'Zz de prueba', $esquemaGancho, 'publications-category-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['name' => [$idioma => $a['name']], 'baseLang' => $idioma])->withArgumentCheck([ZzJsbGanchosAsistente::class, 'comprobacionLanza']));
+            $dl = $pedirHerramienta('zz_jsb_comprobado', ['name' => 'zz-bueno']);
+            $check(($dl['pending'] ?? null) === null && $herramientaDe(1, 'r1') === \PiecesPHP\Core\Mcp\McpProtocol::text('La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.'), 'Dck3 una comprobación que lanza: sin pendiente y el error genérico al modelo', (string) json_encode([$dl['pending'] ?? null, $herramientaDe(1, 'r1')], \JSON_UNESCAPED_UNICODE));
             //JRR (S2-3): las líneas en blanco seguidas se juntan, sin saltos en los bordes, y value lleva como mucho 8 líneas.
             $cascada = Assistant::summary($herramientaParrafos, ['name' => "\n \n" . 'zz inicio' . str_repeat("\n", 199) . "zz fin\n\t\n"])[0] ?? [];
             $doce = Assistant::summary($herramientaParrafos, ['name' => implode("\n", array_map(fn(int $n): string => "zz línea {$n}", range(1, 12)))])[0] ?? [];

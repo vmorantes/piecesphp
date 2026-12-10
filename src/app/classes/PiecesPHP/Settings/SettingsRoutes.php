@@ -52,7 +52,7 @@ class SettingsRoutes
         //Fuera del if: las filas existen y se leen aunque la pantalla esté apagada.
         self::declareConfigOptions();
         if (self::ENABLE) {
-            //El correo de prueba de Configuración › Correo, en el catálogo de correos.
+            //El correo de prueba de Configuración › Servidor de correo, en el catálogo de correos.
             MailCatalog::register(new MailSettingsTestMail());
             $group = SettingsController::routes($group);
             self::staticResolver($group);

@@ -39,7 +39,7 @@ class GenericTokenMessageMail extends MailDefinition
 
     public function recipients(): string
     {
-        return __(MailCatalogLang::LANG_GROUP, 'El remitente configurado en Configuración › Sistema › Correo.');
+        return __(MailCatalogLang::LANG_GROUP, 'El remitente configurado en Configuración › Sistema › Servidor de correo.');
     }
 
     public function subject(array $data): string

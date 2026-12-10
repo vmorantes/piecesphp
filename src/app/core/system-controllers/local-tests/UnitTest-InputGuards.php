@@ -204,13 +204,58 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
     }
     $check($numericos, '100 códigos numéricos: 6 dígitos del 0 al 9');
     $check($mixtos, '100 códigos mixtos: 12 caracteres del alfabeto declarado');
-    $claves = true;
-    for ($i = 0; $i < 100; $i++) {
-        $clave = generate_pass(8);
-        $claves = $claves && strlen($clave['password']) === 8 && preg_match('/^[-_$*.A-Za-z0-9]{8}$/', $clave['password']) === 1
-            && password_verify($clave['password'], $clave['encrypt']);
+    //8 hijos que solo cargan Utilities.php (sin efectos al cargarse) hacen el hash de coste 12 y su password_verify. Un hijo
+    //que sale con error, sin JSON o con menos casos FALLA: nunca cuenta como pasado.
+    $hijo = <<<'PHP'
+        require $argv[1];
+        $casos = [];
+        for ($i = 0; $i < (int) $argv[2]; $i++) {
+            $clave = generate_pass(8);
+            $casos[] = ['password' => $clave['password'], 'verifica' => password_verify($clave['password'], $clave['encrypt'])];
+        }
+        echo json_encode($casos, JSON_THROW_ON_ERROR);
+        PHP;
+    $reparto = [13, 13, 13, 13, 12, 12, 12, 12];
+    $procesos = [];
+    foreach ($reparto as $n => $cuantos) {
+        $tuberias = [];
+        //Los errores, a un archivo: una cascada de avisos llenaría su tubería mientras el padre espera en la salida.
+        $erroresArchivo = (string) tempnam(sys_get_temp_dir(), 'zz-input-guards-');
+        $proceso = proc_open([\PHP_BINARY, '-d', 'display_errors=stderr', '-r', $hijo, basepath('app/core/Utilities.php'), (string) $cuantos], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $erroresArchivo, 'w']], $tuberias);
+        $procesos[$n] = [$proceso, $tuberias, $cuantos, $erroresArchivo];
     }
-    $check($claves, '100 generate_pass(8): 8 caracteres del alfabeto declarado y su hash la verifica');
+    $claves = true;
+    $totalCasos = 0;
+    $fallos = [];
+    foreach ($procesos as $n => [$proceso, $tuberias, $cuantos, $erroresArchivo]) {
+        if ($proceso === false) {
+            $claves = false;
+            $fallos[] = "hijo {$n}: proc_open falló";
+            continue;
+        }
+        //La salida de cada hijo cabe de sobra en la tubería (13 casos): leerlos en serie no bloquea a los demás.
+        $json = (string) stream_get_contents($tuberias[1]);
+        //RETORNO-IGNORADO: ya se leyó todo; el resultado del hijo lo juzga proc_close() y su JSON.
+        fclose($tuberias[1]);
+        $codigo = proc_close($proceso);
+        $errores = (string) @file_get_contents($erroresArchivo);
+        //RETORNO-IGNORADO: el temporal es propio; lo que importaba de él ya está en $errores.
+        @unlink($erroresArchivo);
+        $casos = json_decode($json, true);
+        if ($codigo !== 0 || !is_array($casos) || count($casos) !== $cuantos) {
+            $claves = false;
+            $fallos[] = "hijo {$n}: rc {$codigo}, " . (is_array($casos) ? count($casos) : 'sin JSON') . " de {$cuantos} casos " . trim($errores);
+            continue;
+        }
+        foreach ($casos as $caso) {
+            $password = $caso['password'] ?? null;
+            $claves = $claves && is_string($password) && strlen($password) === 8 && preg_match('/^[-_$*.A-Za-z0-9]{8}$/', $password) === 1
+                && ($caso['verifica'] ?? null) === true;
+            $totalCasos++;
+        }
+    }
+    $check($claves && $totalCasos === 100, '100 generate_pass(8): 8 caracteres del alfabeto declarado y su hash la verifica',
+        $fallos === [] ? "{$totalCasos} casos en " . count($reparto) . ' procesos' : implode(' · ', $fallos));
     echoTerminal(' ');
 
     //──── Balance ───────────────────────────────────────────────────────────────────────────────

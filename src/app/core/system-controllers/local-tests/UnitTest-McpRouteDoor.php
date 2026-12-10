@@ -372,6 +372,89 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
         $check($noRechazos === [] && substr_count($textoNoEncontradas, '404 de la acci') === 2 && substr_count($textoNoEncontradas, '405 de la acci') === 1 && count($filasRegistro(McpRouteDispatcher::LOG_UNKNOWN, 'zz-jrq-')) === 0, 'Q3a DISCRIMINANTE (JRQ H3): las tres → rechazo uniforme, anotadas como 404 (dos) y 405, ninguna «desconocida»', (string) json_encode($noEncontradas, \JSON_UNESCAPED_UNICODE));
         $check($erroresDespues === $erroresAntes, 'Q3b y ninguna escribe en error.log.jsonl', "{$erroresAntes} → {$erroresDespues}");
 
+        //─── D4 · El cuerpo como un formulario, las globales y el modo silencioso, y el marcador con su expresión ──
+        echoTerminal('[D4] El cuerpo llega en texto a $_POST, $_REQUEST y getParsedBody(); las cuatro globales y el modo silencioso vuelven también si la acción lanza; un marcador cumple su expresión');
+        $vistas = [];
+        $registrarRuta('zz-jsb-globales', function ($req, $res) use (&$vistas) {
+            $vistas[] = ['post' => $_POST, 'get' => $_GET, 'request' => $_REQUEST, 'files' => $_FILES, 'parsed' => $req->getParsedBody()];
+            $res->getBody()->write((string) json_encode(['success' => true, 'message' => 'zz-jsb hecho', 'values' => ['zz' => 1]]));
+            return $res->withHeader('Content-Type', 'application/json');
+        });
+        $registrarRuta('zz-jsb-lanza', function ($req, $res) {
+            Roles::setSilentMode(!Roles::getSilentMode());
+            $_POST['zz_dentro'] = 'x';
+            $_REQUEST['zz_dentro'] = 'x';
+            $_FILES['zz_dentro'] = ['name' => 'x'];
+            throw new \RuntimeException('zz-jsb: la acción lanza tras tocar las globales');
+        });
+        $esquemaVacio = ['type' => 'object', 'properties' => [], 'additionalProperties' => false];
+        $cuerpoMixto = ['n' => 7, 'f' => 1.5, 't' => true, 'z' => false, 'nada' => null, 'lista' => [1, true, ['x' => 2]], 's' => 'texto'];
+        $comoFormulario = ['n' => '7', 'f' => '1.5', 't' => '1', 'z' => '0', 'nada' => '', 'lista' => ['1', '1', ['x' => '2']], 's' => 'texto'];
+        $puertaGlobales = McpTool::forRoute('zz_jsb_globales', 'Zz', 'Zz', $esquemaVacio, 'zz-jsb-globales', McpTool::EFFECT_DESTRUCTIVE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => $cuerpoMixto);
+        $como($ids['root'], UsersModel::TYPE_USER_ROOT);
+        $centinelas = ['post' => ['zz_post' => $sello], 'get' => ['zz_get' => $sello], 'request' => ['zz_request' => $sello], 'files' => ['zz_files' => ['name' => $sello]]];
+        $ponerCentinelas = function () use ($centinelas): void {
+            $_POST = $centinelas['post'];
+            $_GET = $centinelas['get'];
+            $_REQUEST = $centinelas['request'];
+            $_FILES = $centinelas['files'];
+        };
+        $globalesAhora = fn(): array => ['post' => $_POST, 'get' => $_GET, 'request' => $_REQUEST, 'files' => $_FILES];
+        $ponerCentinelas();
+        $r = $despachar($puertaGlobales, $root, []);
+        $vista = $vistas[0] ?? [];
+        $check(($r['ok'] ?? null) === true && ($vista['post'] ?? null) === $comoFormulario && ($vista['request'] ?? null) === $comoFormulario && ($vista['parsed'] ?? null) === $comoFormulario, 'D4a DISCRIMINANTE: un cuerpo con entero, decimal, true, false, null y una lista anidada llega a $_POST, $_REQUEST y getParsedBody() todo en texto (true «1», false «0», null vacío)', (string) json_encode([$r, $vista], \JSON_UNESCAPED_UNICODE));
+        $check(($vista['get'] ?? null) === [] && ($vista['files'] ?? null) === [] && $globalesAhora() === $centinelas, 'D4b la acción ve $_GET y $_FILES vacíos, y al terminar bien las cuatro globales son las de antes', (string) json_encode([$vista['get'] ?? null, $vista['files'] ?? null, $globalesAhora()]));
+        $silencioAntes = Roles::getSilentMode();
+        $ponerCentinelas();
+        $r = $despachar($puertaPrueba('zz-jsb-lanza'), $root, []);
+        $check(($r['status'] ?? null) === McpRouteDispatcher::STATUS_UNKNOWN && $globalesAhora() === $centinelas, 'D4c DISCRIMINANTE: la acción toca $_POST, $_REQUEST y $_FILES y LANZA → «no sé si se hizo», y las cuatro globales vuelven a las de antes', (string) json_encode([$r, $globalesAhora()]));
+        $check(Roles::getSilentMode() === $silencioAntes, 'D4d DISCRIMINANTE: la acción cambia el modo silencioso de Roles y lanza → el modo vuelve al de antes', 'antes ' . json_encode($silencioAntes) . ', después ' . json_encode(Roles::getSilentMode()));
+        Roles::setSilentMode($silencioAntes);
+        $ponerCentinelas();
+        $conObjeto = McpTool::forRoute('zz_jsb_objeto', 'Zz', 'Zz', $esquemaVacio, 'zz-jsb-globales', McpTool::EFFECT_DESTRUCTIVE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['o' => new \stdClass()]);
+        $antesObjeto = count($vistas);
+        $r = $despachar($conObjeto, $root, []);
+        $check(($r['status'] ?? null) === McpRouteDispatcher::STATUS_ERROR && count($vistas) === $antesObjeto && $globalesAhora() === $centinelas, 'D4e un cuerpo con un objeto (que un formulario no manda) no se ejecuta: error, sin correr la acción', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        //El marcador: una ruta de prueba con {id:\d+}.
+        $marcadas = [];
+        (new Route('/zz-jsb-marcador/{id:\d+}[/]', function ($req, $res, $args = []) use (&$marcadas) {
+            $marcadas[] = is_array($args) ? ($args['id'] ?? null) : null;
+            $res->getBody()->write((string) json_encode(['success' => true, 'message' => 'zz-jsb marcado', 'values' => ['zz' => 1]]));
+            return $res->withHeader('Content-Type', 'application/json');
+        }, 'zz-jsb-marcador', 'POST', true, null, [UsersModel::TYPE_USER_ROOT]))->register(get_router());
+        $rutasPrueba[] = 'zz-jsb-marcador';
+        $puertaMarcador = McpTool::forRoute('zz_jsb_marcador', 'Zz', 'Zz', ['type' => 'object', 'properties' => ['id' => ['type' => 'string']], 'required' => ['id'], 'additionalProperties' => false], 'zz-jsb-marcador', McpTool::EFFECT_DESTRUCTIVE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['id' => $a['id']]);
+        $bueno = $despachar($puertaMarcador, $root, ['id' => 42]);
+        $check(($bueno['ok'] ?? null) === true && $marcadas === ['42'], 'D4f un id que cumple {id:\\d+} (42, entero) se ejecuta y la acción lo recibe como «42»', (string) json_encode([$bueno, $marcadas]));
+        $malos = [];
+        foreach (['abc', '4/2', '42 ', "42\n", '-1'] as $valor) {
+            $r = $despachar($puertaMarcador, $root, ['id' => $valor]);
+            if (($r['status'] ?? null) !== McpRouteDispatcher::STATUS_FAILED || ($r['message'] ?? null) !== McpProtocol::text('Argumento no admitido: «${name}».', ['${name}' => 'id'])) {
+                $malos[] = $valor . ' ' . json_encode($r, \JSON_UNESCAPED_UNICODE);
+            }
+        }
+        $check($malos === [] && $marcadas === ['42'], 'D4g DISCRIMINANTE: «abc», «4/2», «42 », «42» con salto de línea final y «-1» no cumplen la expresión → failed con «Argumento no admitido: «id».» y la acción NO corre', implode(' | ', $malos) . ' · corridas ' . json_encode($marcadas));
+        $vacio = $despachar($puertaMarcador, $root, ['id' => '']);
+        $check(($vacio['status'] ?? null) === McpRouteDispatcher::STATUS_FAILED && ($vacio['message'] ?? null) === McpProtocol::text('Falta el argumento «${name}».', ['${name}' => 'id']) && $marcadas === ['42'], 'D4h un id vacío → «Falta el argumento «id».», sin correr', (string) json_encode($vacio, \JSON_UNESCAPED_UNICODE));
+        //Fuera de D4 (hallazgo del lote A): sin el menú cargado, la puerta lo carga antes de la acción.
+        $registrarRuta('zz-jsb-menu', function ($req, $res) {
+            if (!is_array(get_config('menus'))) {
+                throw new \RuntimeException('zz-jsb: la acción no tiene el menú');
+            }
+            $res->getBody()->write((string) json_encode(['success' => true, 'message' => 'zz-jsb con menú', 'values' => ['zz' => 1]]));
+            return $res->withHeader('Content-Type', 'application/json');
+        });
+        set_config('menus', null);
+        $sinMenu = get_config('menus');
+        $r = $despachar(McpTool::forRoute('zz_jsb_menu', 'Zz', 'Zz', $esquemaVacio, 'zz-jsb-menu', McpTool::EFFECT_DESTRUCTIVE, [McpTool::AUDIENCE_ASSISTANT]), $root, []);
+        $check($sinMenu === false && ($r['ok'] ?? null) === true && is_array(get_config('menus')), 'D4i DISCRIMINANTE: con el menú sin cargar (get_config() da false, no null), la puerta lo carga y la acción que lo usa termina bien, no «no sé si se hizo»', (string) json_encode([$sinMenu, $r], \JSON_UNESCAPED_UNICODE));
+        $_POST = [];
+        $_GET = [];
+        $_REQUEST = [];
+        $_FILES = [];
+        echoTerminal(' ');
+
         //─── H1 · Una ruta que borra pide una puerta destructive ──────────────────────────────────
         echoTerminal('[Q1] forRoute(): write solo sobre una ruta de alta, de marcar o de enviar (McpTool::WRITE_ROUTE_SEGMENT_PATTERN)');
         $conEfecto = fn(string $ruta, string $efecto): callable => fn() => McpTool::forRoute('zz_jrr_efecto', 'Zz', 'Zz', ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id'], 'additionalProperties' => false], $ruta, $efecto, [McpTool::AUDIENCE_ASSISTANT]);
@@ -537,6 +620,13 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
             $puertaArchivos = McpTool::forRoute('zz_jrp_documento_alta', 'Zz crear documento', 'Zz', $esquemaDocumento, 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['lang' => $lang, 'documentType' => $tipo, 'documentName' => $a['documentName'], 'description' => ''], [], $camposDocumento);
             $check($puertaArchivos->fileFields()[1]['accept'] === $aceptaImagen && $puertaArchivos->fileFields()[0]['accept'] === [] && $puertaArchivos->fileFields()[0]['required'] === true && $puertaArchivos->fileFields()[1]['maxBytes'] > 0, 'G7.0 los campos salen de los tipos de la acción (' . implode(' ', $aceptaImagen) . ' para la imagen, cualquiera para el documento) y su tamaño máximo', (string) json_encode($puertaArchivos->fileFields()));
             $check($lanza(fn() => McpTool::forRoute('zz_jrp_mal', 'Zz', 'Zz', $esquemaDocumento, 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], null, [], [McpTool::fileField('documentName', 'Zz', true, [\PiecesPHP\Core\Forms\FileValidator::TYPE_ANY])]), \InvalidArgumentException::class) && $lanza(fn() => McpTool::fileField('zz', 'Zz', true, ['zz-tipo-que-no-existe']), \InvalidArgumentException::class), 'G7.1 un campo de archivo que se llama como un argumento, o con un tipo que FileValidator no conoce, no se declara');
+            $mensajeExterna = null;
+            try {
+                McpTool::forRoute('zz_jsi_externa_archivos', 'Zz', 'Zz', $esquemaDocumento, 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL], null, [], $camposDocumento);
+            } catch (\InvalidArgumentException $e) {
+                $mensajeExterna = $e->getMessage();
+            }
+            $check($mensajeExterna === 'La puerta MCP «zz_jsi_externa_archivos» pide archivos y no puede servir a programas externos: su entrada es solo JSON.' && !$lanza(fn() => McpTool::forRoute('zz_jsi_externa_sin_archivos', 'Zz', 'Zz', $esquemaDocumento, 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_EXTERNAL]), \Throwable::class), 'G7.1b DISCRIMINANTE (B5): una puerta con archivos no puede servir a programas externos; la misma sin archivos, sí', var_export($mensajeExterna, true));
             //RETORNO-IGNORADO: si ya existe da false; lo que importa es poder escribir dentro.
             @mkdir($temporal, 0700, true);
             $archivo = function (string $nombre, string $contenido) use ($temporal): string {
@@ -616,6 +706,8 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
         }
         $_POST = [];
         $_GET = [];
+        $_REQUEST = [];
+        $_FILES = [];
         GenericHandler::setRouteName(null);
         set_config('current_user', $antes['current_user']);
         set_config('pcsphp_current_user_stored', $antes['stored']);

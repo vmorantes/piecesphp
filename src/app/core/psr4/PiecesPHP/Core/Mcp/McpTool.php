@@ -17,7 +17,9 @@ use PiecesPHP\UserSystem\UserDataPackage;
  * responde.
  *
  * Su efecto dice si cambia datos: una `read` se ejecuta al pedirla; una `write` o `destructive` nunca se ejecuta por
- * tools/call, solo cuando la persona la confirma en el asistente (PanelServer::executeConfirmed(), ADR 0083). Sus públicos
+ * tools/call del panel, solo cuando la persona la confirma en el asistente (PanelServer::executeConfirmed(), ADR 0083).
+ * En la entrada externa, una puerta que está en la lista de la clave se ejecuta sin tarjeta: esa lista es el alcance
+ * expreso de escritura que dio el dueño (ADR 0097, P469). Sus públicos
  * dicen quién la ve: el asistente del panel, los programas externos, o varios (una lista). Por omisión, `read` y el asistente: una
  * herramienta declarada sin esos dos argumentos es de solo lectura y del asistente.
  *
@@ -145,6 +147,16 @@ final class McpTool
      * línea; van fuera del esquema, que viaja tal cual al proveedor de IA
      */
     private $multilineArguments = [];
+
+    /**
+     * @var array{0:class-string,1:string}|null El resumen de la tarjeta de confirmación que redacta el módulo (withSummarizer())
+     */
+    private $summarizer = null;
+
+    /**
+     * @var array{0:class-string,1:string}|null La comprobación de los argumentos antes de crear la pendiente (withArgumentCheck())
+     */
+    private $argumentCheck = null;
 
     /**
      * @param string $key El name de MCP: ^[a-z][a-z0-9_]{0,63}$
@@ -276,28 +288,73 @@ final class McpTool
     }
 
     /**
-     * Ejecuta la función; en una puerta, su adaptador y después McpRouteDispatcher::run(). Solo la llama PanelServer, que antes comprueba público, permiso y argumentos, y que no ejecuta lo
-     * que escribe sin la confirmación de la persona (H8): llamada desde fuera lanza, para que nadie se salte ese flujo.
+     * Ejecuta la función; en una puerta, su adaptador y después McpRouteDispatcher::run(). Solo la llaman PanelServer, que
+     * antes comprueba público, permiso y argumentos, y que no ejecuta lo que escribe sin la confirmación de la persona (H8),
+     * y ExternalServer, que lo comprueba con la lista de la clave: llamada desde fuera lanza, para que nadie se salte esos
+     * flujos. Desde ExternalServer, lo que escribe solo si es una puerta y con la clave que la pide (capa externa, sin
+     * archivos: la entrada es solo JSON).
      *
      * @internal
      * @param UserDataPackage $user
      * @param array<string,mixed> $arguments
-     * @param array<string,array<string,mixed>> $files Solo en una puerta: las subidas de la persona, por campo, como en $_FILES
+     * @param array<string,array<string,mixed>> $files Solo en una puerta del panel: las subidas de la persona, por campo, como en $_FILES
+     * @param int|null $apiKeyId Solo desde ExternalServer: la clave con que se pide, para el registro
      * @return array<mixed>
-     * @throws \LogicException si no la llama PanelServer
+     * @throws \LogicException si no la llama PanelServer o ExternalServer, si ExternalServer pide una que escribe sin ser
+     * una puerta, sin clave o con archivos, o si PanelServer pasa una clave
      */
-    public function call(UserDataPackage $user, array $arguments, array $files = []): array
+    public function call(UserDataPackage $user, array $arguments, array $files = [], ?int $apiKeyId = null): array
     {
         $caller = debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1] ?? [];
-        if (($caller['class'] ?? null) !== PanelServer::class) {
-            throw new \LogicException("La herramienta MCP «{$this->key}» solo se ejecuta desde PanelServer.");
+        $callerClass = $caller['class'] ?? null;
+        if ($callerClass !== PanelServer::class && $callerClass !== ExternalServer::class) {
+            throw new \LogicException("La herramienta MCP «{$this->key}» solo se ejecuta desde PanelServer o ExternalServer.");
+        }
+        $external = $callerClass === ExternalServer::class;
+        if (!$external && $apiKeyId !== null) {
+            throw new \LogicException("La herramienta MCP «{$this->key}»: una clave de API solo la pasa ExternalServer.");
+        }
+        //Desde fuera solo escribe una puerta (con su despachador detrás), con la clave que la pide y sin archivos.
+        if ($external && $this->writes() && (!$this->isRouteDoor() || $apiKeyId === null || $apiKeyId < 1 || $files !== [])) {
+            throw new \LogicException("La herramienta MCP «{$this->key}» escribe: ExternalServer solo ejecuta una puerta, con su clave y sin archivos.");
         }
         //Una sola llamada a la función: en una puerta es su adaptador, que recibe solo los argumentos.
         $output = ($this->handler)(...($this->actionRoute === null ? [$user, $arguments] : [$arguments]));
         if ($this->actionRoute === null) {
             return $output;
         }
+        if ($external) {
+            return McpRouteDispatcher::run($this, $user, $this->checkedBody($output), $arguments, McpRouteDispatcher::LAYER_EXTERNAL, [], $apiKeyId);
+        }
         return McpRouteDispatcher::run($this, $user, $this->checkedBody($output), $arguments, McpRouteDispatcher::LAYER_PANEL, $files);
+    }
+
+    /**
+     * El motivo por el que la comprobación propia de la herramienta (withArgumentCheck()) no admite los argumentos; null
+     * si los admite o no tiene. Si lanza, se anota y el motivo es el error genérico. La usan el asistente y la entrada
+     * externa antes de ejecutar.
+     *
+     * @param array<mixed> $arguments
+     * @param UserDataPackage $user
+     * @return string|null
+     */
+    public function argumentCheckProblem(array $arguments, UserDataPackage $user): ?string
+    {
+        $check = $this->argumentCheck;
+        if ($check === null || !is_callable($check)) {
+            return null;
+        }
+        try {
+            $problem = call_user_func($check, $arguments, $user); //@pcsphp-llama \Publications\PublicationsMcp::editCheck
+        } catch (\Throwable $e) {
+            log_exception($e);
+            return McpProtocol::text('La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.');
+        }
+        if ($problem !== null && (!is_string($problem) || trim($problem) === '')) {
+            log_exception(new \UnexpectedValueException("La comprobación de argumentos de la herramienta MCP «{$this->key}» no devolvió null ni un motivo."));
+            return McpProtocol::text('La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.');
+        }
+        return $problem;
     }
 
     /**
@@ -327,8 +384,9 @@ final class McpTool
      * @param list<string> $multilineArguments Propiedades de texto del esquema cuyo resumen conserva los saltos de línea
      * @return McpTool
      * @throws \InvalidArgumentException si el efecto es read, o write sobre una ruta que no da de alta, ni marca ni envía
-     * (WRITE_ROUTE_SEGMENT_PATTERN), una propiedad parece un secreto, un campo de archivo no vale, una propiedad de varias
-     * líneas no es de texto, la ruta no vale o lo demás no vale (como el constructor)
+     * (WRITE_ROUTE_SEGMENT_PATTERN), una propiedad parece un secreto, un campo de archivo no vale, la puerta pide archivos
+     * y sirve a programas externos (su entrada es solo JSON), una propiedad de varias líneas no es de texto, la ruta no
+     * vale o lo demás no vale (como el constructor)
      */
     public static function forRoute(string $key, string $title, string $description, array $inputSchema, string $actionRoute, string $effect, array $audiences, ?callable $adapter = null, array $sensitiveArguments = [], array $fileFields = [], array $multilineArguments = []): McpTool
     {
@@ -354,6 +412,9 @@ final class McpTool
                 throw new \InvalidArgumentException("La puerta MCP «{$key}» tiene un campo de archivo que no vale: {$problem}.");
             }
             $fieldNames[] = $field['name'];
+        }
+        if ($fileFields !== [] && in_array(self::AUDIENCE_EXTERNAL, $audiences, true)) {
+            throw new \InvalidArgumentException("La puerta MCP «{$key}» pide archivos y no puede servir a programas externos: su entrada es solo JSON.");
         }
         foreach ($sensitiveArguments as $name) {
             if (!is_string($name) || !array_key_exists($name, $properties)) {
@@ -568,6 +629,86 @@ final class McpTool
     public function sensitiveArguments(): array
     {
         return $this->sensitiveArguments;
+    }
+
+    /**
+     * La misma herramienta con un resumen propio para su tarjeta de confirmación: el método recibe los argumentos y el
+     * usuario y devuelve las líneas, en texto plano, que sustituyen al resumen genérico (Assistant::summary()). Solo lee:
+     * se llama al pedir la confirmación, antes de que la persona diga «sí».
+     *
+     * Firma: `public static function m(array $arguments, UserDataPackage $user): array` (list<string>).
+     *
+     * @param array{0:class-string,1:string}|array<mixed> $callable [Clase::class, 'metodo'], público y estático
+     * @return static
+     * @throws \InvalidArgumentException si no es un método público y estático que exista
+     */
+    public function withSummarizer(array $callable): static
+    {
+        $tool = clone $this;
+        $tool->summarizer = $this->checkedStaticMethod($callable, 'resumen');
+        return $tool;
+    }
+
+    /**
+     * El resumen propio de withSummarizer(); null si usa el genérico.
+     *
+     * @return array{0:class-string,1:string}|null
+     */
+    public function summarizer(): ?array
+    {
+        return $this->summarizer;
+    }
+
+    /**
+     * La misma herramienta con una comprobación de sus argumentos que el esquema no puede expresar («al menos uno de…»):
+     * el asistente la llama antes de crear la pendiente y, si da un motivo, no hay tarjeta ni testigo y el motivo vuelve
+     * al modelo como resultado de la herramienta. Solo lee.
+     *
+     * Firma: `public static function m(array $arguments, UserDataPackage $user): ?string` (null si valen; si no, el motivo,
+     * ya traducido con __()).
+     *
+     * @param array{0:class-string,1:string}|array<mixed> $callable [Clase::class, 'metodo'], público y estático
+     * @return static
+     * @throws \InvalidArgumentException si no es un método público y estático que exista
+     */
+    public function withArgumentCheck(array $callable): static
+    {
+        $tool = clone $this;
+        $tool->argumentCheck = $this->checkedStaticMethod($callable, 'comprobación de argumentos');
+        return $tool;
+    }
+
+    /**
+     * La comprobación de withArgumentCheck(); null si no tiene.
+     *
+     * @return array{0:class-string,1:string}|null
+     */
+    public function argumentCheck(): ?array
+    {
+        return $this->argumentCheck;
+    }
+
+    /**
+     * Un [Clase::class, 'metodo'] que existe y es público y estático: lo que admiten los ganchos de la herramienta.
+     *
+     * @param array<mixed> $callable
+     * @param string $hook Para el mensaje
+     * @return array{0:class-string,1:string}
+     * @throws \InvalidArgumentException
+     */
+    private function checkedStaticMethod(array $callable, string $hook): array
+    {
+        $class = $callable[0] ?? null;
+        $method = $callable[1] ?? null;
+        $valid = array_is_list($callable) && count($callable) === 2 && is_string($class) && is_string($method) && class_exists($class) && method_exists($class, $method) && is_callable([$class, $method]);
+        if ($valid) {
+            $reflection = new \ReflectionMethod($class, $method);
+            $valid = $reflection->isPublic() && $reflection->isStatic();
+        }
+        if (!$valid || !is_string($class) || !is_string($method) || !class_exists($class)) {
+            throw new \InvalidArgumentException("La herramienta MCP «{$this->key}» declara una {$hook} que no es un método público y estático [Clase::class, 'metodo']: " . json_encode($callable) . '.');
+        }
+        return [$class, $method];
     }
 
     /**

@@ -192,7 +192,8 @@ $sessionRevocation = function (bool $revokeAllReal) {
         $u->username = "{$prefijo}-{$sufijo}";
         $u->email = "{$prefijo}-{$sufijo}@example.com";
         //Nadie entra con contraseña: los tokens los fabrica la prueba. Aleatoria y solo en memoria.
-        $u->password = password_hash(bin2hex(random_bytes(16)), \PASSWORD_DEFAULT);
+        //Coste 4 y no el de producción: password_verify() acepta cualquier coste y en src/app no hay password_needs_rehash(), así que el acceso sigue el mismo camino; solo se ahorra el hash lento.
+        $u->password = password_hash(bin2hex(random_bytes(16)), \PASSWORD_BCRYPT, ['cost' => 4]);
         $u->firstname = 'Zz';
         $u->secondname = '';
         $u->firstLastname = 'Prueba';
@@ -708,7 +709,8 @@ $sessionRevocation = function (bool $revokeAllReal) {
             $id = $crear($sufijo, UsersModel::TYPE_USER_GENERAL);
             $m = UsersModel::model();
             $m->resetAll();
-            $m->update(['password' => password_hash($clave, \PASSWORD_DEFAULT)])->where(['id' => $id])->execute();
+            //Coste 4 y no el de producción: password_verify() acepta cualquier coste y en src/app no hay password_needs_rehash(), así que el acceso sigue el mismo camino; solo se ahorra el hash lento.
+            $m->update(['password' => password_hash($clave, \PASSWORD_BCRYPT, ['cost' => 4])])->where(['id' => $id])->execute();
             return $id;
         };
         $editar = (string) $ruta('users-edit-request');

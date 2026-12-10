@@ -8,6 +8,7 @@ namespace PiecesPHP\Core\Mcp;
 
 use EventsLog\LogsRoutes;
 use EventsLog\Mappers\LogsMapper;
+use FastRoute\RouteParser\Std;
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Forms\FileValidator;
 use PiecesPHP\Core\MaintenanceMode;
@@ -27,7 +28,9 @@ use Slim\Psr7\Headers;
 
 /**
  * McpRouteDispatcher - La puerta del MCP a las acciones (ADR 0097, Decisión 4): ejecuta la ruta POST de una herramienta
- * declarada con McpTool::forRoute(), YA CONFIRMADA por la persona, como si la persona pulsara «Guardar» en el panel.
+ * declarada con McpTool::forRoute(), como si la persona pulsara «Guardar» en el panel. En la capa del panel llega YA
+ * CONFIRMADA por la persona en su tarjeta; en la externa (LAYER_EXTERNAL) no hay tarjeta: la herramienta estaba en la
+ * lista de la clave, que es el alcance expreso de escritura que dio su dueño (P469), y el dueño es el usuario actual.
  *
  * `getNamedRoute()->prepare()->run()` ejecuta la ruta con su middleware de grupo y de ruta y NADA del global de
  * src/index.php (M1): lo que ese global decide lo repite aquí, en este orden, y cualquier duda niega:
@@ -41,15 +44,17 @@ use Slim\Psr7\Headers;
  * Los archivos (ADR 0097 §5) solo en los campos que la puerta declara, cada uno con su extensión y su tamaño, y solo si
  * son subidas reales de la persona (is_uploaded_file()): todo se comprueba antes de ejecutar, y llega a la acción en $_FILES.
  *
- * Después arma la petición: el atributo `route`, el cuerpo en withParsedBody() y en $_POST (M2: `_allowedRoute` lee el
- * `id` de $_POST y concede con $_POST vacío), $_GET y $_FILES vacíos, y el nombre de la ruta en curso; todo se restaura
- * en el finally, también si la acción lanza. Un 403 (lanzado o devuelto) es un rechazo, igual que los de arriba;
+ * Después arma la petición: el atributo `route`, el cuerpo en withParsedBody(), en $_POST y en $_REQUEST (M2: `_allowedRoute`
+ * lee el `id` de $_POST y concede con $_POST vacío) como lo manda un formulario, todo en texto (formBody()), $_GET y $_FILES
+ * vacíos, y el nombre de la ruta en curso. Cada marcador del patrón ({id:\d+}) sale del cuerpo y tiene que cumplir su
+ * expresión, o no se ejecuta. Las cuatro globales, el nombre de la ruta y el modo silencioso de Roles se restauran en el
+ * finally, también si la acción lanza. Un 403 (lanzado o devuelto) es un rechazo, igual que los de arriba;
  * `success=false` es un fallo con el mensaje de la acción, nunca «Hecho». Una respuesta sin el JSON de ResultOperations
  * (redirección, HTML, cuerpo vacío, el 500 del manejador de errores) o una excepción ya dentro de la acción es
  * STATUS_UNKNOWN: pudo hacerse, y «falló» invitaría a repetirlo. La salida suelta se descarta y se anota.
  *
- * Cada ejecución, rechazada o no, queda en el registro de eventos: quién, capa, herramienta, ruta, los argumentos de la
- * lista blanca del esquema (nunca los sensibles) y el resultado.
+ * Cada ejecución, rechazada o no, queda en el registro de eventos: quién, capa (en la externa, con el número de la
+ * clave), herramienta, ruta, los argumentos de la lista blanca del esquema (nunca los sensibles) y el resultado.
  *
  * @package     PiecesPHP\Core\Mcp
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -61,6 +66,11 @@ final class McpRouteDispatcher
      * La capa del asistente y del servidor del panel (admin/mcp/).
      */
     const LAYER_PANEL = 'panel';
+    /**
+     * La entrada de los programas externos (`POST mcp/`), con una clave de API: sin tarjeta de confirmación.
+     */
+    const LAYER_EXTERNAL = 'external';
+    const LAYERS = [self::LAYER_PANEL, self::LAYER_EXTERNAL];
 
     /**
      * Se ejecutó y la acción dijo que sí.
@@ -94,6 +104,21 @@ final class McpRouteDispatcher
     const LOG_RESULT_CHARS = 300;
 
     /**
+     * La tabla de las claves de la capa externa, para que cada escritura quede referida a su clave en el registro de
+     * eventos; la fija el módulo que da las claves (useApiKeyReference()), así que el núcleo no la nombra.
+     *
+     * @var string|null
+     */
+    private static $apiKeyReferenceSource = null;
+
+    /**
+     * La clave de la escritura externa en curso (solo dentro de run()).
+     *
+     * @var int|null
+     */
+    private static $currentApiKeyId = null;
+
+    /**
      * Las rutas que no son puerta aunque sean POST con sesión, por familia: un nombre exacto, o un prefijo con «*» al final.
      * Medido sobre files/dev/route-inventory.json (las 92 POST con require_login): veta 39 y admite 53.
      */
@@ -113,7 +138,7 @@ final class McpRouteDispatcher
         'approvals' => ['system-approval-admin-actions-approval'],
         //Integraciones: claves de API, credenciales de correo y los scripts del sitio.
         'integrations' => ['configurations-integrations-*'],
-        //Correo a un destino que elige quien escribe: la prueba de «Correos del sitio» manda a la dirección que se le dé.
+        //Correo a un destino que elige quien escribe: la prueba de «Catálogo de correos» manda a la dirección que se le dé.
         'outgoing-mail' => ['mail-catalog-send-test'],
         //Archivos y código que sirve el sitio (robots.txt, security.txt…).
         'site-code' => ['configurations-appearance-site-files-save'],
@@ -135,26 +160,52 @@ final class McpRouteDispatcher
     const SERVER_SCRIPT_NAME_PATTERN_FORMAT = '/\.(?:%s)(?:\.|$)/i';
 
     /**
-     * Ejecuta la acción de una puerta. Solo la llama McpTool::call() de una puerta (McpTool::forRoute()), a la que solo
-     * llega PanelServer tras la confirmación de la persona (H8): llamada desde fuera lanza.
+     * Ejecuta la acción de una puerta. Solo la llama McpTool::call() de una puerta (McpTool::forRoute()), a la que llegan
+     * PanelServer tras la confirmación de la persona (H8) y ExternalServer con la clave que la lleva: llamada desde fuera
+     * lanza.
      *
      * @internal
      * @param McpTool $tool Una puerta (forRoute())
-     * @param UserDataPackage $user El usuario de la herramienta: tiene que ser el de la sesión
+     * @param UserDataPackage $user El usuario de la herramienta: tiene que ser el de la sesión (en la externa, el dueño de
+     * la clave, que ExternalServer fija como usuario actual)
      * @param array<string,mixed> $body El cuerpo de la acción (lo que devuelve su adaptador)
      * @param array<string,mixed>|null $arguments Los argumentos confirmados, para el registro; null si son el cuerpo
-     * @param string $layer La capa que llama (LAYER_PANEL)
-     * @param array<string,array<string,mixed>> $files Las subidas de la persona, por campo, como en $_FILES
+     * @param string $layer La capa que llama (LAYERS)
+     * @param array<string,array<string,mixed>> $files Las subidas de la persona, por campo, como en $_FILES; en la externa, ninguna
+     * @param int|null $apiKeyId La clave de la capa externa, que va al registro; obligatoria en ella y prohibida en la del panel
      * @return array{ok:bool,status:string,message:string,values:array<string,mixed>}
-     * @throws \LogicException si no la llama McpTool::call()
+     * @throws \LogicException si no la llama McpTool::call(), la capa no existe o la clave no casa con la capa
      */
-    public static function run(McpTool $tool, UserDataPackage $user, array $body, ?array $arguments = null, string $layer = self::LAYER_PANEL, array $files = []): array
+    public static function run(McpTool $tool, UserDataPackage $user, array $body, ?array $arguments = null, string $layer = self::LAYER_PANEL, array $files = [], ?int $apiKeyId = null): array
     {
         $caller = debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1] ?? [];
         if (($caller['class'] ?? null) !== McpTool::class || ($caller['function'] ?? null) !== 'call') {
             throw new \LogicException('McpRouteDispatcher::run() solo lo llama McpTool::call() en una puerta MCP (McpTool::forRoute()).');
         }
-        return self::dispatch($tool, $user, $body, $arguments ?? $body, $layer, $files);
+        $external = $layer === self::LAYER_EXTERNAL;
+        if (!in_array($layer, self::LAYERS, true) || $external !== ($apiKeyId !== null && $apiKeyId > 0) || ($external && $files !== [])) {
+            throw new \LogicException("McpRouteDispatcher::run(): la capa «{$layer}» no existe, o su clave o sus archivos no son los de esa capa.");
+        }
+        //La capa solo va al registro: con la clave en ella, cada fila dice qué clave hizo la escritura.
+        $previousApiKeyId = self::$currentApiKeyId;
+        self::$currentApiKeyId = $external ? $apiKeyId : null;
+        try {
+            return self::dispatch($tool, $user, $body, $arguments ?? $body, $external ? "{$layer}, clave {$apiKeyId}" : $layer, $files);
+        } finally {
+            self::$currentApiKeyId = $previousApiKeyId;
+        }
+    }
+
+    /**
+     * Fija la tabla de las claves de la capa externa: desde entonces, cada escritura externa se anota con la referencia
+     * (`id`, la clave) a esa tabla, y la actividad de una clave se puede leer por su referencia.
+     *
+     * @param string $source El nombre de la tabla de las claves
+     * @return void
+     */
+    public static function useApiKeyReference(string $source): void
+    {
+        self::$apiKeyReferenceSource = $source !== '' ? $source : null;
     }
 
     /**
@@ -318,37 +369,52 @@ final class McpRouteDispatcher
             return self::finish(self::STATUS_REJECTED, $checkedFiles['rejection']['message'], [], $tool, $user, $layer, $arguments, $checkedFiles['rejection']['reason']);
         }
 
+        $formBody = self::formBody($body);
+        if ($formBody === null) {
+            log_exception(new \UnexpectedValueException("El adaptador de la puerta MCP «{$tool->key()}» devolvió en el cuerpo algo que un formulario no puede mandar (un objeto)."));
+            return self::finish(self::STATUS_ERROR, McpProtocol::text('La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.'), [], $tool, $user, $layer, $arguments, 'cuerpo que no es de formulario');
+        }
+
         /** @var \Slim\Interfaces\RouteInterface $route */
         $route = get_router()->getRouteCollector()->getNamedRoute($routeName);
         $routeArguments = [];
-        if (preg_match_all('/\{([A-Za-z_][A-Za-z0-9_]*)(?::[^}]*)?\}/', $route->getPattern(), $placeholders) > 0) {
-            foreach ($placeholders[1] as $placeholder) {
-                $value = $body[$placeholder] ?? null;
-                if (!is_scalar($value) || (string) $value === '') {
-                    return self::finish(self::STATUS_FAILED, McpProtocol::text('Falta el argumento «${name}».', ['${name}' => $placeholder]), [], $tool, $user, $layer, $arguments, "falta {$placeholder} en el cuerpo");
-                }
-                $routeArguments[$placeholder] = (string) $value;
+        $routeVariants = (new Std())->parse($route->getPattern());
+        foreach ((array) end($routeVariants) as $part) {
+            if (!is_array($part)) {
+                continue;
             }
-        }
-
-        //El menú: el middleware global lo carga antes del controlador (§9) y algún beforeCall lo necesita (M1).
-        if (get_config('menus') === null) {
-            $silent = Roles::getSilentMode();
-            Roles::setSilentMode(true);
-            include basepath('app/config/menu.php');
-            Roles::setSilentMode($silent);
+            [$placeholder, $expression] = $part;
+            $value = $formBody[$placeholder] ?? null;
+            if (!is_string($value) || $value === '') {
+                return self::finish(self::STATUS_FAILED, McpProtocol::text('Falta el argumento «${name}».', ['${name}' => $placeholder]), [], $tool, $user, $layer, $arguments, "falta {$placeholder} en el cuerpo");
+            }
+            //La misma expresión con la que el router despacharía la ruta: lo que no la cumple no llega a la acción.
+            if (preg_match('~^(?:' . $expression . ')$~D', $value) !== 1) {
+                return self::finish(self::STATUS_FAILED, McpProtocol::text('Argumento no admitido: «${name}».', ['${name}' => $placeholder]), [], $tool, $user, $layer, $arguments, "{$placeholder} no cumple la expresión de la ruta");
+            }
+            $routeArguments[$placeholder] = $value;
         }
 
         $previousPost = $_POST;
         $previousGet = $_GET;
+        $previousRequest = $_REQUEST;
         $previousFiles = $_FILES;
+        $previousSilent = Roles::getSilentMode();
         $previousRouteName = GenericHandler::requestContext()['route'];
         $obLevel = ob_get_level();
         $stray = '';
         $started = false;
         try {
-            $_POST = $body;
+            //El menú: el middleware global lo carga antes del controlador (§9) y algún beforeCall lo necesita (M1). Sin poner,
+            //get_config() da false, no null.
+            if (!is_array(get_config('menus'))) {
+                Roles::setSilentMode(true);
+                include basepath('app/config/menu.php');
+                Roles::setSilentMode($previousSilent);
+            }
+            $_POST = $formBody;
             $_GET = [];
+            $_REQUEST = $formBody;
             $_FILES = $checkedFiles['files'];
             GenericHandler::setRouteName($routeName);
             $url = (string) get_route($routeName, $routeArguments);
@@ -360,7 +426,7 @@ final class McpRouteDispatcher
                 ['REQUEST_METHOD' => 'POST'],
                 (new StreamFactory())->createStream('')
             );
-            $request = $request->withParsedBody($body)->withAttribute('route', $route);
+            $request = $request->withParsedBody($formBody)->withAttribute('route', $route);
             ob_start();
             try {
                 $started = true;
@@ -386,7 +452,9 @@ final class McpRouteDispatcher
         } finally {
             $_POST = $previousPost;
             $_GET = $previousGet;
+            $_REQUEST = $previousRequest;
             $_FILES = $previousFiles;
+            Roles::setSilentMode($previousSilent);
             GenericHandler::setRouteName($previousRouteName);
         }
 
@@ -395,6 +463,36 @@ final class McpRouteDispatcher
             log_exception(new \UnexpectedValueException('La acción de la ruta «' . $routeName . '» imprimió ' . strlen($stray) . ' bytes fuera de su respuesta por la puerta MCP; se descartaron.'));
         }
         return self::read($response, $tool, $user, $layer, $arguments);
+    }
+
+    /**
+     * El cuerpo como lo manda un formulario: cada escalar en texto (true «1», false «0», null vacío) y los arreglos igual
+     * por dentro, con sus claves. Null si trae algo que un formulario no puede mandar (un objeto).
+     *
+     * @param array<mixed> $body
+     * @return array<mixed>|null
+     */
+    public static function formBody(array $body): ?array
+    {
+        $form = [];
+        foreach ($body as $key => $value) {
+            if (is_array($value)) {
+                $value = self::formBody($value);
+                if ($value === null) {
+                    return null;
+                }
+            } elseif (is_bool($value)) {
+                $value = $value ? '1' : '0';
+            } elseif ($value === null) {
+                $value = '';
+            } elseif (is_scalar($value)) {
+                $value = (string) $value;
+            } else {
+                return null;
+            }
+            $form[$key] = $value;
+        }
+        return $form;
     }
 
     /**
@@ -564,17 +662,17 @@ final class McpRouteDispatcher
     }
 
     /**
-     * Un tamaño en bytes para la persona: «2 MB», «512 KB».
+     * Un tamaño en bytes para la persona: «2 MB», «1.5 MB», «512 KB». En base 1000, la de FileValidator, y con un decimal
+     * redondeado en enteros: PanelAssistant.size() (panel-assistant.js) da el mismo texto para el mismo tamaño.
      *
      * @param int $bytes
      * @return string
      */
-    private static function readableBytes(int $bytes): string
+    public static function readableBytes(int $bytes): string
     {
-        if ($bytes >= 1000 * 1000) {
-            return rtrim(rtrim(number_format($bytes / 1000 / 1000, 1, '.', ''), '0'), '.') . ' MB';
-        }
-        return rtrim(rtrim(number_format($bytes / 1000, 1, '.', ''), '0'), '.') . ' KB';
+        $unit = $bytes >= 1000 * 1000 ? 1000 * 1000 : 1000;
+        $tenths = max(1, intdiv($bytes * 10 + intdiv($unit, 2), $unit));
+        return intdiv($tenths, 10) . ($tenths % 10 === 0 ? '' : '.' . ($tenths % 10)) . ($unit === 1000 * 1000 ? ' MB' : ' KB');
     }
 
     /**
@@ -585,6 +683,19 @@ final class McpRouteDispatcher
     private static function rejectionMessage(): string
     {
         return McpProtocol::text('No se pudo hacer: no tienes permiso para esta acción o ahora no está disponible.');
+    }
+
+    /**
+     * La referencia de la escritura externa en curso para addLogSafe(): columna, valor y tabla; vacía si no la hay.
+     *
+     * @return array{0?:string,1?:string,2?:string}
+     */
+    private static function apiKeyReference(): array
+    {
+        if (self::$currentApiKeyId === null || self::$apiKeyReferenceSource === null) {
+            return [];
+        }
+        return ['id', (string) self::$currentApiKeyId, self::$apiKeyReferenceSource];
     }
 
     /**
@@ -613,13 +724,13 @@ final class McpRouteDispatcher
             if (LogsRoutes::enabled()) {
                 $json = (string) json_encode(self::loggableArguments($tool, $arguments), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE);
                 LogsMapper::addLogSafe($type, [
-                    '%layer%' => mb_substr($layer, 0, 20),
+                    '%layer%' => mb_substr($layer, 0, 60),
                     '%username%' => (string) $user->username,
                     '%tool%' => mb_substr($tool->key(), 0, 100),
                     '%route%' => mb_substr((string) $tool->actionRoute(), 0, 200),
                     '%result%' => self::loggedResult($result),
                     '%arguments%' => mb_substr($json, 0, self::LOG_ARGUMENTS_TOTAL_CHARS),
-                ]);
+                ], ...self::apiKeyReference());
             }
         } catch (\Throwable $e) {
             //Anotar no puede cambiar el resultado de lo que ya se hizo.

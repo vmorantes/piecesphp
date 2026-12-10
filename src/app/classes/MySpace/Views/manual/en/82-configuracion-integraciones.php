@@ -3,7 +3,7 @@
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
 ?>
 <p>Here you connect the platform with outside services. To get there, use the gear button in the top bar, <strong>“System settings”</strong>: Artificial
-intelligence, Mail, OsTicket and Maps keys are in the <strong>“System”</strong> group, and Scripts is in <strong>“SEO and
+intelligence, Mail server, OsTicket and Maps keys are in the <strong>“System”</strong> group, and Scripts is in <strong>“SEO and
 scripts”</strong>. All of them end with <strong>“Cancel”</strong> and <strong>“Save”</strong>.</p>
 <div class="ui styled fluid accordion" data-section-accordion>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['configurations-integrations-ai'])): ?>
@@ -188,11 +188,11 @@ usage report and <strong>does not limit anything</strong>. The quota that limits
 </div>
 <?php endif; ?>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['configurations-integrations-mail'])): ?>
-<h2 class="title" id="mail"><span role="button" tabindex="0" aria-expanded="false" aria-controls="mail-contenido"><i class="dropdown icon" aria-hidden="true"></i>Mail</span></h2>
-<div class="content" id="mail-contenido">
-<p>Go to <strong>“Mail”</strong>. It sets where the platform's email comes from and how it is sent. It has two tabs:
+<h2 class="title" id="mail-server"><span role="button" tabindex="0" aria-expanded="false" aria-controls="mail-server-contenido"><i class="dropdown icon" aria-hidden="true"></i>Mail server</span></h2>
+<div class="content" id="mail-server-contenido">
+<p>Go to <strong>“Mail server”</strong>. It sets where the platform's email comes from and how it is sent. It has two tabs:
 <strong>Settings</strong> and <strong>Tests</strong>. <strong>“Show password”</strong> lets you see the password you type.</p>
-<p><img class="ui image" alt="Mail" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/configurations-integrations-mail.webp')); ?>"></p>
+<p><img class="ui image" alt="Mail server" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/configurations-integrations-mail.webp')); ?>"></p>
 <div class="ui warning message">
 <div class="header">What decides whether mail goes out</div>
 <p>What decides whether mail goes out is “Mail delivery”. When held, none goes out to the outside: everything goes to the

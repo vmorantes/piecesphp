@@ -234,16 +234,23 @@ CliActions::make('unit-tests:core/deleted-user-access-gates', function ($args) {
         $activo = $crearUsuario('activo', UsersModel::TYPE_USER_GENERAL);
         $baja = $crearUsuario('baja', UsersModel::TYPE_USER_GENERAL);
         $rootBaja = $crearUsuario('rootbaja', UsersModel::TYPE_USER_ROOT);
-        //Doble factor activo y su QR visto, en el activo y en el que se va a dar de baja.
-        foreach ([$activo, $baja] as $id) {
+        //Un eliminado PROPIO para cada puerta que envía (b, c y d): sus comprobaciones negativas se hacen juntas tras una sola
+        //espera, y con destinatario propio el código o el correo que aparezca solo puede venir de su puerta.
+        $bajaB = $crearUsuario('bajab', UsersModel::TYPE_USER_GENERAL);
+        $bajaC = $crearUsuario('bajac', UsersModel::TYPE_USER_GENERAL);
+        $bajaD = $crearUsuario('bajad', UsersModel::TYPE_USER_GENERAL);
+        //Doble factor activo y su QR visto, en el activo y en los que se van a dar de baja.
+        foreach ([$activo, $baja, $bajaB, $bajaC, $bajaD] as $id) {
             OTPSecretsUsersMapper::toggle2FA($id, true, (string) random_int(10000000, 99999999));
             OTPSecretsUsersMapper::confirm2FA($id);
         }
         //La baja propia solo cambia el estado (UsersController::deleteAccount): aquí, igual.
-        $database->exec("UPDATE `{$tablaUsuarios}` SET status = " . UsersModel::STATUS_USER_DELETED . " WHERE id IN ({$baja}, {$rootBaja})");
+        $database->exec("UPDATE `{$tablaUsuarios}` SET status = " . UsersModel::STATUS_USER_DELETED . " WHERE id IN ({$baja}, {$rootBaja}, {$bajaB}, {$bajaC}, {$bajaD})");
         $inexistente = (int) $database->query("SELECT COALESCE(MAX(id), 0) + 1000 FROM `{$tablaUsuarios}`")->fetchColumn();
-        $check(OTPHandler::isEnabled2FA($activo) && OTPHandler::isEnabled2FA($baja) && OTPRateLimiter::config()['uniformResponse'],
-            'p3 banco: el activo y el eliminado con doble factor activo, y generate-otp en modo uniforme');
+        $check(OTPHandler::isEnabled2FA($activo) && OTPHandler::isEnabled2FA($baja) && OTPHandler::isEnabled2FA($bajaB) && OTPHandler::isEnabled2FA($bajaC) && OTPHandler::isEnabled2FA($bajaD)
+            && OTPRateLimiter::config()['uniformResponse'], 'p3 banco: el activo y los eliminados con doble factor activo, y generate-otp en modo uniforme');
+        //Las comprobaciones negativas (b4, c4, d4, g6, i5) se apuntan aquí y corren juntas tras UNA espera, después de [i].
+        $negativas = [];
 
         //─── a · Suplantación ─────────────────────────────────────────────────────────────────────
         echoTerminal(' ');
@@ -268,22 +275,23 @@ CliActions::make('unit-tests:core/deleted-user-access-gates', function ($args) {
         $rutaPedirCodigo = $camino(RecoveryPasswordController::routeName('recovery-password-request-code', [], true));
         $codigosRecuperacion = fn (string $sufijo): int => $contar('SELECT COUNT(*) FROM `pcsphp_recovery_password` WHERE email = ?', [$correoDe($sufijo)]);
         $pedirCodigo = fn (string $sufijo): array => $pedir('POST', $rutaPedirCodigo, null, ['username' => $nombreDe($sufijo)]);
-        $correosBajaAntes = $mailpitVivo ? count($correosA($correoDe('baja'))) : 0;
+        $correosBajaAntes = $mailpitVivo ? count($correosA($correoDe('bajab'))) : 0;
         $activoR = $medir(fn (): array => $pedirCodigo('activo'));
         $check($esperar(fn (): bool => $codigosRecuperacion('activo') > 0) && (!$mailpitVivo || $esperar(fn (): bool => count($correosA($correoDe('activo'))) > 0)),
             'b1 CANARIO: el activo recibe su código (guardado y en Mailpit)', 'códigos ' . $codigosRecuperacion('activo'));
         $nada = $medir(fn (): array => $pedirCodigo('nadie'));
-        $eliminado = $medir(fn (): array => $pedirCodigo('baja'));
+        $eliminado = $medir(fn (): array => $pedirCodigo('bajab'));
         echoTerminal("   medido: pedir código, activo {$resumen($activoR)}");
         echoTerminal("   medido: pedir código, inexistente {$resumen($nada)}");
         echoTerminal("   medido: pedir código, eliminado {$resumen($eliminado)}");
         $check($igual($eliminado, $nada) && $igual($activoR, $nada), 'b2 pedir el código: la misma respuesta para los tres (ADR 0018)', "eliminado {$resumen($eliminado)}; inexistente {$resumen($nada)}");
         $check($tiempoParecido($eliminado, $nada), 'b3 y en un tiempo parecido', sprintf('%.1f / %.1f ms', $eliminado['mediana'], $nada['mediana']));
-        //Lo de después de la respuesta: se le da el mismo plazo que al activo.
-        usleep(2500000);
-        //Solo los de esta puerta: los de una puerta anterior siguen en la bandeja.
-        $correosBaja = $mailpitVivo ? count($correosA($correoDe('baja'))) - $correosBajaAntes : 0;
-        $check($codigosRecuperacion('baja') === 0 && $correosBaja === 0, 'b4 DISCRIMINANTE: al eliminado no se le crea código ni le llega correo', 'códigos ' . $codigosRecuperacion('baja') . ", correos {$correosBaja}");
+        //Lo de después de la respuesta: se comprueba tras la espera común, que le da al menos el mismo plazo que al activo.
+        //bajab es solo de esta puerta: b5-b8 plantan códigos a «baja», que b4 no puede contar.
+        $negativas[] = function () use ($mailpitVivo, $correosA, $correoDe, $correosBajaAntes, $codigosRecuperacion, $check): void {
+            $correosBaja = $mailpitVivo ? count($correosA($correoDe('bajab'))) - $correosBajaAntes : 0;
+            $check($codigosRecuperacion('bajab') === 0 && $correosBaja === 0, 'b4 DISCRIMINANTE: al eliminado no se le crea código ni le llega correo', 'códigos ' . $codigosRecuperacion('bajab') . ", correos {$correosBaja}");
+        };
 
         $rutaVerificar = $camino(RecoveryPasswordController::routeName('new-password-verify-code', [], true));
         $codigoActivo = $codigoLibre('pcsphp_recovery_password');
@@ -326,20 +334,21 @@ CliActions::make('unit-tests:core/deleted-user-access-gates', function ($args) {
             return (string) json_encode($d);
         };
         $otp = fn (string $sufijo): array => $pedir('GET', $rutaOTP, null, ['username' => $nombreDe($sufijo)]);
-        $correosBajaAntes = $mailpitVivo ? count($correosA($correoDe('baja'))) : 0;
+        $correosBajaAntes = $mailpitVivo ? count($correosA($correoDe('bajac'))) : 0;
         $activoR = $medir(fn (): array => $otp('activo'));
         $check($esperar(fn (): bool => $codigoOTP($activo) > 0), 'c1 CANARIO: al activo se le genera su código de un uso', 'códigos ' . $codigoOTP($activo));
         $nada = $medir(fn (): array => $otp('nadie'));
-        $eliminado = $medir(fn (): array => $otp('baja'));
+        $eliminado = $medir(fn (): array => $otp('bajac'));
         echoTerminal("   medido: activo {$resumen($activoR)}");
         echoTerminal("   medido: inexistente {$resumen($nada)}");
         echoTerminal("   medido: eliminado {$resumen($eliminado)}");
         $check($eliminado['status'] === $nada['status'] && $sinNombre($eliminado) === $sinNombre($nada) && $sinNombre($activoR) === $sinNombre($nada), 'c2 la misma respuesta para los tres, salvo el nombre que se pidió', "eliminado {$resumen($eliminado)}; inexistente {$resumen($nada)}");
         $check($tiempoParecido($eliminado, $nada), 'c3 y en un tiempo parecido', sprintf('%.1f / %.1f ms', $eliminado['mediana'], $nada['mediana']));
-        usleep(2500000);
-        //Solo los de esta puerta: los de una puerta anterior siguen en la bandeja.
-        $correosBaja = $mailpitVivo ? count($correosA($correoDe('baja'))) - $correosBajaAntes : 0;
-        $check($codigoOTP($baja) === 0 && $correosBaja === 0, 'c4 DISCRIMINANTE: al eliminado no se le genera código ni le llega correo', 'códigos ' . $codigoOTP($baja) . ", correos {$correosBaja}");
+        //bajac es solo de esta puerta: lo que le llegue no puede venir de otra.
+        $negativas[] = function () use ($mailpitVivo, $correosA, $correoDe, $correosBajaAntes, $codigoOTP, $bajaC, $check): void {
+            $correosBaja = $mailpitVivo ? count($correosA($correoDe('bajac'))) - $correosBajaAntes : 0;
+            $check($codigoOTP($bajaC) === 0 && $correosBaja === 0, 'c4 DISCRIMINANTE: al eliminado no se le genera código ni le llega correo', 'códigos ' . $codigoOTP($bajaC) . ", correos {$correosBaja}");
+        };
         //La búsqueda que usa el acceso (login) no cambia: solo las puertas que dicen si alguien existe dejan fuera al 6.
         $check(OTPHandler::getUserDataByUsernameForAccessGates($nombreDe('baja')) === null && OTPHandler::getUserDataByUsernameForAccessGates($nombreDe('activo')) !== null,
             'c5 la búsqueda de las puertas no da con el eliminado y sí con el activo');
@@ -352,21 +361,22 @@ CliActions::make('unit-tests:core/deleted-user-access-gates', function ($args) {
         $codigosProblemas = fn (string $sufijo): int => $contar('SELECT COUNT(*) FROM `pcsphp_user_problems` WHERE email = ?', [$correoDe($sufijo)]);
         $olvido = fn (string $sufijo): array => $pedir('POST', $rutaOlvido, null, ['username' => $correoDe($sufijo), 'type' => UserProblemsController::TYPE_USER_FORGET]);
         $correosActivoAntes = $mailpitVivo ? count($correosA($correoDe('activo'))) : 0;
-        $correosBajaAntes = $mailpitVivo ? count($correosA($correoDe('baja'))) : 0;
+        $correosBajaAntes = $mailpitVivo ? count($correosA($correoDe('bajad'))) : 0;
         $activoR = $medir(fn (): array => $olvido('activo'), 1);
         $check($esperar(fn (): bool => $codigosProblemas('activo') > 0) && (!$mailpitVivo || $esperar(fn (): bool => count($correosA($correoDe('activo'))) > $correosActivoAntes)),
             'd1 CANARIO: el activo recibe su código (guardado y en Mailpit)', 'códigos ' . $codigosProblemas('activo'));
         $nada = $medir(fn (): array => $olvido('nadie'));
-        $eliminado = $medir(fn (): array => $olvido('baja'));
+        $eliminado = $medir(fn (): array => $olvido('bajad'));
         echoTerminal("   medido: activo {$resumen($activoR)}");
         echoTerminal("   medido: inexistente {$resumen($nada)}");
         echoTerminal("   medido: eliminado {$resumen($eliminado)}");
         $check($igual($eliminado, $nada) && $igual($activoR, $nada), 'd2 la misma respuesta para los tres', "eliminado {$resumen($eliminado)}; inexistente {$resumen($nada)}");
         $check($tiempoParecido($eliminado, $nada), 'd3 y en un tiempo parecido', sprintf('%.1f / %.1f ms', $eliminado['mediana'], $nada['mediana']));
-        usleep(2500000);
-        //Solo los de esta puerta: los de una puerta anterior siguen en la bandeja.
-        $correosBaja = $mailpitVivo ? count($correosA($correoDe('baja'))) - $correosBajaAntes : 0;
-        $check($codigosProblemas('baja') === 0 && $correosBaja === 0, 'd4 DISCRIMINANTE: al eliminado no se le crea código ni le llega correo', 'códigos ' . $codigosProblemas('baja') . ", correos {$correosBaja}");
+        //bajad es solo de esta puerta: d6 planta un código a «baja», que d4 no puede contar.
+        $negativas[] = function () use ($mailpitVivo, $correosA, $correoDe, $correosBajaAntes, $codigosProblemas, $check): void {
+            $correosBaja = $mailpitVivo ? count($correosA($correoDe('bajad'))) - $correosBajaAntes : 0;
+            $check($codigosProblemas('bajad') === 0 && $correosBaja === 0, 'd4 DISCRIMINANTE: al eliminado no se le crea código ni le llega correo', 'códigos ' . $codigosProblemas('bajad') . ", correos {$correosBaja}");
+        };
 
         $rutaNombre = $camino(UserProblemsController::routeName('forget-get', [], true));
         $codigoActivo = $codigoLibre('pcsphp_user_problems');
@@ -452,12 +462,14 @@ CliActions::make('unit-tests:core/deleted-user-access-gates', function ($args) {
             $nada = $olvido('nadie');
             $deSistema = $pedir('POST', $rutaOlvido, null, ['username' => $correoSistema, 'type' => UserProblemsController::TYPE_USER_FORGET]);
             $check($igual($deSistema, $nada), 'g5 usuario olvidado por su correo: como un inexistente', "sistema {$resumen($deSistema)}; inexistente {$resumen($nada)}");
-            usleep(2500000);
-            $codigosSistema = $contar('SELECT COUNT(*) FROM `pcsphp_recovery_password` WHERE email = ? AND id > ?', [$correoSistema, $marcas['pcsphp_recovery_password']]);
-            $codigosSistema += $contar('SELECT COUNT(*) FROM `pcsphp_user_problems` WHERE email = ? AND id > ?', [$correoSistema, $marcas['pcsphp_user_problems']]);
-            $check($secretosSistema() === $secretosSistemaAntes && $codigosSistema === 0 && $correosSistemaNuevos() === 0,
-                'g6 DISCRIMINANTE: al usuario de sistema no se le guarda ningún código ni se le envía correo',
-                'secretos ' . ($secretosSistema() === $secretosSistemaAntes ? 'iguales' : 'CAMBIADOS') . ", códigos {$codigosSistema}, correos " . $correosSistemaNuevos());
+            //Solo [g] pide por el usuario de sistema: lo que tenga tras la espera común es de esta puerta.
+            $negativas[] = function () use ($contar, $correoSistema, $marcas, $secretosSistema, $secretosSistemaAntes, $correosSistemaNuevos, $check): void {
+                $codigosSistema = $contar('SELECT COUNT(*) FROM `pcsphp_recovery_password` WHERE email = ? AND id > ?', [$correoSistema, $marcas['pcsphp_recovery_password']]);
+                $codigosSistema += $contar('SELECT COUNT(*) FROM `pcsphp_user_problems` WHERE email = ? AND id > ?', [$correoSistema, $marcas['pcsphp_user_problems']]);
+                $check($secretosSistema() === $secretosSistemaAntes && $codigosSistema === 0 && $correosSistemaNuevos() === 0,
+                    'g6 DISCRIMINANTE: al usuario de sistema no se le guarda ningún código ni se le envía correo',
+                    'secretos ' . ($secretosSistema() === $secretosSistemaAntes ? 'iguales' : 'CAMBIADOS') . ", códigos {$codigosSistema}, correos " . $correosSistemaNuevos());
+            };
             //El usuario de sistema no resuelve por ningún camino (UserIdentity::resolveByIdentifier()): ni en las puertas ni en la búsqueda del acceso.
             $check(OTPHandler::getUserDataByUsernameForAccessGates($nombresSistema[0] ?? '') === null && OTPHandler::getUserDataByUsername($nombresSistema[0] ?? '') === null,
                 'g7 ni la búsqueda de las puertas ni la del acceso dan con el usuario de sistema');
@@ -529,11 +541,21 @@ CliActions::make('unit-tests:core/deleted-user-access-gates', function ($args) {
         $sinCampo = $otpSinNombre([]);
         echoTerminal("   medido: sin el campo {$resumen($sinCampo)}");
         $check($sinCampo['status'] === $nada['status'] && $sinNombre($sinCampo) === $sinNombre($nada), 'i2 sin el campo: la respuesta del inexistente', "sin campo {$resumen($sinCampo)}");
+        $negativas[] = function () use ($contar, $marcaI, $tablaUsuarios, $sinCorreo, $codigoOTP, $check): void {
+            $correosVacios = $contar('SELECT COUNT(*) FROM `' . MailLogMapper::TABLE . "` WHERE id > ? AND recipients = ''", [$marcaI['correoLog']]);
+            $emisiones = $contar('SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE id > ? AND referenceSource = ? AND referenceValue = ?', [$marcaI['registro'], $tablaUsuarios, (string) $sinCorreo]);
+            $check($codigoOTP($sinCorreo) === 0 && $correosVacios === 0 && $emisiones === 0, 'i5 DISCRIMINANTE: al usuario sin correo no se le genera código, ni se intenta un correo sin destino, ni se anota una emisión',
+                'códigos ' . $codigoOTP($sinCorreo) . ", correos sin destino {$correosVacios}, emisiones {$emisiones}");
+        };
+
+        //─── Las comprobaciones negativas, juntas ─────────────────────────────────────────────────
+        //Una espera para las cinco ([i] es la última que envía tras responder), ANTES de i6, i7 y [j], que contarían como suyos.
+        echoTerminal(' ');
+        echoTerminal('[b4, c4, d4, g6, i5] Lo que no se le crea ni se le envía a nadie, tras una espera común de 2,5 s');
         usleep(2500000);
-        $correosVacios = $contar('SELECT COUNT(*) FROM `' . MailLogMapper::TABLE . "` WHERE id > ? AND recipients = ''", [$marcaI['correoLog']]);
-        $emisiones = $contar('SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE id > ? AND referenceSource = ? AND referenceValue = ?', [$marcaI['registro'], $tablaUsuarios, (string) $sinCorreo]);
-        $check($codigoOTP($sinCorreo) === 0 && $correosVacios === 0 && $emisiones === 0, 'i5 DISCRIMINANTE: al usuario sin correo no se le genera código, ni se intenta un correo sin destino, ni se anota una emisión',
-            'códigos ' . $codigoOTP($sinCorreo) . ", correos sin destino {$correosVacios}, emisiones {$emisiones}");
+        foreach ($negativas as $negativa) {
+            $negativa();
+        }
 
         //Sin uniformResponse la respuesta dice si existe: se llama al método en este proceso, con la opción solo aquí.
         $controlador = new UserSystemFeaturesController();
@@ -633,7 +655,7 @@ CliActions::make('unit-tests:core/deleted-user-access-gates', function ($args) {
         echoTerminal('[z] Limpieza');
         //Lo de después de la respuesta puede seguir escribiendo un instante.
         usleep(1500000);
-        $correos = array_map($correoDe, ['root', 'activo', 'baja', 'rootbaja', 'nadie', 'otpactivo']);
+        $correos = array_map($correoDe, ['root', 'activo', 'baja', 'bajab', 'bajac', 'bajad', 'rootbaja', 'nadie', 'otpactivo']);
         try {
             if ($mailpitVivo) {
                 $propios = [];

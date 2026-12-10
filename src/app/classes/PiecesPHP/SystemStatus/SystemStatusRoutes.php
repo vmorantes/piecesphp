@@ -22,6 +22,11 @@ use PiecesPHP\Core\Routing\InvalidRoutes;
 use PiecesPHP\Core\Routing\RequestRoute as Request;
 use PiecesPHP\Core\Routing\ResponseRoute as Response;
 use PiecesPHP\Core\Statics\ServerStatics;
+use PiecesPHP\Mcp\Mappers\McpApiKeyMapper;
+use PiecesPHP\Mcp\Mappers\McpApiKeyUsageMapper;
+use PiecesPHP\Mcp\McpApiKeys;
+use PiecesPHP\Mcp\McpLang;
+use PiecesPHP\Mcp\McpRoutes;
 use PiecesPHP\PublicSite\PublicSite;
 use PiecesPHP\PublicSite\ResourceContract;
 use PiecesPHP\PublicSite\ResourceRegistry;
@@ -269,7 +274,7 @@ class SystemStatusRoutes
             [UsersModel::TYPE_USER_ROOT],
             false,
             'configurations-integrations-mail',
-            __(SystemStatusController::LANG_GROUP, 'Correo')
+            __(SystemStatusController::LANG_GROUP, 'Servidor de correo')
         ));
 
         //Los tres desajustes del correo (ADR 0043 §2). NINGUNO bloquea: las tres situaciones son
@@ -283,7 +288,7 @@ class SystemStatusRoutes
             [UsersModel::TYPE_USER_ROOT],
             false,
             'configurations-integrations-mail',
-            __(SystemStatusController::LANG_GROUP, 'Correo')
+            __(SystemStatusController::LANG_GROUP, 'Servidor de correo')
         ));
 
         SystemAlertRegistry::register(new SystemAlert(
@@ -297,7 +302,7 @@ class SystemStatusRoutes
             [UsersModel::TYPE_USER_ROOT],
             false,
             'configurations-integrations-mail',
-            __(SystemStatusController::LANG_GROUP, 'Correo')
+            __(SystemStatusController::LANG_GROUP, 'Servidor de correo')
         ));
 
         //Mira el valor EFECTIVO, no solo el entorno (ADR 0045 §4): antes del 2026-10-03, con el antiguo
@@ -313,7 +318,7 @@ class SystemStatusRoutes
             [UsersModel::TYPE_USER_ROOT],
             false,
             'configurations-integrations-mail',
-            __(SystemStatusController::LANG_GROUP, 'Correo')
+            __(SystemStatusController::LANG_GROUP, 'Servidor de correo')
         ));
 
         //Los dos van FLOTANTES, y cuestan una consulta por página: `nagsFor()` filtra por rol antes
@@ -410,6 +415,35 @@ class SystemStatusRoutes
                 TaskRunMapper::UPDATE_FILE
             ),
             fn(): bool => !TaskRunMapper::tableExists(),
+            false,
+            [UsersModel::TYPE_USER_ROOT],
+            true
+        ));
+
+        //Sin la tabla, la entrada externa del MCP niega toda clave igual que si fuera mala: nada lo distinguiría.
+        SystemAlertRegistry::register(new SystemAlert(
+            'mcp-api-keys-sin-tabla',
+            SystemAlert::SEVERITY_WARNING,
+            fn(): string => sprintf(
+                __(McpLang::LANG_GROUP, 'Falta la tabla de las claves de API del MCP: ningún programa externo puede consultar la plataforma. Aplique «%s» en la base de datos de esta instalación.'),
+                McpApiKeyMapper::UPDATE_FILE
+            ),
+            //Solo si la base dice que falta: si no contesta, el error va al registro y el aviso no afirma lo que no sabe.
+            fn(): bool => McpRoutes::ENABLE && McpApiKeys::tableState(McpApiKeys::TABLE) === false,
+            false,
+            [UsersModel::TYPE_USER_ROOT],
+            true
+        ));
+
+        //Sin la tabla del uso, la entrada externa no puede contar los topes de las claves y no sirve nada.
+        SystemAlertRegistry::register(new SystemAlert(
+            'mcp-api-key-usage-sin-tabla',
+            SystemAlert::SEVERITY_WARNING,
+            fn(): string => sprintf(
+                __(McpLang::LANG_GROUP, 'Falta la tabla del uso de las claves de API del MCP: la entrada para programas externos no puede contar sus topes y no sirve ninguna petición. Aplique «%s» en la base de datos de esta instalación.'),
+                McpApiKeyUsageMapper::UPDATE_FILE
+            ),
+            fn(): bool => McpRoutes::ENABLE && McpApiKeys::tableState(McpApiKeys::USAGE_TABLE) === false,
             false,
             [UsersModel::TYPE_USER_ROOT],
             true

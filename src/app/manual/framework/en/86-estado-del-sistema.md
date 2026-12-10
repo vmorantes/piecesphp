@@ -16,7 +16,7 @@ Go to **“System alerts”**. It shows what the system detects and is worth rev
 ![System alerts](img/system-status-alerts.webp)
 
 The table has the columns **Severity**, **Message**, **Status**, **How to fix it** and **Actions**. An alert can
-include in its row a button that takes you to where it is fixed, such as **“Mail”**. If there are no active alerts, the screen
+include in its row a button that takes you to where it is fixed, such as **“Mail server”**. If there are no active alerts, the screen
 says so with **“There are no active alerts”**, without the table.
 
 ## Installation health

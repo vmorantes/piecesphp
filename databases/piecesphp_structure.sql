@@ -374,6 +374,47 @@ CREATE TABLE `pcsphp_mail_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 
+DROP TABLE IF EXISTS `pcsphp_mcp_api_key_usage`;
+CREATE TABLE `pcsphp_mcp_api_key_usage` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `keyId` bigint(20) NOT NULL,
+  `period` varchar(8) NOT NULL,
+  `periodStart` datetime NOT NULL,
+  `calls` int(11) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `keyPeriod` (`keyId`,`period`,`periodStart`),
+  KEY `periodStart` (`period`,`periodStart`),
+  CONSTRAINT `pcsphp_mcp_api_key_usage_ibfk_1` FOREIGN KEY (`keyId`) REFERENCES `pcsphp_mcp_api_keys` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+
+DROP TABLE IF EXISTS `pcsphp_mcp_api_keys`;
+CREATE TABLE `pcsphp_mcp_api_keys` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `owner` bigint(20) NOT NULL,
+  `label` varchar(100) NOT NULL,
+  `selector` varchar(16) NOT NULL,
+  `verifierHash` varchar(64) NOT NULL,
+  `tools` longtext NOT NULL,
+  `createdAt` datetime NOT NULL,
+  `createdBy` bigint(20) DEFAULT NULL,
+  `expiresAt` datetime DEFAULT NULL,
+  `revokedAt` datetime DEFAULT NULL,
+  `revokedBy` bigint(20) DEFAULT NULL,
+  `lastUsedAt` datetime DEFAULT NULL,
+  `lastUsedIp` varchar(45) DEFAULT NULL,
+  `meta` longtext DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `selector` (`selector`),
+  KEY `owner` (`owner`),
+  KEY `createdBy` (`createdBy`),
+  KEY `revokedBy` (`revokedBy`),
+  CONSTRAINT `pcsphp_mcp_api_keys_ibfk_1` FOREIGN KEY (`owner`) REFERENCES `pcsphp_users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `pcsphp_mcp_api_keys_ibfk_2` FOREIGN KEY (`createdBy`) REFERENCES `pcsphp_users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `pcsphp_mcp_api_keys_ibfk_3` FOREIGN KEY (`revokedBy`) REFERENCES `pcsphp_users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+
 DROP TABLE IF EXISTS `pcsphp_notifications`;
 CREATE TABLE `pcsphp_notifications` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,

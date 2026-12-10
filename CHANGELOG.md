@@ -1,3 +1,91 @@
+# 10.82.0 (10-12-2026)
+
+- **Cuántas acciones de las pantallas no tienen recorrido real, y que no entre ninguna nueva sin el suyo.** Una acción es
+  una ruta que pide un formulario de una vista o una petición del JavaScript de `src/app` y que escribe o cambia algo.
+  `bin/cli verify-integrity` (la comprobación 79) cuenta las que ningún recorrido cubre contra una línea base que solo
+  baja (`files/dev/walkthrough-missing-actions.json`) y falla si aparece una nueva sin recorrido o si un recorrido
+  declara una ruta que no existe; dice también lo que no puede ver (formularios y peticiones sin resolver, el JavaScript
+  de `src/statics`). Cada pieza de `bin/tools/recorridos/` declara las rutas que recorre en `acciones`. Para listar o
+  regenerar: `bin/cli verify-integrity list-walkthrough-actions=yes` y `update-walkthrough-actions=yes`.
+- **La verificación parcial elige los recorridos también por el mapa del código**: corre una pieza si un archivo cambiado
+  está en sus `archivos` o si alcanza alguna de sus acciones (un PHP, por el árbol de llamadas; un JavaScript, por las
+  rutas que pide), y dice por qué la eligió.
+- **`bin/verify` dice cuánto tarda cada fase**, y el formato corre a la vez que PHPStan y los recorridos.
+  **Al actualizar**: nada que hacer. Si añadiste recorridos propios, declara sus `acciones`; si tu proyecto tiene
+  pantallas con acciones sin recorrido, regenera la línea base con `update-walkthrough-actions=yes`.
+- **El asistente del panel edita y elimina publicaciones, y crea documentos, siempre con la confirmación de la
+  persona.** Editar cambia solo el título, el contenido o la descripción para buscadores de una publicación, en un
+  idioma; nunca su estado ni su autor (una en borrador sigue en borrador, una publicada sigue publicada, una programada sigue programada), y la tarjeta
+  enseña entero el contenido nuevo. Eliminar es el mismo borrado del panel (pasa a inactiva). Crear un documento pide en
+  la tarjeta su archivo, y el asistente sabe qué tipo pedir porque puede listar los tipos de documento que el usuario ve
+  en el panel. Las tres pasan por la misma acción del panel, con sus permisos y validaciones, y las dos de
+  publicaciones piden la segunda pulsación.
+- **Para desarrolladores: un resumen propio en la tarjeta y una comprobación de argumentos.** `McpTool::withSummarizer()`
+  da las líneas de la tarjeta de confirmación (sustituyen al resumen genérico: enseña entero lo que cambia) y
+  `McpTool::withArgumentCheck()` rechaza, antes de la tarjeta, lo que el esquema no puede expresar. Ejemplos en
+  `Publications/PublicationsMcp.php` y `Documents/DocumentsMcp.php` («Ofrecer herramientas al asistente»).
+- **La puerta de una herramienta que escribe entrega el cuerpo a la acción como un formulario.** Todo llega como texto
+  y también en `$_REQUEST`; los marcadores de la ruta se comprueban con su expresión antes de ejecutar; y la tarjeta de
+  confirmación quita los caracteres de formato invisibles y da los tamaños en la misma base que la validación de
+  archivos.
+  **Al actualizar**: si tienes una puerta propia (`McpTool::forRoute()`) cuyo adaptador devuelve números o booleanos,
+  ahora la acción los recibe como texto (`true` llega como `'1'`, `false` como `'0'`, `null` como cadena vacía). Si tu
+  acción compara con `=== true`, que el adaptador mande lo que manda el formulario.
+- **Los programas de tus clientes pueden consultar la plataforma por MCP, con una clave.** Una entrada nueva, `POST
+  mcp/`, habla MCP con programas externos (por ejemplo, una herramienta de análisis de datos) que se identifican con una
+  clave de API en `Authorization: Bearer`. La clave tiene un dueño y nunca puede más que él en el panel; se guarda como
+  resumen y se enseña una sola vez; deja de valer al revocarla, al caducar, si el dueño deja de poder usar el panel, si
+  cambia su contraseña o si se cierran sus otras sesiones o todas. Las búsquedas y la lectura de publicaciones son las
+  primeras herramientas de consulta para programas; editar y eliminar publicaciones, las primeras que escriben (abajo).
+  Las claves se crean y se revocan en sus pantallas (abajo) o desde código (`PiecesPHP\Mcp\McpApiKeys::issue()`).
+  Documentada en la API («MCP para programas») y en «Ofrecer herramientas al asistente».
+  **Al actualizar**: `bin/cli db-backup` y después `bin/cli db-update file=2026-12-09-claves-mcp.sql apply=yes` (la
+  tabla de las claves; si falta, root ve un aviso). Si tu proyecto tiene su propio `src/.htaccess`, añade al principio
+  de su bloque de reescritura las dos líneas que pasan la cabecera `Authorization` a PHP (míralas en el del framework):
+  sin ellas, en algunas instalaciones con PHP-FPM toda clave da 401.
+- **Un tope de llamadas por clave en la entrada para programas**: 60 peticiones por minuto y 5.000 por día por clave.
+  Pasado un tope, la respuesta es 429 (`QUOTA_EXCEEDED`) con `Retry-After` hasta que se renueva la franja, y no se
+  ejecuta nada; las rechazadas no cuentan. Si se borra físicamente a quien emitió o revocó una clave, la clave sigue
+  y ese dato queda vacío.
+  **Al actualizar**: además de la de las claves, `bin/cli db-update file=2026-12-09-mcp-autores-de-las-claves.sql
+  apply=yes` y `bin/cli db-update file=2026-12-09-uso-de-claves-mcp.sql apply=yes`, en ese orden (el que da el
+  listado de `db-update`). Sin la tabla del uso, la entrada no sirve ninguna petición y root ve un aviso.
+- **Un programa con su clave puede editar y eliminar publicaciones, sin confirmación en cada llamada.** La clave lleva
+  la lista de herramientas que puede usar, y poner en ella una que escribe es el permiso expreso de su dueño para que
+  el programa escriba. Editar y eliminar son herramientas distintas: se conceden por separado. Las dos pasan por la
+  misma acción del panel, con los permisos del dueño, sus validaciones y el modo mantenimiento, y cada escritura queda
+  en el registro de eventos con el número de la clave. Crear publicaciones o documentos desde un programa, todavía no:
+  piden archivos y la entrada es solo JSON. Por eso una herramienta que pide archivos no puede ofrecerse a programas:
+  `McpTool::forRoute()` lanza al declararla.
+  **Al actualizar**: si tu proyecto declara una puerta propia con `fileFields` y `McpTool::AUDIENCE_EXTERNAL`, la
+  aplicación no arranca hasta que le quites ese público.
+- **Una clave nace siempre con fecha de caducidad, la que elija quien la crea y sin tope** (si no se quiere que caduque,
+  vale una fecha lejana). Cada persona crea las suyas con su sesión abierta: no se puede crear una para otro ni
+  suplantando, y si la sesión se cierra mientras se crea, la clave no queda.
+- **Quién crea claves y qué herramientas puede llevar cada tipo de usuario**, en la opción `mcp_api_keys_policy` (un
+  JSON con `creators` y `grantable`). Sin guardar, crean root y el administrador general, con lo que sus permisos les
+  den. Guardada, vale solo lo que dice: un tipo sin lista no concede ninguna herramienta, y una política que no vale no
+  deja crear ni usar nada (queda en el registro de errores). Se mira al crear la clave y en cada llamada: endurecerla
+  apaga lo ya emitido sin revocarlo. Se edita en **Configuración › Claves de API** (abajo).
+- **Las claves de API tienen sus pantallas.** En **Configuración › Claves de API** (grupo «Sistema»), quien administra
+  ve las claves que alcanza (root, todas; el resto, las suyas y las de usuarios de rango inferior, como en las
+  sesiones), su último uso y su actividad, y las revoca; y edita **qué puede cada tipo**: qué tipos crean claves y qué
+  herramientas puede llevar cada uno. Quien no es root ve en solo lectura las filas de su propio tipo y de los
+  superiores, y solo root vuelve a lo de fábrica. En **Mi espacio › Seguridad**, cada persona crea sus claves (elige las
+  herramientas, entre las que su tipo puede conceder, y la caducidad), copia el secreto, que se enseña una sola vez, y
+  las revoca. Crear una clave pide volver a identificarse: la contraseña o el segundo factor, con freno de intentos.
+  **Al actualizar**: nada que hacer; los permisos de las rutas nuevas se declaran en el código. Si tu proyecto
+  sustituye el menú de Configuración o la pantalla de Seguridad de Mi espacio por los suyos, añade las dos entradas.
+- **Dos entradas de Configuración cambian de nombre**: «Correo» pasa a ser **«Servidor de correo»** y «Correos del
+  sitio», **«Catálogo de correos»**. Las rutas no cambian.
+- **Cambiar la contraseña o cerrar las demás sesiones revoca las claves de su dueño**, igual que cerrar todas sus
+  sesiones o las de la instalación, también con el módulo apagado. Si la revocación falla, queda en el registro de
+  errores con el dueño y el motivo, para revocarlas a mano.
+- **Para desarrolladores: `bin/cli gates` tarda menos sin perder un caso** (869 s frente a 992-996 s en la máquina de
+  desarrollo, con 385 suites): los usuarios de prueba de vida corta usan un resumen de contraseña barato, las esperas
+  van juntas, varias suites lanzan sus procesos a la vez y los trinquetes que no arrancan la aplicación corren en
+  paralelo.
+
 # 10.81.0 (09-12-2026)
 
 ## ⚠ CAMBIOS INCOMPATIBLES — traducir con IA y registrar textos, solo root y administrador general

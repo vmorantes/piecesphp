@@ -6,7 +6,7 @@ rutas: [configurations-integrations-ai, configurations-integrations-mail, config
 # Integrations settings
 
 Here you connect the platform with outside services. To get there, use the gear button in the top bar, **“System settings”**: Artificial
-intelligence, Mail, OsTicket and Maps keys are in the **“System”** group, and Scripts is in **“SEO and
+intelligence, Mail server, OsTicket and Maps keys are in the **“System”** group, and Scripts is in **“SEO and
 scripts”**. All of them end with **“Cancel”** and **“Save”**.
 
 ## Artificial intelligence
@@ -105,13 +105,13 @@ bell (see “Your account”, “The assistant”).
 **Token quota**, in **General**, with its own **“Save”**: the **“AI tokens limit”** (required) is only used by the
 usage report and **does not limit anything**. The quota that limits is the one of each feature.
 
-## Mail
+## Mail server
 <!-- ve: configurations-integrations-mail -->
 
-Go to **“Mail”**. It sets where the platform's email comes from and how it is sent. It has two tabs:
+Go to **“Mail server”**. It sets where the platform's email comes from and how it is sent. It has two tabs:
 **Settings** and **Tests**. **“Show password”** lets you see the password you type.
 
-![Mail](img/configurations-integrations-mail.webp)
+![Mail server](img/configurations-integrations-mail.webp)
 
 !!! warning "What decides whether mail goes out"
     What decides whether mail goes out is “Mail delivery”. When held, none goes out to the outside: everything goes to the

@@ -242,10 +242,17 @@ caso('el servidor caído enseña un aviso', async (ctx) => {
     ctx.anota(true /* lo que mida tu caso */, 'sale «ERROR DESCONOCIDO»')
 })
 
-module.exports = { pieza: 'mi-pantalla', archivos, casos }
+module.exports = { pieza: 'mi-pantalla', archivos, acciones: ['mi-modulo-actions-add'], casos }
 ```
 
-- **`archivos`** dice qué cambios hacen correr la pieza en la verificación parcial.
+- **`archivos`** dice qué cambios hacen correr la pieza en la verificación parcial. Además, la parcial la elige si un
+  archivo cambiado alcanza alguna de sus `acciones` por el mapa del código (`bin/recorridos --toca` dice por qué eligió
+  cada pieza).
+- **`acciones`** lista los nombres de las rutas que la pieza recorre de verdad (las que piden sus casos). Con ellas,
+  `bin/cli verify-integrity` (la comprobación 79) cuenta las acciones de las pantallas que no tienen recorrido, contra
+  `files/dev/walkthrough-missing-actions.json`: una acción nueva sin recorrido, o una ruta declarada que no existe, la
+  hacen caer. `bin/cli verify-integrity list-walkthrough-actions=yes` las lista con su origen; cuando un recorrido nuevo
+  cubre acciones de la lista, `update-walkthrough-actions=yes` la regenera (la cifra solo baja).
 - **`ctx`** da la página del navegador (`ctx.pagina`), `ctx.abre(ruta)`, `ctx.anota(bien, texto)` y las reglas que
   cambian lo que el navegador recibe sin tocar el servidor: `ctx.simula(ruta, { estado, json | cuerpo })`, `ctx.aborta`, `ctx.altera` (un cuerpo
   alterado, para el 400), `ctx.retiene` y `ctx.cuenta`. El modelo completo, con todos los casos de la recuperación de

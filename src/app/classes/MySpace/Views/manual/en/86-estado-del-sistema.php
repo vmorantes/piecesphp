@@ -9,7 +9,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 <p>Go to <strong>“System alerts”</strong>. It shows what the system detects and is worth reviewing, and which alerts are shown.</p>
 <p><img class="ui image" alt="System alerts" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/system-status-alerts.webp')); ?>"></p>
 <p>The table has the columns <strong>Severity</strong>, <strong>Message</strong>, <strong>Status</strong>, <strong>How to fix it</strong> and <strong>Actions</strong>. An alert can
-include in its row a button that takes you to where it is fixed, such as <strong>“Mail”</strong>. If there are no active alerts, the screen
+include in its row a button that takes you to where it is fixed, such as <strong>“Mail server”</strong>. If there are no active alerts, the screen
 says so with <strong>“There are no active alerts”</strong>, without the table.</p>
 <?php endif; ?>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['system-status-health'])): ?>

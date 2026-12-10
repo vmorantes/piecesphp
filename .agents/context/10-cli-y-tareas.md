@@ -138,7 +138,7 @@ Métodos de programación: `onMinute(int)`, `hourly()`, `dailyAt(string)`,
 - **El libro**: `PiecesPHP\Terminal\TaskRunMapper`, en el núcleo junto a `CronJobTask` (el núcleo no depende de un
   módulo), tabla `pcsphp_task_runs`, tope `MAX_ROWS` 20.000 recortado en cada inserción. Solo anota `executed` y
   `failed`. Quién dispara: `CronJobTask::setTriggeredBy()` (`http` desde `APIController::cronJobs`, `cli` desde
-  `RunCronjobsTask`). Sin la tabla, la tarea corre y salta el aviso `task-runs-missing`.
+  `RunCronjobsTask`). Sin la tabla, la tarea corre y salta el aviso `task-runs-missing`. (La misma forma, tabla + `UPDATE_FILE` + aviso a root, la siguen el registro de correos y las claves del MCP, `mcp-api-keys-sin-tabla`.)
 - **Trampa abierta**: «Procesar la cola» no tiene franja y corre cada minuto aunque no haya nada: ~1.440 filas al día, y
   con el tope global expulsa la historia de las diarias en ~14 días (`#1401` H1).
 - **Una prueba que anota en el libro borra lo suyo**: `core/cron-jobs` declara `EFFECT_DATABASE` desde `e26b33bf`, porque

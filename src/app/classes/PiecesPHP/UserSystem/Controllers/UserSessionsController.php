@@ -31,6 +31,7 @@ use PiecesPHP\Core\Utilities\Helpers\StatusLabel;
 use PiecesPHP\Core\Validation\Validator;
 use PiecesPHP\Logs\LogTab;
 use PiecesPHP\Logs\LogTabRegistry;
+use PiecesPHP\Mcp\McpApiKeys;
 use PiecesPHP\UserSystem\AccountChangeNotice;
 use PiecesPHP\UserSystem\Authentication\Impersonation;
 use PiecesPHP\UserSystem\Authentication\SessionCookie;
@@ -156,7 +157,12 @@ class UserSessionsController extends AdminPanelController
         if (self::isImpersonating($actor)) {
             return self::impersonatingResponse($response);
         }
-        $closed = UserSessions::closeAllOfUser((int) $actor->id, (int) $actor->id, UserSessions::REASON_CLOSED_BY_USER, UserSessions::currentHash());
+        try {
+            $closed = UserSessions::closeAllOfUser((int) $actor->id, (int) $actor->id, UserSessions::REASON_CLOSED_BY_USER, UserSessions::currentHash());
+        } finally {
+            //Las claves de API del MCP caen después de cerrar las sesiones, y aunque cerrarlas falle (ADR 0097). No lanza.
+            McpApiKeys::onOwnerSessionsClosed((int) $actor->id, UserSessions::REASON_CLOSED_BY_USER);
+        }
         self::logAction(LogsMapper::MSG_OTHER_SESSIONS_CLOSED, [
             '%username%' => (string) $actor->username,
             '%count%' => (string) $closed,

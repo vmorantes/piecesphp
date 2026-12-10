@@ -15,7 +15,7 @@ use PiecesPHP\MailCatalog\Definitions\MailSettingsTestMail;
 use PiecesPHP\Settings\Controllers\SettingsController;
 
 /**
- * Las dos pruebas de Configuración › Sistema › Correo: probar la conexión y enviar un correo de prueba.
+ * Las dos pruebas de Configuración › Sistema › Servidor de correo: probar la conexión y enviar un correo de prueba.
  *
  * **El destino se lee de un `Mailer` recién creado, nunca de `MailConfig`**: con el correo retenido, el constructor del
  * `Mailer` se desvía al servidor de pruebas, y decir el host configurado midiendo el del sumidero es el defecto que

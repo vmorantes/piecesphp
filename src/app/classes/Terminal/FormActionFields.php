@@ -38,6 +38,9 @@ class FormActionFields
      */
     const EXCLUDED_PREFIXES = ['src/app/core/system-controllers/local-tests/', 'src/app/classes/MySpace/Views/manual/'];
 
+    /** Un archivo es vista del censo si lleva un formulario: el mismo criterio para quien filtre antes (bin/recorridos --toca). */
+    const VIEW_PATTERN = '/<form\b/i';
+
     /**
      * Las secciones del archivo de excepciones.
      *
@@ -74,7 +77,7 @@ class FormActionFields
                 }
             }
             $code = $overrides[$relative] ?? (is_file($root . '/' . $relative) ? (string) file_get_contents($root . '/' . $relative) : '');
-            if (preg_match('/<form\b/i', $code) === 1) {
+            if (preg_match(self::VIEW_PATTERN, $code) === 1) {
                 $views[$relative] = $code;
             }
         }

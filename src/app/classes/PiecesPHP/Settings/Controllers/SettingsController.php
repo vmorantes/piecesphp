@@ -1717,7 +1717,7 @@ class SettingsController extends AdminPanelController
 
         $requestMethod = mb_strtoupper($req->getMethod());
 
-        set_title(__(self::LANG_GROUP, 'Correo'));
+        set_title(__(self::LANG_GROUP, 'Servidor de correo'));
 
         if ($requestMethod == 'GET') {
 
@@ -1738,7 +1738,7 @@ class SettingsController extends AdminPanelController
                 'element' => $element,
                 'mailProtocols' => self::mailProtocolOptions(),
                 'mailProtocolSaved' => is_string($element->protocol()) ? $element->protocol() : '',
-            ] + $this->sectionHeader(__(self::LANG_GROUP, 'Correo'), __(self::LANG_GROUP, 'Desde dónde y cómo sale el correo de la plataforma.'));
+            ] + $this->sectionHeader(__(self::LANG_GROUP, 'Servidor de correo'), __(self::LANG_GROUP, 'Desde dónde y cómo sale el correo de la plataforma.'));
 
             $baseViewDir = 'panel/pages/app_configurations';
             $this->render('panel/layout/header');
@@ -1894,7 +1894,7 @@ class SettingsController extends AdminPanelController
 
             //──── Estructura de respuesta ───────────────────────────────────────────────────────────
 
-            $resultOperation = new ResultOperations([], __(self::LANG_GROUP, 'Correo'));
+            $resultOperation = new ResultOperations([], __(self::LANG_GROUP, 'Servidor de correo'));
             $resultOperation->setSingleOperation(true); //Se define que es de una única operación
 
             //Valores iniciales de la respuesta
@@ -3120,8 +3120,9 @@ class SettingsController extends AdminPanelController
                 $status('maintenance', __($statusLangGroup, 'Estado y cachés'), 'wrench'),
                 $status('health', __($statusLangGroup, 'Salud de la instalación'), 'heartbeat'),
                 $status('site-maintenance', __($statusLangGroup, 'Sitio en mantenimiento'), 'power off'),
-                $own('integrations-mail', __($langGroup, 'Correo'), 'envelope outline'),
-                $permission('mail-catalog-list', (string) \PiecesPHP\MailCatalog\Controllers\MailCatalogController::routeName('list'), __(\PiecesPHP\MailCatalog\MailCatalogLang::LANG_GROUP, 'Correos del sitio'), 'mail bulk'),
+                $own('integrations-mail', __($langGroup, 'Servidor de correo'), 'envelope outline'),
+                $permission('mail-catalog-list', (string) \PiecesPHP\MailCatalog\Controllers\MailCatalogController::routeName('list'), __(\PiecesPHP\MailCatalog\MailCatalogLang::LANG_GROUP, 'Catálogo de correos'), 'mail bulk'),
+                $permission('api-keys-admin-list', (string) \PiecesPHP\Mcp\Controllers\McpApiKeysAdminController::routeName('list'), __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Claves de API'), 'key'),
                 $helpers('forms-mapbox-keys', __($langGroup, 'Llaves de Mapas'), 'map'),
                 $own('system-routes', __($langGroup, 'Rutas y permisos'), 'shield alternate'),
                 $own('system-security', __($langGroup, 'Seguridad'), 'lock'),

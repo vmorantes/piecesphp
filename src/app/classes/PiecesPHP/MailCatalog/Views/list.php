@@ -31,7 +31,7 @@ $allowedSendTest = MailCatalogController::allowedRoute('send-test');
     <?php if ($allowedSendTest && $canSendTest): ?>
     <section class="ui form segment" aria-label="<?= $escape(__($langGroup, 'Enviar prueba')); ?>">
         <div class="ui visible info message">
-            <p><?= $escape(__($langGroup, 'La entrega del correo está retenida: «Enviar prueba» manda el correo con sus datos de muestra al destinatario de abajo, pero por el servidor de pruebas de Configuración › Sistema › Correo, no por la entrega real.')); ?></p>
+            <p><?= $escape(__($langGroup, 'La entrega del correo está retenida: «Enviar prueba» manda el correo con sus datos de muestra al destinatario de abajo, pero por el servidor de pruebas de Configuración › Sistema › Servidor de correo, no por la entrega real.')); ?></p>
         </div>
         <div class="fields">
             <div class="seven wide field">
@@ -51,7 +51,7 @@ $allowedSendTest = MailCatalogController::allowedRoute('send-test');
         <div class="four wide computer sixteen wide tablet column">
             <?php
                 $helpController->_render('panel/built-in/content/section-nav.php', [
-                    'label' => __($langGroup, 'Correos del sitio'),
+                    'label' => __($langGroup, 'Catálogo de correos'),
                     'jumpLabel' => __($langGroup, 'Ir a un correo'),
                     'items' => array_map(fn(array $group): array => [
                         'label' => $group['module'],

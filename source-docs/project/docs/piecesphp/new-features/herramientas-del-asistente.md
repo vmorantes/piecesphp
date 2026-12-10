@@ -7,11 +7,12 @@ porque exige el permiso de una ruta, el mismo que ya decide si ve una pantalla. 
 
 !!! warning "Provisional"
 
-    Hoy existen el registro, el servidor, cuatro herramientas de lectura (dos del panel y dos de Publicaciones), el
+    Hoy existen el registro, el servidor, cinco herramientas de lectura (dos del panel, dos de Publicaciones y una de Documentos), el
     asistente por dentro (abajo, «El asistente»), apagado por omisión, y su ventana en el panel (abajo, «La ventana»).
-    Una herramienta ya puede declarar que **escribe**: el asistente no la ejecuta sin el «sí» de la persona (abajo,
-    «Las que escriben»). Ninguna herramienta del framework escribe todavía: la primera llegará como una puerta a la
-    acción que ya existe (el mismo «Guardar» del panel), no como una función propia.
+    Las herramientas que **escriben** son puertas a la acción que ya existe, y el asistente no ejecuta ninguna sin el
+    «sí» de la persona (abajo, «Las que escriben»). Hay cuatro: crear un borrador, editar y eliminar una publicación, y
+    crear un documento. Los programas de fuera tienen su entrada: consultan y, con las herramientas que su clave
+    lleva, editan y eliminan publicaciones; las claves se crean y se revocan en sus pantallas (abajo, «Los programas de fuera»).
 
 ## Cómo funciona
 
@@ -134,6 +135,32 @@ McpToolRegistry::register(McpTool::forRoute(
 - **Los archivos los da la persona**, en la tarjeta: `McpTool::fileField(nombre, etiqueta, obligatorio, tipos de
   FileValidator, megabytes)` declara cada uno, con los mismos tipos y tamaño que acepta la acción. Llegan a la acción
   como una subida normal.
+- **La acción recibe el cuerpo como un formulario**: lo que devuelve el adaptador llega en `$_POST`, `$_REQUEST` y el
+  cuerpo de la petición, y todo como texto, igual que desde el navegador. Un número llega como texto (`5` → `'5'`),
+  `true` como `'1'`, `false` como `'0'` y `null` como cadena vacía; las listas, elemento a elemento. Un objeto no se
+  puede enviar así: la puerta falla sin ejecutar. Si tu acción compara con `=== true`, haz que tu adaptador mande lo que
+  manda el formulario (por ejemplo, `'yes'`).
+- **Los marcadores de la ruta** (`{id}`) salen del cuerpo y tienen que cumplir la expresión de la ruta: si falta, la
+  respuesta es «Falta el argumento «id».»; si no la cumple, «Argumento no admitido» y no se ejecuta nada.
+
+**Un resumen propio y una comprobación propia.** El resumen genérico de la tarjeta enseña los argumentos uno a uno. Si
+tu herramienta necesita decir otra cosa (de qué registro se trata, qué cambia y qué no), o comprobar algo que el esquema
+no expresa («al menos uno de estos tres»), declara un método público y estático de tu clase:
+
+```php
+return McpTool::forRoute(/* … como arriba … */)
+    ->withSummarizer([self::class, 'editSummary'])   // fn(array $arguments, UserDataPackage $user): array
+    ->withArgumentCheck([self::class, 'editCheck']); // fn(array $arguments, UserDataPackage $user): ?string
+```
+
+- **`withSummarizer`** devuelve las líneas de la tarjeta, en texto plano, y **sustituyen** al resumen genérico. El
+  asistente las pinta como texto, recorta las largas con «Ver todo» y avisa si llevan un enlace.
+  **Enseña entero lo que va a cambiar**: lo que no salga en la tarjeta, la persona lo confirma sin verlo. Por eso el
+  resumen de `publications_edit` lleva el contenido nuevo completo, no solo su principio.
+- **`withArgumentCheck`** devuelve `null` si los argumentos valen o el motivo, ya traducido con `__()`. Con un motivo no
+  hay tarjeta ni testigo: el motivo vuelve al modelo para que corrija.
+- **Los dos solo leen**: se llaman al pedir la confirmación, antes del «sí». Nada los obliga a solo leer: es tu
+  responsabilidad no escribir desde ellos. Si el resumen propio lanza, la tarjeta usa el genérico.
 
 Al pedirla el modelo:
 
@@ -163,8 +190,97 @@ de publicación por la misma acción del botón «Guardar» (`publications-admin
 - Las imágenes principal y miniatura son obligatorias y la de SEO, opcional: JPG, PNG o WebP de hasta 5 MB, elegidas
   por la persona en la tarjeta.
 
+**Editar y eliminar una publicación** (`publications_edit` y `publications_delete`, en el mismo archivo), por las acciones
+de editar y eliminar del panel (`publications-admin-actions-edit` y `publications-admin-actions-delete`). Las dos son
+destructivas: su «Sí» pide la segunda pulsación.
+
+- **Editar cambia solo el título, el contenido o la descripción para buscadores**, en un idioma (sin él, el base), y hay
+  que proponer al menos uno de los tres. El adaptador manda a la acción lo que la publicación ya tiene en todo lo demás
+  (autor, categoría, fechas, destacada, anexos; las imágenes las conserva la acción), como lo haría el formulario.
+- **El estado no cambia nunca por esta vía**: una en borrador sigue en borrador, una publicada sigue publicada y una
+  programada sigue programada; el autor tampoco cambia. La tarjeta lo dice con el mismo nombre que el listado del panel,
+  que llama «Programado» tanto a la que aún no empieza como a la que ya terminó.
+- **El contenido nuevo sustituye entero al actual**, y la tarjeta lo enseña entero.
+- **Eliminar es el mismo borrado del panel**: la publicación pasa a inactiva y sus archivos dejan de servirse al
+  público.
+- Solo valen para las publicaciones que el usuario puede editar o eliminar en el panel. Si no puede, o no existe, la
+  tarjeta dice que confirmar no cambiará nada y no enseña su título.
+
+**Crear un documento** (`documents_create`, en `src/app/classes/Documents/DocumentsMcp.php`, que `DocumentsRoutes` llama
+con `DocumentsMcp::register()`), por la acción del alta (`documents-admin-actions-add`). La persona dice el nombre, el
+tipo y, si quiere, una descripción; en la tarjeta da el archivo, obligatorio, y una imagen opcional, con los tipos que
+acepta la acción del alta. El tipo es su id, y el asistente lo saca de `documents_types`, que
+devuelve los tipos que el usuario ve en el listado de tipos del panel, con el mismo criterio
+(`DocumentTypesController::listWhereString()`). Se
+crea en el idioma por omisión del sitio, porque es lo que hace la acción del alta.
+
 Un clon quita o sustituye una herramienta como las tarjetas: `McpToolRegistry::remove('notifications_mine')` o
 `McpToolRegistry::replace(new McpTool('notifications_mine', …))`, desde su configuración.
+
+## Los programas de fuera
+
+Los programas de tus clientes (por ejemplo, una herramienta de análisis de datos) hablan MCP con la plataforma por otra
+entrada, `POST mcp/` (ruta `mcp-external-server`), con una **clave de API** en `Authorization: Bearer`. Está en la API
+documentada, «MCP para programas», con todas sus respuestas.
+
+- **La clave tiene un dueño y nunca puede más que él.** Una herramienta se lista y se ejecuta solo si cumple todo: está
+  declarada para programas (`McpTool::AUDIENCE_EXTERNAL`), está en la lista de herramientas de la clave, la política de
+  claves la permite al tipo del dueño y el dueño tiene el permiso de su ruta. Un encargado de organización usa los
+  permisos de su tipo, sin los que suma por ser encargado. Las demás responden como desconocidas.
+- **Escribir es un permiso expreso de la clave** (P469). Una herramienta que escribe, en la lista de la clave, se ejecuta
+  sin tarjeta de confirmación, por la misma acción del panel (`McpRouteDispatcher`, capa `external`): vuelve a mirar el
+  permiso del dueño y el modo mantenimiento, y anota en el registro de eventos la herramienta, la ruta, el resultado y
+  el número de la clave. Editar y eliminar son herramientas distintas, así que se conceden por separado. De fábrica
+  escriben así `publications_edit` y `publications_delete`. **Una puerta que pide archivos no puede ofrecerse a
+  programas**: la entrada es solo JSON, y `McpTool::forRoute()` lanza si se declara con `fileFields` y
+  `AUDIENCE_EXTERNAL`; por eso `publications_create_draft` y `documents_create` son solo del asistente.
+- **La clave se crea con su dueño y su caducidad.** `McpApiKeys::issue($owner, $label, $tools, $expiresAt)`: la fecha es
+  obligatoria y futura, sin tope (la elige quien la crea). Quien la crea es el dueño, con su sesión abierta y sin
+  suplantar; sin sesión, solo desde la terminal. Si la sesión se cierra mientras se crea, la clave no queda y la
+  llamada lanza (dentro de una transacción abierta también lanza, sin escribir).
+- **La política de claves** (`McpApiKeysPolicy`, opción `mcp_api_keys_policy`): un JSON
+  `{"creators": [tipos], "grantable": {"<tipo>": ["herramienta", …]}}`. Sin guardar, crean root y el administrador
+  general, con lo que sus permisos les den. Guardada (cualquier valor, también `{}`), vale solo lo que dice: sin
+  `creators` nadie crea, un tipo sin lista o con la lista vacía no concede nada, y lo que no vale no concede nada
+  (queda en el registro de errores). Guardar solo `{"creators": [0]}` deja sin herramientas a todas las claves. Se mira al crear y en cada llamada:
+  endurecerla apaga lo ya emitido sin revocarlo.
+- **La clave se guarda como resumen** y solo se ve al crearla. Deja de valer al revocarla, al caducar, si el dueño deja
+  de poder usar el panel (inactivo, pendiente o rechazado, o su organización no lo permite), si cambia su contraseña o
+  si se cierran sus otras sesiones o todas (desde Mi espacio o por un administrador), o todas las de la instalación;
+  la revocación corre aunque el módulo esté apagado. No la apaga el bloqueo por intentos de contraseña si el usuario
+  estaba activo (igual que no le cierra sus sesiones): para cortarla, revócala o cierra todas sus sesiones.
+- **Se rechaza** sin llegar a las herramientas: otro método que no sea POST (`OPTIONS` lo responde la configuración
+  de CORS de la instalación), parámetros en la dirección, la sesión del
+  panel presente, la cabecera `Origin` (es para programas, no para navegadores) y una versión del protocolo no
+  admitida. Una clave que no vale da siempre el mismo 401. Tras 20 claves malas en una hora desde una dirección, las
+  claves malas siguientes desde ella dan 429; una buena se sigue sirviendo. Si la instalación está detrás de un
+  proxy, declara sus direcciones en «Proxies de confianza» (Configuración › Sistema › Seguridad): si no, todas las
+  peticiones parecen venir de la misma dirección.
+- **Un tope por clave**: 60 peticiones por minuto y 5.000 por día (cuentan todas las que se sirven, también
+  `initialize`, `ping` y las notificaciones). Pasado un tope, 429 `QUOTA_EXCEEDED` con `Retry-After` hasta el siguiente
+  minuto o hasta la medianoche (hora del servidor), sin ejecutar nada; las rechazadas no cuentan. El tope es por clave,
+  no por dueño.
+- **No depende del sitio público**: funciona aunque la instalación sea solo panel. En modo mantenimiento responde como
+  a un visitante.
+- **Ofrecer una herramienta a los programas**: añade `McpTool::AUDIENCE_EXTERNAL` a sus públicos. De fábrica lo tienen
+  `publications_search` y `publications_get`. Tu función recibe al dueño de la clave como usuario y
+  `getLoggedFrameworkUser()` devuelve a ese dueño mientras corre; no dependas del rol actual (`Roles::getCurrentRole()`)
+  ni de los menús, que no se fijan en esta entrada.
+- **Las pantallas de las claves.** En **Configuración › Claves de API** (ruta `api-keys-admin-list`), quien administra
+  ve las claves que alcanza (root, todas; el resto, las suyas y las de rango inferior, con el criterio de las sesiones,
+  `UserHierarchy`), su actividad, y las revoca; y edita la política (`mcp_api_keys_policy`): qué tipos crean claves y
+  qué herramientas concede cada uno. Quien no es root ve en solo lectura las filas de su tipo y de los superiores, y
+  solo root la devuelve a la de fábrica (sin nada guardado). En **Mi espacio › Seguridad**, cada persona crea las suyas,
+  con las herramientas que su tipo puede conceder y una caducidad, tras volver a identificarse (contraseña o segundo
+  factor, con freno de intentos); el secreto se enseña una vez, con `Cache-Control: no-store`. Desde código sigue
+  valiendo `PiecesPHP\Mcp\McpApiKeys::issue()`, que sin sesión solo corre en la terminal.
+- **Un tipo de usuario propio** entra en la política como los demás: si la política está guardada y no lo nombra, no
+  crea claves ni concede herramientas hasta que se le dé su fila.
+
+!!! note "Primera etapa de las credenciales de cliente"
+
+    Las claves de API son la primera etapa de las credenciales de cliente de la plataforma: hoy su alcance son las
+    herramientas del MCP. Las claves sin dueño, de proyecto, están por decidir.
 
 ## Que no se pudra
 
@@ -227,6 +343,18 @@ móvil, un elemento del menú de usuario) y el diseño del panel (el contenedor 
 | :-- | :-- | :-- | :-- |
 | `panel_find` | `admin` (el inicio del panel) | `query` (1-100 caracteres: palabras clave), `limit` (1-50, por omisión 20) | `{total, results: [{title, category, url}]}`: lo que ofrece el buscador de la barra (Ctrl K) a ese usuario, con los capítulos y secciones del manual que ve (categoría «Manual», `url` con `#sección`). Busca por palabras (fuera las de menos de 3 letras y unas comunes, `PanelSearchSource::STOP_WORDS`) en el título, la categoría y las palabras clave de la entrada, y devuelve las que casan con más palabras; sin palabras útiles, la consulta entera como subcadena |
 | `notifications_mine` | `notifications-list` | `filter` (`all`, `unread`, `read` o, con noticias internas, `news`; por omisión `unread`), `limit` (1-50, por omisión 10) | Lo de `Notifications::page()`: `items`, `counts` y `hasMore` |
+
+Y las de los módulos que las traen, cada una en su `[Módulo]Mcp.php`:
+
+| Herramienta | Efecto | Permiso (y acción) | Qué hace |
+| :-- | :-- | :-- | :-- |
+| `publications_search` | lectura | `publications-admin-list` | Busca publicaciones con el criterio del listado del panel |
+| `publications_get` | lectura | `publications-admin-list` | Lee una publicación que el listado le enseñaría |
+| `publications_create_draft` | escritura | `publications-admin-actions-add` | Crea un borrador, con sus imágenes |
+| `publications_edit` | destructiva | `publications-admin-actions-edit` | Cambia el título, el contenido o la descripción para buscadores; nunca el estado ni el autor |
+| `publications_delete` | destructiva | `publications-admin-actions-delete` | Elimina una publicación (pasa a inactiva) |
+| `documents_types` | lectura | `document-types-admin-list` | Los tipos de documento del listado del panel, con su id y su nombre (`limit` 1-100, por omisión 50) |
+| `documents_create` | escritura | `documents-admin-actions-add` | Crea un documento con su archivo; el tipo, con el id que da `documents_types` |
 
 **Palabras clave de una pantalla.** La gente busca por la palabra que usa, no por el título («logo», y la pantalla se llama
 «Imágenes de marca»). Un item de Configuración (`SettingsController::panelGroups()`) puede llevar `'keywords'`, una cadena

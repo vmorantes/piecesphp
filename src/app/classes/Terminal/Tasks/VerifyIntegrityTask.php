@@ -26,7 +26,9 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserTypes;
 use Terminal\Distribution;
 use Terminal\FormActionFields;
+use Terminal\JsRequestFields;
 use Terminal\Shell;
+use Terminal\WalkthroughActions;
 
 /**
  * VerifyIntegrityTask.
@@ -80,6 +82,13 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
      * Cuántas comprobaciones no se hicieron por no poder lanzar procesos en esta corrida.
      */
     private static int $withoutShell = 0;
+
+    /**
+     * El censo de formularios de la comprobación 70, para que la 79 no vuelva a leer las vistas.
+     *
+     * @var array{forms: list<array<string,mixed>>, views: int}|null
+     */
+    private static ?array $formCensus = null;
 
     /**
      * Ruta absoluta de la instantánea.
@@ -276,6 +285,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         74 => [self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH],
         77 => [self::WRITABLE_INCLUDES_RELATIVE_PATH],
         78 => [self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH],
+        79 => [WalkthroughActions::BASELINE_RELATIVE_PATH, WalkthroughActions::PIECES_RELATIVE_DIR, '.git'],
     ];
 
     /** Los include con ruta dinámica, revisados a mano con su motivo (comprobación 77, ADR 0094). */
@@ -327,6 +337,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             "\t  update-snapshot (yes|no) regenera la instantánea de firmas en vez de comparar. Por defecto: no",
             "\t  list-narrative (yes|no) lista los bloques narrativos con su archivo, línea y prosa. Por defecto: no",
             "\t  list-form-fields (yes|no) lista cada formulario de las vistas con su acción, lo que envía y lo que lee (comprobación 70). Por defecto: no",
+            "\t  list-walkthrough-actions (yes|no) lista cada acción de las pantallas con su origen y su recorrido (comprobación 79). Por defecto: no",
+            "\t  update-walkthrough-actions (yes|no) regenera la línea base de las acciones sin recorrido (comprobación 79). Por defecto: no",
         ]);
         $this->route = "{$startRoute}/verify-integrity[/]";
         $this->controller = self::class . '::main';
@@ -360,6 +372,12 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             $census = FormActionFields::census(dirname(rtrim(str_replace('\\', '/', basepath('')), '/')), [], static fn (string $route): bool => self::offModuleOfRoute($route) !== null);
             echoTerminal((string) json_encode($census, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE));
             exit(0);
+        }
+
+        foreach (['list-walkthrough-actions' => 'list', 'update-walkthrough-actions' => 'update'] as $argument => $mode) {
+            if (TerminalData::instance()->getArgument($argument, 'no') === 'yes') {
+                exit(self::walkthroughActionsTool($mode) ? 0 : 1);
+            }
         }
 
         $files = self::collectFiles();
@@ -640,6 +658,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             $atlasMarkFailures = ['las marcas del mapa del código fallaron al calcular: ' . get_class($e) . ': ' . $e->getMessage()];
         }
 
+        //──── 79. Cada acción que hace una persona en una pantalla tiene su recorrido real (ADR 0098) ─
+        $walkthroughFailures = Distribution::applies('79', self::DISTRIBUTION_REQUIREMENTS[79]) ? self::withShell('79', fn(): array => self::checkWalkthroughActions()) : [];
+
         //──── 56. La matriz de permisos y lo declarado dicen lo mismo ───────────────────
         $matrixFailures = Distribution::applies('56', ['files/dev/permissions-matrix.json', 'files/dev/permissions-declared.json', self::PERMISSIONS_MATRIX_EXCEPTIONS_RELATIVE_PATH])
             ? self::checkPermissionsMatrixAgainstDeclared() : [];
@@ -684,7 +705,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
          + count($editorFailures) + count($apiDocFailures) + count($mcpToolFailures) + count($userTypeListFailures) + count($userTypesFileFailures)
          + count($structuredDataFailures) + count($formFieldFailures) + count($scssCensusFailures) + count($showcaseFailures)
          + count($deprecationGateFailures) + count($atlasFailures) + count($testingSwitchFailures)
-         + count($legacyTranslationFailures) + count($writableIncludeFailures) + count($atlasMarkFailures);
+         + count($legacyTranslationFailures) + count($writableIncludeFailures) + count($atlasMarkFailures) + count($walkthroughFailures);
 
         foreach ($cloneFailures as $line) {
             echoTerminal("\e[31mLÍNEA BASE DEL CLON:\e[39m {$line}");
@@ -757,6 +778,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         foreach ($atlasMarkFailures as $line) {
             echoTerminal("\e[31mMARCA DEL MAPA:\e[39m {$line}");
+        }
+        foreach ($walkthroughFailures as $line) {
+            echoTerminal("\e[31mACCIÓN SIN RECORRIDO:\e[39m {$line}");
         }
         foreach ($looseColorFailures as $line) {
             echoTerminal("\e[31mCOLOR SUELTO:\e[39m {$line}");
@@ -925,7 +949,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
 
         if ($failures === 0) {
-            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
+            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
             if (self::$withoutShell > 0) {
                 echoTerminal("\e[33mSIN PROCESOS:\e[39m " . self::$withoutShell . ' comprobación(es) NO se hicieron, cada una con su línea «' . Shell::NOT_APPLICABLE . '» arriba: el OK solo vale para las demás.');
             }
@@ -1543,6 +1567,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
 
         //──── Conflicto de interés ─────────────────────────────────────────────────────
         'SystemApprovals\\Controllers\\SystemApprovalsController::_allowedRoute' => 'forms-approval y actions-approval: IMPIDE APROBARSE A UNO MISMO comparando el id del usuario con el del registro.',
+
+        //──── Política de la base y suplantación ───────────────────────────────────────
+        'PiecesPHP\\Mcp\\Controllers\\McpApiKeysMineController::_allowedRoute' => 'actions-add: solo si la política de claves deja crear al tipo (McpApiKeysPolicy::canCreate) y sin suplantar; actions-revoke: sin suplantar.',
 
         //──── Registro protegido ───────────────────────────────────────────────────────
         'News\\Controllers\\NewsCategoryController::_allowedRoute' => 'actions-delete: impide borrar la categoría UNCATEGORIZED_ID, a la que caen las noticias sin categoría.',
@@ -8215,6 +8242,153 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
     }
 
     /**
+     * 79. Cada acción que hace una persona en una pantalla tiene su recorrido real (ADR 0098, Decisión 2): las rutas que piden
+     * los formularios de las vistas (motor de la 70) y el JS de src/app (JsRequestFields) y que escriben, contra las `acciones`
+     * de las piezas de bin/tools/recorridos. Una sin recorrido fuera de su línea base, o una pieza que nombra una ruta que no
+     * existe, falla; lo que sale de la línea base avisa.
+     *
+     * @return string[]
+     */
+    protected static function checkWalkthroughActions(): array
+    {
+        $state = self::walkthroughActionsState();
+        if ($state['fatal'] !== null) {
+            return [$state['fatal']];
+        }
+        $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+        $baselineError = null;
+        $baseline = WalkthroughActions::loadBaseline($root, $baselineError);
+        $result = WalkthroughActions::compare($state['actions'], $state['pieces'], $baseline, $state['registered'], $state['off']);
+        $failures = [...$state['failures'], ...$result['failures']];
+        if ($baselineError !== null) {
+            $failures[] = $baselineError;
+        }
+        foreach ($result['notices'] as $notice) {
+            echoTerminal("\e[33mAVISO:\e[39m 79 {$notice}");
+        }
+        echoTerminal('INFO: 79 ' . self::walkthroughActionsLine($state, $result, $baseline));
+        return $failures;
+    }
+
+    /**
+     * Los modos de la 79: `list` lista cada acción con su origen y su recorrido; `update` regenera la línea base. True si pudo.
+     *
+     * @param string $mode list o update.
+     * @return bool
+     */
+    protected static function walkthroughActionsTool(string $mode): bool
+    {
+        $state = self::walkthroughActionsState();
+        if ($state['fatal'] !== null || $state['failures'] !== []) {
+            foreach ($state['fatal'] !== null ? [$state['fatal']] : $state['failures'] as $line) {
+                echoTerminal("\e[31mACCIÓN SIN RECORRIDO:\e[39m {$line}");
+            }
+            return false;
+        }
+        $result = WalkthroughActions::compare($state['actions'], $state['pieces'], null, $state['registered'], $state['off']);
+        if ($result['failures'] !== []) {
+            foreach ($result['failures'] as $line) {
+                echoTerminal("\e[31mACCIÓN SIN RECORRIDO:\e[39m {$line}");
+            }
+            return false;
+        }
+        if ($mode === 'list') {
+            foreach ($state['actions'] as $route => $action) {
+                $pieces = $result['covered'][$route] ?? [];
+                echoTerminal("{$route} · {$action['why']} · " . ($pieces === [] ? 'SIN RECORRIDO' : 'recorrido en ' . implode(', ', $pieces)) . ' · ' . implode('; ', $action['origins']));
+            }
+            foreach ($result['outside'] as $route) {
+                echoTerminal("{$route} · declarada en " . implode(', ', $result['covered'][$route]) . ' · los motores no la ven como acción');
+            }
+            echoTerminal(self::walkthroughActionsLine($state, $result, null));
+            return true;
+        }
+        $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+        $json = json_encode(WalkthroughActions::baselineDocument($result['missing']), \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
+        if (!is_string($json) || @file_put_contents($root . '/' . WalkthroughActions::BASELINE_RELATIVE_PATH, $json . "\n") === false) {
+            echoTerminal("\e[31mACCIÓN SIN RECORRIDO:\e[39m no se pudo escribir " . WalkthroughActions::BASELINE_RELATIVE_PATH);
+            return false;
+        }
+        echoTerminal('línea base escrita: ' . WalkthroughActions::BASELINE_RELATIVE_PATH . ' con ' . count($result['missing']) . ' acción(es) sin recorrido de ' . count($state['actions']) . '.');
+        return true;
+    }
+
+    /**
+     * Lo que mide la 79: las piezas, las acciones y la cobertura de los motores; `fatal` si no pudo mirar.
+     *
+     * @return array{fatal: string|null, failures: string[], pieces: array<string,string[]>, actions: array<string,array{methods: string[], why: string, origins: string[]}>, registered: string[], off: string[], stats: array<string,int>, unseen: array{files: int, requests: int}, views: int, scripts: int, seconds: float}
+     */
+    protected static function walkthroughActionsState(): array
+    {
+        $started = microtime(true);
+        $state = ['fatal' => null, 'failures' => [], 'pieces' => [], 'actions' => [], 'registered' => [], 'off' => [], 'stats' => [], 'unseen' => ['files' => 0, 'requests' => 0], 'views' => 0, 'scripts' => 0, 'seconds' => 0.0];
+        foreach (['el lector de acciones' => WalkthroughActions::canary(), 'el motor de la 70' => FormActionFields::canary(), 'JsRequestFields' => JsRequestFields::canaryJs()] as $who => $canary) {
+            if ($canary !== null) {
+                $state['fatal'] = "canario muerto ({$who}): {$canary}; la comprobación no miró nada";
+                return $state;
+            }
+        }
+        $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+        $declaredForms = FormActionFields::loadDeclared($root);
+        $declaredJs = JsRequestFields::loadDeclaredJs($root);
+        if ($declaredForms === null || $declaredJs === null) {
+            $state['fatal'] = 'no se pudo leer ' . FormActionFields::DECLARED_RELATIVE_PATH . ' o ' . JsRequestFields::DECLARED_RELATIVE_PATH . ': la comprobación no miró nada';
+            return $state;
+        }
+        $routes = is_array(get_routes()) ? get_routes() : [];
+        $forms = self::$formCensus ?? FormActionFields::census($root, [], static fn (string $route): bool => self::offModuleOfRoute($route) !== null);
+        $scripts = JsRequestFields::censusJs($root);
+        if ($forms['forms'] === [] || $scripts['requests'] === []) {
+            $state['fatal'] = 'ningún formulario o ninguna petición de JS en src/app: el universo está vacío y la comprobación no miró nada';
+            return $state;
+        }
+        $targets = WalkthroughActions::screenTargets($forms['forms'], $declaredForms, $scripts['requests'], $declaredJs);
+        $actions = WalkthroughActions::actions($targets['targets'], $routes);
+        $pieces = WalkthroughActions::pieces($root);
+        $registered = array_map('strval', array_keys($routes));
+        $off = [];
+        foreach ($pieces['pieces'] as $names) {
+            foreach ($names as $name) {
+                if (!array_key_exists($name, $routes) && self::offModuleOfRoute($name) !== null) {
+                    $off[] = $name;
+                }
+            }
+        }
+        $state['failures'] = $pieces['failures'];
+        $state['pieces'] = $pieces['pieces'];
+        $state['actions'] = $actions['actions'];
+        $state['registered'] = $registered;
+        $state['off'] = $off;
+        $state['stats'] = $targets['stats'] + $actions['stats'];
+        $state['unseen'] = WalkthroughActions::unseenRequests($root);
+        $state['views'] = $forms['views'];
+        $state['scripts'] = $scripts['files'];
+        $state['seconds'] = microtime(true) - $started;
+        return $state;
+    }
+
+    /**
+     * La línea de «ejecutada» de la 79, con su cobertura (LEY 15).
+     *
+     * @param array{fatal: string|null, failures: string[], pieces: array<string,string[]>, actions: array<string,array{methods: string[], why: string, origins: string[]}>, registered: string[], off: string[], stats: array<string,int>, unseen: array{files: int, requests: int}, views: int, scripts: int, seconds: float} $state
+     * @param array{failures: string[], notices: string[], missing: string[], covered: array<string,string[]>, outside: string[]} $result
+     * @param array{count: int, missing: string[]}|null $baseline
+     * @return string
+     */
+    protected static function walkthroughActionsLine(array $state, array $result, ?array $baseline): string
+    {
+        $stats = $state['stats'];
+        $declared = array_sum(array_map('count', $state['pieces']));
+        return 'acciones sin recorrido ejecutada: ' . count($result['missing']) . ' de ' . count($state['actions']) . ' acción(es)' . ($baseline !== null ? " (línea base {$baseline['count']})" : '')
+            . "; formularios: {$stats['formsResolved']} con ruta de {$stats['forms']} en {$state['views']} vista(s), {$stats['formsUnresolved']} sin resolver, {$stats['formsOff']} de módulos apagados"
+            . "; JS de src/app: {$stats['requests']} petición(es) en {$state['scripts']} archivo(s), {$stats['requestsResolved']} resuelta(s), {$stats['requestsUnresolved']} sin resolver"
+            . "; {$stats['targets']} ruta(s) pedida(s), {$stats['unregistered']} sin registrar; GET: {$stats['getWrites']} de {$stats['get']} con escrituras según el mapa, {$stats['getUnseen']} sin escritura vista pero con escrituras posibles sin ver"
+            . "; SIN MIRAR: {$state['unseen']['requests']} petición(es) en {$state['unseen']['files']} archivo(s) de " . WalkthroughActions::UNSEEN_JS_DIR
+            . '; piezas: ' . count($state['pieces']) . " con {$declared} acción(es) declarada(s), " . count($result['outside']) . ' que los motores no ven como acción (' . implode(', ', $result['outside']) . ')'
+            . '; en ' . number_format($state['seconds'], 1, ',', '') . ' s.';
+    }
+
+    /**
      * 70. Cada `name` que envía un formulario de las vistas lo lee la acción que lo recibe, y lo que la acción lee lo envía
      * el formulario (H423). Lo legítimo, y cada formulario fuera del cruce, se declara en files/dev/form-action-fields.json.
      *
@@ -8232,6 +8406,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             return ['no se pudo leer ' . FormActionFields::DECLARED_RELATIVE_PATH . ' (o le falta una de sus secciones: ' . implode(', ', FormActionFields::SECTIONS) . '): la comprobación no miró nada'];
         }
         $census = FormActionFields::census($root, [], static fn (string $route): bool => self::offModuleOfRoute($route) !== null);
+        self::$formCensus = $census;
         $routes = is_array(get_routes()) ? get_routes() : [];
         $result = FormActionFields::compare($census['forms'], $declared, $routes);
         if ($census['forms'] === []) {

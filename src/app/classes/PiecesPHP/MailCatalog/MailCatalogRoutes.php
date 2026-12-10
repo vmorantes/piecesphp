@@ -14,7 +14,7 @@ use PiecesPHP\Core\Statics\ServerStatics;
 use PiecesPHP\MailCatalog\Controllers\MailCatalogController;
 
 /**
- * MailCatalogRoutes - El banco de pruebas de correo (H189): «Correos del sitio», con todos los correos que el sitio envía
+ * MailCatalogRoutes - El banco de pruebas de correo (H189): «Catálogo de correos», con todos los correos que el sitio envía
  * y su vista previa.
  *
  * @package     PiecesPHP\MailCatalog

@@ -41,6 +41,10 @@
 #Activar redirección para el funcionamiento de las rutas
 RewriteEngine on
 
+# La cabecera Authorization llega a PHP también bajo FastCGI/PHP-FPM: sin esto, la entrada MCP externa no ve su clave
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
 # Redirect HTTP to HTTPS
 RewriteCond %{HTTP_HOST} !=localhost
 RewriteCond %{HTTPS} off

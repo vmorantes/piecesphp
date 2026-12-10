@@ -1,20 +1,20 @@
 ---
-titulo: Site emails
+titulo: Mail catalog
 rutas: [mail-catalog-list, mail-catalog-send-test]
 ---
 
-# Site emails
+# Mail catalog
 
 Here you see, one below the other, all the emails the site can send, each with sample data: how it arrives,
 when it is sent, to whom and with what subject. Opening this screen does not send anything.
 
-## Site emails
+## Mail catalog
 <!-- ve: mail-catalog-list -->
 
-To get there, use the gear button in the top bar, **“System settings” › “System” › “Site
-emails”**.
+To get there, use the gear button in the top bar, **“System settings” › “System” › “Mail
+catalog”**.
 
-![Site emails](img/mail-catalog-list.webp)
+![Mail catalog](img/mail-catalog-list.webp)
 
 Each email has its own card, with:
 
@@ -34,6 +34,6 @@ declares them, they appear here next to the system's.
 The **“Send test”** button on each card sends that email, with its sample data, to the address in the
 **“Recipient of the test email”** field (by default, yours). It only appears when the email is held: with
 **“Mail delivery”** set to **“Held: it never leaves this machine”**, or to **“Based on the environment”** in a
-development installation (in **“System settings” › “System” › “Mail”**). Then it goes through the test server
+development installation (in **“System settings” › “System” › “Mail server”**). Then it goes through the test server
 configured there, not through real delivery. The subject is prefixed with **[PRUEBA]** and the send is recorded in the
 action log, with the recipient. If the email is not held, the screen tells you why it cannot be sent.

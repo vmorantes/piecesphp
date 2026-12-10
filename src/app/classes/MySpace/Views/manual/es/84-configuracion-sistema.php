@@ -2,7 +2,7 @@
 //Generado por bin/manual: se edita el .md (src/app/manual/framework/es/84-configuracion-sistema.md).
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
 ?>
-<p>Opciones de seguridad, respaldos y permisos. Se llega por el botón de engranajes de la barra superior,
+<p>Opciones de seguridad, respaldos, permisos y claves de API. Se llega por el botón de engranajes de la barra superior,
 <strong>«Configuración del sistema» › «Sistema»</strong>, y la pantalla por su nombre.</p>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['configurations-system-security'])): ?>
 <h2 class="ui header" id="seguridad">Seguridad</h2>
@@ -133,4 +133,50 @@ sensibles del servidor.</p>
 <p>Entra por <strong>«Rutas y permisos»</strong>. Es una tabla de consulta: qué rutas existen y qué tipos de usuario pueden usar cada
 una. Tiene las columnas <strong>Nombre</strong>, <strong>Ruta</strong>, <strong>Controlador</strong> y <strong>Roles con acceso</strong>.</p>
 <p><img class="ui image" alt="Rutas y permisos" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/configurations-system-routes.webp')); ?>"></p>
+<?php endif; ?>
+<?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['api-keys-admin-list'])): ?>
+<h2 class="ui header" id="claves-de-api">Claves de API</h2>
+<p>Entra por <strong>«Claves de API»</strong>. Una clave de API deja que un programa externo use, en nombre de una persona, las
+herramientas de la plataforma que esa persona le haya concedido; nunca puede más de lo que esa persona puede hacer en el
+panel. Aquí ves las claves que existen y decides quién puede crearlas y con qué herramientas. La pantalla tiene dos
+pestañas: <strong>«Claves»</strong> y <strong>«Qué puede cada tipo»</strong>.</p>
+<p><img class="ui image" alt="Claves de API" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/api-keys-admin-list.webp')); ?>"></p>
+<h3 class="ui header">Claves</h3>
+<p>Es la tabla de las claves. Root ve todas; el resto de usuarios ve las suyas (marcadas con <strong>«Tuya»</strong>) y las de los
+usuarios de rango inferior al suyo. Se puede buscar por <strong>«Nombre, dueño o herramienta»</strong>. Las columnas son <strong>N.º y
+nombre</strong>, <strong>Dueño</strong>, <strong>Herramientas</strong>, <strong>Estado</strong>, <strong>Caducidad</strong>, <strong>Último uso</strong>, <strong>Creada</strong> y <strong>Acciones</strong>.</p>
+<p>El <strong>estado</strong> de una clave es <strong>«Viva»</strong>, <strong>«Caducada»</strong> o <strong>«Revocada»</strong>. Una clave que no caduca se muestra como
+<strong>«Sin caducidad»</strong>, y una que nunca se usó, como <strong>«Nunca»</strong> en <strong>«Último uso»</strong>.</p>
+<p>En <strong>«Acciones»</strong>:</p>
+<ul>
+<li><strong>«Actividad»</strong> abre la ventana <strong>«Actividad de la clave»</strong>: arriba, cuántas llamadas lleva en el minuto y en el día
+  frente a su tope, y debajo la lista de lo que pasó con la clave, con su <strong>Fecha</strong> y <strong>Qué pasó</strong>. Si no hay nada
+  anotado, dice <strong>«Esta clave no tiene actividad anotada.»</strong>. <strong>«Cerrar»</strong> vuelve a la tabla.</li>
+<li><strong>«Revocar»</strong> (solo en las claves vivas) pide confirmación: el programa que use la clave deja de tener acceso y no se
+  puede deshacer.</li>
+</ul>
+<div class="ui info message">
+<div class="header">La clave solo se ve entera al crearla</div>
+<p>Aquí nunca se muestra el secreto de una clave, solo su nombre y su dueño. Quien la creó la vio una sola vez, en el
+momento de crearla.</p>
+</div>
+<h3 class="ui header">Qué puede cada tipo</h3>
+<p>Es la política: para cada tipo de usuario, un interruptor <strong>«Puede crear claves»</strong> y una casilla por cada herramienta que
+ese tipo puede concederle a una clave. Una herramienta que el tipo no puede usar por sus permisos aparece apagada, con la
+nota <strong>«su tipo no tiene permiso para esta herramienta»</strong>. Quien no es root ve en solo lectura las filas de su propio tipo y
+de los tipos superiores: solo cambia las de los tipos por debajo del suyo.</p>
+<ul>
+<li>Mientras no se guarde nada, la pantalla avisa con <strong>«Sin guardar: rige lo de fábrica.»</strong>: crean claves root y el
+  administrador general, y cada tipo puede llevar las herramientas que le dan sus permisos. Lo marcado es lo que concede
+  hoy la fábrica.</li>
+<li><strong>«Guardar»</strong> deja la política como la ves. Antes de guardar, si el cambio hace que alguna clave viva pierda
+  herramientas, la pantalla lo enseña (<strong>«Claves que pierden herramientas»</strong>) y hay que confirmarlo con
+  <strong>«Guardar igualmente»</strong>. Endurecer la política apaga lo ya emitido sin revocarlo: la clave sigue ahí, pero ya no puede
+  usar lo que se quitó.</li>
+<li><strong>«Volver a lo de fábrica»</strong> borra la política guardada, con confirmación, y cada tipo vuelve a poder lo que le dan sus
+  permisos. Solo aparece si hay una política guardada, y solo para root.</li>
+</ul>
+<p>Si la política la fija la configuración del servidor de esta instalación, la pestaña solo se puede consultar y lo dice
+con un aviso.</p>
+<p>Cada persona crea sus propias claves desde <strong>«Seguridad»</strong> de su cuenta; está explicado en el capítulo <strong>Tu perfil</strong>.</p>
 <?php endif; ?>

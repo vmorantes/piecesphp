@@ -16,7 +16,7 @@ Entra por **«Avisos del sistema»**. Muestra lo que el sistema detecta y convie
 ![Avisos del sistema](img/system-status-alerts.webp)
 
 La tabla tiene las columnas **Gravedad**, **Mensaje**, **Estado**, **Cómo arreglarlo** y **Acciones**. Un aviso puede
-traer en su fila un botón que lleva a donde se arregla, como **«Correo»**. Si no hay avisos activos, la pantalla lo
+traer en su fila un botón que lleva a donde se arregla, como **«Servidor de correo»**. Si no hay avisos activos, la pantalla lo
 dice con **«No hay avisos activos»**, sin la tabla.
 
 ## Salud de la instalación

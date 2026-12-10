@@ -89,6 +89,8 @@ class DocumentsRoutes
 
             DocumentsLang::injectLang();
 
+            DocumentsMcp::register();
+
             \PiecesPHP\Core\Routing\InvocationStrategy::appendBeforeCallMethod(function () {
                 self::init();
             });

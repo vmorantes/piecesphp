@@ -9,7 +9,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 <p>Entra por <strong>«Avisos del sistema»</strong>. Muestra lo que el sistema detecta y conviene revisar, y qué avisos se muestran.</p>
 <p><img class="ui image" alt="Avisos del sistema" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/system-status-alerts.webp')); ?>"></p>
 <p>La tabla tiene las columnas <strong>Gravedad</strong>, <strong>Mensaje</strong>, <strong>Estado</strong>, <strong>Cómo arreglarlo</strong> y <strong>Acciones</strong>. Un aviso puede
-traer en su fila un botón que lleva a donde se arregla, como <strong>«Correo»</strong>. Si no hay avisos activos, la pantalla lo
+traer en su fila un botón que lleva a donde se arregla, como <strong>«Servidor de correo»</strong>. Si no hay avisos activos, la pantalla lo
 dice con <strong>«No hay avisos activos»</strong>, sin la tabla.</p>
 <?php endif; ?>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['system-status-health'])): ?>

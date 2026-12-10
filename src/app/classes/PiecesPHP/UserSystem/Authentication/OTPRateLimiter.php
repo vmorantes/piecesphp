@@ -47,6 +47,10 @@ class OTPRateLimiter
     const VIA_LOGIN_PASSWORD = 'login-password';
     //FUERA DE VIAS a propósito: es un tope de envíos con éxito, no de fallos, y no gasta el presupuesto del OTP.
     const VIA_OTHER_PROBLEMS_SEND = 'other-problems-send';
+    //FUERA DE VIAS a propósito: los fallos de la entrada MCP externa (PiecesPHP\Mcp\McpExternalAccess) tienen su propio tope.
+    const VIA_MCP_API_KEY = 'mcp-api-key';
+    //FUERA DE VIAS a propósito: la reautenticación al crear una clave de API (PiecesPHP\Mcp\McpReauth) tiene su propio tope.
+    const VIA_API_KEY_REAUTH = 'api-key-reauth';
 
     const EXTRA_DATA_VIA = 'otpVia';
     const EXTRA_DATA_LOCKED = 'otpLocked';

@@ -682,25 +682,9 @@ class DocumentTypesController extends AdminPanelController
      */
     public function dataTables(Request $request, Response $response)
     {
-        $status = DocumentTypesMapper::STATUS_ACTIVE;
-
         $table = DocumentTypesMapper::TABLE;
 
-        $whereString = null;
-        $where = [];
-
-        if ($status !== null) {
-
-            $beforeOperator = !empty($where) ? 'AND' : '';
-            $field = "{$table}.status";
-            $critery = "{$field} = {$status}";
-            $where[] = "{$beforeOperator} ({$critery})";
-
-        }
-
-        if (!empty($where)) {
-            $whereString = trim(implode(' ', $where));
-        }
+        $whereString = self::listWhereString();
 
         $selectFields = DocumentTypesMapper::fieldsToSelect();
 
@@ -772,6 +756,19 @@ class DocumentTypesController extends AdminPanelController
         ]);
 
         return $response->withJson($result->getValues());
+    }
+
+    /**
+     * Los tipos que el listado del panel enseña: los activos (borrar es inactivar). Lo comparten dataTables() y la
+     * herramienta del asistente (DocumentsMcp), para que ninguna salida enseñe un tipo que el listado no enseña.
+     *
+     * @return string
+     */
+    public static function listWhereString(): string
+    {
+        $table = DocumentTypesMapper::TABLE;
+        $active = DocumentTypesMapper::STATUS_ACTIVE;
+        return "({$table}.status = {$active})";
     }
 
     /**

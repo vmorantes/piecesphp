@@ -2,7 +2,7 @@
 
 # PiecesPHP API
 
-Versión 10.81.0 · OpenAPI 3.1.0.
+Versión 10.82.0 · OpenAPI 3.1.0.
 
 [Descargar openapi.json](openapi.json)
 
@@ -125,6 +125,7 @@ Este documento es OpenAPI 3.1: Postman, Insomnia y la mayoría de los clientes H
 - [Boletín](boletin.md)
 - [Segundo factor](segundo-factor.md)
 - [Recuperación y desbloqueo](recuperacion-y-desbloqueo.md)
+- [MCP para programas](mcp-para-programas.md)
 
 ## Servidores
 
@@ -138,3 +139,4 @@ Este documento es OpenAPI 3.1: Postman, Insomnia y la mayoría de los clientes H
 | `sessionHeader` | apiKey | header `JWTAuth` | El token de la sesión que entrega POST /users/login/. El nombre de la cabecera sale de SessionToken::headerName(): JWTAuth por omisión, o el valor de session_token_name si la instalación lo cambia, con el guion bajo cambiado por guion (Apache descarta las cabeceras con guion bajo). Si una instalación lo cambió, cada cliente externo tiene que mandar el nombre nuevo (bin/cli session-name escribir=yes propone uno). Una cabecera vacía cuenta como ausente. |
 | `sessionCookie` | apiKey | cookie `JWTAuth` | La misma sesión por cookie. El nombre sale de SessionToken::tokenName(): JWTAuth por omisión, o el valor de session_token_name. La pone el servidor al navegador del propio sitio (HttpOnly, SameSite Lax, Secure en https) tras el inicio de sesión hecho con X-Requested-With: XMLHttpRequest; un cliente de otro origen no debe usarla. Si llegan la cabecera y la cookie, manda la cabecera. |
 | `cronJobKey` | apiKey | header `Cron-Job-Key` | La clave de las tareas programadas: debe ser igual a CronJobKey de la configuración (secure-keys/cronjob). Solo por cabecera: como parámetro de consulta no se acepta. Sin clave configurada en el servidor, la ruta responde 403 siempre. |
+| `mcpApiKey` | http | bearer | Una clave de API del MCP de la plataforma, con la forma pcmcp_<selector>_<verificador>, en Authorization: Bearer. Se enseña una sola vez al crearla; el servidor solo guarda un resumen. Tiene un dueño y nunca puede más que él en el panel: cada herramienta exige que esté en la lista de la clave, que sea para programas externos, que la política de claves la permita al tipo del dueño y que el dueño tenga el permiso de su ruta; una que escribe se ejecuta sin confirmación si está en la lista. Nace con una fecha de caducidad obligatoria. Deja de valer al revocarla, al caducar, si el dueño deja de poder usar el panel (el bloqueo por intentos de contraseña no la apaga si el usuario estaba activo), si cambia su contraseña o si se cierran sus otras sesiones o todas (desde Mi espacio o por un administrador), o todas las de la instalación. Nunca en la dirección. No es un token OAuth: la respuesta 401 anuncia WWW-Authenticate: Bearer sin metadatos de recurso protegido. Si el servidor web no pasa la cabecera Authorization a PHP (algunas instalaciones con PHP-FPM), toda clave da 401: el .htaccess del framework la pasa. |

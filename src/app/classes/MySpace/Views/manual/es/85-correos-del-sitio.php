@@ -5,10 +5,10 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 <p>Aquí ves, uno debajo de otro, todos los correos que el sitio puede enviar, cada uno con datos de muestra: cómo llega,
 cuándo sale, a quién y con qué asunto. Abrir esta pantalla no envía nada.</p>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['mail-catalog-list'])): ?>
-<h2 class="ui header" id="correos-del-sitio">Correos del sitio</h2>
-<p>Se llega por el botón de engranajes de la barra superior, <strong>«Configuración del sistema» › «Sistema» › «Correos del
-sitio»</strong>.</p>
-<p><img class="ui image" alt="Correos del sitio" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/mail-catalog-list.webp')); ?>"></p>
+<h2 class="ui header" id="catalogo-de-correos">Catálogo de correos</h2>
+<p>Se llega por el botón de engranajes de la barra superior, <strong>«Configuración del sistema» › «Sistema» › «Catálogo de
+correos»</strong>.</p>
+<p><img class="ui image" alt="Catálogo de correos" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/mail-catalog-list.webp')); ?>"></p>
 <p>Cada correo tiene su tarjeta, con:</p>
 <ul>
 <li>su <strong>nombre</strong> y <strong>cuándo sale</strong> (por ejemplo, al pedir un código para recuperar la contraseña);</li>
@@ -25,7 +25,7 @@ declara, aparecen aquí junto a los del sistema.</p>
 <p>El botón <strong>«Enviar prueba»</strong> de cada tarjeta manda ese correo, con sus datos de muestra, a la dirección del campo
 <strong>«Destinatario del correo de prueba»</strong> (de entrada, la tuya). Solo aparece cuando el correo se retiene: con la
 <strong>«Entrega del correo»</strong> en <strong>«Retenido: no sale de esta máquina»</strong>, o en <strong>«Según el entorno»</strong> en una instalación de
-desarrollo (en <strong>«Configuración del sistema» › «Sistema» › «Correo»</strong>). Entonces va por el servidor de pruebas
+desarrollo (en <strong>«Configuración del sistema» › «Sistema» › «Servidor de correo»</strong>). Entonces va por el servidor de pruebas
 configurado allí, no por la entrega real. El asunto lleva delante <strong>[PRUEBA]</strong> y el envío queda anotado en el registro de
 acciones, con el destinatario. Si el correo no se retiene, la pantalla dice por qué no se puede enviar.</p>
 <?php endif; ?>

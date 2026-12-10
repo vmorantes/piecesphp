@@ -141,12 +141,14 @@ class McpController extends AdminPanelController
 
     /**
      * Las defensas comunes de las tres rutas: el mismo origen (también por Sec-Fetch-Site y sin «Origin: null»), JSON y
-     * como mucho MAX_BODY_BYTES. Devuelve el código HTTP con que rechazar, o el cuerpo decodificado una sola vez.
+     * como mucho MAX_BODY_BYTES. Devuelve el código HTTP con que rechazar, o el cuerpo decodificado una sola vez. La usa
+     * también la entrada externa (McpExternalController), después de sus propias comprobaciones.
      *
+     * @internal
      * @param Request $request
      * @return int|array{valid:bool,batch:bool,decoded:mixed}
      */
-    private static function guardedBody(Request $request): int|array
+    public static function guardedBody(Request $request): int|array
     {
         $rejection = self::originRejection($request);
         if ($rejection !== null) {

@@ -244,11 +244,14 @@ CliActions::make('unit-tests:core/app-session-renewal', function ($args) {
     $check(array_sum($inicial) === 0, 'e2 al empezar no hay nada de la suite en la base', json_encode($inicial) ?: '');
 
     $clave = 'zz-Clave-' . bin2hex(random_bytes(8));
-    $crearUsuario = function (string $sufijo, int $tipo = UsersModel::TYPE_USER_GENERAL) use ($prefijo, $clave): int {
+    //Coste 4 y no el de producción: password_verify() acepta cualquier coste y en src/app no hay password_needs_rehash(), así que el acceso sigue el mismo camino; solo se ahorra el hash lento.
+    //Uno para todas: todas las cuentas de la suite comparten $clave.
+    $hashClave = password_hash($clave, \PASSWORD_BCRYPT, ['cost' => 4]);
+    $crearUsuario = function (string $sufijo, int $tipo = UsersModel::TYPE_USER_GENERAL) use ($prefijo, $hashClave): int {
         $u = new UsersModel();
         $u->username = "{$prefijo}-{$sufijo}";
         $u->email = "{$prefijo}-{$sufijo}@example.invalid";
-        $u->password = password_hash($clave, \PASSWORD_DEFAULT);
+        $u->password = $hashClave;
         $u->firstname = 'Zz';
         $u->secondname = '';
         $u->firstLastname = 'App';

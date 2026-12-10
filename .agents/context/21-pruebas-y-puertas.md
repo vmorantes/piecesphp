@@ -629,6 +629,14 @@ corre en la entera (a la vez que PHPStan; en serie con menos de 3 GiB libres) y,
   bloquea con `UsersModel::changeStatus()`, como la aplicación; el desbloqueo real pide además los fallos que exige el
   controlador (léelos en `UserProblemsController`, no los copies aquí).
 - **El correo se lee de Mailpit filtrando por el destinatario efímero** (la bandeja es compartida).
+- **Acciones sin recorrido** (ADR 0098 R2, JRY, `245ff24f5`): la comprobación 79 (`WalkthroughActions.php`) toma el
+  universo de los motores de la 70 (formularios) y de `JsRequestFields` (JS de `src/app`), filtrado a lo que no es GET o
+  que el mapa ve escribir; la línea base salió con 80 de 87. **No ve** el JS de `src/statics` (19 peticiones, cero URL
+  literales: `configurations.js` pide por la URL que manda el servidor) ni los formularios o peticiones sin resolver; dos
+  `acciones` declaradas (`api-admin-translations-actions-full`, `users-login-request`) no salen como acción por eso. Lee
+  las piezas por texto: la forma `module.exports = { pieza: …, acciones: [...] }` literal (abierto, H630).
+- **`--toca` por el mapa** (`46a5b92bd`, `bin/cli recorridos-alcance`, no viaja): ~1,5 s con un PHP cambiado; si no puede
+  calcular el alcance, falla cerrado. No ve vistas ni la `url-declarada` (abierto, H630).
 - **Con sesión** (`necesita: ['sesion-admin'|'sesion-general']`, `ctx.entra(tipo)`; desde JRV, `ad298bf38`): el usuario
   efímero lo crea `recorridos-datos` con la contraseña por el entorno, nunca por argumentos; solo hay esos dos tipos.
   Lo que la pieza escribe fuera de los usuarios lo copia `preparar()` y lo repone `limpiar()`, que corre siempre.

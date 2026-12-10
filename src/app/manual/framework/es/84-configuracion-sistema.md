@@ -1,11 +1,11 @@
 ---
 titulo: Configuración del sistema
-rutas: [configurations-system-security, configurations-system-backups, configurations-system-routes]
+rutas: [configurations-system-security, configurations-system-backups, configurations-system-routes, api-keys-admin-list]
 ---
 
 # Configuración del sistema
 
-Opciones de seguridad, respaldos y permisos. Se llega por el botón de engranajes de la barra superior,
+Opciones de seguridad, respaldos, permisos y claves de API. Se llega por el botón de engranajes de la barra superior,
 **«Configuración del sistema» › «Sistema»**, y la pantalla por su nombre.
 
 ## Seguridad
@@ -83,3 +83,56 @@ Entra por **«Rutas y permisos»**. Es una tabla de consulta: qué rutas existen
 una. Tiene las columnas **Nombre**, **Ruta**, **Controlador** y **Roles con acceso**.
 
 ![Rutas y permisos](img/configurations-system-routes.webp)
+
+## Claves de API
+<!-- ve: api-keys-admin-list -->
+
+Entra por **«Claves de API»**. Una clave de API deja que un programa externo use, en nombre de una persona, las
+herramientas de la plataforma que esa persona le haya concedido; nunca puede más de lo que esa persona puede hacer en el
+panel. Aquí ves las claves que existen y decides quién puede crearlas y con qué herramientas. La pantalla tiene dos
+pestañas: **«Claves»** y **«Qué puede cada tipo»**.
+
+![Claves de API](img/api-keys-admin-list.webp)
+
+### Claves
+
+Es la tabla de las claves. Root ve todas; el resto de usuarios ve las suyas (marcadas con **«Tuya»**) y las de los
+usuarios de rango inferior al suyo. Se puede buscar por **«Nombre, dueño o herramienta»**. Las columnas son **N.º y
+nombre**, **Dueño**, **Herramientas**, **Estado**, **Caducidad**, **Último uso**, **Creada** y **Acciones**.
+
+El **estado** de una clave es **«Viva»**, **«Caducada»** o **«Revocada»**. Una clave que no caduca se muestra como
+**«Sin caducidad»**, y una que nunca se usó, como **«Nunca»** en **«Último uso»**.
+
+En **«Acciones»**:
+
+- **«Actividad»** abre la ventana **«Actividad de la clave»**: arriba, cuántas llamadas lleva en el minuto y en el día
+  frente a su tope, y debajo la lista de lo que pasó con la clave, con su **Fecha** y **Qué pasó**. Si no hay nada
+  anotado, dice **«Esta clave no tiene actividad anotada.»**. **«Cerrar»** vuelve a la tabla.
+- **«Revocar»** (solo en las claves vivas) pide confirmación: el programa que use la clave deja de tener acceso y no se
+  puede deshacer.
+
+!!! note "La clave solo se ve entera al crearla"
+    Aquí nunca se muestra el secreto de una clave, solo su nombre y su dueño. Quien la creó la vio una sola vez, en el
+    momento de crearla.
+
+### Qué puede cada tipo
+
+Es la política: para cada tipo de usuario, un interruptor **«Puede crear claves»** y una casilla por cada herramienta que
+ese tipo puede concederle a una clave. Una herramienta que el tipo no puede usar por sus permisos aparece apagada, con la
+nota **«su tipo no tiene permiso para esta herramienta»**. Quien no es root ve en solo lectura las filas de su propio tipo y
+de los tipos superiores: solo cambia las de los tipos por debajo del suyo.
+
+- Mientras no se guarde nada, la pantalla avisa con **«Sin guardar: rige lo de fábrica.»**: crean claves root y el
+  administrador general, y cada tipo puede llevar las herramientas que le dan sus permisos. Lo marcado es lo que concede
+  hoy la fábrica.
+- **«Guardar»** deja la política como la ves. Antes de guardar, si el cambio hace que alguna clave viva pierda
+  herramientas, la pantalla lo enseña (**«Claves que pierden herramientas»**) y hay que confirmarlo con
+  **«Guardar igualmente»**. Endurecer la política apaga lo ya emitido sin revocarlo: la clave sigue ahí, pero ya no puede
+  usar lo que se quitó.
+- **«Volver a lo de fábrica»** borra la política guardada, con confirmación, y cada tipo vuelve a poder lo que le dan sus
+  permisos. Solo aparece si hay una política guardada, y solo para root.
+
+Si la política la fija la configuración del servidor de esta instalación, la pestaña solo se puede consultar y lo dice
+con un aviso.
+
+Cada persona crea sus propias claves desde **«Seguridad»** de su cuenta; está explicado en el capítulo **Tu perfil**.

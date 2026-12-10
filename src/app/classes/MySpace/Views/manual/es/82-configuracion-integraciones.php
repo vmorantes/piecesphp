@@ -3,7 +3,7 @@
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
 ?>
 <p>Aquí conectas la plataforma con servicios de fuera. Se llega por el botón de engranajes de la barra superior, <strong>«Configuración del sistema»</strong>: Inteligencia
-artificial, Correo, OsTicket y Llaves de Mapas están en el grupo <strong>«Sistema»</strong>, y Scripts, en <strong>«SEO y
+artificial, Servidor de correo, OsTicket y Llaves de Mapas están en el grupo <strong>«Sistema»</strong>, y Scripts, en <strong>«SEO y
 Scripts»</strong>. Todas terminan con <strong>«Cancelar»</strong> y <strong>«Guardar»</strong>.</p>
 <div class="ui styled fluid accordion" data-section-accordion>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['configurations-integrations-ai'])): ?>
@@ -188,11 +188,11 @@ solo sirve para el informe de consumo y <strong>no limita nada</strong>. La cuot
 </div>
 <?php endif; ?>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['configurations-integrations-mail'])): ?>
-<h2 class="title" id="correo"><span role="button" tabindex="0" aria-expanded="false" aria-controls="correo-contenido"><i class="dropdown icon" aria-hidden="true"></i>Correo</span></h2>
-<div class="content" id="correo-contenido">
-<p>Entra por <strong>«Correo»</strong>. Define desde dónde y cómo sale el correo de la plataforma. Tiene dos pestañas:
+<h2 class="title" id="servidor-de-correo"><span role="button" tabindex="0" aria-expanded="false" aria-controls="servidor-de-correo-contenido"><i class="dropdown icon" aria-hidden="true"></i>Servidor de correo</span></h2>
+<div class="content" id="servidor-de-correo-contenido">
+<p>Entra por <strong>«Servidor de correo»</strong>. Define desde dónde y cómo sale el correo de la plataforma. Tiene dos pestañas:
 <strong>Configuración</strong> y <strong>Pruebas</strong>. <strong>«Mostrar contraseña»</strong> deja ver la contraseña que escribes.</p>
-<p><img class="ui image" alt="Correo" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/configurations-integrations-mail.webp')); ?>"></p>
+<p><img class="ui image" alt="Servidor de correo" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/configurations-integrations-mail.webp')); ?>"></p>
 <div class="ui warning message">
 <div class="header">Lo que decide si el correo sale</div>
 <p>Lo que decide si el correo sale es «Entrega del correo». Retenido, ninguno sale al exterior: todos van al servidor
