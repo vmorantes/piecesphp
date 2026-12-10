@@ -334,10 +334,10 @@ CliActions::make('unit-tests:core/assistant-window', function ($args) {
         $muestra = 'zz' . implode('a', $peligrosos) . "b\u{0007}c\nd\u{009F}e";
         $limpia = ($control !== null && $bidi !== null) ? (string) preg_replace($bidi, '', (string) preg_replace($control, ' ', $muestra)) : null;
         $check($limpia === 'zz' . str_repeat('a', count($peligrosos) - 1) . 'b c d e', '7c las clases del JS quitan los doce de formato bidi y cambian los de control por espacio', (string) json_encode($limpia));
-        $neutral = preg_match('/static neutral\(value, keepBreaks = false\) \{.*?return text\.replace\(PanelAssistant\.CONTROL_CHARS, \' \'\)\.replace\(PanelAssistant\.BIDI_CHARS, \'\'\)/s', $js) === 1;
-        $usos = ['el título' => "join(PanelAssistant.neutral(pending.title || pending.tool))", 'el resumen' => 'const label = PanelAssistant.rowLabel(row.label)', 'la etiqueta' => 'const text = PanelAssistant.neutral(label)', 'el valor' => 'text: PanelAssistant.neutral(row.value, true)', 'el valor entero' => "full: PanelAssistant.neutral(omitted > 0 && typeof row.full === 'string' ? row.full : row.value, true)", 'los argumentos' => "const text = PanelAssistant.neutral(typeof value === 'string' ? value : JSON.stringify(value), true)", 'la etiqueta de los argumentos' => 'label: PanelAssistant.rowLabel(key)', 'las etiquetas de archivo' => 'label: PanelAssistant.neutral('];
+        $neutral = preg_match('/static neutral\(value, keepBreaks = false\) \{.*?return text\.replace\(PanelAssistant\.CONTROL_CHARS, \' \'\)\.replace\(PanelAssistant\.BIDI_CHARS, \'\'\)\.replace\(PanelAssistant\.FORMAT_CHARS, \'\'\)/s', $js) === 1 && str_contains($js, 'static FORMAT_CHARS = /\p{Cf}/gu');
+        $usos = ['el título' => "join(PanelAssistant.neutral(pending.title || pending.tool))", 'el resumen' => "const label = row.label === '' ? '' : PanelAssistant.rowLabel(row.label)", 'la etiqueta' => 'const text = PanelAssistant.neutral(label)', 'el valor' => 'text: PanelAssistant.neutral(row.value, true)', 'el valor entero' => "full: PanelAssistant.neutral(omitted > 0 && typeof row.full === 'string' ? row.full : row.value, true)", 'los argumentos' => "const text = PanelAssistant.neutral(typeof value === 'string' ? value : JSON.stringify(value), true)", 'la etiqueta de los argumentos' => 'label: PanelAssistant.rowLabel(key)', 'las etiquetas de archivo' => 'label: PanelAssistant.neutral('];
         $sinNeutralizar = array_keys(array_filter($usos, fn(string $uso) => !str_contains($js, $uso)));
-        $check($neutral && $sinNeutralizar === [], '7d neutral() aplica las dos clases, y la tarjeta la usa en el título, el resumen (también el valor entero), los argumentos y las etiquetas', (string) json_encode(['neutral' => $neutral, 'sin' => $sinNeutralizar], \JSON_UNESCAPED_UNICODE));
+        $check($neutral && $sinNeutralizar === [], '7d neutral() aplica las tres clases (control, bidi y formato \\p{Cf}), y la tarjeta la usa en el título, el resumen (también el valor entero), los argumentos y las etiquetas', (string) json_encode(['neutral' => $neutral, 'sin' => $sinNeutralizar], \JSON_UNESCAPED_UNICODE));
         $check(str_contains($js, 'value.textContent = row.omitted > 0 ? row.text') && str_contains($js, 'value.textContent = row.full') && str_contains($js, 'label.textContent = row.label') && !str_contains($js, 'innerHTML') && !str_contains($js, 'insertAdjacentHTML'), '7e la tarjeta pinta con textContent: ni innerHTML ni insertAdjacentHTML en el JS');
 
         $multipart = '';
@@ -376,6 +376,8 @@ CliActions::make('unit-tests:core/assistant-window', function ($args) {
         const rows = PA.rows({ summary: [{ label: 'T\u202E', value: 'abc', full: 'abc<b>def\u202E</b>', omitted: 12, markup: true }, { label: 'N', value: '3', omitted: 0, markup: false }] })
         const rowsArgs = PA.rows({ arguments: { k: '\u2066v' } })
         const rowsLabels = PA.rows({ summary: [{ label: 'El título.', value: 'a' }, { label: 'Precio: ', value: '1' }, { label: 'Sin punto', value: 'x' }, { label: '.', value: 'y' }] }).map((r) => r.label)
+        const rowsInvisible = PA.rows({ summary: [{ label: 'E\u200B', value: 'a\u200Bb\u2060c\uFEFFd\u00ADe\u200Df', omitted: 0 }] })
+        const sizes = JSON.parse(process.argv[2]).map((b) => PA.size(b))
         const rowsBreaks = PA.rows({ summary: [{ label: 'L', value: 'uno\n\ndos\r\ntres\u0007\u202Ecuatro', full: 'uno\n\ndos\r\ntres\u0007\u202Ecuatro\n\ncinco', omitted: 7 }] })
         const all = (e) => [e].concat(...e.children.map(all))
         const card = (pending, clicks) => {
@@ -397,7 +399,8 @@ CliActions::make('unit-tests:core/assistant-window', function ($args) {
         const withFile = { token: 't', tool: 'zz', title: 'T', summary: [{ label: 'N', value: '1' }], files: [{ name: 'f', label: 'F', required: true }] }
         const fake = { token: 't', tool: 'zz', title: 'T', summary: [{ label: 'El cuerpo.', value: 'x\nEl título de la publicación: falso' }, { label: 'R', value: 'a', full: 'a<b>', omitted: 3, markup: true }], files: [] }
         const fakeArgs = { token: 't', tool: 'zz', title: 'T', arguments: { k: 'x\nEl título de la publicación: falso' }, files: [] }
-        const cards = { paras: card(paras, []), parasAll: card(paras, ['VER']), yesOnly: card(withFile, ['SI']), yesThenNo: card(withFile, ['SI', 'NO']), fake: card(fake, []), fakeAll: card(fake, ['VER']), fakeArgs: card(fakeArgs, []) }
+        const bare = { token: 't', tool: 'zz', title: 'T', summary: [{ label: '', value: 'Título actual: zz', full: 'Título actual: zz', omitted: 0, markup: false }], files: [] }
+        const cards = { bare: card(bare, []), paras: card(paras, []), parasAll: card(paras, ['VER']), yesOnly: card(withFile, ['SI']), yesThenNo: card(withFile, ['SI', 'NO']), fake: card(fake, []), fakeAll: card(fake, ['VER']), fakeArgs: card(fakeArgs, []) }
         const send = async (decision, fetchImpl) => {
           const calls = []
           const inst = Object.create(PA.prototype)
@@ -417,7 +420,7 @@ CliActions::make('unit-tests:core/assistant-window', function ($args) {
           const byStatus = { y413: await send('yes', empty(413)), y415: await send('yes', empty(415)), y403: await send('yes', empty(403)), y413Blank: await send('yes', reply(413, ' \n\t')),
             y403Html: await send('yes', reply(403, '<html>Forbidden</html>')), y400: await send('yes', empty(400)), y404: await send('yes', empty(404)), y500: await send('yes', empty(500)),
             y413Unread: await send('yes', reply(413, null)), yDown: await send('yes', down), n413: await send('no', empty(413)), y422Json: await send('yes', reply(422, '{"ok":false,"error":"ZZ"}')) }
-          process.stdout.write(JSON.stringify({ press, held, rows, rowsArgs, rowsLabels, rowsBreaks, cards, sent, byStatus }))
+          process.stdout.write(JSON.stringify({ press, held, rows, rowsArgs, rowsLabels, rowsBreaks, rowsInvisible, sizes, cards, sent, byStatus }))
         })()
         JS;
         $cableado = preg_match('/armedAt = performance\.now\(\)\s*armed = setTimeout/', $js) === 1 && str_contains($js, 'if (destructive && !PanelAssistant.secondPressCounts(event, armedAt, performance.now())) {') && preg_match('/yes\.addEventListener\(\'keydown\', \(event\) => \{\s*if \(PanelAssistant\.isHeldKey\(event\)\) \{\s*event\.preventDefault\(\)/', $js) === 1;
@@ -428,7 +431,8 @@ CliActions::make('unit-tests:core/assistant-window', function ($args) {
         if (!$hayNode) {
             echoTerminal("   \e[33m[NO APLICA]\e[39m 8a-8e y 8h-8l: no hay node en el PATH; la pasada de bin/navegador lo cubre");
         } else {
-            $crudo = (string) shell_exec('node -e ' . escapeshellarg($arnes) . ' ' . escapeshellarg($jsRuta) . ' 2>&1');
+            $tamanos = [1, 49, 500, 999, 1000, 1500, 512000, 999949, 1000000, 1048576, 1500000, 1949999, 2000000, 2097152, 52428800, 104857600];
+            $crudo = (string) shell_exec('node -e ' . escapeshellarg($arnes) . ' ' . escapeshellarg($jsRuta) . ' ' . escapeshellarg((string) json_encode($tamanos)) . ' 2>&1');
             $medida = json_decode($crudo, true);
             $medida = is_array($medida) ? $medida : [];
             $check(($medida['press'] ?? null) === [true, false, false, true, false, false, true], '8a DISCRIMINANTE: la segunda pulsación confirma solo con detail ≤ 1 y a 800 ms o más del armado (doble clic, triple clic, a 500 y a 799 ms, no)', (string) json_encode($medida['press'] ?? mb_substr($crudo, 0, 300)));
@@ -439,7 +443,14 @@ CliActions::make('unit-tests:core/assistant-window', function ($args) {
             $check(($medida['rowsLabels'] ?? null) === ['El título:', 'Precio:', 'Sin punto:', '.:'], '8h DISCRIMINANTE: la etiqueta pierde su punto o sus dos puntos finales antes de los suyos (no «El título.:»)', (string) json_encode($medida['rowsLabels'] ?? null, \JSON_UNESCAPED_UNICODE));
             $parrafos = ['label' => 'L:', 'text' => "uno\n\ndos\ntres cuatro", 'full' => "uno\n\ndos\ntres cuatro\n\ncinco", 'omitted' => 7, 'markup' => false];
             $check(($medida['rowsBreaks'] ?? null) === [$parrafos], '8i DISCRIMINANTE: el valor y el entero conservan los saltos de línea (\\r\\n como \\n); el resto de control sigue como espacio y el bidi fuera', (string) json_encode($medida['rowsBreaks'] ?? null, \JSON_UNESCAPED_UNICODE));
+            $check(($medida['rowsInvisible'] ?? null) === [['label' => 'E:', 'text' => 'abcdef', 'full' => 'abcdef', 'omitted' => 0, 'markup' => false]], '8n DISCRIMINANTE (JSB H10b): U+200B, U+2060, U+FEFF, U+00AD y U+200D salen del valor y de la etiqueta', (string) json_encode($medida['rowsInvisible'] ?? null, \JSON_UNESCAPED_UNICODE));
+            $tamanosPhp = array_map(fn(int $bytes): string => \PiecesPHP\Core\Mcp\McpRouteDispatcher::readableBytes($bytes), $tamanos);
+            $fijos = [512000 => '512 KB', 1000000 => '1 MB', 1048576 => '1 MB', 2000000 => '2 MB', 2097152 => '2.1 MB', 104857600 => '104.9 MB'];
+            $fijosMal = array_keys(array_filter($fijos, fn(string $texto, int $bytes): bool => ($tamanosPhp[array_search($bytes, $tamanos, true)] ?? null) !== $texto, \ARRAY_FILTER_USE_BOTH));
+            $check(($medida['sizes'] ?? null) === $tamanosPhp && $fijosMal === [], '8o DISCRIMINANTE (JSB H10d): PanelAssistant.size() y McpRouteDispatcher::readableBytes() dan el mismo texto para ' . count($tamanos) . ' tamaños, en base 1000 (1 000 000 → «1 MB», 2 000 000 → «2 MB», 512 000 → «512 KB»)', (string) json_encode(['js' => $medida['sizes'] ?? null, 'php' => $tamanosPhp, 'fijosMal' => $fijosMal], \JSON_UNESCAPED_UNICODE));
             $tarjetas = $medida['cards'] ?? [];
+            $valorSolo = ['tag' => 'span', 'role' => 'data-assistant-row', 'text' => 'Título actual: zz', 'children' => 0, 'display' => 'block', 'border' => '3px solid rgba(34, 36, 38, 0.15)', 'pad' => '0.75em', 'ws' => 'pre-line', 'weight' => 'normal'];
+            $check(($tarjetas['bare']['items'] ?? null) === [['bold' => [], 'parts' => [$valorSolo]]], '8p una fila sin etiqueta (una línea del resumen propio de la herramienta) pinta solo su valor en su bloque, sin «:» ni negrita', (string) json_encode($tarjetas['bare']['items'] ?? null, \JSON_UNESCAPED_UNICODE));
             $check(($tarjetas['paras']['values'] ?? null) === [['text' => "uno\n\ndos (+6)", 'ws' => 'pre-line']] && ($tarjetas['parasAll']['values'] ?? null) === [['text' => "uno\n\ndos\n\ntres", 'ws' => 'pre-line']], '8j DISCRIMINANTE: la tarjeta pinta los párrafos intactos en un elemento con white-space pre-line, también tras «Ver todo»', (string) json_encode([$tarjetas['paras']['values'] ?? null, $tarjetas['parasAll']['values'] ?? null], \JSON_UNESCAPED_UNICODE));
             $filaEsperada = function (string $etiqueta, string $valor, array $extra = []): array {
                 $valorBloque = ['tag' => 'span', 'role' => 'data-assistant-row', 'text' => $valor, 'children' => 0, 'display' => 'block', 'border' => '3px solid rgba(34, 36, 38, 0.15)', 'pad' => '0.75em', 'ws' => 'pre-line', 'weight' => 'normal'];

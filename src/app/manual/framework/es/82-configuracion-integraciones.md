@@ -6,7 +6,7 @@ rutas: [configurations-integrations-ai, configurations-integrations-mail, config
 # Configuración de las integraciones
 
 Aquí conectas la plataforma con servicios de fuera. Se llega por el botón de engranajes de la barra superior, **«Configuración del sistema»**: Inteligencia
-artificial, Correo, OsTicket y Llaves de Mapas están en el grupo **«Sistema»**, y Scripts, en **«SEO y
+artificial, Servidor de correo, OsTicket y Llaves de Mapas están en el grupo **«Sistema»**, y Scripts, en **«SEO y
 Scripts»**. Todas terminan con **«Cancelar»** y **«Guardar»**.
 
 ## Inteligencia artificial
@@ -105,13 +105,13 @@ del asistente junto a la campana (ver «Tu cuenta», «El asistente»).
 **Cuota de tokens**, en **General**, con su propio **«Guardar»**: el **«Límite de tokens de IA»** (obligatorio)
 solo sirve para el informe de consumo y **no limita nada**. La cuota que limita es la de cada función.
 
-## Correo
+## Servidor de correo
 <!-- ve: configurations-integrations-mail -->
 
-Entra por **«Correo»**. Define desde dónde y cómo sale el correo de la plataforma. Tiene dos pestañas:
+Entra por **«Servidor de correo»**. Define desde dónde y cómo sale el correo de la plataforma. Tiene dos pestañas:
 **Configuración** y **Pruebas**. **«Mostrar contraseña»** deja ver la contraseña que escribes.
 
-![Correo](img/configurations-integrations-mail.webp)
+![Servidor de correo](img/configurations-integrations-mail.webp)
 
 !!! warning "Lo que decide si el correo sale"
     Lo que decide si el correo sale es «Entrega del correo». Retenido, ninguno sale al exterior: todos van al servidor

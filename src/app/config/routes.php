@@ -164,15 +164,16 @@ LocalizationSystemFeaturesRoutes::routes($adminGroup, $coreGroup);
 //Avisos del sistema y mantenimiento
 SystemStatusRoutes::routes($adminGroup);
 
-//Correos del sitio: el banco de pruebas de correo
+//Catálogo de correos: el banco de pruebas de correo
 MailCatalogRoutes::routes($adminGroup);
 
 //Registros: una vista con las pestañas que aportan los módulos
 LogsViewerRoutes::routes($adminGroup);
 NotificationsRoutes::routes($adminGroup);
 
-//El servidor MCP del panel (ADR 0075): las herramientas, con la sesión y los permisos de quien pregunta
-McpRoutes::routes($adminGroup);
+//El servidor MCP del panel (ADR 0075): las herramientas, con la sesión y los permisos de quien pregunta; y en la zona
+//pública, la entrada de los programas externos con clave de API (ADR 0097), antes de los comodines de PublicAreaController
+McpRoutes::routes($adminGroup, $publicGroup);
 
 //Datos geográficos: el geovisor y las fuentes que le registran los módulos
 GeoRoutes::routes($adminGroup);

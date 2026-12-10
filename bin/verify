@@ -11,10 +11,10 @@
 #    Sin src/vendor no corren check-routes, verify-integrity, PHPStan ni gates; sin node_modules, el formato deja fuera
 #    el JS (su formateador necesita el TypeScript de package.json) y mira PHP, SCSS y CSS.
 #
-# 2. CAMINO DEL REPOSITORIO DE DESARROLLO (sin esa marca): en orden, check-routes, formato, artefactos, phpstan, lo que
-#    sale de phpstan, verify-integrity, gates y los recorridos reales (bin/recorridos, ADR 0098; en la entera, a la vez
-#    que phpstan). `--changed-since=<commit>` hace la parcial (ADR 0062): las suites del área tocada y, tras gates, los
-#    recorridos de las piezas tocadas.
+# 2. CAMINO DEL REPOSITORIO DE DESARROLLO (sin esa marca): en orden, check-routes, artefactos, phpstan (con el formato a
+#    la vez, que solo lee), lo que sale de phpstan, verify-integrity, gates y los recorridos reales (bin/recorridos, ADR
+#    0098; en la entera, a la vez que phpstan, y nunca a la vez que gates). `--changed-since=<commit>` hace la parcial
+#    (ADR 0062): las suites del área tocada y, tras gates, los recorridos de las piezas tocadas. Cada fase dice su tiempo.
 #
 # Los dos paran en el primer paso que falla y salen con su código. check-routes va primero porque una
 # ruta con patrón inválido tumba bin/cli, y con él a verify-integrity y a gates.
@@ -214,12 +214,23 @@ for ARG in "$@"; do
     esac
 done
 
+# Cada fase dice cuánto tardó, con su hora de inicio y fin: la ENTERA tiene un techo (ADR 0098) y se mide por fases.
+VERIFY_INICIO=$(date +%s)
+fase() {
+    local fin
+    fin=$(date +%s)
+    echo "FASE $1: $((fin - $2)) s ($(date -d "@$2" +%T)–$(date -d "@${fin}" +%T))"
+}
+
 paso() {
     local nombre="$1"
     shift
     echo "== ${nombre} =="
+    local inicio
+    inicio=$(date +%s)
     "$@"
     local codigo=$?
+    fase "$nombre" "$inicio"
     if [ $codigo -ne 0 ]; then
         echo "VERIFICACIÓN: FALLÓ EN ${nombre} (código ${codigo})"
     fi
@@ -232,6 +243,8 @@ paso() {
 # colores. El texto es el mismo; los otros tres pasos los conservan.
 paso_gates() {
     echo "== gates =="
+    local inicio
+    inicio=$(date +%s)
     local capturada
     capturada=$(mktemp)
     if [ -n "$CHANGED_SINCE" ]; then
@@ -240,6 +253,7 @@ paso_gates() {
         bin/cli gates | tee "$capturada"
     fi
     local codigo=${PIPESTATUS[0]}
+    fase gates "$inicio"
     if grep -qF 'PUNTO DE PARTIDA: LIMPIO' "$capturada"; then
         PARTIDA_SUCIA=0
     fi
@@ -250,8 +264,8 @@ paso_gates() {
     return $codigo
 }
 
-# Los recorridos reales (ADR 0098): la entera corre todos; la parcial, solo los de las piezas cuyos archivos declarados
-# cortan lo cambiado desde el commit (lo commiteado, lo del árbol y lo nuevo sin seguimiento). Van tras gates porque
+# Los recorridos reales (ADR 0098): la entera corre todos; la parcial, los de las piezas cuyos archivos declarados o
+# cuyas acciones (por el mapa del código) alcanza lo cambiado desde el commit (lo commiteado, lo del árbol y lo nuevo sin seguimiento). Van tras gates porque
 # abren un navegador y escriben en la base, y con bin/con-marca para que sus errores no se queden en los registros.
 # En la ENTERA corren a la vez que phpstan, que no toca la base, y se juntan antes de verify-integrity y de gates (gates
 # atribuye los restos por suite y vería los del recorrido). Cada uno escribe en su archivo y la salida de los recorridos
@@ -259,6 +273,7 @@ paso_gates() {
 RECORRIDOS_PID=""
 RECORRIDOS_SALIDA=""
 RECORRIDOS_JUNTADOS=0
+RECORRIDOS_INICIO=""
 recorridos_arranca() {
     [ -z "$CHANGED_SINCE" ] || return 0
     local libres_kib
@@ -273,6 +288,7 @@ recorridos_arranca() {
     set -m
     bin/con-marca -- bin/recorridos > "$RECORRIDOS_SALIDA" 2>&1 &
     RECORRIDOS_PID=$!
+    RECORRIDOS_INICIO=$(date +%s)
     set +m
     echo "recorridos: EN PARALELO con phpstan (pid ${RECORRIDOS_PID}, $(( libres_kib / 1024 )) MiB libres al arrancar); su salida, al juntarse."
 }
@@ -282,6 +298,7 @@ recorridos_junta() {
     echo "== recorridos (en paralelo con phpstan) =="
     wait "$RECORRIDOS_PID"
     local codigo=$?
+    fase "recorridos (en paralelo, desde su arranque)" "$RECORRIDOS_INICIO"
     RECORRIDOS_PID=""
     RECORRIDOS_JUNTADOS=1
     cat "$RECORRIDOS_SALIDA"
@@ -313,11 +330,62 @@ recorridos_al_salir() {
         echo "recorridos: lo que el corredor escribiera en los registros de errores al pararse puede no estar podado (con-marca murió antes)."
     fi
 }
-trap recorridos_al_salir EXIT
+
+# El formato solo lee archivos: corre a la vez que phpstan y los recorridos, y se junta antes de verify-integrity. Su
+# salida, entera al juntarse. Si la cadena para antes, se corta (no escribe nada).
+FORMATO_PID=""
+FORMATO_SALIDA=""
+FORMATO_INICIO=""
+formato_arranca() {
+    FORMATO_SALIDA=$(mktemp)
+    # En su propio grupo de procesos, como los recorridos: $! es la subshell, y formatear lanza php y node por debajo.
+    set -m
+    formato > "$FORMATO_SALIDA" 2>&1 &
+    FORMATO_PID=$!
+    set +m
+    FORMATO_INICIO=$(date +%s)
+    echo "formato: EN PARALELO con phpstan y los recorridos (pid ${FORMATO_PID}); su salida, al juntarse."
+}
+
+formato_junta() {
+    [ -n "$FORMATO_PID" ] || return 0
+    echo "== formato (en paralelo con phpstan y los recorridos) =="
+    wait "$FORMATO_PID"
+    local codigo=$?
+    FORMATO_PID=""
+    fase "formato (en paralelo, desde su arranque)" "$FORMATO_INICIO"
+    cat "$FORMATO_SALIDA"
+    rm -f "$FORMATO_SALIDA"
+    if [ $codigo -ne 0 ]; then
+        # Los recorridos se dejan terminar y podar antes de parar: cortarlos deja restos en la base.
+        recorridos_junta
+        echo "VERIFICACIÓN: FALLÓ EN formato (código ${codigo})"
+    fi
+    return $codigo
+}
+
+al_salir() {
+    if [ -n "$FORMATO_PID" ]; then
+        kill -TERM -- "-$FORMATO_PID" 2>/dev/null
+        local espera=0
+        while kill -0 -- "-$FORMATO_PID" 2>/dev/null && [ $espera -lt 30 ]; do
+            sleep 1
+            espera=$((espera + 1))
+        done
+        kill -KILL -- "-$FORMATO_PID" 2>/dev/null
+        echo "== formato (detenido: la verificación paró antes de juntarlo) =="
+        cat "$FORMATO_SALIDA"
+        rm -f "$FORMATO_SALIDA"
+    fi
+    recorridos_al_salir
+}
+trap al_salir EXIT
 
 paso_recorridos() {
     [ "$RECORRIDOS_JUNTADOS" -eq 0 ] || return 0
     echo "== recorridos =="
+    local inicio
+    inicio=$(date +%s)
     if [ -z "$CHANGED_SINCE" ]; then
         bin/con-marca -- bin/recorridos
     else
@@ -340,6 +408,7 @@ paso_recorridos() {
         bin/con-marca -- bin/recorridos "${argumentos[@]}"
     fi
     local codigo=$?
+    fase recorridos "$inicio"
     if [ $codigo -ne 0 ]; then
         echo "VERIFICACIÓN: FALLÓ EN recorridos (código ${codigo})"
     fi
@@ -347,6 +416,7 @@ paso_recorridos() {
 }
 
 veredicto() {
+    fase "TOTAL de bin/verify" "$VERIFY_INICIO"
     if [ -n "$CHANGED_SINCE" ]; then
         echo "VERIFICACIÓN PARCIAL (por área desde ${CHANGED_SINCE}): OK · NO vale para cerrar un bloque ni para avalar una etiqueta"
     elif [ "$PARTIDA_SUCIA" -eq 0 ]; then
@@ -393,11 +463,12 @@ formato() {
 
 cd "$ROOT" \
     && paso check-routes bin/check-routes \
-    && paso formato formato \
     && paso artefactos artefactos --antes-de-phpstan \
     && recorridos_arranca \
+    && formato_arranca \
     && paso phpstan bin/phpstan \
     && paso artefactos-tras-phpstan artefactos --solo-phpstan \
+    && formato_junta \
     && recorridos_junta \
     && paso verify-integrity bin/cli verify-integrity \
     && paso_gates \

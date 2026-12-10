@@ -1,0 +1,167 @@
+<?php
+defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
+
+/**
+ * «Claves de API» en Configuración: pestañas «Claves» (la tabla) y «Qué puede cada tipo» (la política).
+ *
+ * @var string $langGroup
+ * @var string $title
+ * @var string $description
+ * @var \PiecesPHP\AdminPanel\Controllers\HelperController $helpController
+ * @var bool $hasTable
+ * @var string $updateFile
+ * @var string $processTableLink
+ * @var string $policyURL
+ * @var string $policyResetURL
+ * @var array{factory:bool, tools:list<array{key:string,title:string}>, types:list<array{code:int,name:string,canCreate:bool,locked:bool,tools:list<array{key:string,title:string,checked:bool,allowed:bool}>}>} $policy
+ * @var bool $readOnly
+ */
+$canSave = !$readOnly && $policyURL !== '';
+$canReset = !$readOnly && $policyResetURL !== '';
+?>
+<section class="module-view-container api-keys-admin-view" data-api-keys-admin
+    data-text-losing-title="<?= escape_html(__($langGroup, 'Claves que pierden herramientas')); ?>"
+    data-text-losing-intro="<?= escape_html(__($langGroup, 'Con este cambio, estas claves vivas dejan de poder usar algunas herramientas:')); ?>"
+    data-text-losing-others="<?= escape_html(__($langGroup, 'Y %count% clave(s) más de usuarios que no ves.')); ?>"
+    data-text-losing-confirm="<?= escape_html(__($langGroup, 'Guardar igualmente')); ?>"
+    data-text-usage="<?= escape_html(__($langGroup, 'Uso: %minute% de %maxMinute% llamadas en este minuto y %day% de %maxDay% hoy.')); ?>">
+
+    <div class="limiter-content">
+
+        <?php
+            $helpController->_render('panel/built-in/content/page-header.php', [
+                'title' => $title,
+                'description' => $description,
+            ]);
+        ?>
+
+        <div class="ui secondary pointing menu tabs-controls">
+            <div class="active item" data-tab="keys"><?= escape_html(__($langGroup, 'Claves')); ?></div>
+            <div class="item" data-tab="policy"><?= escape_html(__($langGroup, 'Qué puede cada tipo')); ?></div>
+        </div>
+
+        <div class="ui tab tab-element active" data-tab="keys">
+
+            <?php if (!$hasTable): ?>
+            <div class="ui warning message">
+                <p><?= escape_html(__($langGroup, 'Las claves de API todavía no están instaladas en la base de datos de esta instalación: falta aplicar su actualización.')); ?></p>
+                <p><small class="ui muted text">(<?= escape_html($updateFile); ?>)</small></p>
+            </div>
+            <?php else: ?>
+            <div class="ui info message">
+                <p><?= escape_html(__($langGroup, 'Hoy estas claves dan acceso a las herramientas del MCP de la plataforma.')); ?></p>
+                <p><?= escape_html(__($langGroup, 'Ves tus claves y las de los usuarios de rango inferior al tuyo.')); ?></p>
+            </div>
+
+            <div class="ui fluid card container-standard-table">
+                <table url="<?= escape_html($processTableLink); ?>" class="ui selectable very basic table content-table" data-search-placeholder="<?= escape_html(__($langGroup, 'Nombre, dueño o herramienta')); ?>" data-api-keys-table>
+                    <thead>
+                        <tr>
+                            <th><?= escape_html(__($langGroup, 'N.º y nombre')); ?></th>
+                            <th><?= escape_html(__($langGroup, 'Dueño')); ?></th>
+                            <th><?= escape_html(__($langGroup, 'Herramientas')); ?></th>
+                            <th class-name="collapsing" order="false" search="false"><?= escape_html(__($langGroup, 'Estado')); ?></th>
+                            <th class-name="collapsing" search="false"><?= escape_html(__($langGroup, 'Caducidad')); ?></th>
+                            <th class-name="collapsing" search="false"><?= escape_html(__($langGroup, 'Último uso')); ?></th>
+                            <th class-name="collapsing" search="false"><?= escape_html(__($langGroup, 'Creada')); ?></th>
+                            <th class-name="collapsing right aligned" order="false" search="false"><?= escape_html(__($langGroup, 'Acciones')); ?></th>
+                        </tr>
+                    </thead>
+                </table>
+            </div>
+
+            <div class="ui modal" data-api-key-activity-modal>
+                <div class="header"><?= escape_html(__($langGroup, 'Actividad de la clave')); ?> <span data-api-key-activity-title></span></div>
+                <div class="content">
+                    <p data-api-key-activity-usage></p>
+                    <table class="ui very basic table">
+                        <thead>
+                            <tr>
+                                <th class="collapsing"><?= escape_html(__($langGroup, 'Fecha')); ?></th>
+                                <th><?= escape_html(__($langGroup, 'Qué pasó')); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody data-api-key-activity-rows></tbody>
+                    </table>
+                    <p class="ui muted text" data-api-key-activity-empty hidden><?= escape_html(__($langGroup, 'Esta clave no tiene actividad anotada.')); ?></p>
+                </div>
+                <div class="actions">
+                    <button type="button" class="ui basic cancel button"><?= escape_html(__($langGroup, 'Cerrar')); ?></button>
+                </div>
+            </div>
+            <?php endif; ?>
+
+        </div>
+
+        <div class="ui tab tab-element" data-tab="policy">
+
+            <?php if ($readOnly): ?>
+            <div class="ui warning message">
+                <p><?= escape_html(__($langGroup, 'La política de claves la fija la configuración del servidor de esta instalación: aquí solo se puede consultar.')); ?></p>
+            </div>
+            <?php elseif ($policy['factory']): ?>
+            <div class="ui info message">
+                <p><strong><?= escape_html(__($langGroup, 'Sin guardar: rige lo de fábrica.')); ?></strong></p>
+                <p><?= escape_html(__($langGroup, 'Crean claves root y el administrador general, y cada tipo puede llevar las herramientas que le dan sus permisos. Lo marcado abajo es lo que hoy concede la fábrica.')); ?></p>
+            </div>
+            <?php endif; ?>
+
+            <form class="ui form" action="<?= escape_html($policyURL); ?>" method="POST" data-api-keys-policy-form>
+                <input type="hidden" name="dryRun" value="no" data-api-keys-dry-run>
+
+                <div class="container-standard-form">
+                    <?php if ($policy['tools'] === []): ?>
+                    <div class="ui message">
+                        <p><?= escape_html(__($langGroup, 'Ahora mismo no hay herramientas para programas externos.')); ?></p>
+                    </div>
+                    <?php endif; ?>
+
+                    <?php foreach ($policy['types'] as $type): ?>
+                    <?php $rowReadOnly = $readOnly || $type['locked']; ?>
+                    <div class="form-section-title"><?= escape_html($type['name']); ?></div>
+                    <?php if ($type['locked'] && !$readOnly): ?>
+                    <p><small class="ui muted text"><?= escape_html(__($langGroup, 'Solo root cambia esta fila.')); ?></small></p>
+                    <?php endif; ?>
+                    <input type="hidden" name="types[]" value="<?= (int) $type['code']; ?>">
+                    <div class="field">
+                        <div class="ui toggle checkbox<?= $rowReadOnly ? ' disabled' : ''; ?>">
+                            <input type="checkbox" id="api-keys-creator-<?= (int) $type['code']; ?>" name="creators[]" value="<?= (int) $type['code']; ?>"<?= $type['canCreate'] ? ' checked' : ''; ?><?= $rowReadOnly ? ' disabled' : ''; ?>>
+                            <label for="api-keys-creator-<?= (int) $type['code']; ?>"><?= escape_html(__($langGroup, 'Puede crear claves')); ?></label>
+                        </div>
+                    </div>
+                    <div class="grouped fields">
+                        <?php foreach ($type['tools'] as $tool): ?>
+                        <?php $toolID = 'api-keys-tool-' . (int) $type['code'] . '-' . $tool['key']; ?>
+                        <div class="field">
+                            <div class="ui checkbox<?= $rowReadOnly || !$tool['allowed'] ? ' disabled' : ''; ?>">
+                                <input type="checkbox" id="<?= escape_html($toolID); ?>" name="grantable[<?= (int) $type['code']; ?>][]" value="<?= escape_html($tool['key']); ?>"<?= $tool['checked'] ? ' checked' : ''; ?><?= $rowReadOnly || !$tool['allowed'] ? ' disabled' : ''; ?>>
+                                <label for="<?= escape_html($toolID); ?>">
+                                    <?= escape_html($tool['title']); ?>
+                                    <?php if (!$tool['allowed']): ?>
+                                    <small class="ui muted text">(<?= escape_html(__($langGroup, 'su tipo no tiene permiso para esta herramienta')); ?>)</small>
+                                    <?php endif; ?>
+                                </label>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <?php if ($canSave || $canReset): ?>
+                <div class="field">
+                    <?php if ($canReset && !$policy['factory']): ?>
+                    <button type="button" class="ui basic button" data-api-keys-policy-reset="<?= escape_html($policyResetURL); ?>" data-confirmation-message="<?= escape_html(__($langGroup, '¿Volver a lo de fábrica? Se borra la política guardada y cada tipo vuelve a poder lo que le dan sus permisos.')); ?>"><?= escape_html(__($langGroup, 'Volver a lo de fábrica')); ?></button>
+                    <?php endif; ?>
+                    <?php if ($canSave): ?>
+                    <button type="submit" class="ui button brand-color"><?= escape_html(__($langGroup, 'Guardar')); ?></button>
+                    <?php endif; ?>
+                </div>
+                <?php endif; ?>
+            </form>
+
+        </div>
+
+    </div>
+
+</section>

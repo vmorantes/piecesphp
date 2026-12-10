@@ -62,6 +62,59 @@ CliActions::make('unit-tests:core/scss-census-ratchet', function ($args) {
         }
         return [$codigo, $veredicto];
     };
+    //Lanza varias medidas a la vez, con un tope de concurrentes. Cada salida va a su archivo, no a una tubería: con varias
+    //tuberías leídas en serie, una que se llena bloquea a su proceso. Devuelve [código, veredicto, salida entera] por clave.
+    $correrALaVez = function (array $trabajos, int $tope) use ($raiz, &$temporal): array {
+        $resultados = [];
+        $pendientes = [];
+        foreach ($trabajos as $clave => $argumentos) {
+            if ($argumentos === null) {
+                $resultados[$clave] = [-1, 'sin copia de la línea base: no se midió', ''];
+            } else {
+                $pendientes[$clave] = $argumentos;
+            }
+        }
+        $vivos = [];
+        while ($pendientes !== [] || $vivos !== []) {
+            while ($pendientes !== [] && count($vivos) < $tope) {
+                $clave = array_key_first($pendientes);
+                $argumentos = $pendientes[$clave];
+                unset($pendientes[$clave]);
+                $salidaArchivo = "{$temporal}/salida-{$clave}.txt";
+                $proceso = proc_open('cd ' . escapeshellarg($raiz) . ' && exec bin/censo-scss ' . $argumentos . ' 2>&1', [0 => ['file', '/dev/null', 'r'], 1 => ['file', $salidaArchivo, 'w']], $tuberias);
+                if ($proceso === false) {
+                    $resultados[$clave] = [-1, 'proc_open falló: no se midió', ''];
+                    continue;
+                }
+                $vivos[$clave] = [$proceso, $salidaArchivo];
+            }
+            foreach ($vivos as $clave => [$proceso, $salidaArchivo]) {
+                $estado = proc_get_status($proceso);
+                if ($estado['running']) {
+                    continue;
+                }
+                //El código de salida solo lo da la PRIMERA consulta que ve el proceso terminado; proc_close() daría -1.
+                $codigo = $estado['exitcode'];
+                //RETORNO-IGNORADO: el código ya salió de proc_get_status(); aquí solo se libera el proceso.
+                proc_close($proceso);
+                $salida = (string) @file_get_contents($salidaArchivo);
+                //RETORNO-IGNORADO: limpieza de la salida temporal; el finally comprueba que el temporal queda vacío.
+                @unlink($salidaArchivo);
+                $veredicto = '';
+                foreach (explode("\n", $salida) as $linea) {
+                    if (str_starts_with($linea, 'TRINQUETE')) {
+                        $veredicto = $linea;
+                    }
+                }
+                $resultados[$clave] = [$codigo, $veredicto, $salida];
+                unset($vivos[$clave]);
+            }
+            if ($vivos !== []) {
+                usleep(100000);
+            }
+        }
+        return $resultados;
+    };
     $temporal = sprintf('%s/censo-scss-prueba-%s', sys_get_temp_dir(), bin2hex(random_bytes(6)));
     $copia = "{$temporal}/scss-census-baseline.json";
     $escribirCopia = function (array $cifras) use ($original, $copia): bool {
@@ -77,6 +130,9 @@ CliActions::make('unit-tests:core/scss-census-ratchet', function ($args) {
     $estaticosSitio = "{$raiz}/src/statics/{$sitio}";
     $parcialSitio = "{$estaticosSitio}/_zz.scss";
 
+    //Las copias propias de cada medida a la vez: el finally las borra aunque algo lance a mitad.
+    $copias = [];
+
     try {
         $check(mkdir($temporal, 0700), '00 el temporal propio se pudo crear', $temporal);
         //La primera compila (gulp sass-all): las demás miden el mismo CSS.
@@ -85,48 +141,108 @@ CliActions::make('unit-tests:core/scss-census-ratchet', function ($args) {
         $igual = fn (int $codigo, string $veredicto): bool => $codigo === 0 && str_contains($veredicto, 'igual que la línea base');
         $check($igual($codigo, $veredicto), 'a1 con la línea base de verdad, igual', "rc {$codigo} · {$veredicto}");
 
-        $check($escribirCopia($original['cifras']), 'b0 una copia idéntica de la línea base');
-        [$codigo, $veredicto] = $correr('--sin-compilar --trinquete --base=' . escapeshellarg($copia));
-        $check($igual($codigo, $veredicto), 'b1 contra la copia idéntica, igual', "rc {$codigo} · {$veredicto}");
+        //A la vez solo las que no escriben (--trinquete vuelve antes de escribir), cada una con su copia, y NUNCA más de 4 (OOM
+        //del 19). k1/k2 mutan src/: van después, en serie, o la parcial del sitio entraría en el universo de estas.
+        $trabajos = [];
+        $copiaDe = function (string $clave, array $cifras) use ($escribirCopia, $copia, $temporal, &$copias): ?string {
+            $propia = "{$temporal}/base-{$clave}.json";
+            $copias[] = $propia;
+            if (!$escribirCopia($cifras) || !rename($copia, $propia)) {
+                return null;
+            }
+            return $propia;
+        };
+        $trabajos['b1'] = $copiaDe('b1', $original['cifras']);
+        $check($trabajos['b1'] !== null, 'b0 una copia idéntica de la línea base');
 
         //DISCRIMINANTE: una cifra de la línea base por debajo de lo medido es «el censo crece».
         $menor = $original['cifras'];
         $menor['SOBRESCRITURA']--;
-        $check($escribirCopia($menor), 'c0 una copia con SOBRESCRITURA una por debajo');
-        [$codigo, $veredicto] = $correr('--sin-compilar --trinquete --base=' . escapeshellarg($copia));
-        $check($codigo === 1 && str_contains($veredicto, 'TRINQUETE ROTO') && str_contains($veredicto, 'SOBRESCRITURA'), 'c1 DISCRIMINANTE: el censo crece sobre la copia, sale con 1 y nombra la cifra', "rc {$codigo} · {$veredicto}");
+        $trabajos['c1'] = $copiaDe('c1', $menor);
+        $check($trabajos['c1'] !== null, 'c0 una copia con SOBRESCRITURA una por debajo');
 
         $mayor = $original['cifras'];
         $mayor['lines_total']++;
-        $check($escribirCopia($mayor), 'd0 una copia con lines_total una por encima');
-        [$codigo, $veredicto] = $correr('--sin-compilar --trinquete --base=' . escapeshellarg($copia));
-        $check($codigo === 1 && str_contains($veredicto, 'TRINQUETE ROTO') && str_contains($veredicto, 'baja sin rehacer la línea base') && str_contains($veredicto, 'lines_total'), 'd1 DISCRIMINANTE: si el censo baja sin rehacer la línea base, sale con 1 y nombra la cifra', "rc {$codigo} · {$veredicto}");
+        $trabajos['d1'] = $copiaDe('d1', $mayor);
+        $check($trabajos['d1'] !== null, 'd0 una copia con lines_total una por encima');
 
         //El CSS compilado vivo (JNY): las reglas distintas que llegan al navegador, también las marcadas.
         $distintasMenor = $original['cifras'];
         $distintasMenor['rules_distinct']--;
-        $check($escribirCopia($distintasMenor), 'j0 una copia con rules_distinct una por debajo');
-        [$codigo, $veredicto] = $correr('--sin-compilar --trinquete --base=' . escapeshellarg($copia));
-        $check($codigo === 1 && str_contains($veredicto, 'rules_distinct'), 'j1 DISCRIMINANTE: las reglas distintas del CSS compilado también son trinquete', "rc {$codigo} · {$veredicto}");
+        $trabajos['j1'] = $copiaDe('j1', $distintasMenor);
+        $check($trabajos['j1'] !== null, 'j0 una copia con rules_distinct una por debajo');
 
         //El total con lo marcado (A5): meter CSS en un bloque en desuso lo sube aunque lines_total no se mueva.
         $totalMenor = $original['cifras'];
         $totalMenor['lines_con_desuso']--;
-        $check($escribirCopia($totalMenor), 'i0 una copia con lines_con_desuso una por debajo');
-        [$codigo, $veredicto] = $correr('--sin-compilar --trinquete --base=' . escapeshellarg($copia));
-        $check($codigo === 1 && str_contains($veredicto, 'lines_con_desuso'), 'i1 DISCRIMINANTE: el total con lo marcado también es trinquete', "rc {$codigo} · {$veredicto}");
+        $trabajos['i1'] = $copiaDe('i1', $totalMenor);
+        $check($trabajos['i1'] !== null, 'i0 una copia con lines_con_desuso una por debajo');
 
         $reglasMenor = $original['cifras'];
         $reglasMenor['dead_rules_con_desuso']--;
-        $check($escribirCopia($reglasMenor), 'i2 una copia con dead_rules_con_desuso una por debajo');
-        [$codigo, $veredicto] = $correr('--sin-compilar --trinquete --base=' . escapeshellarg($copia));
-        $check($codigo === 1 && str_contains($veredicto, 'dead_rules_con_desuso'), 'i3 DISCRIMINANTE: el total de reglas que no pueden casar también es trinquete', "rc {$codigo} · {$veredicto}");
+        $trabajos['i3'] = $copiaDe('i3', $reglasMenor);
+        $check($trabajos['i3'] !== null, 'i2 una copia con dead_rules_con_desuso una por debajo');
 
         $incompleta = $original['cifras'];
         unset($incompleta['dead_rules']);
-        $check($escribirCopia($incompleta), 'e0 una copia sin dead_rules');
-        [$codigo, $veredicto] = $correr('--sin-compilar --trinquete --base=' . escapeshellarg($copia));
+        $trabajos['e1'] = $copiaDe('e1', $incompleta);
+        $check($trabajos['e1'] !== null, 'e0 una copia sin dead_rules');
+
+        //Contra una copia con todas las cifras muy por encima: la salida de «baja» las nombra todas, también lines_total,
+        //se mueva o no contra la línea base de verdad.
+        $techo = array_map(fn ($cifra): int => 999999999, $original['cifras']);
+        $trabajos['h00'] = $copiaDe('h00', $techo);
+        $check($trabajos['h00'] !== null, 'h00 una copia con todas las cifras muy por encima');
+
+        //El universo de h1 se cuenta en el MISMO estado del árbol en que mide h00: antes de que k0 cree el sitio de prueba.
+        $todas = [];
+        //RETORNO-IGNORADO: la lista llega por $todas.
+        exec('cd ' . escapeshellarg($raiz) . " && git --no-optional-locks ls-files --cached --others --exclude-standard -- '*.scss'", $todas);
+        $manifiestos = [];
+        //RETORNO-IGNORADO: la lista llega por $manifiestos; los estáticos de un sitio importado tampoco son del universo (bin/censo-scss).
+        exec('cd ' . escapeshellarg($raiz) . " && git --no-optional-locks ls-files --cached --others --exclude-standard -- 'src/app/view/*/pcs.json'", $manifiestos);
+        $fuera = ['files/design/'];
+        foreach ($manifiestos as $manifiesto) {
+            $tramos = explode('/', $manifiesto);
+            if (count($tramos) === 5) {
+                $fuera[] = "src/statics/{$tramos[3]}/";
+            }
+        }
+        $lineasUniverso = 0;
+        foreach (array_filter($todas, fn (string $archivo): bool => array_filter($fuera, fn (string $f): bool => str_starts_with($archivo, $f)) === []) as $archivo) {
+            //Como Python al iterar el archivo: cada salto, más la última línea si no acaba en salto.
+            $contenido = (string) file_get_contents("{$raiz}/{$archivo}");
+            $lineasUniverso += substr_count($contenido, "\n") + ($contenido !== '' && !str_ends_with($contenido, "\n") ? 1 : 0);
+        }
+
+        $resultados = $correrALaVez(array_map(fn (?string $c): ?string => $c === null ? null : '--sin-compilar --trinquete --base=' . escapeshellarg($c), $trabajos), 4);
+
+        [$codigo, $veredicto] = $resultados['b1'];
+        $check($igual($codigo, $veredicto), 'b1 contra la copia idéntica, igual', "rc {$codigo} · {$veredicto}");
+
+        [$codigo, $veredicto] = $resultados['c1'];
+        $check($codigo === 1 && str_contains($veredicto, 'TRINQUETE ROTO') && str_contains($veredicto, 'SOBRESCRITURA'), 'c1 DISCRIMINANTE: el censo crece sobre la copia, sale con 1 y nombra la cifra', "rc {$codigo} · {$veredicto}");
+
+        [$codigo, $veredicto] = $resultados['d1'];
+        $check($codigo === 1 && str_contains($veredicto, 'TRINQUETE ROTO') && str_contains($veredicto, 'baja sin rehacer la línea base') && str_contains($veredicto, 'lines_total'), 'd1 DISCRIMINANTE: si el censo baja sin rehacer la línea base, sale con 1 y nombra la cifra', "rc {$codigo} · {$veredicto}");
+
+        [$codigo, $veredicto] = $resultados['j1'];
+        $check($codigo === 1 && str_contains($veredicto, 'rules_distinct'), 'j1 DISCRIMINANTE: las reglas distintas del CSS compilado también son trinquete', "rc {$codigo} · {$veredicto}");
+
+        [$codigo, $veredicto] = $resultados['i1'];
+        $check($codigo === 1 && str_contains($veredicto, 'lines_con_desuso'), 'i1 DISCRIMINANTE: el total con lo marcado también es trinquete', "rc {$codigo} · {$veredicto}");
+
+        [$codigo, $veredicto] = $resultados['i3'];
+        $check($codigo === 1 && str_contains($veredicto, 'dead_rules_con_desuso'), 'i3 DISCRIMINANTE: el total de reglas que no pueden casar también es trinquete', "rc {$codigo} · {$veredicto}");
+
+        [$codigo, $veredicto] = $resultados['e1'];
         $check($codigo === 1 && str_contains($veredicto, 'SIN LÍNEA BASE NO HAY TRINQUETE'), 'e1 sin una cifra en la línea base no hay trinquete: sale con 1', "rc {$codigo} · {$veredicto}");
+
+        $texto = $resultados['h00'][2];
+        $enDesuso = preg_match('/en desuso \(fuera del trinquete\): (\d+) reglas \((\d+) que no pueden casar\), (\d+) líneas/u', $texto, $d) === 1 ? [(int) $d[1], (int) $d[2], (int) $d[3]] : null;
+        $lineasTrinquete = preg_match('/lines_total \d+ → (\d+)/u', $texto, $l) === 1 ? (int) $l[1] : null;
+        $check($enDesuso !== null && $enDesuso[2] > 0 && $enDesuso[0] > 0, 'h0 imprime lo que queda en desuso, aparte', mb_substr($texto, -300));
+        $check($enDesuso !== null && $lineasTrinquete !== null && $lineasTrinquete + $enDesuso[2] === $lineasUniverso, 'h1 DISCRIMINANTE: lines_total del trinquete + las en desuso = las de todo el universo (lo marcado no cuenta)', "trinquete {$lineasTrinquete} + en desuso " . ($enDesuso[2] ?? '?') . " · universo {$lineasUniverso}");
 
         $scssSitio = ".zz-sitio {\n    color: red;\n}\n";
         $bancoSitio = mkdir($vistaSitio, 0775, true) && mkdir($estaticosSitio, 0775, true) && file_put_contents("{$vistaSitio}/pcs.json", "{}\n") !== false
@@ -136,7 +252,9 @@ CliActions::make('unit-tests:core/scss-census-ratchet', function ($args) {
         $check($bancoSitio && $igual($codigo, $veredicto), 'k1 los estáticos de un sitio importado no entran en el universo: igual que la línea base', "rc {$codigo} · {$veredicto}");
         $sinManifiesto = $bancoSitio && unlink("{$vistaSitio}/pcs.json");
         [$codigo, $veredicto] = $correr('--sin-compilar --trinquete');
-        $check($sinManifiesto && $codigo === 1 && str_contains($veredicto, 'lines_total'), 'k2 CANARIO: sin pcs.json la misma parcial sí cuenta y lines_total sube', "rc {$codigo} · {$veredicto}");
+        //Exacto: h1 ya no ve un .scss sin seguimiento (se mide antes de k0), así que la cuenta de uno la vigila aquí.
+        $subeLineas = preg_match('/lines_total (\d+) → (\d+)/u', $veredicto, $k2) === 1 ? (int) $k2[2] - (int) $k2[1] : null;
+        $check($sinManifiesto && $codigo === 1 && $subeLineas === substr_count($scssSitio, "\n"), 'k2 CANARIO: sin pcs.json la misma parcial sí cuenta y lines_total sube exactamente sus líneas', "rc {$codigo} · sube " . var_export($subeLineas, true) . " · {$veredicto}");
 
         //Lo marcado @en-desuso: la marca, los comentarios que la siguen y el bloque de debajo, con lo anidado; nada más.
         $prueba = "{$temporal}/prueba.scss";
@@ -166,41 +284,9 @@ CliActions::make('unit-tests:core/scss-census-ratchet', function ($args) {
             $check($escrito && $obtenido === $esperado, $nombre, json_encode($obtenido) ?: '');
         }
 
-        //De punta a punta: las líneas del trinquete más las en desuso son las de todo el universo de .scss.
-        $todas = [];
-        //RETORNO-IGNORADO: la lista llega por $todas.
-        exec('cd ' . escapeshellarg($raiz) . " && git --no-optional-locks ls-files --cached --others --exclude-standard -- '*.scss'", $todas);
-        $manifiestos = [];
-        //RETORNO-IGNORADO: la lista llega por $manifiestos; los estáticos de un sitio importado tampoco son del universo (bin/censo-scss).
-        exec('cd ' . escapeshellarg($raiz) . " && git --no-optional-locks ls-files --cached --others --exclude-standard -- 'src/app/view/*/pcs.json'", $manifiestos);
-        $fuera = ['files/design/'];
-        foreach ($manifiestos as $manifiesto) {
-            $tramos = explode('/', $manifiesto);
-            if (count($tramos) === 5) {
-                $fuera[] = "src/statics/{$tramos[3]}/";
-            }
-        }
-        $lineasUniverso = 0;
-        foreach (array_filter($todas, fn (string $archivo): bool => array_filter($fuera, fn (string $f): bool => str_starts_with($archivo, $f)) === []) as $archivo) {
-            //Como Python al iterar el archivo: cada salto, más la última línea si no acaba en salto.
-            $contenido = (string) file_get_contents("{$raiz}/{$archivo}");
-            $lineasUniverso += substr_count($contenido, "\n") + ($contenido !== '' && !str_ends_with($contenido, "\n") ? 1 : 0);
-        }
-        //Contra una copia con todas las cifras muy por encima: la salida de «baja» las nombra todas, también lines_total,
-        //se mueva o no contra la línea base de verdad.
-        $techo = array_map(fn ($cifra): int => 999999999, $original['cifras']);
-        $check($escribirCopia($techo), 'h00 una copia con todas las cifras muy por encima');
-        $salida = [];
-        //RETORNO-IGNORADO: la salida llega por $salida.
-        exec('cd ' . escapeshellarg($raiz) . ' && bin/censo-scss --sin-compilar --trinquete --base=' . escapeshellarg($copia) . ' 2>&1', $salida);
-        $texto = implode("\n", $salida);
-        $enDesuso = preg_match('/en desuso \(fuera del trinquete\): (\d+) reglas \((\d+) que no pueden casar\), (\d+) líneas/u', $texto, $d) === 1 ? [(int) $d[1], (int) $d[2], (int) $d[3]] : null;
-        $lineasTrinquete = preg_match('/lines_total \d+ → (\d+)/u', $texto, $l) === 1 ? (int) $l[1] : null;
-        $check($enDesuso !== null && $enDesuso[2] > 0 && $enDesuso[0] > 0, 'h0 imprime lo que queda en desuso, aparte', mb_substr($texto, -300));
-        $check($enDesuso !== null && $lineasTrinquete !== null && $lineasTrinquete + $enDesuso[2] === $lineasUniverso, 'h1 DISCRIMINANTE: lines_total del trinquete + las en desuso = las de todo el universo (lo marcado no cuenta)', "trinquete {$lineasTrinquete} + en desuso " . ($enDesuso[2] ?? '?') . " · universo {$lineasUniverso}");
     } finally {
         $limpio = true;
-        foreach ([$copia, "{$temporal}/prueba.scss"] as $archivo) {
+        foreach ([$copia, "{$temporal}/prueba.scss", ...$copias] as $archivo) {
             if (is_file($archivo)) {
                 $limpio = unlink($archivo) && $limpio;
             }

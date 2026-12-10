@@ -37,7 +37,7 @@ lleva a donde se arregla y, para root, la columna «Acciones». Algunos avisos s
 
 ## Los avisos que trae el framework
 
-`SystemStatusRoutes::registerCoreAlerts()` registra **22 avisos** (uno de ellos, `new-errors`, por `NewErrorsAlert::register()`). Siete se pueden ocultar; los marca **Ocultable**.
+`SystemStatusRoutes::registerCoreAlerts()` registra **25 avisos**: 24 con `new SystemAlert(` y `new-errors`, por `NewErrorsAlert::register()`. Siete se pueden ocultar; los marca **Ocultable**.
 
 | Clave | Gravedad | Quién lo ve | Flotante | Cuándo salta | Dónde se arregla |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -58,6 +58,8 @@ lleva a donde se arregla y, para root, la columna «Acciones». Algunos avisos s
 | `mail-log-sin-tabla` | grave | root | sí | Falta la tabla del registro de correos: no se anota ningún envío. | Aplicar el archivo de actualización que nombra el propio aviso |
 | `mail-log-sin-cuerpo` | atención | root | sí | La tabla del registro existe pero le falta la columna del cuerpo. | Aplicar el archivo de actualización que nombra el propio aviso |
 | `task-runs-missing` | atención | root | sí | Falta la tabla del libro de tareas programadas: corren, pero no se anota cuándo ni si fallaron. | Aplicar el archivo de actualización que nombra el propio aviso |
+| `mcp-api-keys-sin-tabla` | atención | root | sí | Falta la tabla de las claves de API del MCP (solo con el MCP encendido): ningún programa externo puede consultar la plataforma, porque toda clave se niega como si fuera mala. | Aplicar el archivo de actualización que nombra el propio aviso |
+| `mcp-api-key-usage-sin-tabla` | atención | root | sí | Falta la tabla del uso de las claves de API del MCP (solo con el MCP encendido): la entrada para programas no puede contar sus topes y no sirve ninguna petición. | Aplicar el archivo de actualización que nombra el propio aviso |
 | `invalid-route-pattern` | grave | root | sí | Se descartaron rutas por tener un patrón que no se puede analizar. | Corregir el patrón (están en el log) |
 | `environment-not-configured` | info | root | no | No existe `src/app/config/environment.php`: la instalación funciona como producción. | Crearlo desde `environment.example.php` |
 | `mapbox-key-missing` | atención | root y administrador general | sí | No hay llave de MapBox para este entorno: los mapas del panel no cargan. **Ocultable.** | «Llaves de Mapas» |

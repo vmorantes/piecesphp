@@ -1,6 +1,10 @@
 <?php
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
 use MySpace\Controllers\MySpaceController;
+use PiecesPHP\Mcp\Controllers\McpApiKeysMineController;
+use PiecesPHP\Mcp\McpApiKeys;
+use PiecesPHP\Mcp\McpLang;
+use PiecesPHP\Mcp\McpRoutes;
 use PiecesPHP\UserSystem\Authentication\OTPHandler;
 use PiecesPHP\UserSystem\Controllers\UserSessionsController;
 use PiecesPHP\UserSystem\Controllers\UserSystemFeaturesController;
@@ -20,6 +24,9 @@ $totpAlias = $totpData !== null && $totpData->twoAuthFactorAlias !== null ? $tot
 $username = $currentUser->username;
 //Durante una suplantación no se ofrece: serían las sesiones del suplantado, no las de root.
 $canRevokeMySessions = !MySpaceController::isImpersonating((int) $currentUser->id);
+//Las claves de API (ADR 0097): con el módulo y su tabla, sin suplantar, y si puede crear o ya tiene alguna que revocar.
+$showApiKeys = McpRoutes::ENABLE && $canRevokeMySessions && McpApiKeys::tableExists()
+    && (McpApiKeysMineController::allowedRoute('actions-add') || McpApiKeys::ownedBy((int) $currentUser->id) !== []);
 if ($isEnabled2FA && !$wasViewedQRData) {
     //Si está activado pero no confirmado, se revierte el proceso porque ya se ha refrescado la página
     OTPHandler::toggleCurrentUser2AF(false, '');
@@ -40,6 +47,9 @@ if ($isEnabled2FA && !$wasViewedQRData) {
         <div class="active item" data-tab="A"><?= __($langGroup, 'Autenticación de dos factores (con app TOTP)'); ?></div>
         <?php if($canRevokeMySessions): ?>
         <div class="item" data-tab="B"><?= __($langGroup, 'Mis sesiones'); ?></div>
+        <?php endif; ?>
+        <?php if($showApiKeys): ?>
+        <div class="item" data-tab="C"><?= __(McpLang::LANG_GROUP, 'Claves de API'); ?></div>
         <?php endif; ?>
     </div>
 
@@ -139,6 +149,20 @@ if ($isEnabled2FA && !$wasViewedQRData) {
             <?php $helpController->_render('panel/built-in/content/section-header.php', ['title' => __($langGroup, 'Mis sesiones'), 'description' => __($langGroup, 'Los dispositivos donde has iniciado sesión. Cierra la que no reconozcas.')]); ?>
 
             <?= UserSessionsController::userSessionsHTML((int) $currentUser->id, true); ?>
+
+        </div>
+
+    </div>
+    <?php endif; ?>
+
+    <?php if($showApiKeys): ?>
+    <div class="ui tab tab-element" data-tab="C">
+
+        <div class="ui segment">
+
+            <?php $helpController->_render('panel/built-in/content/section-header.php', ['title' => __(McpLang::LANG_GROUP, 'Claves de API'), 'description' => __(McpLang::LANG_GROUP, 'Las claves con las que tus programas usan el MCP de la plataforma en tu nombre.')]); ?>
+
+            <?= McpApiKeysMineController::myKeysHTML($currentUser); ?>
 
         </div>
 

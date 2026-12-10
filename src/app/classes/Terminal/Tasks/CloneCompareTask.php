@@ -68,6 +68,12 @@ class CloneCompareTask extends TerminalTaskAbstract
     /** En cualquier nivel: src/node_modules también. */
     const EXCLUDED_SEGMENTS = ['.git', 'node_modules'];
 
+    /** @var array<string,array<string,string>> Repositorio y árbol → lo que da tree(); ver tree(). */
+    private static array $treeMemo = [];
+
+    /** @var array<string,string> */
+    private static array $treeStrings = [];
+
     public function __construct(string $startRoute = '', ?string $namePrefix = null)
     {
         $lastIsBar = last_char($startRoute) == '/';
@@ -162,18 +168,38 @@ class CloneCompareTask extends TerminalTaskAbstract
         }
 
         $contra = ($params['contra'] ?? '') !== '' ? $params['contra'] : null;
+        $contraTree = '';
         if ($contra !== null) {
             //Sin guion delante: git lo leería como una opción.
-            if (preg_match('/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/', $contra) !== 1 || self::git($framework, ['rev-parse', '--verify', '--quiet', "refs/tags/{$contra}^{tree}"])[0] !== 0) {
+            $code = 1;
+            if (preg_match('/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/', $contra) === 1) {
+                [$code, $contraTree] = self::git($framework, ['rev-parse', '--verify', '--quiet', "refs/tags/{$contra}^{tree}"]);
+            }
+            if ($code !== 0) {
                 return $fail("contra= tiene que ser una etiqueta del framework («{$contra}»).");
             }
         }
 
-        [$code, $tagsText, $error] = self::git($framework, ['for-each-ref', '--sort=-creatordate', '--format=%(refname:strip=2)', 'refs/tags/v*']);
+        //Con el árbol de cada etiqueta, que es lo que fija su ls-tree: la clave de self::$treeMemo.
+        [$code, $tagsText, $error] = self::git($framework, ['for-each-ref', '--sort=-creatordate', '--format=%(refname:strip=2) %(tree) %(*tree)', 'refs/tags/v*']);
         if ($code !== 0) {
             return $fail("git for-each-ref falló en el framework: {$error}");
         }
-        $tags = array_values(array_filter(explode("\n", $tagsText), fn(string $tag): bool => $tag !== ''));
+        $tags = [];
+        $tagTrees = [];
+        foreach (explode("\n", $tagsText) as $line) {
+            //Un nombre de etiqueta no lleva espacios (git check-ref-format); %(tree) sale vacío en una anotada y
+            //%(*tree) en una ligera.
+            $fields = explode(' ', $line);
+            if ($fields[0] === '') {
+                continue;
+            }
+            $tags[] = $fields[0];
+            $tagTrees[$fields[0]] = ($fields[1] ?? '') !== '' ? $fields[1] : ($fields[2] ?? '');
+        }
+        if ($contra !== null) {
+            $tagTrees[$contra] = trim($contraTree);
+        }
         if ($tags === [] && $contra === null) {
             return $fail('el framework no tiene etiquetas v*: no hay contra qué comparar; da contra=.');
         }
@@ -191,7 +217,7 @@ class CloneCompareTask extends TerminalTaskAbstract
         //El blob crudo de cada etiqueta → su hash con CRLF pasado a LF, como el del proyecto; se calcula una vez por blob.
         $normalized = [];
         foreach ($tags as $tag) {
-            [$tree, $treeError] = self::tree($framework, $tag);
+            [$tree, $treeError] = self::tree($framework, $tag, $tagTrees[$tag] ?? '');
             if ($treeError !== null) {
                 return $fail($treeError);
             }
@@ -239,7 +265,7 @@ class CloneCompareTask extends TerminalTaskAbstract
         $contraReason = $contra !== null ? 'parametro' : 'masParecida';
         $contra = $contra ?? (string) $start['masParecida']['etiqueta'];
         if (!isset($trees[$contra])) {
-            [$tree, $treeError] = self::tree($framework, $contra);
+            [$tree, $treeError] = self::tree($framework, $contra, $tagTrees[$contra] ?? '');
             if ($treeError !== null) {
                 return $fail($treeError);
             }
@@ -675,13 +701,23 @@ class CloneCompareTask extends TerminalTaskAbstract
     /**
      * Las rutas de una etiqueta con su blob, sin lo excluido.
      *
+     * Se memoriza por proceso (execute() corre varias veces en una suite): la clave es el repositorio y el hash del
+     * árbol de la etiqueta, no su nombre, así que otro framework= o una etiqueta movida no reutilizan lo de antes. Sin
+     * hash conocido no se memoriza.
+     *
      * @param string $framework
      * @param string $tag
+     * @param string $treeHash El árbol de la etiqueta (refs/tags/<tag>^{tree}), o '' si no se conoce
      * @return array{0: array<string,string>, 1: string|null}
      */
-    private static function tree(string $framework, string $tag): array
+    private static function tree(string $framework, string $tag, string $treeHash = ''): array
     {
-        [$code, $listed, $error] = self::git($framework, ['ls-tree', '-r', '-z', "refs/tags/{$tag}"]);
+        $key = preg_match('/^[0-9a-f]{40,64}$/', $treeHash) === 1 ? "{$framework}\0{$treeHash}" : null;
+        if ($key !== null && isset(self::$treeMemo[$key])) {
+            return [self::$treeMemo[$key], null];
+        }
+        //Con hash, se lista ese árbol: lo memorizado es exactamente lo que dice su clave.
+        [$code, $listed, $error] = self::git($framework, ['ls-tree', '-r', '-z', $key !== null ? $treeHash : "refs/tags/{$tag}"]);
         if ($code !== 0) {
             return [[], "git ls-tree {$tag} falló en el framework: {$error}"];
         }
@@ -694,8 +730,13 @@ class CloneCompareTask extends TerminalTaskAbstract
             $meta = explode(' ', substr($entry, 0, $tab));
             $path = substr($entry, $tab + 1);
             if (($meta[1] ?? '') === 'blob' && !self::isExcluded($path)) {
-                $tree[$path] = $meta[2] ?? '';
+                //Las mismas rutas y blobs se repiten en cientos de etiquetas: una sola copia de cada cadena en memoria.
+                $path = self::$treeStrings[$path] ??= $path;
+                $tree[$path] = self::$treeStrings[$meta[2] ?? ''] ??= $meta[2] ?? '';
             }
+        }
+        if ($key !== null) {
+            self::$treeMemo[$key] = $tree;
         }
         return [$tree, null];
     }

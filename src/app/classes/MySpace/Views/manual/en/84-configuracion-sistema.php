@@ -2,7 +2,7 @@
 //Generado por bin/manual: se edita el .md (src/app/manual/framework/en/84-configuracion-sistema.md).
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
 ?>
-<p>Security, backup and permission options. To get there, use the gear button in the top bar,
+<p>Security, backup, permission and API key options. To get there, use the gear button in the top bar,
 <strong>“System settings” › “System”</strong>, and then the screen by its name.</p>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['configurations-system-security'])): ?>
 <h2 class="ui header" id="security">Security</h2>
@@ -132,4 +132,50 @@ sensitive data from leaving the server.</p>
 <p>Go to <strong>“Routes and permissions”</strong>. It is a reference table: which routes exist and which user types can use each
 one. It has the columns <strong>Name</strong>, <strong>Route</strong>, <strong>Controller</strong> and <strong>Roles with access</strong>.</p>
 <p><img class="ui image" alt="Routes and permissions" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/configurations-system-routes.webp')); ?>"></p>
+<?php endif; ?>
+<?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['api-keys-admin-list'])): ?>
+<h2 class="ui header" id="api-keys">API keys</h2>
+<p>Go to <strong>“API keys”</strong>. An API key lets an external program use, on behalf of a person, the platform tools that person
+has granted it; it can never do more than that person can do in the panel. Here you see the keys that exist and decide
+who can create them and with which tools. The screen has two tabs: <strong>“Keys”</strong> and <strong>“What each type can do”</strong>.</p>
+<p><img class="ui image" alt="API keys" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/api-keys-admin-list.webp')); ?>"></p>
+<h3 class="ui header">Keys</h3>
+<p>This is the table of keys. Root sees all of them; everyone else sees their own (marked <strong>“Yours”</strong>) and those of users
+ranked below them. You can search by <strong>“Name, owner or tool”</strong>. The columns are <strong>No. and name</strong>, <strong>Owner</strong>, <strong>Tools</strong>,
+<strong>Status</strong>, <strong>Expiry</strong>, <strong>Last used</strong>, <strong>Created</strong> and <strong>Actions</strong>.</p>
+<p>The <strong>status</strong> of a key is <strong>“Live”</strong>, <strong>“Expired”</strong> or <strong>“Revoked”</strong>. A key that does not expire shows
+<strong>“No expiry”</strong>, and one that was never used shows <strong>“Never”</strong> under <strong>“Last used”</strong>.</p>
+<p>Under <strong>“Actions”</strong>:</p>
+<ul>
+<li><strong>“Activity”</strong> opens the <strong>“Key activity”</strong> window: at the top, how many calls the key has made this minute and
+  today against its limit, and below it the list of what happened with the key, with its <strong>Date</strong> and <strong>What
+  happened</strong>. If nothing is recorded, it says <strong>“This key has no recorded activity.”</strong>. <strong>“Close”</strong> goes back to the
+  table.</li>
+<li><strong>“Revoke”</strong> (only on live keys) asks for confirmation: the program using the key loses access and this cannot be
+  undone.</li>
+</ul>
+<div class="ui info message">
+<div class="header">A key is only seen whole when it is created</div>
+<p>The secret of a key is never shown here, only its name and its owner. Whoever created it saw it once, at the moment
+of creation.</p>
+</div>
+<h3 class="ui header">What each type can do</h3>
+<p>This is the policy: for each user type, a <strong>“Can create keys”</strong> switch and one checkbox for each tool that type can
+grant to a key. A tool the type cannot use because of its permissions appears switched off, with the note
+<strong>“this type has no permission for this tool”</strong>. Anyone who is not root sees the rows of their own type and of higher
+types as read-only: they can change only the rows of the types below theirs.</p>
+<ul>
+<li>While nothing is saved, the screen warns <strong>“Not saved: the factory defaults apply.”</strong>: root and the general
+  administrator create keys, and each type can carry the tools its permissions grant. What is checked is what the
+  factory defaults grant today.</li>
+<li><strong>“Save”</strong> leaves the policy as you see it. Before saving, if the change makes some live key lose tools, the screen
+  shows it (<strong>“Keys that lose tools”</strong>) and you have to confirm with <strong>“Save anyway”</strong>. Tightening the policy switches
+  off what was already issued without revoking it: the key is still there, but it can no longer use what was removed.</li>
+<li><strong>“Back to factory defaults”</strong> deletes the saved policy, with confirmation, and each type can again do what its
+  permissions grant. It only appears when a policy is saved, and only to root.</li>
+</ul>
+<p>If the policy is set by the server configuration of this installation, the tab can only be viewed and says so in a
+notice.</p>
+<p>Each person creates their own keys from <strong>“Security”</strong> in their account; it is explained in the <strong>Your profile</strong>
+chapter.</p>
 <?php endif; ?>

@@ -269,6 +269,10 @@ class PanelAssistant {
 	 */
 	static CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/g
 	static BIDI_CHARS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g
+	/**
+	 * Los demás de formato invisibles (U+200B, U+2060, U+FEFF, U+00AD…): esconden texto en lo que la persona lee.
+	 */
+	static FORMAT_CHARS = /\p{Cf}/gu
 
 	/**
 	 * Cuánto dura armado el «Sí» de una acción destructiva tras la primera pulsación; pasado, vuelve a su texto.
@@ -319,7 +323,7 @@ class PanelAssistant {
 		if (keepBreaks) {
 			return text.replace(/\r\n/g, '\n').split('\n').map((line) => PanelAssistant.neutral(line)).join('\n')
 		}
-		return text.replace(PanelAssistant.CONTROL_CHARS, ' ').replace(PanelAssistant.BIDI_CHARS, '')
+		return text.replace(PanelAssistant.CONTROL_CHARS, ' ').replace(PanelAssistant.BIDI_CHARS, '').replace(PanelAssistant.FORMAT_CHARS, '')
 	}
 
 	/**
@@ -335,14 +339,16 @@ class PanelAssistant {
 	}
 
 	/**
+	 * En base 1000, la de FileValidator, con un decimal redondeado en enteros: el mismo texto que da el servidor
+	 * (McpRouteDispatcher::readableBytes()) para el mismo tamaño.
+	 *
 	 * @param {number} bytes
 	 * @returns {string}
 	 */
 	static size(bytes) {
-		if (bytes >= 1048576) {
-			return (Math.round(bytes / 104857.6) / 10) + ' MB'
-		}
-		return Math.max(1, Math.round(bytes / 1024)) + ' KB'
+		const unit = bytes >= 1000000 ? 1000000 : 1000
+		const tenths = Math.max(1, Math.floor((bytes * 10 + unit / 2) / unit))
+		return Math.floor(tenths / 10) + (tenths % 10 === 0 ? '' : '.' + (tenths % 10)) + (unit === 1000000 ? ' MB' : ' KB')
 	}
 
 	/**
@@ -356,7 +362,8 @@ class PanelAssistant {
 		const summary = Array.isArray(pending.summary) ? pending.summary.filter((row) => row !== null && typeof row === 'object' && row.label !== undefined) : []
 		if (summary.length > 0) {
 			return summary.map((row) => {
-				const label = PanelAssistant.rowLabel(row.label)
+				//Sin etiqueta, una línea del resumen propio de la herramienta: solo su valor.
+				const label = row.label === '' ? '' : PanelAssistant.rowLabel(row.label)
 				const omitted = Number.isInteger(row.omitted) && row.omitted > 0 ? row.omitted : 0
 				return {
 					label: label,
@@ -442,11 +449,13 @@ class PanelAssistant {
 				const item = document.createElement('li')
 				//Un valor sin espacios no puede empujar «Ver todo» fuera de la tarjeta.
 				item.style.overflowWrap = 'anywhere'
-				const label = document.createElement('strong')
-				label.setAttribute('data-assistant-label', '')
-				label.style.fontWeight = 'bold'
-				label.textContent = row.label
-				item.appendChild(label)
+				if (row.label !== '') {
+					const label = document.createElement('strong')
+					label.setAttribute('data-assistant-label', '')
+					label.style.fontWeight = 'bold'
+					label.textContent = row.label
+					item.appendChild(label)
+				}
 				//El valor, en su bloque con borde: un «etiqueta: valor» escrito dentro no se confunde con una fila.
 				const value = document.createElement('span')
 				value.setAttribute('data-assistant-row', '')

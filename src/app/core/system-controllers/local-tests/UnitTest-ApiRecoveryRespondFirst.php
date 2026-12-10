@@ -78,8 +78,10 @@ CliActions::make('unit-tests:core/api-recovery-respond-first', function ($args) 
         return (int) $consulta->fetchColumn();
     };
     $codigos = fn (string $sufijo): int => $contar('SELECT COUNT(*) FROM `pcsphp_recovery_password` WHERE email = ?', [$correoDe($sufijo)]);
+    //Las esperas cuentan desde la última respuesta de cada uno: el trabajo de RespondFirst empieza cuando ya ha salido.
+    $ultimaRespuesta = [];
     //Un código por minuto y correo: se borran los de la prueba para que cada petición del activo cree y envíe.
-    $pedir = function (string $sufijo) use ($base, $ruta, $database, $correoDe, $nombreDe): array {
+    $pedir = function (string $sufijo) use ($base, $ruta, $database, $correoDe, $nombreDe, &$ultimaRespuesta): array {
         $database->prepare('DELETE FROM `pcsphp_recovery_password` WHERE email = ?')->execute([$correoDe($sufijo)]);
         $handle = \Terminal\TestRun::curlInit();
         \Terminal\TestRun::curlSetoptArray($handle, [
@@ -95,6 +97,7 @@ CliActions::make('unit-tests:core/api-recovery-respond-first', function ($args) 
         ]);
         $body = curl_exec($handle);
         $segundos = (float) curl_getinfo($handle, CURLINFO_TOTAL_TIME);
+        $ultimaRespuesta[$sufijo] = microtime(true);
         //Sin curl_close(): deprecado desde PHP 8.5, y aquí una deprecación aborta.
         return ['status' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'body' => is_string($body) ? $body : '', 'ms' => $segundos * 1000];
     };
@@ -153,6 +156,14 @@ CliActions::make('unit-tests:core/api-recovery-respond-first', function ($args) 
         $primera['yaEstaba'] = $yaEstaba;
         return $primera;
     };
+    //Duerme lo que falte hasta $segundos desde la última respuesta de esos sufijos (o de todos): nunca menos.
+    $dormirDesde = function (float $segundos, ?array $sufijos = null) use (&$ultimaRespuesta): void {
+        $marcas = $sufijos === null ? $ultimaRespuesta : array_intersect_key($ultimaRespuesta, array_flip($sufijos));
+        $falta = $marcas === [] ? 0.0 : $segundos - (microtime(true) - max($marcas));
+        if ($falta > 0) {
+            usleep((int) ceil($falta * 1e6));
+        }
+    };
     $resumen = fn (array $r): string => "HTTP {$r['status']}, " . mb_substr($r['body'], 0, 160) . (isset($r['mediana']) ? sprintf(', mediana %.1f ms', $r['mediana']) : '');
     $igual = fn (array $a, array $b): bool => $a['status'] === $b['status'] && $a['body'] === $b['body'];
 
@@ -196,7 +207,9 @@ CliActions::make('unit-tests:core/api-recovery-respond-first', function ($args) 
         $check($esperar(fn (): bool => $codigos('activo') > 0) && count($correosA($correoDe('activo'))) >= 7, 'a2 CANARIO: al activo se le crea el código y le LLEGAN sus correos', 'códigos ' . $codigos('activo') . ', correos ' . count($correosA($correoDe('activo'))));
         $check($igual($activo, $nada) && $igual($baja, $nada), 'a3 el mismo código y cuerpo para el activo, el inexistente y el eliminado (ADR 0018)', "activo {$resumen($activo)}; inexistente {$resumen($nada)}; eliminado {$resumen($baja)}");
         $check($activo['yaEstaba'] === 0, 'a4 DISCRIMINANTE: al llegar la respuesta el correo del activo aún no está (se envía después de responder)', "ya estaba en {$activo['yaEstaba']} de 7");
-        usleep(1500000);
+        //Lo que haría el trabajo de después de responder con el eliminado (crear el código y enviarle el correo,
+        //RecoveryPasswordController::requestRecoveryCode()) tiene al menos 1,5 s desde su ÚLTIMA respuesta.
+        $dormirDesde(1.5, ['baja']);
         $check($codigos('baja') === 0 && count($correosA($correoDe('baja'))) === 0, 'a5 al eliminado no se le crea código ni le llega correo', 'códigos ' . $codigos('baja') . ', correos ' . count($correosA($correoDe('baja'))));
         $registros = fn (string $sufijo): int => $contar('SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE referenceSource = ? AND referenceValue = ?', [$tablaUsuarios, (string) $usuarios[$sufijo]]);
         $check($registros('activo') > 0 && $registros('baja') === 0, 'a6 la petición del activo queda en el registro de eventos, después de responder; la del eliminado no', 'activo ' . $registros('activo') . ', eliminado ' . $registros('baja'));
@@ -205,8 +218,8 @@ CliActions::make('unit-tests:core/api-recovery-respond-first', function ($args) 
     } finally {
         echoTerminal(' ');
         echoTerminal('[z] Limpieza');
-        //Lo de después de la respuesta puede seguir escribiendo un instante.
-        usleep(1500000);
+        //Lo de después de la respuesta puede seguir escribiendo un instante: 1,5 s desde la última respuesta, de quien sea.
+        $dormirDesde(1.5);
         $correos = array_map($correoDe, ['activo', 'baja', 'nadie']);
         try {
             $propios = [];

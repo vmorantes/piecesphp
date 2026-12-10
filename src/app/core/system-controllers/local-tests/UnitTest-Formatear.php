@@ -187,12 +187,19 @@ CliActions::make('unit-tests:core/formatear', function ($args) {
             $temporalEditor = sys_get_temp_dir() . "/{$prefijo}-editor";
             $creadoEditor = is_dir($temporalEditor) || mkdir($temporalEditor, 0700, true);
             $distintos = [];
+            $enUniversos = [];
             foreach ($muestrasEditor as $clave => $real) {
                 $contenido = (string) file_get_contents("{$raiz}/{$real}");
-                $enUniverso = "{$carpeta}/zz-e5-{$clave}.php";
+                $enUniversos[$clave] = "{$carpeta}/zz-e5-{$clave}.php";
+                $creadoEditor = $creadoEditor && file_put_contents($enUniversos[$clave], $contenido) !== false;
+            }
+            //Una sola llamada para los cinco: medido que cada archivo sale con los mismos bytes que formateado solo (sha1 de
+            //cada uno, uno a uno contra los cinco juntos, también con los cinco estropeados). bin/formatear trata cada archivo aparte.
+            $correr(implode(' ', array_map('escapeshellarg', $enUniversos)));
+            foreach ($muestrasEditor as $clave => $real) {
+                $enUniverso = $enUniversos[$clave];
                 $deEditor = "{$temporalEditor}/temp-zzprueba-" . basename($real);
-                $creadoEditor = $creadoEditor && file_put_contents($enUniverso, $contenido) !== false && file_put_contents($deEditor, $contenido) !== false;
-                $correr(escapeshellarg($enUniverso));
+                $creadoEditor = $creadoEditor && file_put_contents($deEditor, (string) file_get_contents("{$raiz}/{$real}")) !== false;
                 $salidaEditor = [];
                 $codigoEditor = 0;
                 //RETORNO-IGNORADO: el resultado es el temporal que deja; el código, en $codigoEditor.
@@ -250,14 +257,13 @@ CliActions::make('unit-tests:core/formatear', function ($args) {
         $guion = (string) file_get_contents("{$raiz}/bin/formatear");
         $pases = preg_match("/^PHP_PASES = \\[(.*)\\]$/m", $guion, $coincidencia) === 1 ? array_map(fn ($p) => trim($p, " '"), explode(',', $coincidencia[1])) : [];
         $check($pases !== [] && $pases === ($ajustes['phpfmt.passes'] ?? null), 'c2 PHP: las passes del guion son las de phpfmt.passes', implode(',', $pases));
-        $exportado = function (string $herramienta, string $variable) use ($raiz): ?array {
-            $salida = [];
-            //RETORNO-IGNORADO: la salida es el JSON; si node falla, queda vacía y el caso falla.
-            exec('cd ' . escapeshellarg($raiz) . ' && node -e ' . escapeshellarg("process.stdout.write(JSON.stringify(require('./bin/tools/formato/{$herramienta}').{$variable}))") . ' 2>&1', $salida);
-            $datos = json_decode(implode('', $salida), true);
-            return is_array($datos) ? $datos : null;
-        };
-        $js = $exportado('js.js', 'AJUSTES');
+        //Los ajustes de los dos guiones de node en UNA llamada: cada uno sale con el mismo JSON que pedido solo (medido).
+        $salidaNode = [];
+        //RETORNO-IGNORADO: la salida es el JSON; si node falla, queda vacía y los dos casos fallan.
+        exec('cd ' . escapeshellarg($raiz) . ' && node -e ' . escapeshellarg("process.stdout.write(JSON.stringify({js: require('./bin/tools/formato/js.js').AJUSTES, css: require('./bin/tools/formato/css.js').OPCIONES}))") . ' 2>&1', $salidaNode);
+        $exportados = json_decode(implode('', $salidaNode), true);
+        $exportado = fn (string $cual): ?array => is_array($exportados) && is_array($exportados[$cual] ?? null) ? $exportados[$cual] : null;
+        $js = $exportado('js');
         $editorJs = $ajustes['[javascript]'] ?? [];
         $distintas = [];
         foreach ($editorJs as $clave => $valor) {
@@ -267,7 +273,7 @@ CliActions::make('unit-tests:core/formatear', function ($args) {
         }
         $tabulador = ($editorJs['editor.tabSize'] ?? null) === ($js['tabSize'] ?? false) && ($editorJs['editor.insertSpaces'] ?? null) === ($js['convertTabsToSpaces'] ?? true);
         $check(is_array($js) && count(array_filter(array_keys($editorJs), fn ($c): bool => is_string($c) && str_starts_with($c, 'js/ts.format.'))) === 18 && $distintas === [] && $tabulador, 'c3 JS: las 18 js/ts.format y el tabulador del editor son las del guion', implode(', ', $distintas));
-        $css = $exportado('css.js', 'OPCIONES');
+        $css = $exportado('css');
         $check(is_array($css) && $css === ($ajustes['beautify.options'] ?? null), 'c4 SCSS/CSS: beautify.options son las del guion');
         $check(($ajustes['js/ts.tsdk.path'] ?? null) === 'node_modules/typescript/lib' && ($ajustes['js/ts.tsdk.promptToUseWorkspaceVersion'] ?? null) === true, 'c5 el editor usa el TypeScript del proyecto');
     } catch (\Throwable $e) {

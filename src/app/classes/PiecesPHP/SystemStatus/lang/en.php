@@ -13,7 +13,7 @@ return [
     "Tiempo para volver a revisar (Retry-After)" => "Time to check again (Retry-After)",
     "Segundos que se sugiere a los buscadores esperar antes de volver a revisar el sitio." => "Seconds search engines are advised to wait before checking the site again.",
     'Confirma el cambio' => 'Confirm the change',
-    'Correo' => 'Mail',
+    'Servidor de correo' => 'Mail server',
     'Correos enviados' => 'Sent mail',
     'Cómo arreglarlo' => 'How to fix it',
     'Disponible' => 'Available',

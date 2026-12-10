@@ -64,11 +64,17 @@ CliActions::make('unit-tests:core/identity-collisions', function ($args) {
     $claveB = 'Zz-' . bin2hex(random_bytes(10));
     $compartido = "{$prefijo}-compartido@example.com";
 
-    $crear = function (string $usuario, string $correo, string $contrasena) use ($database): int {
+    //Coste 4 y no el de producción: password_verify() acepta cualquier coste y en src/app no hay password_needs_rehash(), así que el acceso sigue el mismo camino; solo se ahorra el hash lento.
+    //Uno por contraseña: la suite crea muchas cuentas con las mismas dos.
+    $hashes = [];
+    $hashDe = function (string $contrasena) use (&$hashes): string {
+        return $hashes[$contrasena] ??= password_hash($contrasena, \PASSWORD_BCRYPT, ['cost' => 4]);
+    };
+    $crear = function (string $usuario, string $correo, string $contrasena) use ($database, $hashDe): int {
         $u = new UsersModel();
         $u->username = $usuario;
         $u->email = $correo;
-        $u->password = password_hash($contrasena, \PASSWORD_DEFAULT);
+        $u->password = $hashDe($contrasena);
         $u->firstname = 'Zz';
         $u->secondname = '';
         $u->firstLastname = 'Colision';
@@ -174,7 +180,7 @@ CliActions::make('unit-tests:core/identity-collisions', function ($args) {
         $check($delta() === 1, 'c6 una cuenta cuyo usuario es su propio correo no coincide consigo misma: la cifra no sube', 'diferencia ' . $delta());
         //Muchas filas con un mismo correo de relleno: la cifra sale de la base, sin traerlas a PHP.
         $relleno = "{$prefijo}-relleno@example.com";
-        $hash = password_hash($clave, \PASSWORD_DEFAULT);
+        $hash = $hashDe($clave);
         $valores = [];
         for ($i = 0; $i < 300; $i++) {
             $valores[] = '(' . implode(',', array_map(fn($v) => $database->quote((string) $v), ["{$prefijo}-masa-{$i}", $relleno, $hash, 'Zz', '', 'Masa', '', UsersModel::TYPE_USER_GENERAL, UsersModel::STATUS_USER_ACTIVE, 0, OrganizationMapper::INITIAL_ID_GLOBAL])) . ',NOW(),NOW())';
@@ -540,9 +546,9 @@ CliActions::make('unit-tests:core/identity-collisions', function ($args) {
 
         //Los duplicados se miran sobre el valor final: con lo guardado conservado, la antigua de «ZZ-…»/«zz-…» sigue
         //guardándose, y dos «ZZ-…» exactas reciben su «ya existe» (sin esto: un error interno con el usuario, nada con el correo).
-        $sembrar = function (string $usuario, string $correo) use ($database, $clave): int {
+        $sembrar = function (string $usuario, string $correo) use ($database, $clave, $hashDe): int {
             $database->prepare('INSERT INTO `' . UsersModel::TABLE . '` (username, email, password, firstname, secondname, firstLastname, secondLastname, type, status, failedAttempts, organization, createdAt, modifiedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())')
-                ->execute([$usuario, $correo, password_hash($clave, \PASSWORD_DEFAULT), 'Zz', '', 'Colision', '', UsersModel::TYPE_USER_GENERAL, UsersModel::STATUS_USER_ACTIVE, 0, OrganizationMapper::INITIAL_ID_GLOBAL]);
+                ->execute([$usuario, $correo, $hashDe($clave), 'Zz', '', 'Colision', '', UsersModel::TYPE_USER_GENERAL, UsersModel::STATUS_USER_ACTIVE, 0, OrganizationMapper::INITIAL_ID_GLOBAL]);
             return (int) $database->lastInsertId();
         };
         $casos = [

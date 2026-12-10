@@ -26,7 +26,7 @@ use PiecesPHP\Settings\Controllers\SettingsController;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 
 /**
- * MailCatalogController - «Correos del sitio»: cada correo del catálogo con su vista previa, y «Enviar prueba» solo con la
+ * MailCatalogController - «Catálogo de correos»: cada correo del catálogo con su vista previa, y «Enviar prueba» solo con la
  * entrega retenida.
  *
  * @package     PiecesPHP\MailCatalog\Controllers
@@ -78,7 +78,7 @@ class MailCatalogController extends AdminPanelController
         set_custom_assets([MailCatalogRoutes::staticRoute('js/mail-catalog.js')], 'js');
         set_custom_assets([MailCatalogRoutes::staticRoute('css/mail-catalog.css')], 'css');
 
-        $title = __(self::LANG_GROUP, 'Correos del sitio');
+        $title = __(self::LANG_GROUP, 'Catálogo de correos');
         set_title($title);
 
         //Por módulo, el núcleo primero: solo lo registrado, así que un módulo apagado no sale.
@@ -190,8 +190,8 @@ class MailCatalogController extends AdminPanelController
             return '';
         }
         return match (MailDelivery::reason()) {
-            'declarado' => __(self::LANG_GROUP, 'La «Entrega del correo» está en «Real»: una prueba saldría de esta máquina. Para enviar pruebas, ponla en «Retenido» en Configuración › Sistema › Correo.'),
-            default => __(self::LANG_GROUP, 'La «Entrega del correo» está en «Según el entorno» y esta instalación no es de desarrollo, así que el correo sale de verdad. Para enviar pruebas, ponla en «Retenido» en Configuración › Sistema › Correo.'),
+            'declarado' => __(self::LANG_GROUP, 'La «Entrega del correo» está en «Real»: una prueba saldría de esta máquina. Para enviar pruebas, ponla en «Retenido» en Configuración › Sistema › Servidor de correo.'),
+            default => __(self::LANG_GROUP, 'La «Entrega del correo» está en «Según el entorno» y esta instalación no es de desarrollo, así que el correo sale de verdad. Para enviar pruebas, ponla en «Retenido» en Configuración › Sistema › Servidor de correo.'),
         };
     }
 

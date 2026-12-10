@@ -10,6 +10,7 @@ use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\BaseToken;
 use PiecesPHP\Core\Crypto\Sealed;
 use PiecesPHP\Core\SessionToken;
+use PiecesPHP\Mcp\McpApiKeys;
 use PiecesPHP\TerminalData;
 use PiecesPHP\UserSystem\ORM\UserSessionsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
@@ -506,10 +507,16 @@ final class UserSessions
     {
         $actor = getLoggedFrameworkUser();
         $currentHash = self::currentHash();
-        if ($actor !== null && (int) $actor->id === $userID && $currentHash !== null) {
-            return self::closeAllOfUser($userID, $userID, self::REASON_PASSWORD_CHANGED, $currentHash);
+        try {
+            if ($actor !== null && (int) $actor->id === $userID && $currentHash !== null) {
+                return self::closeAllOfUser($userID, $userID, self::REASON_PASSWORD_CHANGED, $currentHash);
+            }
+            return self::closeAllOfUser($userID, $actor !== null ? (int) $actor->id : null, self::REASON_PASSWORD_CHANGED);
+        } finally {
+            //Sus claves de API del MCP caen con sus sesiones (ADR 0097, DE10, DE19): después de cerrarlas, para que una
+            //sesión que siga viva no emita una en medio, y aunque cerrarlas falle. No lanza.
+            McpApiKeys::onOwnerSessionsClosed($userID, self::REASON_PASSWORD_CHANGED);
         }
-        return self::closeAllOfUser($userID, $actor !== null ? (int) $actor->id : null, self::REASON_PASSWORD_CHANGED);
     }
 
     /**

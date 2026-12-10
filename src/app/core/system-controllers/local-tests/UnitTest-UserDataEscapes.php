@@ -210,11 +210,14 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         $lang = (string) get_config('default_lang');
         $meta = fn (array $extra = []): string => (string) json_encode(['baseLang' => $lang, 'langData' => new \stdClass] + $extra);
 
-        $crearUsuario = function (int $tipo, int $organizacion, string $nombre, string $apellido, string $correo, string $usuario) use (&$usuarios): int {
+        //Nadie entra con estas contraseñas: un solo hash aleatorio para todas, y con coste 4 (password_verify() acepta cualquier
+        //coste y en src/app no hay password_needs_rehash()): no cambia nada de lo que se prueba, solo el hash lento.
+        $hashAleatorio = password_hash(bin2hex(random_bytes(12)), \PASSWORD_BCRYPT, ['cost' => 4]);
+        $crearUsuario = function (int $tipo, int $organizacion, string $nombre, string $apellido, string $correo, string $usuario) use (&$usuarios, $hashAleatorio): int {
             $u = new UsersModel();
             $u->username = $usuario;
             $u->email = $correo;
-            $u->password = password_hash(bin2hex(random_bytes(12)), \PASSWORD_DEFAULT);
+            $u->password = $hashAleatorio;
             $u->firstname = $nombre;
             $u->secondname = '';
             $u->firstLastname = $apellido;

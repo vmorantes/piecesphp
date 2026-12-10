@@ -14,6 +14,7 @@ use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Validation\Validator;
+use PiecesPHP\Mcp\McpApiKeys;
 use PiecesPHP\UserSystem\Authentication\UserSessions;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use PiecesPHP\UserSystem\UserDataPackage;
@@ -1086,6 +1087,7 @@ class UsersModel extends EntityMapperExtensible
         if ($marked) {
             $actor = getLoggedFrameworkUser();
             UserSessions::closeAllOfUser($id, $actor !== null ? (int) $actor->id : null, UserSessions::REASON_REVOKE_ALL_USER);
+            McpApiKeys::onOwnerSessionsClosed($id, UserSessions::REASON_REVOKE_ALL_USER);
         }
         return $marked;
     }

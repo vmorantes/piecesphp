@@ -189,12 +189,28 @@ CliActions::make('unit-tests:core/clone-compare', function ($args) {
             }
         }
         //Las etiquetas que tienen esos dos archivos idénticos a la v7.0.5 (por blob crudo): ahí tiene que caer la partida.
+        //Un solo cat-file para todas: «<objeto> missing» si la etiqueta no tiene la ruta, como el rev-parse que falla.
         $sameAs705 = [];
+        $blobs = [];
+        $batch = proc_open(['git', '--no-optional-locks', '-C', $framework, 'cat-file', '--batch-check=%(objectname)'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        if (is_resource($batch)) {
+            //Una línea pedida, una leída: sin --buffer, cat-file vacía cada respuesta y la tubería nunca se llena.
+            foreach (array_merge(['v7.0.5'], $tags) as $name) {
+                foreach ($crlfFiles as $path) {
+                    $line = fwrite($pipes[0], "{$name}:{$path}\n") !== false && fflush($pipes[0]) ? fgets($pipes[1]) : false;
+                    $blobs[$name][$path] = is_string($line) && preg_match('/^[0-9a-f]{40,64}$/', trim($line)) === 1 ? trim($line) : null;
+                }
+            }
+            //Un cat-file que no termina bien no responde: sin blobs ninguna etiqueta casa y c-crlf falla a la vista.
+            if (!(fclose($pipes[0]) && fclose($pipes[1]) && proc_close($batch) === 0)) {
+                $blobs = [];
+            }
+        }
         foreach ($tags as $candidate) {
             $equal = true;
             foreach ($crlfFiles as $path) {
-                $ours = $theirs = '';
-                $equal = $equal && $run(['git', '--no-optional-locks', '-C', $framework, 'rev-parse', "v7.0.5:{$path}"], $ours) && $run(['git', '--no-optional-locks', '-C', $framework, 'rev-parse', "{$candidate}:{$path}"], $theirs) && trim($ours) === trim($theirs);
+                $ours = $blobs['v7.0.5'][$path] ?? null;
+                $equal = $equal && $ours !== null && ($blobs[$candidate][$path] ?? null) === $ours;
             }
             if ($equal) {
                 $sameAs705[] = $candidate;

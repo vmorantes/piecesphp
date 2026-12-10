@@ -274,6 +274,46 @@ final class Flow
         return array_map('strval', array_keys((new Flow($sources ?? []))->callbacks()));
     }
 
+    /**
+     * Lo que alcanza el árbol de una ruta, el mismo que recorren flow y writes (settleNodes, sin pintar ni tope de pasos):
+     * cada símbolo con su archivo, el símbolo desde el que se llega y por qué vía. Para elegir qué recorridos corren (ADR 0098).
+     *
+     * @param string $route
+     * @param int $depth De MIN_DEPTH a MAX_DEPTH.
+     * @param array<string,mixed>|null $sources Basta con graph y events; lo que falte sale de Atlas.
+     * @return array{route:string,handler?:string,nodes?:array<string,array{file:string,parent:?string,via:string}>,capped?:bool,error?:string}
+     */
+    public static function reach(string $route, int $depth = self::DEFAULT_DEPTH, ?array $sources = null): array
+    {
+        $route = trim($route);
+        if ($depth < self::MIN_DEPTH || $depth > self::MAX_DEPTH) {
+            return ['route' => $route, 'error' => 'La profundidad va de ' . self::MIN_DEPTH . ' a ' . self::MAX_DEPTH . "; se pidió {$depth}."];
+        }
+        $registry = get_routes();
+        if (!is_array($registry) || !isset($registry[$route])) {
+            return ['route' => $route, 'error' => "No hay ninguna ruta registrada con el nombre «{$route}»."];
+        }
+        $flow = new Flow($sources ?? []);
+        $flow->depth = $depth;
+        $handler = $flow->routeHandler(((array) $registry[$route])['controller'] ?? null);
+        if ($handler === null) {
+            return ['route' => $route, 'error' => 'el manejador de la ruta no está en el índice'];
+        }
+        $flow->settleNodes([[$handler, ['type' => self::VIA_CALL, 'precision' => 'manejador de la ruta', 'at' => null]]]);
+        $nodes = [];
+        foreach ($flow->nodes as $id => $node) {
+            $parent = is_string($node['parent'] ?? null) ? (string) $node['parent'] : null;
+            $via = (string) (((array) ($node['via'] ?? []))['type'] ?? self::VIA_CALL);
+            foreach ((array) ($node['units'] ?? []) as $unit) {
+                $file = (string) ($flow->graph->symbol((string) $unit)['file'] ?? '');
+                if ($file !== '' && !isset($nodes[(string) $unit])) {
+                    $nodes[(string) $unit] = ['file' => $file, 'parent' => $unit === $id ? $parent : (string) $id, 'via' => $unit === $id ? $via : self::VIA_CALL];
+                }
+            }
+        }
+        return ['route' => $route, 'handler' => $handler, 'nodes' => $nodes, 'capped' => count($flow->nodes) >= $flow->maxNodes];
+    }
+
     //──── Recorrido ────────────────────────────────────────────────────────────────────────────────
 
     /**

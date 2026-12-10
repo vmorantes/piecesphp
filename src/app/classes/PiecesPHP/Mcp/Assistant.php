@@ -554,7 +554,7 @@ final class Assistant
             'createdAt' => (float) $now,
             'expiresAt' => (float) $expiresAt,
         ]);
-        return ['token' => $token, 'tool' => $tool->key(), 'title' => $title, 'effect' => $tool->effect(), 'summary' => self::summary($tool, $arguments), 'files' => $tool->fileFields(), 'arguments' => $arguments, 'expiresAt' => (int) floor($expiresAt)];
+        return ['token' => $token, 'tool' => $tool->key(), 'title' => $title, 'effect' => $tool->effect(), 'summary' => self::summary($tool, $arguments, $user), 'files' => $tool->fileFields(), 'arguments' => $arguments, 'expiresAt' => (int) floor($expiresAt)];
     }
 
     /**
@@ -567,12 +567,26 @@ final class Assistant
      * faltan en `value` y `markup` si el valor entero lleva HTML o un enlace (SUMMARY_MARKUP_PATTERN), medido SIN saltos ni
      * tabuladores para que «java\nscript:» no lo esquive, para que la ventana lo marque.
      *
+     * Si la herramienta tiene resumen propio (McpTool::withSummarizer()) y hay usuario, sus líneas sustituyen a las filas:
+     * una por línea, sin etiqueta y neutralizada igual. Si lanza o no da una lista de textos, se anota y vale el genérico.
+     *
      * @param McpTool $tool
      * @param array<mixed> $arguments
+     * @param UserDataPackage|null $user Quien pide la acción: lo recibe el resumen propio
      * @return list<array{label:string,value:string,full:string,omitted:int,markup:bool}>
      */
-    public static function summary(McpTool $tool, array $arguments): array
+    public static function summary(McpTool $tool, array $arguments, ?UserDataPackage $user = null): array
     {
+        $lines = $user !== null ? self::summarizerLines($tool, $arguments, $user) : null;
+        if ($lines !== null) {
+            $rows = [];
+            foreach ($lines as $line) {
+                $full = self::neutralized($line);
+                $value = mb_substr($full, 0, self::SUMMARY_VALUE_CHARS);
+                $rows[] = ['label' => '', 'value' => $value, 'full' => $full, 'omitted' => mb_strlen($full) - mb_strlen($value), 'markup' => preg_match(self::SUMMARY_MARKUP_PATTERN, $full) === 1];
+            }
+            return $rows;
+        }
         $properties = $tool->inputSchema()['properties'] ?? [];
         $rows = [];
         foreach (is_array($properties) ? $properties : [] as $name => $property) {
@@ -601,6 +615,48 @@ final class Assistant
     }
 
     /**
+     * Las líneas del resumen propio de la herramienta; null si no tiene, o si lanza o no devuelve una lista no vacía de
+     * textos (anotado: la tarjeta sigue con el genérico).
+     *
+     * @param McpTool $tool
+     * @param array<mixed> $arguments
+     * @param UserDataPackage $user
+     * @return list<string>|null
+     */
+    private static function summarizerLines(McpTool $tool, array $arguments, UserDataPackage $user): ?array
+    {
+        $summarizer = $tool->summarizer();
+        if ($summarizer === null || !is_callable($summarizer)) {
+            return null;
+        }
+        try {
+            $lines = call_user_func($summarizer, $arguments, $user); //@pcsphp-llama \Publications\PublicationsMcp::editSummary, \Publications\PublicationsMcp::deleteSummary, \Documents\DocumentsMcp::summaryLines
+        } catch (\Throwable $e) {
+            log_exception($e);
+            return null;
+        }
+        if (!is_array($lines) || $lines === [] || !array_is_list($lines) || count(array_filter($lines, 'is_string')) !== count($lines)) {
+            log_exception(new \UnexpectedValueException("El resumen propio de la herramienta MCP «{$tool->key()}» no devolvió una lista de textos: se usa el genérico."));
+            return null;
+        }
+        return $lines;
+    }
+
+    /**
+     * El motivo por el que la comprobación propia de la herramienta (McpTool::withArgumentCheck()) no admite los
+     * argumentos; null si los admite o no tiene. Si lanza, se anota y el motivo es el error genérico.
+     *
+     * @param McpTool $tool
+     * @param array<mixed> $arguments
+     * @param UserDataPackage $user
+     * @return string|null
+     */
+    public static function argumentCheckProblem(McpTool $tool, array $arguments, UserDataPackage $user): ?string
+    {
+        return $tool->argumentCheckProblem($arguments, $user);
+    }
+
+    /**
      * @param mixed $value
      * @return string
      */
@@ -616,7 +672,8 @@ final class Assistant
     }
 
     /**
-     * Sin caracteres de control ni marcas de dirección (U+202A–U+202E, U+2066–U+2069, U+200E, U+200F, U+061C). Con
+     * Sin caracteres de control, ni marcas de dirección (U+202A–U+202E, U+2066–U+2069, U+200E, U+200F, U+061C), ni los demás
+     * de formato invisibles (\p{Cf}: U+200B, U+2060, U+FEFF, U+00AD…), que esconden texto en lo que se lee. Con
      * $keepLineBreaks, los saltos se quedan normalizados a "\n" y el tabulador pasa a espacio; sin él, también se quitan.
      *
      * @param string $text
@@ -630,7 +687,7 @@ final class Assistant
             $text = str_replace(["\r\n", "\r", "\t"], ["\n", "\n", ' '], $text);
         }
         $controls = $keepLineBreaks ? '[^\P{Cc}\n]' : '\p{Cc}';
-        return (string) preg_replace('/(?:' . $controls . '|[\x{202A}-\x{202E}\x{2066}-\x{2069}\x{200E}\x{200F}\x{061C}])/u', '', $text);
+        return (string) preg_replace('/(?:' . $controls . '|[\x{202A}-\x{202E}\x{2066}-\x{2069}\x{200E}\x{200F}\x{061C}]|\p{Cf})/u', '', $text);
     }
 
     /**
@@ -818,6 +875,11 @@ final class Assistant
         $calledTool = McpToolRegistry::get($call['name']);
         $data = $calledTool !== null && $calledTool->writes() && ($result['isError'] ?? false) === true && is_object($result['structuredContent'] ?? null) ? json_decode((string) ($result['content'][0]['text'] ?? ''), true) : null;
         if ($calledTool !== null && is_array($data) && ($data[PanelServer::CONFIRMATION_REQUIRED] ?? null) === true && ($data['tool'] ?? null) === $call['name'] && is_array($data['arguments'] ?? null)) {
+            //Lo que el esquema no puede expresar: con un motivo no nace la pendiente, y el motivo vuelve al modelo.
+            $problem = self::argumentCheckProblem($calledTool, $data['arguments'], $user);
+            if ($problem !== null) {
+                return $problem;
+            }
             $pending = self::createPending($user, $calledTool, is_string($data['title'] ?? null) ? $data['title'] : $data['tool'], $data['arguments']);
             return (string) ($data['message'] ?? '');
         }

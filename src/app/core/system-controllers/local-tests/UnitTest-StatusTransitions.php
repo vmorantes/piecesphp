@@ -122,7 +122,8 @@ CliActions::make('unit-tests:core/status-transitions', function ($args) {
             $u = new UsersModel();
             $u->username = "{$prefijo}-{$sufijo}";
             $u->email = $correo !== '' ? $correo : "{$prefijo}-{$sufijo}@example.com";
-            $u->password = password_hash($clave, \PASSWORD_DEFAULT);
+            //Coste 4 y no el de producción: password_verify() acepta cualquier coste y en src/app no hay password_needs_rehash(), así que el acceso sigue el mismo camino; solo se ahorra el hash lento.
+            $u->password = password_hash($clave, \PASSWORD_BCRYPT, ['cost' => 4]);
             $u->firstname = 'Zz';
             $u->secondname = '';
             $u->firstLastname = 'Estados';

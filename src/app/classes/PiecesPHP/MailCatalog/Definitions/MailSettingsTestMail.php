@@ -11,7 +11,7 @@ use PiecesPHP\MailCatalog\MailDefinition;
 use PiecesPHP\Settings\Mail\MailTester;
 
 /**
- * MailSettingsTestMail - El correo de prueba de Configuración › Sistema › Correo (MailTester::send()).
+ * MailSettingsTestMail - El correo de prueba de Configuración › Sistema › Servidor de correo (MailTester::send()).
  *
  * Datos: `app` (el título de la aplicación) y `date` (AAAA-MM-DD HH:MM:SS).
  *
@@ -34,7 +34,7 @@ class MailSettingsTestMail extends MailDefinition
 
     public function trigger(): string
     {
-        return __(MailCatalogLang::LANG_GROUP, 'Al pulsar «Enviar correo de prueba» en Configuración › Sistema › Correo.');
+        return __(MailCatalogLang::LANG_GROUP, 'Al pulsar «Enviar correo de prueba» en Configuración › Sistema › Servidor de correo.');
     }
 
     public function recipients(): string
@@ -54,6 +54,6 @@ class MailSettingsTestMail extends MailDefinition
 
     public function render(array $data): string
     {
-        return '<p>' . escape_html(sprintf(__(MailTester::LANG_GROUP, 'Si lees esto, el correo sale de %s. Lo envió la prueba de Configuración › Sistema › Correo el %s.'), self::text($data, 'app'), self::text($data, 'date'))) . '</p>';
+        return '<p>' . escape_html(sprintf(__(MailTester::LANG_GROUP, 'Si lees esto, el correo sale de %s. Lo envió la prueba de Configuración › Sistema › Servidor de correo el %s.'), self::text($data, 'app'), self::text($data, 'date'))) . '</p>';
     }
 }

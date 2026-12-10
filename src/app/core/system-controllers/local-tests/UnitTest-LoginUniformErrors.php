@@ -68,11 +68,14 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
     $database->exec("DELETE FROM `{$tablaIntentos}` WHERE ip IN ({$listaIPs})");
 
     try {
-        $crearUsuario = function (string $sufijo, int $estado, int $organizacion = OrganizationMapper::INITIAL_ID_GLOBAL) use ($prefijo, $clave, &$usuarios): int {
+        //Coste 4: password_verify() acepta cualquier coste y src/app no tiene password_needs_rehash(); el acceso no cambia de camino.
+        //«tiempo» NO: se mide contra UsersController::TIMING_DUMMY_HASH, y con coste 4 el que existe respondería antes.
+        $hashRapido = password_hash($clave, \PASSWORD_BCRYPT, ['cost' => 4]);
+        $crearUsuario = function (string $sufijo, int $estado, int $organizacion = OrganizationMapper::INITIAL_ID_GLOBAL) use ($prefijo, $clave, $hashRapido, &$usuarios): int {
             $u = new UsersModel();
             $u->username = "{$prefijo}-{$sufijo}";
             $u->email = "{$prefijo}-{$sufijo}@example.com";
-            $u->password = password_hash($clave, \PASSWORD_DEFAULT);
+            $u->password = $sufijo === 'tiempo' ? password_hash($clave, \PASSWORD_DEFAULT) : $hashRapido;
             $u->firstname = 'Zz';
             $u->secondname = '';
             $u->firstLastname = 'Uniforme';

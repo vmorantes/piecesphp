@@ -351,6 +351,8 @@ class LoginAttemptsModel extends BaseEntityMapper
             OTPRateLimiter::VIA_USER_PROBLEM_CODE => __(LOGIN_REPORT_LANG_GROUP, 'Código de un problema de acceso'),
             OTPRateLimiter::VIA_OTHER_PROBLEMS_SEND => __(LOGIN_REPORT_LANG_GROUP, 'Formulario de otros problemas'),
             OTPRateLimiter::VIA_LOGIN_PASSWORD => __(LOGIN_REPORT_LANG_GROUP, 'Formulario de acceso'),
+            OTPRateLimiter::VIA_MCP_API_KEY => __(LOGIN_REPORT_LANG_GROUP, 'Clave de API del MCP'),
+            OTPRateLimiter::VIA_API_KEY_REAUTH => __(LOGIN_REPORT_LANG_GROUP, 'Confirmar identidad al crear una clave de API'),
         ];
         //Una vía que no está en la lista se enseña tal cual: es un dato del registro, no se esconde.
         $label = is_string($via) ? ($labels[$via] ?? $via) : __(LOGIN_REPORT_LANG_GROUP, 'Formulario de acceso');

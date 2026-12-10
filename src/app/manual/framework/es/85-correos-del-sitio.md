@@ -1,20 +1,20 @@
 ---
-titulo: Correos del sitio
+titulo: Catálogo de correos
 rutas: [mail-catalog-list, mail-catalog-send-test]
 ---
 
-# Correos del sitio
+# Catálogo de correos
 
 Aquí ves, uno debajo de otro, todos los correos que el sitio puede enviar, cada uno con datos de muestra: cómo llega,
 cuándo sale, a quién y con qué asunto. Abrir esta pantalla no envía nada.
 
-## Correos del sitio
+## Catálogo de correos
 <!-- ve: mail-catalog-list -->
 
-Se llega por el botón de engranajes de la barra superior, **«Configuración del sistema» › «Sistema» › «Correos del
-sitio»**.
+Se llega por el botón de engranajes de la barra superior, **«Configuración del sistema» › «Sistema» › «Catálogo de
+correos»**.
 
-![Correos del sitio](img/mail-catalog-list.webp)
+![Catálogo de correos](img/mail-catalog-list.webp)
 
 Cada correo tiene su tarjeta, con:
 
@@ -34,6 +34,6 @@ declara, aparecen aquí junto a los del sistema.
 El botón **«Enviar prueba»** de cada tarjeta manda ese correo, con sus datos de muestra, a la dirección del campo
 **«Destinatario del correo de prueba»** (de entrada, la tuya). Solo aparece cuando el correo se retiene: con la
 **«Entrega del correo»** en **«Retenido: no sale de esta máquina»**, o en **«Según el entorno»** en una instalación de
-desarrollo (en **«Configuración del sistema» › «Sistema» › «Correo»**). Entonces va por el servidor de pruebas
+desarrollo (en **«Configuración del sistema» › «Sistema» › «Servidor de correo»**). Entonces va por el servidor de pruebas
 configurado allí, no por la entrega real. El asunto lleva delante **[PRUEBA]** y el envío queda anotado en el registro de
 acciones, con el destinatario. Si el correo no se retiene, la pantalla dice por qué no se puede enviar.
