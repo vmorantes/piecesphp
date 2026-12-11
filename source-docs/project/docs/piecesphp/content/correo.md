@@ -7,7 +7,7 @@ qué queda en el registro y quién envía. Probarlo en local (el sumidero, Mailp
 ## La configuración
 
 - **Vive solo en la base**, en la opción `mail`, **cifrada** (`Sealed`). No hay archivo donde poner el SMTP: se edita en
-  Configuración › Integraciones › Correo. La lee `MailConfig` (`src/app/core/psr4/PiecesPHP/Core/ConfigHelpers/`).
+  Configuración › Sistema › Servidor de correo. La lee `MailConfig` (`src/app/core/psr4/PiecesPHP/Core/ConfigHelpers/`).
 - Sus claves: `host`, `port`, `protocol`, `auth`, `user`, `password`, `name`, `auto_tls`, `test_host`, `test_port`, y tres
   que la pantalla no edita: `is_smtp`, `smtp_debug` y `smtp_options`. Una clave que falta toma su valor de fábrica
   (`protocol` `ssl`, `port` `465`, `auto_tls` encendido, sumidero en `127.0.0.1:1025`). Sin `name`, el remitente se
@@ -72,7 +72,7 @@ fallos» y `bin/cli mail-doctor` leen el resumen de las últimas 24 horas.
 - La base es `src/app/view/mailing/template_base.php`. Su logo es `mailing_logo()` (ver
   [Las imágenes de Configuración](imagenes-de-configuracion.md)); en `local`, una imagen de muestra.
 - El catálogo (`MailCatalog`): una `MailDefinition` por correo, con su asunto, sus datos de ejemplo y su vista previa.
-  Se ve en Configuración › «Correos del sitio», y un módulo registra los suyos con `MailCatalog::register()`.
+  Se ve en Configuración › «Catálogo de correos», y un módulo registra los suyos con `MailCatalog::register()`.
 - **El idioma es el de la petición en curso**: ningún correo cambia de idioma por su destinatario.
 
 ## Quién envía en el framework

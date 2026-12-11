@@ -79,6 +79,12 @@ $(document).ready(function (e) {
 
 				form[0].reset()
 
+			} else if (res.success === true) {
+
+				//Guardado sin enviar: recibido, con el texto del servidor; el de arriba promete un correo que no llegará.
+				messageBox.text(res.message)
+				form[0].reset()
+
 			} else {
 
 				messageBox.html(res.message)

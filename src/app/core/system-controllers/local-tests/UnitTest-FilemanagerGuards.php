@@ -3,7 +3,7 @@
 //El gestor de archivos: la ruta del editor, cerrada; la de root, entera; statics/filemanager/, sin activar lo activo.
 //Crea dos usuarios zz-agente-gestor-* y un archivo zz- que retira en finally.
 //@areas src/app/classes/PiecesPHP/FileManager/
-//@requires-config constant:FILE_MANAGER_MODULE
+//@requires-config constant:FILE_MANAGER_RICH_EDITOR_MODULE
 
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\SessionToken;
@@ -125,7 +125,9 @@ CliActions::make('unit-tests:core/filemanager-guards', function ($args) {
             return (int) $usuario->id;
         };
         $general = $cliente($camino(FileManagerController::routeName('filemanager-configuration-rich-editor', [], true)), UserSessions::issueToken($crear('general', UsersModel::TYPE_USER_GENERAL)));
-        $root = $cliente($camino(FileManagerController::routeName('filemanager-configuration', [], true)), UserSessions::issueToken($crear('root', UsersModel::TYPE_USER_ROOT)));
+        //La ruta de root es de la capa de la pantalla: apagada, ni existe ni se mide (la del editor sigue vigilada).
+        $sinPantalla = \Terminal\ConfigConditions::unmet('constant:FILE_MANAGER_MODULE');
+        $root = $sinPantalla === null ? $cliente($camino(FileManagerController::routeName('filemanager-configuration', [], true)), UserSessions::issueToken($crear('root', UsersModel::TYPE_USER_ROOT))) : null;
 
         //Se retira para que tenga que volver a escribirse: si no, el de una corrida anterior taparía que faltan las llamadas.
         //RETORNO-IGNORADO: lo comprueba c1, que lo busca después de abrir el conector.
@@ -145,12 +147,15 @@ CliActions::make('unit-tests:core/filemanager-guards', function ($args) {
 
         echoTerminal(' ');
         echoTerminal('[b] La ruta de root conserva sus poderes');
-        $inicioRoot = ($root['init'])();
-        $tiposRoot = $inicioRoot['json']['options']['uploadMime'] ?? [];
-        $check($inicioRoot['status'] === 200 && ($tiposRoot['allow'] ?? null) === ['all'] && ($tiposRoot['deny'] ?? null) === [], 'b1 sigue con [\'all\'] y sin negar nada', (string) json_encode($tiposRoot));
-        $apagadosRoot = is_array($inicioRoot['json']['options']['disabled'] ?? null) ? $inicioRoot['json']['options']['disabled'] : [];
-        $check(array_intersect(['extract', 'archive', 'mkfile', 'put'], $apagadosRoot) === [], 'b2 con esos comandos encendidos', (string) json_encode($apagadosRoot));
-
+        if ($root === null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m b1, b2: {$sinPantalla}");
+        } else {
+            $inicioRoot = ($root['init'])();
+            $tiposRoot = $inicioRoot['json']['options']['uploadMime'] ?? [];
+            $check($inicioRoot['status'] === 200 && ($tiposRoot['allow'] ?? null) === ['all'] && ($tiposRoot['deny'] ?? null) === [], 'b1 sigue con [\'all\'] y sin negar nada', (string) json_encode($tiposRoot));
+            $apagadosRoot = is_array($inicioRoot['json']['options']['disabled'] ?? null) ? $inicioRoot['json']['options']['disabled'] : [];
+            $check(array_intersect(['extract', 'archive', 'mkfile', 'put'], $apagadosRoot) === [], 'b2 con esos comandos encendidos', (string) json_encode($apagadosRoot));
+        }
         echoTerminal(' ');
         echoTerminal('[c] statics/filemanager/ sirve lo activo sin activarlo');
         $contenido = is_file($htaccess) ? (string) file_get_contents($htaccess) : '';

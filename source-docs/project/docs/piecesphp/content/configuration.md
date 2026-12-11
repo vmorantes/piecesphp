@@ -101,7 +101,7 @@ ConfigOptions::declare('mi_modulo_color', MiModuloController::class, ConfigOptio
   sellada y se abre sola al cargar, así que `get_config()` la da en claro y quien la lee no cambia. Para guardarla, pasa
   el valor por `ConfigOptions::valueToStore('mi_opcion', $valor)`, que la sella si la opción está declarada así; vacía
   se guarda vacía. En un formulario, un campo vacío conserva la guardada y una casilla «Quitar la guardada» la borra
-  (como hacen Configuración › Correo y › IA desde la 10.17.0). Una clave que ya estaba en claro (de una versión anterior) se lee igual y se guarda sellada en la
+  (como hacen Configuración › Servidor de correo y › IA desde la 10.17.0). Una clave que ya estaba en claro (de una versión anterior) se lee igual y se guarda sellada en la
   primera carga. Si la `app_key` cambió sin rotar, no abre: se usa vacía y el registro de errores lo dice una vez, con
   el nombre y sin el valor. `SHAPE_SEALED`, en cambio, se guarda sellado y lo abre su dueño (como la configuración del
   correo).
@@ -826,6 +826,7 @@ Casi todo son banderas de módulos, en `true` o `false`. Cada módulo las lee en
 | Constante | Controla |
 | :-- | :-- |
 | `PUBLICATIONS_MODULE`, `NEWS_MODULE`, `NEWSLETTER_MODULE`, `EVENTS_LOG_MODULE`, `FILE_MANAGER_MODULE` | los módulos del mismo nombre |
+| `FILE_MANAGER_RICH_EDITOR_MODULE` | La capa del gestor de archivos que usa el editor de textos (subir imágenes y el explorador); `FILE_MANAGER_MODULE` apaga solo la pantalla del gestor. Si tu `constants.php` no la tiene, vale lo mismo que `FILE_MANAGER_MODULE`. Ver [Gestor de archivos](../new-features/gestor-de-archivos.md). |
 | `DOCUMENTS_MODULE_ENABLE`, `FORMS_MODULE_ENABLE`, `FORMS_MODULE_CATEGORIES_ENABLE`, `FORMS_MODULE_DOCUMENTS_TYPES_ENABLE` | Documentos y Formularios. Dependen entre sí: las categorías exigen también `FORMS_MODULE_ENABLE`; los tipos de documento exigen además `DOCUMENTS_MODULE_ENABLE` y `FORMS_MODULE_ENABLE`; Documentos exige que los tipos estén activos. |
 | `DATA_IMPORT_EXPORT_MODULE` | [Importar y exportar datos](../new-features/data-transfer.md) |
 | `DATA_IMPORT_EXPORT_USERS` | El importador y el exportador de usuarios de Importar y exportar. Si tu `constants.php` no la tiene, vale `true`. |

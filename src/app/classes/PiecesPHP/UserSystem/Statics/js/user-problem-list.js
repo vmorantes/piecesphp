@@ -654,6 +654,11 @@ $(document).ready(function (e) {
 				$(supportAllSteps[0]).hide()
 				$(supportAllSteps[1]).show()
 				support.submit.hide()
+			} else if (res.success === true) {
+				//Guardado sin enviar: recibido, con el texto del servidor; el paso final promete un correo que no llegará.
+				supportForm.get(0).reset()
+				userProblemModal.modal("hide")
+				successMessage(res.message, "", null, noticeOptions())
 			} else {
 				openNotice(res.error, res.message)
 			}

@@ -84,15 +84,70 @@ class SettingsController extends AdminPanelController
      * ruta: una instalación anterior a H230 guardó su imagen propia en el MISMO archivo de fábrica.
      */
     const FACTORY_BRAND_IMAGES = [
-        'logo' => ['267a9e14146deb1b23e52417da4512737bbceaa2', '98b74efa0dca1da2cbe5a671dd3d940d733319ee', '9cf27f1fbb82e550d03fbaca632f9c6563eec81a'],
-        'partners' => ['4035cfe5e931fd5ed7ccf5370a382dcef01e49dd', 'f99eed56bd1b37230c3da8219a88aa4ca3e815c1'],
-        'partnersVertical' => ['4371bf0fda8f73c17624ec88e99b486b6ad64181', '759ba8f2f55108ad876d8974da1ef0ae3dfbbf0f'],
+        'logo' => ['267a9e14146deb1b23e52417da4512737bbceaa2', '98b74efa0dca1da2cbe5a671dd3d940d733319ee', '9cf27f1fbb82e550d03fbaca632f9c6563eec81a', '24ae82c663889836519e7da820f4f894fe622cdc', '92b6d3493abb8010e3e6433543826abdf54d4481'],
+        'partners' => ['4035cfe5e931fd5ed7ccf5370a382dcef01e49dd', 'f99eed56bd1b37230c3da8219a88aa4ca3e815c1', 'a9859251d2b678dae97487514bf7b27190826277'],
+        'partnersVertical' => ['4371bf0fda8f73c17624ec88e99b486b6ad64181', '759ba8f2f55108ad876d8974da1ef0ae3dfbbf0f', 'f9b63958f1c2945f7c54362975eba26d65ec92df'],
         //El SVG y el GIF de fábrica de la animación, el de hoy y los anteriores.
-        'loaderAnimation' => ['24e8de007b908f0fe65dd22d561537a3dfaa1a37', '05423f01ecaf50b4a6ebfbdf1e26b439b9c3215a', '8cb66d7d24cd62352b3c021137e3d00db0fbe5ef', '325da5872e027530321fe7bfbfb60ee61183792d'],
-        'loaderLogo' => ['267a9e14146deb1b23e52417da4512737bbceaa2'],
+        'loaderAnimation' => ['24e8de007b908f0fe65dd22d561537a3dfaa1a37', '05423f01ecaf50b4a6ebfbdf1e26b439b9c3215a', '8cb66d7d24cd62352b3c021137e3d00db0fbe5ef', '325da5872e027530321fe7bfbfb60ee61183792d', 'eefc2e8a6eba521a11f2e17c1a0d2168aa5124ff'],
+        'loaderLogo' => ['267a9e14146deb1b23e52417da4512737bbceaa2', '47e19d9335f2585b4bdb37f8a4cd97eea8a3f0f6'],
         //Las pantallas de carga de fábrica (P383): SVG animados, con el centro limpio.
         'loaderScreen' => ['a5cd5f810389a8cb739718978b24fb55161c3191'],
         'loaderScreenMobile' => ['9d759ff771ab335dcf2db8049d54387a3c4f1569'],
+    ];
+
+    /**
+     * Los sha1 de fábrica de las imágenes de marca que brandImagePath() no resuelve (su ruta es la opción tal cual, o la
+     * de mailing_logo()), el de hoy y los anteriores. Aparte de FACTORY_BRAND_IMAGES: isFactoryBrandImage() no las lee.
+     */
+    const FACTORY_BRAND_IMAGES_BY_OPTION = [
+        'favicon' => ['510287e2df81a7084a71a41a4d90b13e775cd5e6', 'fdfa70153c723baec7dd24318a8c14a659604b5f', '24ae82c663889836519e7da820f4f894fe622cdc', '92b6d3493abb8010e3e6433543826abdf54d4481'],
+        'favicon-back' => ['510287e2df81a7084a71a41a4d90b13e775cd5e6', 'fdfa70153c723baec7dd24318a8c14a659604b5f', '24ae82c663889836519e7da820f4f894fe622cdc', '92b6d3493abb8010e3e6433543826abdf54d4481'],
+        'mailingLogo' => ['33925d1e2750624e385cb9b85b88e22441be8151', 'ce96b2ccef6888d313ba6569a99cdff95fe9cfc1'],
+        'open_graph_image' => ['3a56f87ac309af40403a3a2f498af0a1742f679e', '9c4b489eb1e11594116e3c0d2d5649e53ba8357c', '368537cbec4385244486290321bcf9d81c77e9d4', '1465340a80785fa7d9dab3eba75495e92b13f4c8'],
+    ];
+
+    /**
+     * Los bytes de cada sha1 de fábrica de las dos listas de arriba, sacados de git: un archivo de otro tamaño no se lee
+     * para hacerle el sha1 (fileHasFactoryHash()). Un sha1 sin su tamaño aquí obliga a leer el archivo.
+     */
+    const FACTORY_BRAND_IMAGE_BYTES = [
+        '267a9e14146deb1b23e52417da4512737bbceaa2' => 4337,
+        '98b74efa0dca1da2cbe5a671dd3d940d733319ee' => 5636,
+        '9cf27f1fbb82e550d03fbaca632f9c6563eec81a' => 31834,
+        '24ae82c663889836519e7da820f4f894fe622cdc' => 90274,
+        '92b6d3493abb8010e3e6433543826abdf54d4481' => 11225,
+        '4035cfe5e931fd5ed7ccf5370a382dcef01e49dd' => 3670,
+        'f99eed56bd1b37230c3da8219a88aa4ca3e815c1' => 4995,
+        'a9859251d2b678dae97487514bf7b27190826277' => 1503,
+        '4371bf0fda8f73c17624ec88e99b486b6ad64181' => 3549,
+        '759ba8f2f55108ad876d8974da1ef0ae3dfbbf0f' => 2205,
+        'f9b63958f1c2945f7c54362975eba26d65ec92df' => 3277,
+        '24e8de007b908f0fe65dd22d561537a3dfaa1a37' => 6721,
+        '05423f01ecaf50b4a6ebfbdf1e26b439b9c3215a' => 137243,
+        '8cb66d7d24cd62352b3c021137e3d00db0fbe5ef' => 2079,
+        '325da5872e027530321fe7bfbfb60ee61183792d' => 112407,
+        'eefc2e8a6eba521a11f2e17c1a0d2168aa5124ff' => 75116,
+        '47e19d9335f2585b4bdb37f8a4cd97eea8a3f0f6' => 19006,
+        'a5cd5f810389a8cb739718978b24fb55161c3191' => 1584,
+        '9d759ff771ab335dcf2db8049d54387a3c4f1569' => 1453,
+        '510287e2df81a7084a71a41a4d90b13e775cd5e6' => 5563,
+        'fdfa70153c723baec7dd24318a8c14a659604b5f' => 36769,
+        '33925d1e2750624e385cb9b85b88e22441be8151' => 5576,
+        'ce96b2ccef6888d313ba6569a99cdff95fe9cfc1' => 10587,
+        '3a56f87ac309af40403a3a2f498af0a1742f679e' => 21550,
+        '9c4b489eb1e11594116e3c0d2d5649e53ba8357c' => 104715,
+        '368537cbec4385244486290321bcf9d81c77e9d4' => 53468,
+        '1465340a80785fa7d9dab3eba75495e92b13f4c8' => 8736,
+    ];
+
+    /**
+     * Las imágenes del cargador => la capa de LOADER_LAYERS_ENABLED que las enciende: la de móvil sigue a la de escritorio.
+     */
+    const LOADER_IMAGE_LAYERS = [
+        'loaderAnimation' => 'animation',
+        'loaderLogo' => 'logo',
+        'loaderScreen' => 'screen',
+        'loaderScreenMobile' => 'screen',
     ];
 
     /**
@@ -1122,6 +1177,7 @@ class SettingsController extends AdminPanelController
                     'field' => self::BRAND_IMAGES_DARK_MODE[$image]['image'],
                 ], array_keys(self::BRAND_IMAGES_DARK_MODE))),
                 'partnersTextMaxLength' => self::PARTNERS_TEXT_MAX_LENGTH,
+                'factoryBrandImages' => self::visibleFactoryBrandImages(),
             ] + $this->sectionHeader(__(self::LANG_GROUP, 'Imágenes de marca'), __(self::LANG_GROUP, 'La plataforma es marca blanca: estas imágenes identifican al cliente en toda la plataforma, desde el inicio de sesión y el menú lateral hasta los correos y el sitio público.'));
 
             $baseViewDir = 'panel/pages/app_configurations';
@@ -3972,11 +4028,210 @@ class SettingsController extends AdminPanelController
         $value = self::brandImagePath($configName);
         $key = "{$configName}\0{$value}";
         if (!array_key_exists($key, self::$factoryBrandImageCache)) {
-            $file = $value !== '' ? basepath($value) : '';
-            self::$factoryBrandImageCache[$key] = array_key_exists($configName, self::FACTORY_BRAND_IMAGES) && $file !== '' && is_file($file)
-                && in_array(sha1_file($file), (array) self::FACTORY_BRAND_IMAGES[$configName], true);
+            $file = self::brandImageFile($value);
+            self::$factoryBrandImageCache[$key] = array_key_exists($configName, self::FACTORY_BRAND_IMAGES) && $file !== null
+                && self::fileHasFactoryHash($file, (array) self::FACTORY_BRAND_IMAGES[$configName]);
         }
         return self::$factoryBrandImageCache[$key];
+    }
+
+    /**
+     * Las imágenes de marca que se VEN y siguen siendo las de fábrica, por sha1 (opción => ruta), en este orden: el logo;
+     * las banderas, si no están vacías; las del cargador con su capa encendida (LOADER_IMAGE_LAYERS); los favicons, el
+     * logo de los correos y la imagen para redes. Las oscuras no se miran: la de fábrica solo sale con la clara de fábrica.
+     * No escribe nada (el logo de los correos, sin generarlo) y usa la caché de isFactoryBrandImage().
+     *
+     * @return array<string,string>
+     */
+    public static function visibleFactoryBrandImages(): array
+    {
+        $images = [];
+        foreach (array_keys(self::FACTORY_BRAND_IMAGES) as $configName) {
+            $layer = self::LOADER_IMAGE_LAYERS[$configName] ?? null;
+            if ($layer !== null && !self::loaderLayerEnabled($layer)) {
+                continue;
+            }
+            if (self::isFactoryBrandImage($configName)) {
+                $images[$configName] = self::brandImagePath($configName);
+            }
+        }
+        foreach (array_keys(self::FACTORY_BRAND_IMAGES_BY_OPTION) as $configName) {
+            $path = self::brandImagePathByOption($configName);
+            if (self::isFactoryBrandImageByOption($configName, $path)) {
+                $images[$configName] = $path;
+            }
+        }
+        return $images;
+    }
+
+    /**
+     * Las imágenes de marca claras (las once de visibleFactoryBrandImages(), se vean o no) que son PROPIAS y viven en
+     * statics/images/, la carpeta que la distribución reemplaza: opción => ruta. Por sha1, con la misma caché.
+     *
+     * @return array<string,string>
+     */
+    public static function brandImagesInFactoryFolder(): array
+    {
+        $folder = realpath(basepath('statics/images'));
+        if ($folder === false) {
+            return [];
+        }
+        $paths = [];
+        foreach (array_keys(self::FACTORY_BRAND_IMAGES) as $configName) {
+            $paths[$configName] = self::brandImagePath($configName);
+        }
+        foreach (array_keys(self::FACTORY_BRAND_IMAGES_BY_OPTION) as $configName) {
+            $paths[$configName] = self::brandImagePathByOption($configName);
+        }
+        $images = [];
+        foreach ($paths as $configName => $path) {
+            $file = self::brandImageFile($path);
+            if ($file === null || !str_starts_with($file, $folder . \DIRECTORY_SEPARATOR)) {
+                continue;
+            }
+            $factory = array_key_exists($configName, self::FACTORY_BRAND_IMAGES) ? self::isFactoryBrandImage($configName) : self::isFactoryBrandImageByOption($configName, $path);
+            if (!$factory) {
+                $images[$configName] = $path;
+            }
+        }
+        return $images;
+    }
+
+    /**
+     * La ruta de una imagen de FACTORY_BRAND_IMAGES_BY_OPTION: la opción tal cual, o la de mailing_logo() sin generarla.
+     *
+     * @param string $configName
+     * @return string
+     */
+    private static function brandImagePathByOption(string $configName): string
+    {
+        $path = match ($configName) {
+            'mailingLogo' => self::mailingLogoWithoutGenerating(),
+            'favicon' => get_config('favicon'),
+            'favicon-back' => get_config('favicon-back'),
+            'open_graph_image' => get_config('open_graph_image'),
+            default => '',
+        };
+        return is_string($path) ? trim($path) : '';
+    }
+
+    /**
+     * Si esa imagen de FACTORY_BRAND_IMAGES_BY_OPTION es la de fábrica, por sha1, con la caché de isFactoryBrandImage().
+     *
+     * @param string $configName
+     * @param string $path
+     * @return bool
+     */
+    private static function isFactoryBrandImageByOption(string $configName, string $path): bool
+    {
+        //Prefijada: no comparte clave con las de isFactoryBrandImage(), que miran otra lista de sha1.
+        $key = "byOption\0{$configName}\0{$path}";
+        if (!array_key_exists($key, self::$factoryBrandImageCache)) {
+            $file = self::brandImageFile($path);
+            self::$factoryBrandImageCache[$key] = $file !== null && self::fileHasFactoryHash($file, self::FACTORY_BRAND_IMAGES_BY_OPTION[$configName] ?? []);
+        }
+        return self::$factoryBrandImageCache[$key];
+    }
+
+    /**
+     * El ÚNICO resolvedor de ruta de los dos avisos de marca: el archivo absoluto solo si está DENTRO del sitio, por
+     * realpath (ni un «..» ni un enlace lo sacan); fuera, null, y no cuenta ni como de fábrica ni como propia.
+     *
+     * @param string $relativePath
+     * @return string|null
+     */
+    private static function brandImageFile(string $relativePath): ?string
+    {
+        $root = realpath(basepath());
+        $file = $relativePath !== '' ? realpath(basepath($relativePath)) : false;
+        return $root !== false && $file !== false && is_file($file) && str_starts_with($file, $root . \DIRECTORY_SEPARATOR) ? $file : null;
+    }
+
+    /**
+     * Si el archivo tiene uno de esos sha1 de fábrica. No lo lee si ninguno tiene su tamaño (FACTORY_BRAND_IMAGE_BYTES):
+     * una imagen propia grande no cuesta un sha1_file() en cada página del panel.
+     *
+     * @param string $file Ruta absoluta, la de brandImageFile()
+     * @param array<string> $hashes
+     * @return bool
+     */
+    private static function fileHasFactoryHash(string $file, array $hashes): bool
+    {
+        $size = filesize($file);
+        $sameSize = array_filter($hashes, fn (string $hash): bool => (self::FACTORY_BRAND_IMAGE_BYTES[$hash] ?? $size) === $size);
+        return $size !== false && $sameSize !== [] && in_array(sha1_file($file), $sameSize, true);
+    }
+
+    /**
+     * El texto del aviso «tu imagen propia vive en statics/images/», con el nombre de cada una. Vacío si no hay ninguna.
+     *
+     * @param array<string,string> $images Las de brandImagesInFactoryFolder()
+     * @return string
+     */
+    public static function brandImagesInFactoryFolderMessage(array $images): string
+    {
+        $names = self::factoryBrandImageNames();
+        $list = implode(', ', array_map(fn (string $configName): string => '«' . ($names[$configName] ?? $configName) . '»', array_keys($images)));
+        if (count($images) === 0) {
+            return '';
+        }
+        return count($images) === 1
+            ? sprintf(__(self::LANG_GROUP, 'Tu imagen %s está guardada en statics/images/, que la próxima actualización reemplaza. Vuelve a subirla en Imágenes de marca para conservarla.'), $list)
+            : sprintf(__(self::LANG_GROUP, 'Tus imágenes %s están guardadas en statics/images/, que la próxima actualización reemplaza. Vuelve a subirlas en Imágenes de marca para conservarlas.'), $list);
+    }
+
+    /**
+     * Lo que pinta mailing_logo() sin generar nada: la subida si su archivo existe; si no, la de fábrica si existe; si no,
+     * vacía (mailing_logo() la generaría desde el logo, que ya cuenta por sí mismo).
+     *
+     * @return string
+     */
+    private static function mailingLogoWithoutGenerating(): string
+    {
+        $uploaded = get_config('mailingLogo');
+        if (is_string($uploaded) && $uploaded !== '' && is_file(basepath($uploaded))) {
+            return $uploaded;
+        }
+        return is_file(basepath('statics/images/mailing-logo.png')) ? 'statics/images/mailing-logo.png' : '';
+    }
+
+    /**
+     * El nombre de cada imagen de marca clara para una persona, ya traducido: el ÚNICO mapa, el de los dos avisos.
+     *
+     * @return array<string,string>
+     */
+    public static function factoryBrandImageNames(): array
+    {
+        return [
+            'logo' => __(self::LANG_GROUP, 'el logo'),
+            'partners' => __(self::LANG_GROUP, 'la bandera horizontal de patrocinadores'),
+            'partnersVertical' => __(self::LANG_GROUP, 'la bandera vertical de patrocinadores'),
+            'loaderAnimation' => __(self::LANG_GROUP, 'la animación del cargador'),
+            'loaderLogo' => __(self::LANG_GROUP, 'el logo del cargador'),
+            'loaderScreen' => __(self::LANG_GROUP, 'la pantalla de carga'),
+            'loaderScreenMobile' => __(self::LANG_GROUP, 'la pantalla de carga para móvil'),
+            'favicon' => __(self::LANG_GROUP, 'el favicon del sitio público'),
+            'favicon-back' => __(self::LANG_GROUP, 'el favicon del panel'),
+            'mailingLogo' => __(self::LANG_GROUP, 'el logo de los correos'),
+            //Se sube en Identidad y SEO, no en Imágenes de marca, que es la ruta de arreglo de los dos avisos.
+            'open_graph_image' => __(self::LANG_GROUP, 'la imagen para redes sociales (se cambia en Identidad y SEO)'),
+        ];
+    }
+
+    /**
+     * El texto del aviso «la marca de PiecesPHP sigue a la vista»: cuántas y cuáles. Vacío si no hay ninguna.
+     *
+     * @param array<string,string> $images Las de visibleFactoryBrandImages()
+     * @return string
+     */
+    public static function factoryBrandImagesMessage(array $images): string
+    {
+        if ($images === []) {
+            return '';
+        }
+        $names = self::factoryBrandImageNames();
+        $list = implode(', ', array_map(fn (string $configName): string => $names[$configName] ?? $configName, array_keys($images)));
+        return sprintf(__(self::LANG_GROUP, 'Tu sitio enseña todavía la marca de PiecesPHP en %d imagen(es): %s. Sube las tuyas en Imágenes de marca.'), count($images), $list);
     }
 
     /**

@@ -44,7 +44,8 @@ window.addEventListener('load', function () {
 					null
 			)
 			if (parentWindow !== null) {
-				parentWindow.postMessage({ ckeditorSelection: true, fileURL: fileURL }, '*')
+				//La URL elegida solo se entrega a una página de esta misma instalación.
+				parentWindow.postMessage({ ckeditorSelection: true, fileURL: fileURL }, window.location.origin)
 				window.close()
 			}
 		},

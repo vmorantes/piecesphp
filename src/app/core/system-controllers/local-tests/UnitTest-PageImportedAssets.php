@@ -126,14 +126,28 @@ CliActions::make('unit-tests:core/page-imported-assets', function ($args) {
         $jwt = UserSessions::issueToken($id);
 
         echoTerminal('[g] El Gestor de archivos y su vista para el editor');
-        $r = $pedir($relativa(FileManagerController::routeName('filemanager', [], true)), $jwt);
-        $lista = $scripts($r['body']);
-        $check($r['status'] === 200 && $trae($lista, 'elfinder.full.js') && $trae($lista, 'jquery-ui.min.js') && $trae($lista, 'file-manager.js'),
-            'g1 DISCRIMINANTE: admin/filemanager/ trae elfinder.full.js y jquery-ui.min.js, además de file-manager.js', "HTTP {$r['status']}, " . json_encode(array_values(array_filter($lista, fn ($s) => preg_match('/elfinder|jquery-ui|file-manager/', $s) === 1))));
-        $r = $pedir($relativa(FileManagerController::routeName('filemanager-rich-editor', [], true)), $jwt);
-        $lista = $scripts($r['body']);
-        $check($r['status'] === 200 && $trae($lista, 'elfinder.full.js') && $trae($lista, 'jquery-ui.min.js'),
-            'g2 CANARIO: la vista para el editor (sin barra) los trae', "HTTP {$r['status']}");
+        //Cada pantalla depende de su capa: apagada una, solo se salta lo suyo y se sigue con lo demás.
+        $pantallas = [];
+        foreach (['filemanager' => 'FILE_MANAGER_MODULE', 'filemanager-rich-editor' => 'FILE_MANAGER_RICH_EDITOR_MODULE'] as $pantalla => $constante) {
+            $motivo = \Terminal\ConfigConditions::unmet("constant:{$constante}");
+            if ($motivo !== null) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m g ({$pantalla}): {$motivo}");
+            } else {
+                $pantallas[] = $pantalla;
+            }
+        }
+        if (in_array('filemanager', $pantallas, true)) {
+            $r = $pedir($relativa(FileManagerController::routeName('filemanager', [], true)), $jwt);
+            $lista = $scripts($r['body']);
+            $check($r['status'] === 200 && $trae($lista, 'elfinder.full.js') && $trae($lista, 'jquery-ui.min.js') && $trae($lista, 'file-manager.js'),
+                'g1 DISCRIMINANTE: admin/filemanager/ trae elfinder.full.js y jquery-ui.min.js, además de file-manager.js', "HTTP {$r['status']}, " . json_encode(array_values(array_filter($lista, fn ($s) => preg_match('/elfinder|jquery-ui|file-manager/', $s) === 1))));
+        }
+        if (in_array('filemanager-rich-editor', $pantallas, true)) {
+            $r = $pedir($relativa(FileManagerController::routeName('filemanager-rich-editor', [], true)), $jwt);
+            $lista = $scripts($r['body']);
+            $check($r['status'] === 200 && $trae($lista, 'elfinder.full.js') && $trae($lista, 'jquery-ui.min.js'),
+                'g2 CANARIO: la vista para el editor (sin barra) los trae', "HTTP {$r['status']}");
+        }
         //P330: elFinder 2.1.70 usa la API de botón de la 1.11, que la 1.14 solo acepta con jQuery.uiBackCompat puesto ANTES.
         $posicion = function (array $lista, string $nombre): int {
             foreach (array_values($lista) as $i => $src) {
@@ -144,13 +158,15 @@ CliActions::make('unit-tests:core/page-imported-assets', function ($args) {
             return -1;
         };
         $ordenes = [];
-        foreach (['filemanager', 'filemanager-rich-editor'] as $pantalla) {
+        foreach ($pantallas as $pantalla) {
             $orden = $scripts($pedir($relativa(FileManagerController::routeName($pantalla, [], true)), $jwt)['body']);
             $ordenes[$pantalla] = [$posicion($orden, 'jquery-ui-backcompat.js'), $posicion($orden, 'jquery-ui.min.js'), $posicion($orden, 'jquery-ui-fomantic-restore.js')];
         }
-        $check(count(array_filter($ordenes, fn ($o) => $o[0] >= 0 && $o[0] < $o[1])) === 2, 'g3 DISCRIMINANTE: en las dos pantallas, jquery-ui-backcompat.js va delante de jquery-ui.min.js', (string) json_encode($ordenes));
-        //jQuery UI completo trae un accordion que pisa el de Fomantic: lo repone el archivo de DETRÁS.
-        $check(count(array_filter($ordenes, fn ($o) => $o[1] >= 0 && $o[2] > $o[1])) === 2, 'g5 DISCRIMINANTE: en las dos pantallas, jquery-ui-fomantic-restore.js va detrás de jquery-ui.min.js', (string) json_encode($ordenes));
+        if ($pantallas !== []) {
+            $check(count(array_filter($ordenes, fn ($o) => $o[0] >= 0 && $o[0] < $o[1])) === count($pantallas), 'g3 DISCRIMINANTE: en las pantallas activas, jquery-ui-backcompat.js va delante de jquery-ui.min.js', (string) json_encode($ordenes));
+            //jQuery UI completo trae un accordion que pisa el de Fomantic: lo repone el archivo de DETRÁS.
+            $check(count(array_filter($ordenes, fn ($o) => $o[1] >= 0 && $o[2] > $o[1])) === count($pantallas), 'g5 DISCRIMINANTE: en las pantallas activas, jquery-ui-fomantic-restore.js va detrás de jquery-ui.min.js', (string) json_encode($ordenes));
+        }
         $cabecera = (string) file_get_contents(basepath('statics/plugins/jquery-ui/jquery-ui.min.js'), false, null, 0, 40);
         $check(str_starts_with($cabecera, '/*! jQuery UI - v1.14.2'), 'g4 el jquery-ui.min.js servido es la 1.14.2 (la que pide elFinder 2.1.70)', $cabecera);
         echoTerminal(' ');

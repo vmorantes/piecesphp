@@ -143,7 +143,8 @@ pestañas: <strong>«Claves»</strong> y <strong>«Qué puede cada tipo»</stron
 <p><img class="ui image" alt="Claves de API" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/api-keys-admin-list.webp')); ?>"></p>
 <h3 class="ui header">Claves</h3>
 <p>Es la tabla de las claves. Root ve todas; el resto de usuarios ve las suyas (marcadas con <strong>«Tuya»</strong>) y las de los
-usuarios de rango inferior al suyo. Se puede buscar por <strong>«Nombre, dueño o herramienta»</strong>. Las columnas son <strong>N.º y
+usuarios de rango inferior al suyo. El buscador (<strong>«Nombre, dueño o herramienta»</strong>) encuentra las herramientas por su nombre interno (por ejemplo,
+<code>publications_search</code>), no por el título que se ve en la tabla. Las columnas son <strong>N.º y
 nombre</strong>, <strong>Dueño</strong>, <strong>Herramientas</strong>, <strong>Estado</strong>, <strong>Caducidad</strong>, <strong>Último uso</strong>, <strong>Creada</strong> y <strong>Acciones</strong>.</p>
 <p>El <strong>estado</strong> de una clave es <strong>«Viva»</strong>, <strong>«Caducada»</strong> o <strong>«Revocada»</strong>. Una clave que no caduca se muestra como
 <strong>«Sin caducidad»</strong>, y una que nunca se usó, como <strong>«Nunca»</strong> en <strong>«Último uso»</strong>.</p>

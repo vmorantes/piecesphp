@@ -252,9 +252,15 @@ CliActions::make('unit-tests:core/verify-integrity-clone', function ($args) {
         $afterConstants = (string) strstr((string) strstr($boot, "require\$directories['custom_constants'];"), "require\$directories['custom_autoloads_config'];", true);
         $check(str_contains($afterConstants, "}require\$directories['module_constants_defaults'];"), '1q6 bootstrap.php carga module-constants-defaults.php justo tras constants.php, fuera de su if', $afterConstants === '' ? 'no está' : $afterConstants);
         $defaults = escapeshellarg(basepath('app/core/module-constants-defaults.php'));
-        $probe = static fn (string $before): string => trim((string) shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($before . 'require ' . $defaults . '; echo json_encode([DIRECTORY_MODULE, GEO_MODULE, NOTIFICATIONS_MODULE, MCP_MODULE]);') . ' 2>&1'));
-        $check($probe('') === '[true,true,true,true]', '1q7 sin ninguna definida, las cuatro valen true', $probe(''));
-        $check($probe("define('GEO_MODULE', false);") === '[true,false,true,true]', '1q8 lo que el proyecto apagó sigue apagado', $probe("define('GEO_MODULE', false);"));
+        //El gestor lo define todo constants.php desde siempre: se fija para que la capa del editor tenga de quién heredar.
+        $probe = static fn (string $before): string => trim((string) shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg("define('FILE_MANAGER_MODULE', true);" . $before . 'require ' . $defaults . '; echo json_encode([DIRECTORY_MODULE, GEO_MODULE, NOTIFICATIONS_MODULE, MCP_MODULE, DATA_IMPORT_EXPORT_USERS]);') . ' 2>&1'));
+        $check($probe('') === '[true,true,true,true,true]', '1q7 sin ninguna definida, las cinco valen true', $probe(''));
+        $check($probe("define('GEO_MODULE', false);") === '[true,false,true,true,true]', '1q8 lo que el proyecto apagó sigue apagado', $probe("define('GEO_MODULE', false);"));
+        //La capa del editor del gestor, sin declarar, hereda de la pantalla: quien apagó el gestor no lo encuentra abierto a todos.
+        $capaEditor = static fn (string $pantalla, string $antes = ''): string => trim((string) shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg("define('FILE_MANAGER_MODULE', {$pantalla});" . $antes . 'require ' . $defaults . '; echo json_encode(FILE_MANAGER_RICH_EDITOR_MODULE);') . ' 2>&1'));
+        $check($capaEditor('false') === 'false', '1q8a DISCRIMINANTE: con la pantalla apagada y sin declarar la capa del editor, queda apagada', $capaEditor('false'));
+        $check($capaEditor('true') === 'true', '1q8b y con la pantalla encendida, encendida', $capaEditor('true'));
+        $check($capaEditor('false', "define('FILE_MANAGER_RICH_EDITOR_MODULE', true);") === 'true', '1q8c lo que el proyecto declaró para el editor no se toca', $capaEditor('false', "define('FILE_MANAGER_RICH_EDITOR_MODULE', true);"));
         echoTerminal(' ');
 
         //──── 2. Sin archivo del clon, todo sigue igual ───────────────────────────────────────
