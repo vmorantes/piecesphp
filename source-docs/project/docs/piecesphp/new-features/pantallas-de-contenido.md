@@ -390,7 +390,7 @@ Un ejemplo completo, con varios idiomas: las categorías de publicaciones
 
 ## La navegación por secciones
 
-Para una página larga que se lee por partes (el manual, «Correos del sitio»): un menú vertical a la izquierda que **se
+Para una página larga que se lee por partes (el manual, «Catálogo de correos»): un menú vertical a la izquierda que **se
 queda fijo al desplazar**, marca la sección que se está viendo y, por debajo del ancho de escritorio, se convierte en un
 desplegable «Ir a…». Va **sola en la primera columna** de un `ui stackable grid`; el contenido, en la segunda.
 

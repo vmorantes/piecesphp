@@ -19,6 +19,7 @@ use PiecesPHP\UserSystem\ORM\TicketsLogModel;
 use PiecesPHP\UserSystem\ORM\UserProblemsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserIdentity;
+use PiecesPHP\UserSystem\UserSystemFeaturesLang;
 use PiecesPHP\UserSystem\UserSystemFeaturesRoutes;
 use PiecesPHP\UserSystem\UserTypes;
 use SystemApprovals\Mappers\SystemApprovalsMapper;
@@ -50,6 +51,9 @@ class UserProblemsController extends UsersController
     const REASON_SHARED_CODE = 'código compartido por varias solicitudes vigentes';
     //Intentos para dar con un código que no tenga otra solicitud vigente: con 6 cifras basta uno casi siempre.
     const CODE_GENERATION_ATTEMPTS = 10;
+    //El tipo de las filas de «otros problemas» en pcsphp_tickets_log, igual al literal de sendMailOtherProblems(): se guarda
+    //traducido, y la pestaña lo busca en cada idioma.
+    const OTHER_PROBLEMS_LOG_TYPE = 'Otros inconvenientes (osTicket).';
 
     /**
      * @var UsersModel
@@ -89,6 +93,47 @@ class UserProblemsController extends UsersController
             $recipients[] = $recipient;
         }
         return $recipients;
+    }
+
+    /**
+     * Si osTicket recibe los mensajes de «otros problemas»: con las dos opciones, la dirección y la clave, no vacías.
+     *
+     * @return bool
+     */
+    public static function osTicketConfigured(): bool
+    {
+        $api = get_config('osTicketAPI');
+        $key = get_config('osTicketAPIKey');
+        return is_string($api) && mb_strlen(trim($api)) > 0 && is_string($key) && mb_strlen(trim($key)) > 0;
+    }
+
+    /**
+     * Si «otros problemas» tiene adónde enviar: osTicket o al menos un destinatario válido de correo.
+     *
+     * @return bool
+     */
+    public static function otherProblemsHasDestination(): bool
+    {
+        return self::osTicketConfigured() || self::otherProblemsRecipients() !== [];
+    }
+
+    /**
+     * Lo que responde el formulario de «otros problemas» según se envió y se guardó; send_mail lo pone quien llama.
+     *
+     * @param bool $sent Si osTicket o el correo lo recibieron
+     * @param bool $saved Si quedó en Registros › Otros problemas
+     * @return array{success:bool,message:string}
+     */
+    public static function otherProblemsResponse(bool $sent, bool $saved): array
+    {
+        //Enviado manda aunque no se guardara: el mensaje llegó y decir «no se ha podido enviar» sería falso.
+        if ($sent) {
+            return ['success' => true, 'message' => __(UserSystemFeaturesLang::LANG_GROUP, 'Recibimos tu mensaje. Te responderemos al correo que indicaste.')];
+        }
+        if ($saved) {
+            return ['success' => true, 'message' => __(UserSystemFeaturesLang::LANG_GROUP, 'Recibimos tu mensaje. Si no te respondemos pronto, escríbenos por otro medio.')];
+        }
+        return ['success' => false, 'message' => __(self::LANG_GROUP, 'No se ha podido enviar el mensaje, intente más tarde.')];
     }
 
     /**
@@ -583,6 +628,7 @@ class UserProblemsController extends UsersController
 
         //Cuerpo de la respuesta
         $json_response = [
+            'success' => false,
             'send_mail' => false,
             'error' => self::NO_ERROR,
             'message' => '',
@@ -636,13 +682,14 @@ class UserProblemsController extends UsersController
                 'ip' => \PiecesPHP\Core\VisitorIP::get(),
             ];
             $logRequest->type = __(self::LANG_GROUP, 'Otros inconvenientes (osTicket).');
-            $logRequest->save();
-
-            if ($success) {
-                $json_response['message'] = __(self::LANG_GROUP, 'Se ha enviado un mensaje al correo proporcionado.');
-            } else {
-                $json_response['message'] = __(self::LANG_GROUP, 'No se ha podido enviar el mensaje, intente más tarde.');
+            try {
+                $saved = (bool) $logRequest->save();
+            } catch (\Throwable $exception) {
+                log_exception($exception);
+                $saved = false;
             }
+
+            $json_response = array_merge($json_response, self::otherProblemsResponse($success, $saved));
         } else {
 
             $json_response['error'] = self::MISSING_OR_UNEXPECTED_PARAMS;
@@ -763,13 +810,10 @@ class UserProblemsController extends UsersController
         $subject = $definition->subject($mailData);
         $message = $definition->render($mailData);
 
-        $api = get_config('osTicketAPI');
-        $key = get_config('osTicketAPIKey');
-
         $success = false;
 
-        if (is_string($api) && mb_strlen(trim($api)) > 0 && is_string($key) && mb_strlen(trim($key)) > 0) {
-            $osTicket = new OsTicketAPI($api, $key);
+        if (self::osTicketConfigured()) {
+            $osTicket = new OsTicketAPI((string) get_config('osTicketAPI'), (string) get_config('osTicketAPIKey'));
             $success = $osTicket->createTicket($name, $email, $subject, $message);
         }
 

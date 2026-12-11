@@ -31,7 +31,14 @@ class FileManagerRoutes
      */
     private static $init = false;
 
+    /**
+     * @var boolean
+     */
+    private static $sharedRegistered = false;
+
+    //La pantalla del gestor; el Atlas la lee como el interruptor del módulo: no la vuelvas «alguna capa».
     const FILE_MANAGER_ENABLE = FILE_MANAGER_MODULE;
+    const RICH_EDITOR_ENABLE = FILE_MANAGER_RICH_EDITOR_MODULE;
 
     /**
      * @param RouteGroup $group
@@ -40,24 +47,41 @@ class FileManagerRoutes
     public static function routes(RouteGroup $group)
     {
         if (self::FILE_MANAGER_ENABLE) {
-
-            $group = FileManagerController::routes($group);
-
-            self::staticResolver($group);
-
-            FileManagerLang::injectLang();
-
+            $group = self::shared($group);
             \PiecesPHP\Core\Routing\InvocationStrategy::appendBeforeCallMethod(function () {
                 self::init();
+            });
+        }
+
+        if (self::RICH_EDITOR_ENABLE) {
+            $group = self::shared($group);
+            \PiecesPHP\Core\Routing\InvocationStrategy::appendBeforeCallMethod(function () {
                 //El editor enriquecido no arma estas URL: viven bajo admin/ y admin_url no lo dice. Vacías, sin permiso.
                 add_to_front_configurations('richEditorFileManagerURLs', [
                     'configuration' => FileManagerController::routeName('filemanager-configuration-rich-editor'),
                     'explorer' => FileManagerController::routeName('filemanager-rich-editor'),
                 ]);
             });
-
         }
 
+        return $group;
+    }
+
+    /**
+     * Lo que necesitan las dos capas: las rutas (cada una con su interruptor), los estáticos y las traducciones
+     *
+     * @param RouteGroup $group
+     * @return RouteGroup
+     */
+    protected static function shared(RouteGroup $group)
+    {
+        //Las dos capas lo piden: las rutas y el resolvedor de estáticos se registran una sola vez.
+        if (!self::$sharedRegistered) {
+            $group = FileManagerController::routes($group);
+            self::staticResolver($group);
+            FileManagerLang::injectLang();
+            self::$sharedRegistered = true;
+        }
         return $group;
     }
 
@@ -109,7 +133,8 @@ class FileManagerRoutes
      */
     public static function staticRoute(string $segment = '')
     {
-        return get_router()->getContainer()->get('staticRouteModulesResolver')(self::class, $segment, __DIR__ . '/Statics', self::FILE_MANAGER_ENABLE);
+        //El resolvedor existe si alguna capa lo registró en shared().
+        return get_router()->getContainer()->get('staticRouteModulesResolver')(self::class, $segment, __DIR__ . '/Statics', self::$sharedRegistered);
     }
 
     /**

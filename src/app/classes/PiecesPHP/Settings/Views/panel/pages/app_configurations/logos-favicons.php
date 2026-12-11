@@ -30,6 +30,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
  * propia sin guardarlo, la imagen oscura (vacía si no hay), si esa es la de fábrica (se va al subir una clara propia) y
  * el campo de su archivo.
  * @var int $partnersTextMaxLength
+ * @var array<string,string> $factoryBrandImages Las que se ven y siguen siendo las de fábrica (SettingsController::visibleFactoryBrandImages())
  */
 //Se guardan como PNG, venga lo que venga: el texto de ayuda no promete SVG ni ICO como salida.
 //@pcsphp-texto appConfig
@@ -54,9 +55,15 @@ $darkModeContent = function (string $image, string $cardId, string $title, strin
     require __DIR__ . '/inc/brand-image-dark-mode.php';
     return ['extraContentHtml' => $darkControlsHtml, 'extraPreviewHtml' => $darkPreviewHtml];
 };
-//Cada tarjeta de esta pantalla: la variante con el texto arriba y las vistas previas debajo, del mismo tamaño.
-$brandCard = function (array $card, ?array $darkMode = null) use ($imageCard, $langGroup): void {
-    ($imageCard)($card + ($darkMode ?? []) + [
+//Cada tarjeta de esta pantalla: la variante con el texto arriba y las vistas previas debajo, del mismo tamaño. La de
+//fábrica lleva la etiqueta de estado del panel; logos-favicons.js la pasa junto al título (image-card.php no la recibe).
+$brandCard = function (array $card, ?array $darkMode = null) use ($imageCard, $langGroup, $factoryBrandImages): void {
+    $extra = $darkMode ?? [];
+    if (array_key_exists((string) ($card['field'] ?? ''), $factoryBrandImages)) {
+        $factoryLabel = '<span data-factory-brand-image="' . escape_html((string) $card['field']) . '">' . \PiecesPHP\Core\Utilities\Helpers\StatusLabel::html(__(\PiecesPHP\Settings\Controllers\SettingsController::LANG_GROUP, 'De fábrica (PiecesPHP)'), \PiecesPHP\Core\Utilities\Helpers\StatusLabel::WARNING) . '</span>';
+        $extra = ['extraContentHtml' => $factoryLabel . ($extra['extraContentHtml'] ?? '')] + $extra;
+    }
+    ($imageCard)($card + $extra + [
         'previewsBelow' => true,
         'previewCaption' => $darkMode !== null ? __($langGroup, 'Modo claro') : '',
     ]);
@@ -78,6 +85,13 @@ $section = function (string $id, string $sectionTitle, string $sectionDescriptio
             'description' => $description,
         ]);
     ?>
+
+    <?php if ($factoryBrandImages !== []): ?>
+    <?php //El mismo aviso que el del panel (brand-images-factory), aquí sin cerrar: es la pantalla donde se arregla. ?>
+    <div class="ui warning visible message" data-brand-images-factory-message>
+        <p><?= escape_html(\PiecesPHP\Settings\Controllers\SettingsController::factoryBrandImagesMessage($factoryBrandImages)); ?></p>
+    </div>
+    <?php endif; ?>
 
     <div class="ui secondary pointing menu tabs-controls content-tabs" data-brand-images-tabs>
         <a class="active item" data-tab="images"><i class="images icon" aria-hidden="true"></i><?= __($langGroup, 'Imágenes'); ?></a>

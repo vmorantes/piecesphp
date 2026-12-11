@@ -1,3 +1,83 @@
+# 10.83.0 (11-12-2026)
+
+## ⚠ CAMBIOS INCOMPATIBLES — el gestor de archivos por capas, solo root ordena la carpeta del editor, y verify-integrity mira el cargador
+
+- **El gestor de archivos tiene dos interruptores: la pantalla y la capa del editor de textos.**
+  `FILE_MANAGER_MODULE` apaga ya solo la pantalla del gestor (la de root); la constante nueva
+  `FILE_MANAGER_RICH_EDITOR_MODULE` apaga lo que usa el editor de textos (subir imágenes y el explorador que abre el
+  icono de la carpeta), que abren todos los tipos de usuario. Con la capa del editor apagada, el editor no ofrece subir
+  imágenes ni el explorador; el resto del editor sigue igual. **Qué hacer**: nada si tu `constants.php` no declara la
+  constante nueva: hereda el valor de `FILE_MANAGER_MODULE`, así que quien había apagado el gestor lo sigue teniendo
+  apagado entero, y quien lo tenía encendido tiene las dos capas. Si quieres solo una, declara las dos en tu
+  `constants.php` (el del framework las trae juntas, en «Gestor de archivos»).
+- **Desde el editor, solo root borra o cambia archivos.** Los demás tipos de usuario suben y eligen, pero ya no crean
+  carpetas, borran, renombran, mueven, duplican, redimensionan, copian ni restauran en la carpeta común del editor, que
+  es de todos. Y nadie, tampoco root, reemplaza un archivo desde el editor: subir, pegar o restaurar con un nombre que ya
+  existe lo guarda con otro (`foto 1.jpg`), y una carpeta restaurada sobre otra del mismo nombre ya no se fusiona: sale
+  aparte (`carpeta 1`). La pantalla del gestor no cambia. **Qué hacer**: si en tu proyecto otros tipos de usuario
+  ordenaban la carpeta del editor, ahora lo hace root (desde el editor o desde la pantalla del gestor).
+- **`bin/cli verify-integrity` comprueba que toda página con `<html>` propio lleve los atributos del cargador**
+  (comprobación 80). Son los que hacen que los interruptores de «Qué enseña el cargador» manden también en la parte
+  pública; una cabecera propia sin ellos enseña el cargador de PiecesPHP aunque los hayas apagado o cambiado. Mira las
+  plantillas de `src/app/view/` (salvo `mailing/`) y de las carpetas `Views/` de los módulos. **Qué hacer** si cae en tu
+  proyecto: en la etiqueta `<html>` de esa vista, añade la salida de
+  `\PiecesPHP\Settings\Controllers\SettingsController::loaderHtmlAttributes()` (o de
+  `AdminPanelController::htmlPreferenceAttributes()`, si es una vista del panel); si esa página no carga el cargador,
+  pon en la línea de la etiqueta o en la anterior un comentario `@sin-cargador <motivo>` (el motivo es obligatorio).
+
+## Que un sitio no salga con la marca de PiecesPHP sin saberlo
+
+- **Un aviso en el panel cuando alguna imagen de marca visible sigue siendo la de PiecesPHP.** Lo ven root y la
+  administración general, nombra las imágenes (el logo, las de patrocinadores si se usan, las del cargador con su capa
+  encendida, los favicons, el logo de los correos y la imagen para redes sociales) y lleva a Configuración › Imágenes de
+  marca. Se puede ocultar, y vuelve a salir si la lista cambia. En la pantalla de Imágenes de marca el mismo aviso es
+  fijo, y cada imagen de fábrica lleva su marca «De fábrica (PiecesPHP)». `bin/cli system-alerts` lo lista.
+- **Otro aviso cuando una imagen propia está guardada en `src/statics/images/`**, la carpeta de las de fábrica, que una
+  actualización reemplaza (pasaba en instalaciones antiguas, que guardaban ahí la imagen subida). **Qué
+  hacer**: volver a subirla en Imágenes de marca; desde hace tiempo lo subido va a `statics/uploads/settings/`, que ni
+  git ni la distribución tocan. **Antes de actualizar**, si no lo has hecho, copia fuera tus imágenes de
+  `src/statics/images/`.
+
+## «Otros problemas» de la pantalla de acceso: que alguien lo lea
+
+- **Los mensajes de «Otros problemas» se leen en Registros › Otros problemas** (root y administración general, solo
+  lectura): fecha, nombre, correo, mensaje, si se envió y la IP, de lo más nuevo a lo más viejo. Siempre se guardaban,
+  pero ninguna pantalla los enseñaba. La pestaña no tiene botón de exportar.
+- **Un aviso en el panel cuando esos mensajes no llegan a nadie**: sin osTicket configurado (las dos opciones) y sin
+  destinatarios válidos en `$config['other_problems_recipients']` de `config.php`. Lo ven root y la administración
+  general; se puede ocultar.
+- **Quien escribe recibe un texto verdadero**: «Recibimos tu mensaje. Te responderemos al correo que indicaste.» si se
+  envió, y «Recibimos tu mensaje. Si no te respondemos pronto, escríbenos por otro medio.» si solo se guardó. Antes le
+  decía que se había enviado un mensaje a su correo, y no era así.
+- **Al actualizar**: configura osTicket (Configuración › Integraciones) o `other_problems_recipients` para que los
+  mensajes lleguen a alguien. Si tu proyecto sustituyó `user-problem-list.js` u `other-problems.js`, ahora la respuesta
+  trae `success` verdadero con `send_mail` falso cuando el mensaje se guardó sin enviarse: trátalo como éxito.
+
+## El editor de textos sube imágenes
+
+- **Subir una imagen desde el editor de textos funciona.** El botón de imagen (el selector de archivos del sistema) la
+  sube y la inserta; antes el servidor la rechazaba y el editor no decía nada. Si la subida se rechaza (por tipo, por
+  tamaño, por permisos o porque la sesión caducó), el editor lo dice en un aviso legible. Si el sitio no tiene la capa
+  del editor, o el usuario no tiene permiso para ella, el editor no ofrece ni el botón de imagen ni el del explorador.
+- **El explorador del editor** (el icono de la carpeta) inserta la imagen elegida también cuando hay otra imagen
+  seleccionada en el texto: la pone detrás de ella. Antes cerraba la ventana sin insertar nada.
+- **Al actualizar**: nada que recompilar. Si tu proyecto sustituyó `RichEditorAdapterComponent.js` o las vistas del
+  gestor, toma las del framework.
+
+## Seguridad
+
+- **El gestor de archivos y su capa del editor endurecen lo que aceptan.** Cada conector ejecuta solo las órdenes de una
+  lista cerrada; la capa del editor acepta solo los nombres de archivo de los tipos que sube; la lista de extensiones que
+  el gestor rechaza en cualquier posición del nombre crece; y una
+  petición mal formada recibe un error en lugar de un fallo del servidor. **Al actualizar**: si tu proyecto añadió
+  órdenes, carpetas o tipos propios al gestor, revisa que sigan en sus listas. Si tu proyecto recibe parches en lugar de
+  versiones, pide el suyo.
+- **Lo que ya no se puede hacer**, por esas listas:
+  - subir al gestor un archivo `.map` (por ejemplo, `app.js.map`), en ninguna de sus carpetas;
+  - desde el editor, mandar a la papelera o restaurar un archivo cuya extensión no esté en la lista del editor (por
+    ejemplo, uno que root subió desde la pantalla del gestor): se hace desde la pantalla del gestor;
+  - desde el editor, subir un archivo indicando su dirección en lugar de elegirlo.
+
 # 10.82.0 (10-12-2026)
 
 - **Cuántas acciones de las pantallas no tienen recorrido real, y que no entre ninguna nueva sin el suyo.** Una acción es

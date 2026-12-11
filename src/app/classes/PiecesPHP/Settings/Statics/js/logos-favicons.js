@@ -71,6 +71,26 @@ window.addEventListener('load', () => {
 	if (brandView !== null) {
 		//En captura: el evento de la tarjeta no burbujea, y sale solo cuando el servidor ya guardó.
 		brandView.addEventListener('image-card-replaced', markPreviewsStale, true)
+		//La marca de fábrica, junto al título de su tarjeta: image-card.php la pinta al final del contenido.
+		brandView.querySelectorAll('[data-factory-brand-image]').forEach((label) => {
+			const card = label.closest('[data-image-card]')
+			const heading = card !== null ? document.getElementById(card.getAttribute('aria-labelledby') ?? '') : null
+			heading?.append(label)
+		})
+		//La imagen guardada ya no es la de fábrica: fuera su marca y, sin ninguna, el aviso de arriba.
+		brandView.addEventListener('image-card-replaced', (event) => {
+			const field = event.target instanceof HTMLElement ? event.target.dataset.field ?? '' : ''
+			brandView.querySelectorAll('[data-factory-brand-image]').forEach((label) => {
+				if (label.dataset.factoryBrandImage === field) {
+					label.remove()
+				}
+			})
+			const message = brandView.querySelector('[data-brand-images-factory-message]')
+			//Se quita, no se oculta: `.ui.visible.message` se impone a `hidden`.
+			if (message !== null && brandView.querySelector('[data-factory-brand-image]') === null) {
+				message.remove()
+			}
+		}, true)
 		pcsSettingsTabs($(brandView).find('[data-brand-images-tabs] [data-tab]'), 'pcs-brand-images-tab', (tabName) => {
 			previewsVisible = tabName === 'preview'
 			if (previewsVisible && previewsStale) {

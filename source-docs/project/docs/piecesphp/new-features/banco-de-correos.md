@@ -1,6 +1,6 @@
 # El banco de pruebas de correo
 
-La pantalla **«Correos del sitio»** (Configuración del sistema › Sistema) enseña, uno debajo de otro, **todos los
+La pantalla **«Catálogo de correos»** (Configuración del sistema › Sistema) enseña, uno debajo de otro, **todos los
 correos que el sitio puede enviar**, cada uno con datos de muestra y pintado por el mismo camino que el envío real: lo
 que ves es lo que llega. La ven root y el administrador general.
 
@@ -79,7 +79,7 @@ $mailer->Body = $definicion->render($datos);
 
 «Enviar prueba» manda el correo, con sus datos de muestra, a la dirección del campo **«Destinatario del correo de
 prueba»** (de entrada, la de quien mira). Solo funciona cuando el correo **se retiene**: con la «Entrega del correo» en
-«Retenido: no sale de esta máquina», o en «Según el entorno» en una instalación de desarrollo (Configuración › Correo).
+«Retenido: no sale de esta máquina», o en «Según el entorno» en una instalación de desarrollo (Configuración › Servidor de correo).
 Entonces va por el **servidor de pruebas** configurado allí, no por la entrega real. El asunto lleva `[PRUEBA] ` delante
 y el envío queda en el registro de acciones con su destinatario. El servidor lo vuelve a comprobar aunque el botón no se
 pinte: sin retener, responde 409; con una dirección mala, 400; con una clave que no está registrada, 404.

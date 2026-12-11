@@ -661,6 +661,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //──── 79. Cada acción que hace una persona en una pantalla tiene su recorrido real (ADR 0098) ─
         $walkthroughFailures = Distribution::applies('79', self::DISTRIBUTION_REQUIREMENTS[79]) ? self::withShell('79', fn(): array => self::checkWalkthroughActions()) : [];
 
+        //──── 80. Toda plantilla con su propio <html> lleva los atributos del cargador (H654) ─
+        $htmlLoaderFailures = self::checkHtmlLoaderAttributes();
+
         //──── 56. La matriz de permisos y lo declarado dicen lo mismo ───────────────────
         $matrixFailures = Distribution::applies('56', ['files/dev/permissions-matrix.json', 'files/dev/permissions-declared.json', self::PERMISSIONS_MATRIX_EXCEPTIONS_RELATIVE_PATH])
             ? self::checkPermissionsMatrixAgainstDeclared() : [];
@@ -705,7 +708,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
          + count($editorFailures) + count($apiDocFailures) + count($mcpToolFailures) + count($userTypeListFailures) + count($userTypesFileFailures)
          + count($structuredDataFailures) + count($formFieldFailures) + count($scssCensusFailures) + count($showcaseFailures)
          + count($deprecationGateFailures) + count($atlasFailures) + count($testingSwitchFailures)
-         + count($legacyTranslationFailures) + count($writableIncludeFailures) + count($atlasMarkFailures) + count($walkthroughFailures);
+         + count($legacyTranslationFailures) + count($writableIncludeFailures) + count($atlasMarkFailures) + count($walkthroughFailures)
+         + count($htmlLoaderFailures);
 
         foreach ($cloneFailures as $line) {
             echoTerminal("\e[31mLÍNEA BASE DEL CLON:\e[39m {$line}");
@@ -781,6 +785,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         foreach ($walkthroughFailures as $line) {
             echoTerminal("\e[31mACCIÓN SIN RECORRIDO:\e[39m {$line}");
+        }
+        foreach ($htmlLoaderFailures as $line) {
+            echoTerminal("\e[31mCARGADOR EN <html>:\e[39m {$line}");
         }
         foreach ($looseColorFailures as $line) {
             echoTerminal("\e[31mCOLOR SUELTO:\e[39m {$line}");
@@ -949,7 +956,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
 
         if ($failures === 0) {
-            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
+            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
             if (self::$withoutShell > 0) {
                 echoTerminal("\e[33mSIN PROCESOS:\e[39m " . self::$withoutShell . ' comprobación(es) NO se hicieron, cada una con su línea «' . Shell::NOT_APPLICABLE . '» arriba: el OK solo vale para las demás.');
             }
@@ -9900,6 +9907,219 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             }
         }
         return false;
+    }
+
+    /**
+     * 80. Toda plantilla con su propio <html> lleva los atributos del cargador en esa etiqueta: sin ellos, los
+     * interruptores de «Qué enseña el cargador» no mandan en esa página (H654 (c)). Universo:
+     * app/view/ (salvo mailing/) y los Views/ de app/classes/. Viaja: no lee nada del repositorio de desarrollo.
+     *
+     * @param array<string,string>|null $sources Ruta relativa a src/ => código; null lee el árbol.
+     * @param bool|null $canary Sin ninguna etiqueta <html> en el universo, falla (LEY 16); null: solo con el árbol.
+     * @return string[]
+     */
+    protected static function checkHtmlLoaderAttributes(?array $sources = null, ?bool $canary = null): array
+    {
+        $fromTree = $sources === null;
+        $canary ??= $fromTree;
+
+        //Canario de dos caras (LEY 16): una etiqueta pelada cae y una con la llamada no.
+        $bare = self::htmlLoaderProblems("<!DOCTYPE html>\n<html lang=\"es\">\n");
+        $dressed = self::htmlLoaderProblems("<html lang=\"es\"<?= \\Zz\\ZzController::loaderHtmlAttributes(); ?>>\n");
+        if (count($bare['problems']) !== 1 || $bare['tags'] !== 1 || $dressed['problems'] !== [] || $dressed['tags'] !== 1) {
+            return ['canario muerto: el lector de <html> no distingue una etiqueta sin los atributos del cargador de una con ellos; la comprobación no miró nada'];
+        }
+
+        if ($sources === null) {
+            $base = rtrim(str_replace('\\', '/', basepath('')), '/');
+            $sources = [];
+            foreach (['app/view', 'app/classes'] as $folder) {
+                if (!is_dir($base . '/' . $folder)) {
+                    continue;
+                }
+                $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base . '/' . $folder, \RecursiveDirectoryIterator::SKIP_DOTS));
+                foreach ($iterator as $file) {
+                    if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') {
+                        continue;
+                    }
+                    $relative = ltrim((string) str_replace($base, '', str_replace('\\', '/', (string) $file->getPathname())), '/');
+                    if (self::isHtmlLoaderTemplate($relative)) {
+                        $sources[$relative] = (string) @file_get_contents((string) $file->getPathname());
+                    }
+                }
+            }
+            ksort($sources);
+        }
+
+        $failures = [];
+        $withHtml = 0;
+        $tags = 0;
+        $exempt = 0;
+        foreach ($sources as $relative => $code) {
+            if (!self::isHtmlLoaderTemplate((string) $relative) || stripos($code, '<html') === false) {
+                continue;
+            }
+            $result = self::htmlLoaderProblems($code);
+            if ($result['tags'] === 0) {
+                continue;
+            }
+            $withHtml++;
+            $tags += $result['tags'];
+            $exempt += $result['exempt'];
+            foreach ($result['problems'] as $problem) {
+                $failures[] = "{$relative}:{$problem['line']} {$problem['problem']}";
+            }
+        }
+        if ($canary && $tags === 0) {
+            $failures[] = 'el instrumento no ve: ' . count($sources) . ' plantilla(s) leídas y ninguna etiqueta <html> (tiene que haber alguna).';
+        }
+        if ($fromTree) {
+            echoTerminal("\e[94mINFO:\e[39m 80 cargador en <html>: " . count($sources) . " plantilla(s) PHP de app/view/ (sin mailing/) y de los Views/ miradas; {$withHtml} con su propio <html> ({$tags} etiqueta(s)), {$exempt} eximida(s) con @sin-cargador y " . count($failures) . ' sin los atributos.');
+        }
+        return $failures;
+    }
+
+    /**
+     * Si una ruta relativa a src/ es del universo de la comprobación 80.
+     *
+     * @param string $relative
+     * @return bool
+     */
+    protected static function isHtmlLoaderTemplate(string $relative): bool
+    {
+        if (!str_ends_with($relative, '.php')) {
+            return false;
+        }
+        if (str_starts_with($relative, 'app/view/')) {
+            return !str_starts_with($relative, 'app/view/mailing/');
+        }
+        return str_starts_with($relative, 'app/classes/') && str_contains($relative, '/Views/');
+    }
+
+    /**
+     * Si el token $index es una llamada a loaderHtmlAttributes(, htmlPreferenceAttributes( o SiteRenderer::htmlAttributes(.
+     *
+     * @param \PhpToken[] $tokens
+     * @param int $index
+     * @return bool
+     */
+    protected static function isHtmlLoaderCall(array $tokens, int $index): bool
+    {
+        $count = count($tokens);
+        $token = $tokens[$index];
+        if (!$token->is(T_STRING)) {
+            return false;
+        }
+        $next = $index + 1;
+        while ($next < $count && $tokens[$next]->isIgnorable()) {
+            $next++;
+        }
+        if ($next >= $count || $tokens[$next]->text !== '(') {
+            return false;
+        }
+        $name = strtolower($token->text);
+        if ($name === 'loaderhtmlattributes' || $name === 'htmlpreferenceattributes') {
+            return true;
+        }
+        if ($name !== 'htmlattributes') {
+            return false;
+        }
+        $previous = $index - 1;
+        while ($previous >= 0 && $tokens[$previous]->isIgnorable()) {
+            $previous--;
+        }
+        if ($previous < 0 || !$tokens[$previous]->is(T_DOUBLE_COLON)) {
+            return false;
+        }
+        $previous--;
+        while ($previous >= 0 && $tokens[$previous]->isIgnorable()) {
+            $previous--;
+        }
+        if ($previous < 0 || !$tokens[$previous]->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])) {
+            return false;
+        }
+        $class = $tokens[$previous]->text;
+        $slash = strrpos($class, '\\');
+        return strcasecmp($slash === false ? $class : substr($class, $slash + 1), 'SiteRenderer') === 0;
+    }
+
+    /**
+     * Las etiquetas <html> de una plantilla y las que no llevan los atributos del cargador (comprobación 80).
+     *
+     * Solo cuenta el HTML literal de la plantilla (fuera de `<?php`) y fuera de un comentario `<!-- -->`: un <html> en un
+     * comentario o en una cadena de PHP no es la etiqueta que se pinta. Una plantilla que imprima su <html> desde PHP
+     * (`echo '<html>'`) no se ve. Dentro de la etiqueta vale una LLAMADA, por tokens (no en un comentario ni en una cadena),
+     * a `loaderHtmlAttributes(`, `htmlPreferenceAttributes(` o `SiteRenderer::htmlAttributes(`. Exime
+     * `@sin-cargador <motivo>` en la línea del <html> o en la anterior; sin motivo, falla.
+     *
+     * @param string $code
+     * @return array{tags:int,exempt:int,problems:list<array{line:int,problem:string}>}
+     */
+    public static function htmlLoaderProblems(string $code): array
+    {
+        $tokens = \PhpToken::tokenize($code);
+        $count = count($tokens);
+        $lines = preg_split('/\r\n|\n|\r/', $code) ?: [];
+        $result = ['tags' => 0, 'exempt' => 0, 'problems' => []];
+
+        $inComment = false;
+        for ($i = 0; $i < $count; $i++) {
+            if (!$tokens[$i]->is(T_INLINE_HTML)) {
+                continue;
+            }
+            $text = $tokens[$i]->text;
+            $length = strlen($text);
+            $offset = 0;
+            while ($offset < $length) {
+                if ($inComment) {
+                    $end = strpos($text, '-->', $offset);
+                    if ($end === false) {
+                        break;
+                    }
+                    $inComment = false;
+                    $offset = $end + 3;
+                    continue;
+                }
+                if (preg_match('/<!--|<html(?=[\s>\/]|$)/i', $text, $match, PREG_OFFSET_CAPTURE, $offset) !== 1) {
+                    break;
+                }
+                [$found, $at] = $match[0];
+                $offset = $at + strlen($found);
+                if ($found === '<!--') {
+                    $inComment = true;
+                    continue;
+                }
+                $result['tags']++;
+                $line = $tokens[$i]->line + substr_count($text, "\n", 0, $at);
+
+                //La etiqueta acaba en el primer «>» del HTML literal; lo que haya de PHP entre medias es lo que la viste.
+                $hasCall = false;
+                $closed = strpos($text, '>', $offset) !== false;
+                for ($j = $i + 1; !$closed && $j < $count; $j++) {
+                    if ($tokens[$j]->is(T_INLINE_HTML)) {
+                        $closed = str_contains($tokens[$j]->text, '>');
+                        continue;
+                    }
+                    $hasCall = $hasCall || self::isHtmlLoaderCall($tokens, $j);
+                }
+
+                $mark = null;
+                foreach ([$line - 1, $line - 2] as $index) {
+                    if ($index >= 0 && isset($lines[$index]) && preg_match('/@sin-cargador\b(.*)$/u', $lines[$index], $markMatch) === 1) {
+                        $mark = trim((string) preg_replace('/(?:\s*(?:\?>|\*\/|-->))+\s*$/', '', $markMatch[1]));
+                        break;
+                    }
+                }
+                if ($mark === '') {
+                    $result['problems'][] = ['line' => $line, 'problem' => 'lleva @sin-cargador sin motivo: la marca exime solo con su motivo detrás («@sin-cargador <motivo>»).'];
+                } elseif ($mark !== null) {
+                    $result['exempt']++;
+                } elseif (!$hasCall) {
+                    $result['problems'][] = ['line' => $line, 'problem' => 'abre <html> sin los atributos del cargador: añade <?= \\PiecesPHP\\Settings\\Controllers\\SettingsController::loaderHtmlAttributes(); ?> dentro de la etiqueta (htmlPreferenceAttributes() en el panel) o exímela con «@sin-cargador <motivo>» en esa línea o la anterior. Sin ellos, los interruptores de «Qué enseña el cargador» no mandan en esa página.'];
+                }
+            }
+        }
+        return $result;
     }
 
     /**

@@ -16,6 +16,7 @@ use PiecesPHP\MailCatalog\Definitions\OneUseCodeMail;
 use PiecesPHP\MailCatalog\MailCatalog;
 use PiecesPHP\UserSystem\Controllers\ImpersonationController;
 use PiecesPHP\UserSystem\Controllers\LoginAttemptsController;
+use PiecesPHP\UserSystem\Controllers\OtherProblemsLogController;
 use PiecesPHP\UserSystem\Controllers\UserSessionsController;
 use PiecesPHP\UserSystem\Controllers\UserSystemFeaturesController;
 use PiecesPHP\UserSystem\Controllers\UserTokensController;
@@ -53,6 +54,8 @@ class UserSystemFeaturesRoutes
             ImpersonationController::routes($groupAdministration);
             //Los tokens y códigos vigentes y su historia (Registros); ver su valor, invalidarlos y restablecer el doble factor.
             UserTokensController::routes($groupAdministration);
+            //Los mensajes de «Otros problemas» de la pantalla de acceso, en Registros (solo lectura).
+            OtherProblemsLogController::routes($groupAdministration);
 
             self::staticResolver($groupPublic);
 
@@ -62,6 +65,7 @@ class UserSystemFeaturesRoutes
             LoginAttemptsController::registerLogTab();
             UserSessionsController::registerLogTab();
             UserTokensController::registerLogTab();
+            OtherProblemsLogController::registerLogTab();
             //Sus tarjetas del inicio del panel (DashboardCardRegistry).
             UserSessionsController::registerDashboardCard();
             LoginAttemptsController::registerDashboardCard();
@@ -71,6 +75,8 @@ class UserSystemFeaturesRoutes
             InvalidIdentityUsersAlert::register();
             //Los errores de user-types.php y los tipos retirados que un módulo sigue asignando (ADR 0078).
             UserTypesAlert::register();
+            //«Otros problemas» sin osTicket ni destinatarios: los mensajes solo quedan en Registros.
+            OtherProblemsLogController::registerAlert();
             //La contraseña de un uso, en el catálogo de correos.
             MailCatalog::register(new OneUseCodeMail(), 'Funciones de usuario');
 

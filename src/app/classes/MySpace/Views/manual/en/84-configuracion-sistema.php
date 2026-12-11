@@ -141,7 +141,8 @@ who can create them and with which tools. The screen has two tabs: <strong>“Ke
 <p><img class="ui image" alt="API keys" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/api-keys-admin-list.webp')); ?>"></p>
 <h3 class="ui header">Keys</h3>
 <p>This is the table of keys. Root sees all of them; everyone else sees their own (marked <strong>“Yours”</strong>) and those of users
-ranked below them. You can search by <strong>“Name, owner or tool”</strong>. The columns are <strong>No. and name</strong>, <strong>Owner</strong>, <strong>Tools</strong>,
+ranked below them. The search box (<strong>“Name, owner or tool”</strong>) finds tools by their internal name (for example,
+<code>publications_search</code>), not by the title shown in the table. The columns are <strong>No. and name</strong>, <strong>Owner</strong>, <strong>Tools</strong>,
 <strong>Status</strong>, <strong>Expiry</strong>, <strong>Last used</strong>, <strong>Created</strong> and <strong>Actions</strong>.</p>
 <p>The <strong>status</strong> of a key is <strong>“Live”</strong>, <strong>“Expired”</strong> or <strong>“Revoked”</strong>. A key that does not expire shows
 <strong>“No expiry”</strong>, and one that was never used shows <strong>“Never”</strong> under <strong>“Last used”</strong>.</p>

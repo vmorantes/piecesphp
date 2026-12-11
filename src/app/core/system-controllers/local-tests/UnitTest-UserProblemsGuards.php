@@ -400,12 +400,14 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         echoTerminal('      - adónde enviaría en local: osTicket ' . ($conOsTicket ? 'CONFIGURADO' : 'sin configurar') . ', ' . count($destinatarios) . ' destinatario(s) de correo, correo ' . (MailDelivery::goesToSink() ? 'al sumidero local' : 'REAL'));
         if ($check(!$conOsTicket && MailDelivery::goesToSink(), 'p2 PRE: sin osTicket y con el correo al sumidero local: si el tope fallara, nada saldría de la máquina')) {
             $ip6 = $ipsPropias[5];
-            //o3: cuenta el intento, aunque el envío falle (en local, sin canal, siempre falla).
+            //o3: cuenta el intento, se envíe o no: sin destinatarios no hay envío; con ellos, el correo va al sumidero local.
             $correoIntento = "{$prefijo}-otros-intento@example.invalid";
             $intento = $llamar($ip6, 'sendMailOtherProblems', ['name' => 'Zz', 'email' => $correoIntento, 'message' => 'zz-agente-jpd: prueba del intento']);
             $intentos = $contar("SELECT COUNT(*) FROM `{$tablaIntentos}` WHERE ip = ? AND success = ? AND extraData LIKE ?", [$ip6, LoginAttemptsModel::FAIL_ATTEMPT, '%' . $via . '%']);
-            $check($intento[0] === 200 && ($intento[2]['send_mail'] ?? null) === false && $intentos === 1,
-                'o3 H3+H5: una petición sin el tope alcanzado deja UNA fila de other-problems-send (success 0) aunque el envío falle', $describir([$intento[0], $intento[2]['send_mail'] ?? null, 'filas' => $intentos]));
+            $enviado = $intento[2]['send_mail'] ?? null;
+            $envioCoherente = count($destinatarios) === 0 ? $enviado === false : is_bool($enviado);
+            $check($intento[0] === 200 && $envioCoherente && ($intento[2]['success'] ?? null) === true && $intentos === 1,
+                'o3 H3+H5: una petición sin el tope alcanzado deja UNA fila de other-problems-send (success 0), con destino o sin él; sin destinatarios, send_mail falso', $describir([$intento[0], $enviado, $intento[2]['success'] ?? null, 'destinatarios' => count($destinatarios), 'filas' => $intentos]));
             $limpiarIPs();
 
             //o4: los intentos cuentan para su tope, no como accesos, y no frenan ni el OTP ni el login.

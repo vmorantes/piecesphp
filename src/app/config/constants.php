@@ -49,6 +49,8 @@ define('ACTIVE_TIMER', true);
 
 //Gestor de archivos
 define('FILE_MANAGER_MODULE', true);
+//Gestor de archivos, capa del editor de textos (subir y explorar desde el editor)
+define('FILE_MANAGER_RICH_EDITOR_MODULE', true);
 
 //Publicaciones
 define('PUBLICATIONS_MODULE', true);

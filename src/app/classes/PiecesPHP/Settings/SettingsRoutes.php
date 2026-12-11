@@ -29,6 +29,8 @@ use PiecesPHP\MailCatalog\Definitions\MailSettingsTestMail;
 use PiecesPHP\MailCatalog\MailCatalog;
 use PiecesPHP\Settings\Controllers\SettingsController;
 use PiecesPHP\Settings\Controllers\SiteFilesController;
+use PiecesPHP\SystemStatus\SystemAlert;
+use PiecesPHP\SystemStatus\SystemAlertRegistry;
 
 /**
  * SettingsRoutes.
@@ -44,6 +46,21 @@ class SettingsRoutes
     const ENABLE = true;
 
     /**
+     * La clave del aviso «la marca de PiecesPHP sigue a la vista» (H654 b).
+     */
+    const ALERT_BRAND_IMAGES_FACTORY = 'brand-images-factory';
+
+    /**
+     * La clave del aviso «tu imagen propia vive donde la pisa la actualización» (H394).
+     */
+    const ALERT_BRAND_IMAGES_IN_FACTORY_FOLDER = 'brand-images-in-factory-folder';
+
+    /**
+     * @var bool
+     */
+    private static $alertsRegistered = false;
+
+    /**
      * @param RouteGroup $group El de la configuración (/admin/configurations).
      * @return RouteGroup
      */
@@ -56,8 +73,53 @@ class SettingsRoutes
             MailCatalog::register(new MailSettingsTestMail());
             $group = SettingsController::routes($group);
             self::staticResolver($group);
+            //Después de las rutas: el rótulo del enlace se traduce al registrarse, con el diccionario ya inyectado.
+            if (APP_CONFIGURATION_MODULE) {
+                self::registerAlerts();
+            }
         }
         return $group;
+    }
+
+    /**
+     * Los avisos de la configuración, una sola vez (como SystemStatusRoutes::registerCoreAlerts()).
+     *
+     * @return void
+     */
+    public static function registerAlerts(): void
+    {
+        if (self::$alertsRegistered) {
+            return;
+        }
+        self::$alertsRegistered = true;
+
+        //La lista se mide en cada consulta (sha1 con la caché de la petición); su versión es la de sus claves.
+        SystemAlertRegistry::register(new SystemAlert(
+            self::ALERT_BRAND_IMAGES_FACTORY,
+            SystemAlert::SEVERITY_WARNING,
+            fn (): string => SettingsController::factoryBrandImagesMessage(SettingsController::visibleFactoryBrandImages()),
+            fn (): bool => SettingsController::visibleFactoryBrandImages() !== [],
+            true,
+            SettingsController::ROLES_LOGOS_FAVICONS,
+            true,
+            'configurations-appearance-brand-images',
+            __(SettingsController::LANG_GROUP, 'Imágenes de marca'),
+            [],
+            fn (): string => md5(implode(',', array_keys(SettingsController::visibleFactoryBrandImages())))
+        ));
+
+        //Una imagen propia guardada en statics/images/ (anterior a H230): la distribución la reemplaza al actualizar.
+        SystemAlertRegistry::register(new SystemAlert(
+            self::ALERT_BRAND_IMAGES_IN_FACTORY_FOLDER,
+            SystemAlert::SEVERITY_WARNING,
+            fn (): string => SettingsController::brandImagesInFactoryFolderMessage(SettingsController::brandImagesInFactoryFolder()),
+            fn (): bool => SettingsController::brandImagesInFactoryFolder() !== [],
+            true,
+            SettingsController::ROLES_LOGOS_FAVICONS,
+            true,
+            'configurations-appearance-brand-images',
+            __(SettingsController::LANG_GROUP, 'Imágenes de marca')
+        ));
     }
 
     /**

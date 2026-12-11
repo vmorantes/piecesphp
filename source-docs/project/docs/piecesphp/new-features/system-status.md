@@ -50,8 +50,8 @@ lleva a donde se arregla y, para root, la columna «Acciones». Algunos avisos s
 | `server-delegated-broken-links` | atención | root | no | Hay enlaces rotos en `statics/server-delegated`. | `system-status-maintenance` («Estado y cachés») |
 | `mail-test-mode` | info en local, atención fuera | root | no | El correo está retenido (modo de pruebas activo). | `configurations-integrations-mail` («Correo») |
 | `mail-sin-declarar` | grave | root | no | La instalación no declara su entorno, así que el correo se retiene. | Crear `app/config/environment.php`, o declarar la entrega en «Correo» |
-| `mail-retenido-en-produccion` | grave | root | no | Entorno de producción con el correo retenido: nadie recibe nada. | «Correo»: poner la entrega en «Real» |
-| `mail-real-en-local` | grave | root | no | Máquina local con el correo saliendo de verdad por el SMTP. | «Correo»: poner la entrega en «Retenido» |
+| `mail-retenido-en-produccion` | grave | root | no | Entorno de producción con el correo retenido: nadie recibe nada. | «Servidor de correo»: poner la entrega en «Real» |
+| `mail-real-en-local` | grave | root | no | Máquina local con el correo saliendo de verdad por el SMTP. | «Servidor de correo»: poner la entrega en «Retenido» |
 | `mail-con-fallos` | grave | root | sí | Hay correos que no llegaron a ningún sitio en las últimas 24 horas (umbral: 1 fallo). Se apaga solo al pasar la ventana. | `system-status-mail-log` («Registro de correos»); `bin/cli mail-doctor` |
 | `new-errors` | atención | root | sí | Hay errores nuevos desde la última visita de root a Registros › Errores. **Ocultable**; un error nuevo lo vuelve a enseñar. | `logs-admin-index`, pestaña de errores |
 | `ai-usage-write-failed` | atención | root | sí | La IA no pudo anotar lo que gastó (la base no dejó escribir): esas peticiones no cuentan para las cuotas. Dura 7 días desde el último fallo; la función no se detiene. **Ocultable**; un fallo nuevo lo vuelve a enseñar. | `logs-admin-index`, pestaña de errores; la causa suele ser la base sin espacio, en solo lectura o sin permiso de escritura |
@@ -66,6 +66,25 @@ lleva a donde se arregla y, para root, la columna «Acciones». Algunos avisos s
 | `support-recipients-placeholder` | atención | root | sí | El formulario de soporte envía a una dirección de ejemplo. **Ocultable.** | `$config['support_form_recipients']` en `config.php` |
 | `allowed-hosts-empty` | atención | root | sí | La lista de dominios de confianza está vacía (también en local, desde la 10.67.0). **Ocultable.** | `$config['allowed_hosts']` en `config.php` |
 | `public-site-estimated-resources` | atención | root y administrador general | sí | Hay un sitio público activo y algún recurso registrado es un contrato estimado (`ResourceContract::estimated()`): en el sitio servido sus listas salen vacías. **Ocultable**; un recurso estimado nuevo lo vuelve a enseñar. | El módulo registra su lector real y sustituye al estimado |
+
+### Los que registra Configuración
+
+`SettingsRoutes::registerAlerts()`, solo con `APP_CONFIGURATION_MODULE` encendido. Los dos, para root y administrador
+general, flotantes y **ocultables**, y los dos se arreglan en Configuración › Imágenes de marca
+(`configurations-appearance-brand-images`):
+
+| Clave | Gravedad | Cuándo salta |
+| :-- | :-- | :-- |
+| `brand-images-factory` | atención | Alguna imagen de marca VISIBLE es todavía la de PiecesPHP (por su contenido, no por su nombre): el logo; las de patrocinadores si no están vacías; las del cargador con su capa encendida; los dos favicons, el logo de los correos y la imagen para redes (esta se cambia en «Identidad y SEO»). Vuelve a salir si la lista cambia. La lista, en `SettingsController::visibleFactoryBrandImages()`. |
+| `brand-images-in-factory-folder` | atención | Una imagen propia está guardada dentro de `statics/images/`, que la actualización reemplaza. Se arregla volviendo a subirla. |
+
+### El que registra Usuarios
+
+`OtherProblemsLogController::registerAlert()`, desde `UserSystemFeaturesRoutes`:
+
+| Clave | Gravedad | Quién lo ve | Cuándo salta | Dónde se arregla |
+| :-- | :-- | :-- | :-- | :-- |
+| `other-problems-no-destination` | atención | root y administrador general (ocultable) | Los mensajes de «Otros problemas» de la pantalla de acceso no llegan a nadie: osTicket sin configurar (le falta la dirección o la clave) y `other_problems_recipients` sin ninguna dirección válida. Mientras, se guardan en Registros › Otros problemas. | Configuración › Integraciones › osTicket (`configurations-integrations-osticket`, solo root: la administración general ve el aviso sin enlace) o `other_problems_recipients` en `config.php` |
 
 «Gravedad» sigue el campo `severity` del código (`DANGER` = grave, `WARNING` = atención, `INFO` = información). Los
 avisos de correo no se pueden ocultar: un fallo de correo que se puede silenciar vuelve a ser un fallo que nadie ve.

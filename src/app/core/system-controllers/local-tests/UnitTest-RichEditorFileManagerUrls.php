@@ -48,7 +48,53 @@ CliActions::make('unit-tests:core/rich-editor-file-manager-urls', function ($arg
     if ($check($js !== '', 'a1 se puede leer ' . $rutaJs)) {
         $check(!str_contains($js, 'filemanager/rich-editor'), 'a2 no hay una ruta del explorador escrita en el adaptador');
         $check(str_contains($js, 'richEditorFileManagerURLs'), 'a3 y lee la configuración que manda el servidor');
+        //El adaptador de subida (JS, sin navegador): cada línea frena una avería real del editor con el gestor en dos capas.
+        $check(preg_match('/if \(fileManagerConfigURL\.length === 0\) \{\s*toolbarOptions = [^\n]*filter\(\(item\) => item !== \'imageUpload\'\)/', $js) === 1, 'a4 DISCRIMINANTE: sin URL del conector se quita imageUpload de la barra');
+        $check(preg_match('/postRequest\(uploadURL, formUploadData, \{ \'X-elFinder-CSRF\': token \}\)/', $js) === 1, 'a5 DISCRIMINANTE: la subida manda el token en X-elFinder-CSRF');
+        $check(preg_match('/if \(!retried && response !== null && typeof response == \'object\' && response\.csrfReload === true\) \{\s*requestCSRFToken\(token\)\.then\(newToken => send\(newToken, true\)/', $js) === 1, 'a6 DISCRIMINANTE: con csrfReload se pide otro token y se repite UNA vez (retried)');
+        $posSinURL = strpos($js, "if (fileManagerConfigURL.length === 0) {\n\t\t\t\thandleError(");
+        $posPeticion = strpos($js, 'postRequest(uploadURL');
+        $check($posSinURL !== false && $posPeticion !== false && $posSinURL < $posPeticion, 'a7 DISCRIMINANTE: sin URL del conector rechaza antes de cualquier petición');
+        $inicioTexto = strpos($js, 'function uploadErrorText');
+        $textoAviso = $inicioTexto !== false ? substr($js, $inicioTexto, 1600) : '';
+        $posMensaje = strpos($textoAviso, 'response.message');
+        $posError = strpos($textoAviso, 'response.error');
+        $check($posMensaje !== false && $posError !== false && $posMensaje < $posError, 'a9 DISCRIMINANTE: el aviso mira response.message antes que response.error (el 401 no dice RESTRICTED_AREA)');
+        $inicioAviso = strpos($js, 'function elFinderErrorText');
+        $finAviso = strpos($js, 'function UploadAdapter');
+        $aviso = $inicioAviso !== false && $finAviso !== false && $finAviso > $inicioAviso ? substr($js, $inicioAviso, $finAviso - $inicioAviso) : '';
+        $check($aviso !== '' && !str_contains($aviso, 'JSON.stringify') && str_contains($aviso, 'escapeNoticeText(text)'), 'a8 DISCRIMINANTE: el aviso es texto escapado y nunca un JSON.stringify');
+        //El explorador con una imagen seleccionada: imageInsert está deshabilitado y el modal se cerraba sin insertar ni avisar.
+        $inicioInsertar = strpos($js, 'function insertImages');
+        $finInsertar = strpos($js, 'function insertLink');
+        $insertar = $inicioInsertar !== false && $finInsertar !== false && $finInsertar > $inicioInsertar ? substr($js, $inicioInsertar, $finInsertar - $inicioInsertar) : '';
+        $posDetras = strpos($insertar, 'writer.setSelection(writer.createPositionAfter(selectedElement))');
+        $posEjecuta = strpos($insertar, "editorInstance.execute('imageInsert'");
+        $check(preg_match('/if \(selectedElement !== null && model\.schema\.isObject\(selectedElement\)\) \{\s*writer\.setSelection\(writer\.createPositionAfter\(selectedElement\)\)\s*imgCmd\.refresh\(\)/', $insertar) === 1 && $posDetras !== false && $posEjecuta !== false && $posDetras < $posEjecuta, 'a10 DISCRIMINANTE: con un widget seleccionado, la selección pasa detrás de él antes de insertar');
+        $textoPosicion = 'No se puede insertar la imagen en esta posición del texto.';
+        $check(preg_match('/if \(imgCmd\.isEnabled\) \{\s*editorInstance\.execute\(\'imageInsert\'[^\n]*\n\s*inserted = true/', $insertar) === 1 && preg_match('/if \(!inserted\) \{\s*errorMessage\([^\n]*' . preg_quote($textoPosicion, '/') . '/', $insertar) === 1 && str_contains($js, "'{$textoPosicion}': 'The image cannot be inserted at this position in the text.'"), 'a11 DISCRIMINANTE: si aun así no se puede insertar, un aviso traducido (nunca un cierre mudo)');
+        //Un escuchador por apertura sin retirar el anterior insertaba la elección una vez más por cada apertura previa.
+        $inicioExplorador = strpos($js, 'function explorerHandler');
+        $finExplorador = strpos($js, 'function fileManagerModalCreate');
+        $explorador = $inicioExplorador !== false && $finExplorador !== false && $finExplorador > $inicioExplorador ? substr($js, $inicioExplorador, $finExplorador - $inicioExplorador) : '';
+        $posRetiraAnterior = strpos($explorador, "if (explorerMessageListener !== null) {\n\t\t\t\twindow.removeEventListener('message', explorerMessageListener, false)");
+        $posAnade = strpos($explorador, "window.addEventListener('message', explorerMessageListener, false)");
+        $check($explorador !== '' && preg_match('/addEventListener\(\s*[\'"]message[\'"]\s*,\s*(function|\()/', $explorador) === 0 && substr_count($explorador, 'addEventListener(') === 1 && $posRetiraAnterior !== false && $posAnade !== false && $posRetiraAnterior < $posAnade && preg_match('/ckeditorSelection\) \{\s*window\.removeEventListener\(\'message\', explorerMessageListener, false\)/', $explorador) === 1, 'a14 DISCRIMINANTE: el explorador deja un solo escuchador de la elección (retira el anterior y se retira al elegir)');
+        //La elección solo se acepta del iframe del explorador de esa instancia y del mismo origen.
+        $posIframe = strpos($explorador, "const explorerIframe = fileManagerModal.find('#fileManagerIframe').get(0) || null");
+        $posFiltro = strpos($explorador, 'if (event.origin !== window.location.origin || explorerIframe === null || event.source !== explorerIframe.contentWindow) {');
+        $posSeleccion = strpos($explorador, 'event.data.ckeditorSelection');
+        $check($posIframe !== false && $posFiltro !== false && $posSeleccion !== false && $posIframe < $posFiltro && $posFiltro < $posSeleccion && preg_match('/explorerIframe\.contentWindow\) \{\s*return\s*\}/', $explorador) === 1, 'a15 DISCRIMINANTE: el escuchador ignora los mensajes de otro origen o de otra ventana que no sea su iframe');
+        $iframeJs = @file_get_contents(basepath('app/classes/PiecesPHP/FileManager/Statics/js/file-manager-rich-editor.js'));
+        $check(is_string($iframeJs) && str_contains($iframeJs, 'parentWindow.postMessage({ ckeditorSelection: true, fileURL: fileURL }, window.location.origin)') && !str_contains($iframeJs, "'*')"), 'a16 DISCRIMINANTE: el explorador entrega la elección solo a su mismo origen');
     }
+    //La frase fija del conector al rechazar el token (va detrás de errPerm, sin clave propia) se traduce como las err*.
+    $fraseConector = 'Invalid request. Please reload.';
+    $conector = @file_get_contents(basepath('vendor/studio-42/elfinder/php/elFinderConnector.class.php'));
+    $check(is_string($conector) && str_contains($conector, "'{$fraseConector}'"), 'a12 CANARIO: el conector de elFinder sigue enviando «' . $fraseConector . '»');
+    $diccionario = @include basepath('app/classes/PiecesPHP/FileManager/lang/default.php');
+    $traduccion = is_array($diccionario) && is_string($diccionario[$fraseConector] ?? null) ? $diccionario[$fraseConector] : '';
+    $check($traduccion !== '' && $traduccion !== $fraseConector, 'a13 DISCRIMINANTE: filemanager-lang la traduce (lang/default.php)', $traduccion);
     echoTerminal(' ');
 
     //`base_url` en el terminal es `http://localhost`: no sirve. Igual que la pantalla de respaldos.
@@ -115,8 +161,8 @@ CliActions::make('unit-tests:core/rich-editor-file-manager-urls', function ($arg
             ? json_decode((string) base64_decode($m[1]), true) : null;
         $check($panel['status'] === 200 && is_array($frente), 'b1 CANARIO: el panel responde y trae su configuración de frente', "HTTP {$panel['status']}");
         $urls = is_array($frente) && is_array($frente['richEditorFileManagerURLs'] ?? null) ? $frente['richEditorFileManagerURLs'] : [];
-        if (!\PiecesPHP\FileManager\FileManagerRoutes::FILE_MANAGER_ENABLE) {
-            echoTerminal("   \e[33m[OMITIDA]\e[39m b2, b3: esta instalación tiene el gestor de archivos apagado (FileManagerRoutes::FILE_MANAGER_ENABLE).");
+        if (!\PiecesPHP\FileManager\FileManagerRoutes::RICH_EDITOR_ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m b2, b3: esta instalación tiene la capa del editor del gestor de archivos apagada (FileManagerRoutes::RICH_EDITOR_ENABLE).");
         } else {
             foreach (['explorer' => 'filemanager-rich-editor', 'configuration' => 'filemanager-configuration-rich-editor'] as $clave => $sufijo) {
                 $url = is_string($urls[$clave] ?? null) ? $urls[$clave] : '';

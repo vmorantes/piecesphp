@@ -95,7 +95,8 @@ who can create them and with which tools. The screen has two tabs: **“Keys”*
 ### Keys
 
 This is the table of keys. Root sees all of them; everyone else sees their own (marked **“Yours”**) and those of users
-ranked below them. You can search by **“Name, owner or tool”**. The columns are **No. and name**, **Owner**, **Tools**,
+ranked below them. The search box (**“Name, owner or tool”**) finds tools by their internal name (for example,
+`publications_search`), not by the title shown in the table. The columns are **No. and name**, **Owner**, **Tools**,
 **Status**, **Expiry**, **Last used**, **Created** and **Actions**.
 
 The **status** of a key is **“Live”**, **“Expired”** or **“Revoked”**. A key that does not expire shows

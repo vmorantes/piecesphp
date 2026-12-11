@@ -93,4 +93,6 @@ return [
     'errEditorNotFound'    => 'Editor no encontrado para este tipo de archivo.',
     'errServerError'       => 'Error ocurrido en el lado del servidor.',
     'errEmpty'             => 'No es posible vaciar la carpeta "$1".',
+    //Texto fijo del conector (elFinderConnector) cuando rechaza el token CSRF: llega detrás de errPerm, sin clave propia.
+    'Invalid request. Please reload.' => 'Petición no válida. Recargue la página.',
 ];

@@ -78,7 +78,8 @@ importantes:
 | `IMPORTS_MODULE_ENABLED` | Importadores |
 | `PIECES_PHP_DYNAMIC_IMAGES_ENABLE` | Imágenes dinámicas |
 | `ACTIVE_TIMER` | Temporizadores |
-| `FILE_MANAGER_MODULE` | Gestor de archivos (elFinder) |
+| `FILE_MANAGER_MODULE` | La pantalla del gestor de archivos (elFinder), solo root |
+| `FILE_MANAGER_RICH_EDITOR_MODULE` | La capa del editor (explorador y subida desde CKEditor, todos los tipos). Sin declarar, hereda `FILE_MANAGER_MODULE` (`module-constants-defaults.php`, escrito como `if` de dos ramas: dentro de `define()` el Atlas no clasifica la lectura y R4 sube). `FileManagerRoutes::RICH_EDITOR_ENABLE` |
 | `PUBLICATIONS_MODULE`, `NEWS_MODULE`, `IMAGES_REPOSITORY` | Contenidos |
 | `DOCUMENTS_MODULE_ENABLE` | Documentos |
 | `FORMS_MODULE_ENABLE` (+ `_CATEGORIES_`, `_DOCUMENTS_TYPES_`) | Formularios |

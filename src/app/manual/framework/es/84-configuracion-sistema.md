@@ -97,7 +97,8 @@ pestañas: **«Claves»** y **«Qué puede cada tipo»**.
 ### Claves
 
 Es la tabla de las claves. Root ve todas; el resto de usuarios ve las suyas (marcadas con **«Tuya»**) y las de los
-usuarios de rango inferior al suyo. Se puede buscar por **«Nombre, dueño o herramienta»**. Las columnas son **N.º y
+usuarios de rango inferior al suyo. El buscador (**«Nombre, dueño o herramienta»**) encuentra las herramientas por su nombre interno (por ejemplo,
+`publications_search`), no por el título que se ve en la tabla. Las columnas son **N.º y
 nombre**, **Dueño**, **Herramientas**, **Estado**, **Caducidad**, **Último uso**, **Creada** y **Acciones**.
 
 El **estado** de una clave es **«Viva»**, **«Caducada»** o **«Revocada»**. Una clave que no caduca se muestra como

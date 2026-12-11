@@ -580,6 +580,17 @@ legítima, porque una guarda que lo bloquea todo también «pasa» la mitad de l
   `Locations/_form.php`, una plantilla). Debilita la puerta: úsese solo con un motivo que diga por qué el cruce no
   significa nada en ese formulario.
 
+## El cargador en toda cabecera propia (H654 c, JSN, 2026-12-11)
+
+- **Comprobación 80 de `verify-integrity`** (`9c1e45388`): todo `<html>` de las plantillas de `src/app/view/` (sin
+  `mailing/`) y de los `Views/` lleva `loaderHtmlAttributes(`, `htmlPreferenceAttributes(` o
+  `SiteRenderer::htmlAttributes`. Por tokens (solo `T_INLINE_HTML` fuera de `<!-- -->`); exención `@sin-cargador
+  <motivo>` en la línea o en la anterior. **Viaja al clon** (recorre el disco, sin git ni `files/dev`). Universo medido:
+  311 plantillas, 12 con `<html>` propio. Suite `UnitTest-HtmlLoaderAttributes`.
+- **Lo que no ve** (revisor de JSN 3.1): un `<html>` dentro de `<script>` o `<textarea>`, los atributos calculados en
+  una variable, y acepta `loaderHtmlAttributes(` de cualquier clase. Las vistas compiladas del sitio por marcas
+  (`app/cache/public-site/`) quedan fuera del universo.
+
 ## Restaurar con trap: rutas absolutas (incidente de JND, 2026-11-20)
 
 Una provocación o una medida que cambia un archivo de configuración y lo restaura con `trap` usa **rutas absolutas** en

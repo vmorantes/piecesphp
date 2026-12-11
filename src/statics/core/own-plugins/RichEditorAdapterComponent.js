@@ -119,10 +119,22 @@ function RichEditorAdapterComponent(adapterOptions = {}, toolbar = null, silentE
 	let uploadTargetHash = 'l1_Lw'
 
 	/**
-	 * Esto se usa para saber si ya se puede insertar la imagen seleccionada desde el explorador de imágenes
-	 * @property {Boolean}
+	 * Escuchador de la elección en el explorador: uno por instancia
+	 * @property {Function|null}
 	 */
-	let verifyImgCmd = false
+	let explorerMessageListener = null
+
+	/**
+	 * Token CSRF de elFinder: uno por instancia del editor, no por archivo
+	 * @property {String|null}
+	 */
+	let csrfToken = null
+
+	/**
+	 * Petición del token en vuelo: las subidas simultáneas comparten la misma
+	 * @property {Promise|null}
+	 */
+	let csrfTokenRequest = null
 
 	/**
 	 * @property {String}
@@ -179,6 +191,10 @@ function RichEditorAdapterComponent(adapterOptions = {}, toolbar = null, silentE
 			//Sin URL del explorador (sin permiso o sin el módulo) el botón no se ofrece: abriría un modal vacío.
 			if (fileManagerUIURL.length === 0) {
 				toolbarOptions = Object.assign({}, toolbarOptions, { items: toolbarOptions.items.filter((item) => item !== 'CKFinder') })
+			}
+			//Sin URL del conector no hay adónde subir: el botón de subir imagen fallaría siempre.
+			if (fileManagerConfigURL.length === 0) {
+				toolbarOptions = Object.assign({}, toolbarOptions, { items: toolbarOptions.items.filter((item) => item !== 'imageUpload') })
 			}
 			component = $(containerSelector)
 			textareaTarget = $(textareaTargetSelector)
@@ -360,11 +376,20 @@ function RichEditorAdapterComponent(adapterOptions = {}, toolbar = null, silentE
 			explorerURL.searchParams.set('target', target)
 
 			fileManagerModalCreate(explorerURL.href)
-			verifyImgCmd = false
+			const explorerIframe = fileManagerModal.find('#fileManagerIframe').get(0) || null
 
-			//Observar selección de imagen externa
-			window.addEventListener('message', function (event) {
-				if (typeof event.data.ckeditorSelection !== 'undefined' && event.data.ckeditorSelection) {
+			//Uno solo: los de aperturas anteriores insertarían la elección otra vez por cada uno.
+			if (explorerMessageListener !== null) {
+				window.removeEventListener('message', explorerMessageListener, false)
+			}
+			explorerMessageListener = function (event) {
+				//Solo cuenta la elección del iframe de este modal y de esta misma instalación; lo demás se ignora.
+				if (event.origin !== window.location.origin || explorerIframe === null || event.source !== explorerIframe.contentWindow) {
+					return
+				}
+				if (event.data !== null && typeof event.data == 'object' && typeof event.data.ckeditorSelection !== 'undefined' && event.data.ckeditorSelection) {
+					window.removeEventListener('message', explorerMessageListener, false)
+					explorerMessageListener = null
 					const fileURL = event.data.fileURL
 					const fileType = fileURL.split('.').pop()
 					const imagesTypes = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'ico', 'webp', 'svg']
@@ -376,7 +401,8 @@ function RichEditorAdapterComponent(adapterOptions = {}, toolbar = null, silentE
 					}
 					fileManagerModalDestroy()
 				}
-			}, false)
+			}
+			window.addEventListener('message', explorerMessageListener, false)
 
 			resolve()
 
@@ -413,59 +439,190 @@ function RichEditorAdapterComponent(adapterOptions = {}, toolbar = null, silentE
 	}
 
 	/**
+	 * Pide a elFinder el token CSRF que exige «upload» (open con init=1) y lo guarda para la instancia
+	 * @param {String|null} [staleToken=null] El token que el servidor rechazó: solo ese se renueva
+	 * @returns {Promise<String>}
+	 */
+	function requestCSRFToken(staleToken = null) {
+
+		if (csrfToken !== null && csrfToken !== staleToken) {
+			return Promise.resolve(csrfToken)
+		}
+
+		if (csrfTokenRequest !== null) {
+			return csrfTokenRequest
+		}
+
+		csrfToken = null
+
+		const openURL = new URL(fileManagerConfigURL, pcsphpGlobals.baseURL)
+		openURL.searchParams.set('cmd', 'open')
+		openURL.searchParams.set('init', 1)
+		openURL.searchParams.set('target', uploadTargetHash)
+
+		csrfTokenRequest = new Promise(function (resolve, reject) {
+			getRequest(openURL)
+				.done(data => {
+					const token = data !== null && typeof data == 'object' && typeof data.csrf == 'string' && data.csrf.length > 0 ? data.csrf : null
+					if (token !== null) {
+						csrfToken = token
+						resolve(token)
+					} else {
+						reject(data)
+					}
+				})
+				.fail(errorData => {
+					reject(errorData)
+				})
+				.always(() => {
+					csrfTokenRequest = null
+				})
+		})
+
+		return csrfTokenRequest
+
+	}
+
+	/**
+	 * @param {String} text
+	 * @returns {String}
+	 */
+	function escapeNoticeText(text) {
+		return String(text)
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#039;')
+	}
+
+	/**
+	 * El texto legible de una lista de errores de elFinder, como lo arma su cliente: claves traducidas y sus $1, $2… con los parámetros que las siguen
+	 * @param {String|Array} errors
+	 * @returns {String}
+	 */
+	function elFinderErrorText(errors) {
+
+		const flat = []
+		const flatten = (value) => {
+			if (Array.isArray(value)) {
+				value.forEach(flatten)
+			} else if ((typeof value == 'string' && value.length > 0) || typeof value == 'number') {
+				flat.push(String(value))
+			}
+		}
+		flatten(errors)
+
+		const consumed = []
+		const parts = []
+		for (let i = 0; i < flat.length; i++) {
+			if (consumed.includes(i)) {
+				continue
+			}
+			const translated = _i18n(langGroupFileManager, flat[i])
+			parts.push(String(translated).replace(/\$(\d+)/g, (match, placeholder) => {
+				const index = i + parseInt(placeholder)
+				if (index < flat.length) {
+					consumed.push(index)
+					return flat[index]
+				}
+				return match
+			}))
+		}
+
+		return parts.join(' ')
+
+	}
+
+	/**
+	 * El aviso de una subida fallida, siempre como texto
+	 * @param {Object|String|null} errorData Respuesta de elFinder o jqXHR
+	 * @returns {String}
+	 */
+	function uploadErrorText(errorData) {
+
+		let text = ''
+
+		if (typeof errorData == 'string') {
+			text = errorData
+		} else if (errorData !== null && typeof errorData == 'object') {
+			const response = errorData.responseJSON !== null && typeof errorData.responseJSON == 'object' ? errorData.responseJSON : errorData
+			//El «message» ya viene traducido (p. ej. el 401 sin sesión); su «error» es un código, no una clave de elFinder.
+			if (typeof response.message == 'string') {
+				text = response.message
+			}
+			if (text.length === 0 && typeof response.error != 'undefined') {
+				text = elFinderErrorText(response.error)
+			}
+			if (text.length === 0 && typeof response.warning != 'undefined') {
+				text = elFinderErrorText(response.warning)
+			}
+		}
+
+		//El toast pinta HTML: lo que llega del servidor se escapa para que se vea como texto.
+		return text.length > 0 ? escapeNoticeText(text) : _i18n(langGroup, 'No se pudo subir el archivo.')
+
+	}
+
+	/**
 	 * @param {Object} loader 
 	 */
 	function UploadAdapter(loader) {
 
+		const handleError = function (errorData, reject) {
+			errorMessage(_i18n(langGroup, 'Error'), uploadErrorText(errorData))
+			//Sin argumento: CKEditor mostraría el motivo con window.alert.
+			reject()
+		}
+
 		let upload = function (file, resolve, reject) {
 
-			const formUploadData = new FormData()
+			if (fileManagerConfigURL.length === 0) {
+				handleError(_i18n(langGroup, 'No se pueden subir imágenes desde el editor en esta instalación.'), reject)
+				return
+			}
 
 			const uploadURL = new URL(fileManagerConfigURL, pcsphpGlobals.baseURL)
 			uploadURL.searchParams.set('cmd', 'upload')
 			uploadURL.searchParams.set('target', uploadTargetHash)
 			uploadURL.searchParams.set('overwrite', 0)
-			formUploadData.append('upload[]', file)
 
-			const handleError = function (errorData) {
-				const isString = typeof errorData == 'string'
-				if (!isString) {
-					let responseJSON = typeof errorData.responseJSON == 'object' ? errorData.responseJSON : errorData
-					responseJSON = typeof responseJSON == 'object' ? responseJSON : {}
-					const message = typeof responseJSON == 'object' && typeof responseJSON.message == 'string' ? responseJSON.message : JSON.stringify(errorData)
-					errorMessage(message)
-				} else {
-					errorMessage(errorData)
+			const send = function (token, retried) {
+
+				const formUploadData = new FormData()
+				formUploadData.append('upload[]', file)
+
+				//Token caducado o de otra sesión: se renueva y se repite la subida una sola vez.
+				const retryOrFail = function (response, errorData) {
+					if (!retried && response !== null && typeof response == 'object' && response.csrfReload === true) {
+						requestCSRFToken(token).then(newToken => send(newToken, true), tokenError => handleError(tokenError, reject))
+					} else {
+						handleError(errorData, reject)
+					}
 				}
-				reject()
+
+				postRequest(uploadURL, formUploadData, { 'X-elFinder-CSRF': token })
+					.done(data => {
+						if (data !== null && typeof data == 'object' && Array.isArray(data.added) && data.added.length > 0) {
+							const uploadedElement = data.added[0]
+							const uploadedElementURL = uploadedElement.url
+							const fileURL = uploadedElementURL.replace(pcsphpGlobals.baseURL, '').replace(/(^\/|\/$)/g, '')
+							resolve({
+								'default': fileURL,
+							})
+						} else {
+							//Un archivo rechazado llega con 200, sin «added» y con el motivo en «warning».
+							retryOrFail(data, data !== null && typeof data == 'object' ? data : null)
+						}
+					})
+					.fail((errorData) => {
+						const responseJSON = errorData !== null && typeof errorData == 'object' && errorData.responseJSON !== null && typeof errorData.responseJSON == 'object' ? errorData.responseJSON : null
+						retryOrFail(responseJSON, errorData)
+					})
+
 			}
 
-			postRequest(uploadURL, formUploadData)
-				.done(data => {
-					if (Array.isArray(data.added) && data.added.length > 0) {
-						const uploadedElement = data.added[0]
-						const uploadedElementHash = uploadedElement.hash
-						const uploadedElementURL = uploadedElement.url
-						const fileURL = uploadedElementURL.replace(pcsphpGlobals.baseURL, '').replace(/(^\/|\/$)/g, '')
-						resolve({
-							'default': fileURL,
-						})
-					} else {
-						let errorStr = []
-						let error = Array.isArray(data.error) ? data.error : data
-						for (const str of error) {
-							if (typeof str == 'string' && str.length > 0) {
-								errorStr.push(_i18n(langGroupFileManager, str))
-							}
-						}
-						errorStr = errorStr.join("<br>")
-						error = errorStr.length > 0 ? errorStr : error
-						handleError(error)
-					}
-				})
-				.fail((errorData) => {
-					handleError(errorData)
-				})
+			requestCSRFToken().then(token => send(token, false), tokenError => handleError(tokenError, reject))
 
 		}
 
@@ -499,18 +656,25 @@ function RichEditorAdapterComponent(adapterOptions = {}, toolbar = null, silentE
 	 */
 	function insertImages(url) {
 
-		const imgCmd = editorInstance.commands.get('imageUpload')
+		const model = editorInstance.model
+		const imgCmd = editorInstance.commands.get('imageInsert')
+		let inserted = false
 
-		if (verifyImgCmd === true) {
-
-			if (!imgCmd.isEnabled) {
-				editorInstance.execute('imageInsert', { source: url })
-			} else {
-				errorMessage(_i18n(langGroup, 'Error'), _i18n(langGroup, 'No se puede insertar la imagen en esa posición.'))
+		model.change(writer => {
+			const selectedElement = model.document.selection.getSelectedElement()
+			//Con un widget seleccionado imageInsert está deshabilitado y no hace nada: se inserta detrás, sin sustituirlo.
+			if (selectedElement !== null && model.schema.isObject(selectedElement)) {
+				writer.setSelection(writer.createPositionAfter(selectedElement))
+				imgCmd.refresh()
 			}
+			if (imgCmd.isEnabled) {
+				editorInstance.execute('imageInsert', { source: url })
+				inserted = true
+			}
+		})
 
-		} else {
-			editorInstance.execute('imageInsert', { source: url })
+		if (!inserted) {
+			errorMessage(_i18n(langGroup, 'Error'), _i18n(langGroup, 'No se puede insertar la imagen en esta posición del texto.'))
 		}
 
 	}
@@ -572,8 +736,10 @@ RichEditorAdapterComponent.registerDynamicMessages = function (name) {
 		'Ha ocurrido un error al instanciar RichEditorAdapterComponent.': 'An error occurred while instantiating RichEditorAdapterComponent.',
 		'El componente "%r" ya está en uso.': 'The component "%r" is already in use.',
 		'Error': 'Error',
-		'No se puede insertar la imagen en esa posición.': 'You cannot insert the image in that position.',
+		'No se puede insertar la imagen en esta posición del texto.': 'The image cannot be inserted at this position in the text.',
 		'Debe seleccionar una imagen': 'You must select an image',
+		'No se pudo subir el archivo.': 'The file could not be uploaded.',
+		'No se pueden subir imágenes desde el editor en esta instalación.': 'Images cannot be uploaded from the editor in this installation.',
 	}
 
 	for (let i in es) {

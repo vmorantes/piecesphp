@@ -21,6 +21,7 @@ use PiecesPHP\SystemStatus\Controllers\SystemStatusController;
 use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\UserSystem\Authentication\UserSessions;
 use PiecesPHP\UserSystem\Controllers\LoginAttemptsController;
+use PiecesPHP\UserSystem\Controllers\OtherProblemsLogController;
 use PiecesPHP\UserSystem\Controllers\UserSessionsController;
 use PiecesPHP\UserSystem\Controllers\UserTokensController;
 use PiecesPHP\UserSystem\ORM\UsersModel;
@@ -134,6 +135,7 @@ CliActions::make('unit-tests:core/logs-viewer', function ($args) {
     $correos = SystemStatusController::MAIL_LOG_TAB;
     $accesos = LoginAttemptsController::ACCESS_TAB;
     $sesiones = UserSessionsController::SESSIONS_TAB;
+    $otrosProblemas = OtherProblemsLogController::TAB;
     $tokens = UserTokensController::TOKENS_TAB;
     $tareas = SystemStatusController::TASK_RUNS_TAB;
 
@@ -167,13 +169,13 @@ CliActions::make('unit-tests:core/logs-viewer', function ($args) {
         $comoRoot = $pedir($pagina, $root);
         $deRoot = $pestanas($comoRoot['body']);
         $check($comoRoot['status'] === 200, 'a1 CANARIO: el principal abre la pantalla', "HTTP {$comoRoot['status']}");
-        $check($deRoot === [$erroresAbiertos, $correos, $accesos, $sesiones, $tokens, $tareas], 'a2 y ve Errores, Correos enviados, Accesos, Sesiones abiertas, Tokens y códigos y Tareas programadas, en ese orden', implode(', ', $deRoot));
+        $check($deRoot === [$erroresAbiertos, $correos, $accesos, $sesiones, $otrosProblemas, $tokens, $tareas], 'a2 y ve Errores, Correos enviados, Accesos, Sesiones abiertas, Otros problemas, Tokens y códigos y Tareas programadas, en ese orden', implode(', ', $deRoot));
         $comoOrg = $pedir($pagina, $org);
         $deOrg = $pestanas($comoOrg['body']);
         $check($comoOrg['status'] === 200, 'a3 el administrador de organización abre la pantalla', "HTTP {$comoOrg['status']}");
         $check($deOrg === [$accesos, $sesiones, $tokens], 'a4 y solo ve «Accesos», «Sesiones abiertas» y «Tokens y códigos»', implode(', ', $deOrg));
         $check(array_keys(LogTabRegistry::visibleFor(UsersModel::TYPE_USER_ADMIN_ORG)) === [$accesos, $sesiones, $tokens]
-            && array_keys(LogTabRegistry::visibleFor(UsersModel::TYPE_USER_ROOT)) === [$erroresAbiertos, $correos, $accesos, $sesiones, $tokens, $tareas], 'a5 visibleFor() dice lo mismo que la pantalla');
+            && array_keys(LogTabRegistry::visibleFor(UsersModel::TYPE_USER_ROOT)) === [$erroresAbiertos, $correos, $accesos, $sesiones, $otrosProblemas, $tokens, $tareas], 'a5 visibleFor() dice lo mismo que la pantalla');
         $check(LogTabRegistry::visibleFor(UsersModel::TYPE_USER_GENERAL) === [], 'a6 un usuario general no ve ninguna');
         //El caso que dio 500 (TypeError en scopeNotice): la línea del alcance sale para el recortado y no para root.
         $check(str_contains($comoOrg['body'], 'data-logs-scope'), 'a7 al administrador de organización le dice su alcance');
@@ -186,7 +188,7 @@ CliActions::make('unit-tests:core/logs-viewer', function ($args) {
         $check($errorComoRoot['status'] === 200 && str_contains($errorComoRoot['body'], 'data-logs-errors-filters'), 'b1 CANARIO: el principal abre la pestaña de errores', "HTTP {$errorComoRoot['status']}");
         //Cada pestaña, su título (h2) y su bajada al principio, con lo que declara su LogTab.
         $sinTitulo = [];
-        foreach ([$erroresAbiertos, $correos, $accesos, $sesiones, $tokens, $tareas] as $clave) {
+        foreach ([$erroresAbiertos, $correos, $accesos, $sesiones, $otrosProblemas, $tokens, $tareas] as $clave) {
             $pestana = LogTabRegistry::get($clave);
             $html = $clave === $erroresAbiertos ? $errorComoRoot['body'] : $pedir("{$pagina}?tab={$clave}", $root)['body'];
             $documento = new \DOMDocument();
@@ -311,7 +313,7 @@ CliActions::make('unit-tests:core/logs-viewer', function ($args) {
         } finally {
             LogTabRegistry::swapForTesting($previas);
         }
-        $check(array_keys(LogTabRegistry::all()) === [$erroresAbiertos, $correos, $accesos, $sesiones, $tokens, $tareas], 'e4 el registro real queda como estaba');
+        $check(array_keys(LogTabRegistry::all()) === [$erroresAbiertos, $correos, $accesos, $sesiones, $otrosProblemas, $tokens, $tareas], 'e4 el registro real queda como estaba');
 
     } catch (\Throwable $e) {
         $check(false, 'la prueba corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));

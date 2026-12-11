@@ -145,7 +145,7 @@ qué entra, y `UsersModel::HIDDEN_FIELDS`, que dice qué no sale nunca del model
 
 ### Correo en desarrollo
 
-**Lo que decide si un correo sale es «Entrega del correo»**: Configuración › Integraciones › Correo, apartado «Entrega
+**Lo que decide si un correo sale es «Entrega del correo»**: Configuración › Sistema › Servidor de correo, apartado «Entrega
 del correo y sumidero de pruebas» (la opción `mail_delivery`, que resuelve `PiecesPHP\Core\Email\MailDelivery`). Tres
 valores:
 
@@ -162,7 +162,7 @@ el nombre de la instalación, para distinguir varios clones en el mismo servidor
 sistema» `mail-sin-declarar` (no hay `environment.php`), `mail-retenido-en-produccion` y `mail-real-en-local`.
 
 Para comprobar el correo sin salir del panel, root tiene **Probar conexión** y **Enviar correo de prueba** en
-Configuración › Integraciones › Correo. Desde la terminal, `bin/cli mail-doctor` diagnostica sin conectar (el entorno,
+Configuración › Sistema › Servidor de correo. Desde la terminal, `bin/cli mail-doctor` diagnostica sin conectar (el entorno,
 la entrega declarada y la que se aplica, si el servidor de pruebas responde, el buzón en disco), y
 `bin/cli mail-doctor smtp=yes` comprueba además que el SMTP configurado contesta, sin enviar nada.
 
