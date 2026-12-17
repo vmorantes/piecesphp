@@ -103,11 +103,20 @@ CliActions::make('unit-tests:core/mcp-dev', function ($args) {
         $cron = array_values(array_filter($publicaciones['datos']['sites']['items'] ?? [], fn (array $sitio): bool => ($sitio['file'] ?? null) === 'app/core/extensions/cronjobs.php'));
         $tareas = array_filter($cron[0]['contents'] ?? [], fn (array $contenido): bool => ($contenido['kind'] ?? null) === 'tarea programada');
         $check($publicaciones['isError'] === false && ($publicaciones['datos']['switch'] ?? null) === 'PUBLICATIONS_MODULE' && ($publicaciones['datos']['origin']['kind'] ?? null) === 'define' && count($cron) >= 1 && count($tareas) >= 1, 'b20 module_off de PUBLICATIONS_MODULE: su define, y su sitio de app/core/extensions/cronjobs.php con su tarea programada', mb_substr((string) json_encode($cron, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES), 0, 300));
+        //Lo que cuelga del escuchador de SystemApprovalManager: sin el módulo no se registra y el caso no se mide.
+        $sinAprobaciones = \Terminal\ConfigConditions::unmet('constant:SYSTEM_APPROVALS_MODULE');
+        $checkAprobaciones = function (bool $condition, string $name, string $detail = '') use ($check, $sinAprobaciones): void {
+            if ($sinAprobaciones !== null) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m " . explode(' ', $name)[0] . ": {$sinAprobaciones}.");
+                return;
+            }
+            $check($condition, $name, $detail);
+        };
         //R6b: flow de la acción de editar de Publicaciones llega, por el evento updated, al escuchador de SystemApprovals.
         $flujo = $llamar('flow', ['route' => 'publications-admin-actions-edit']);
         $pasos = array_column((array) ($flujo['datos']['steps'] ?? []), 'id');
         $escuchador = array_filter((array) ($flujo['datos']['steps'] ?? []), fn(mixed $paso): bool => is_array($paso) && ($paso['via']['type'] ?? null) === 'evento' && str_starts_with((string) ($paso['id'] ?? ''), 'app/classes/SystemApprovals/Util/SystemApprovalManager.php:'));
-        $check($flujo['isError'] === false && in_array('PiecesPHP\\Core\\BaseEntityMapper::update', $pasos, true) && $escuchador !== [], 'b23 flow de publications-admin-actions-edit: pasa por BaseEntityMapper::update y, por el evento, por el escuchador de SystemApprovalManager', mb_substr((string) json_encode(array_slice($pasos, 0, 5), \JSON_UNESCAPED_SLASHES), 0, 300));
+        $checkAprobaciones($flujo['isError'] === false && in_array('PiecesPHP\\Core\\BaseEntityMapper::update', $pasos, true) && $escuchador !== [], 'b23 flow de publications-admin-actions-edit: pasa por BaseEntityMapper::update y, por el evento, por el escuchador de SystemApprovalManager', mb_substr((string) json_encode(array_slice($pasos, 0, 5), \JSON_UNESCAPED_SLASHES), 0, 300));
         $check(($llamar('flow', ['route' => 'publications-admin-list', 'symbol' => '\\get_config'])['error']['code'] ?? null) === DevServer::INVALID_PARAMS && ($llamar('flow', ['route' => 'publications-admin-list', 'depth' => 9])['error']['code'] ?? null) === DevServer::INVALID_PARAMS && $llamar('flow', ['route' => 'zz-no-existe'])['isError'] === true, 'b24 flow con dos entradas o depth fuera de 1..4: -32602; una ruta que no existe: isError');
         $escrituras = $llamar('writes', ['target' => 'publications-admin-actions-edit']);
         $porEvento = [];
@@ -118,14 +127,14 @@ CliActions::make('unit-tests:core/mcp-dev', function ($args) {
                 }
             }
         }
-        $check($escrituras['isError'] === false && (int) ($escrituras['datos']['throughEvents'] ?? 0) >= 1 && in_array('app/classes/SystemApprovals/Util/SystemApprovalManager.php:84', $porEvento, true), 'b25 DISCRIMINANTE: writes de la ruta sigue también el evento updated hasta la escritura del escuchador de SystemApprovals', (string) json_encode($porEvento, \JSON_UNESCAPED_SLASHES));
+        $checkAprobaciones($escrituras['isError'] === false && (int) ($escrituras['datos']['throughEvents'] ?? 0) >= 1 && in_array('app/classes/SystemApprovals/Util/SystemApprovalManager.php:84', $porEvento, true), 'b25 DISCRIMINANTE: writes de la ruta sigue también el evento updated hasta la escritura del escuchador de SystemApprovals', (string) json_encode($porEvento, \JSON_UNESCAPED_SLASHES));
         $sitios = [];
         foreach ((array) ($escrituras['datos']['tables'] ?? []) as $tabla => $filas) {
             foreach ((array) $filas as $fila) {
                 $sitios[] = $tabla . '|' . (is_array($fila) ? ($fila['at'] ?? '') . '|' . ($fila['operation'] ?? '') : '');
             }
         }
-        $check(count($sitios) === count(array_unique($sitios)) && count(array_filter($sitios, fn(string $sitio): bool => str_contains($sitio, '|app/classes/SystemApprovals/Util/SystemApprovalManager.php:84|'))) === 1, 'b26 DISCRIMINANTE: writes da cada sitio una vez (la escritura del escuchador, solo por el evento, no además como closure de quien la registra)', (string) json_encode(array_count_values($sitios), \JSON_UNESCAPED_SLASHES));
+        $checkAprobaciones(count($sitios) === count(array_unique($sitios)) && count(array_filter($sitios, fn(string $sitio): bool => str_contains($sitio, '|app/classes/SystemApprovals/Util/SystemApprovalManager.php:84|'))) === 1, 'b26 DISCRIMINANTE: writes da cada sitio una vez (la escritura del escuchador, solo por el evento, no además como closure de quien la registra)', (string) json_encode(array_count_values($sitios), \JSON_UNESCAPED_SLASHES));
         $logs = $llamar('module_off', ['module' => 'Logs']);
         $check($logs['isError'] === false && count($logs['datos']['candidates'] ?? []) >= 2 && !isset($logs['datos']['sites']), 'b21 module_off de «Logs», ambiguo: sus candidatos y nada más', $logs['texto']);
         $check($llamar('config_option', ['name' => 'zz_no_existe'])['isError'] === true && ($llamar('config_option', [])['error']['code'] ?? null) === DevServer::INVALID_PARAMS && $llamar('module_off', ['module' => 'ZzNoExiste'])['isError'] === true && ($llamar('module_off', [])['error']['code'] ?? null) === DevServer::INVALID_PARAMS && ($llamar('module_off', ['constant' => 'PUBLICATIONS_MODULE', 'module' => 'Publications'])['error']['code'] ?? null) === DevServer::INVALID_PARAMS, 'b22 config_option y module_off de algo que no existe: isError; sin argumento o module_off con los dos: -32602');

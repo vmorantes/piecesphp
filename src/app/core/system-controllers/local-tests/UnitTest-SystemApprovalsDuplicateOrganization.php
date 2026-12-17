@@ -4,6 +4,8 @@
  * UnitTest-SystemApprovalsDuplicateOrganization.php
  */
 
+//@requires-module SystemApprovals\SystemApprovalsRoutes
+
 use Organizations\Mappers\OrganizationMapper;
 use Organizations\OrganizationsRoutes;
 use PiecesPHP\Core\BaseModel;
@@ -31,8 +33,10 @@ CliActions::make('unit-tests:core/system-approvals-duplicate-organization', func
         return $condition;
     };
 
+    //gates no la corre con el módulo apagado (//@requires-module); esto cubre la llamada directa.
     if (!SystemApprovalsRoutes::enabled()) {
-        echoTerminal('   Aprobaciones apagado: no hay nada que medir.');
+        echoTerminal("   \e[33m[OMITIDA]\e[39m toda la suite: esta instalación tiene SYSTEM_APPROVALS_MODULE apagado.");
+        echoTerminal("\e[32m BALANCE FINAL: 0/0 PASADAS \e[39m");
         return ['success' => true, 'message' => '0/0'];
     }
 

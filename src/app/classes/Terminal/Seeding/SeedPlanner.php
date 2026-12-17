@@ -442,26 +442,51 @@ class SeedPlanner
     }
 
     /**
-     * Los ids de lo sembrado, por tabla: las filas cuya columna marcadora empieza por el prefijo.
+     * Los ids de lo sembrado, por tabla: las filas cuya columna marcadora empieza por el prefijo. La tabla
+     * que no existe en esta base cuenta como nada sembrado y se devuelve en `$missingTables`.
      *
      * @param ModuleSeeder[] $seeders
+     * @param array<string,string>|null $missingTables Sale con sembrador => tabla, de los que no tienen su tabla.
+     * @param-out array<string,string> $missingTables
      * @return array<string,int[]> Tabla => ids, de menor a mayor.
      */
-    public static function seededIds(array $seeders): array
+    public static function seededIds(array $seeders, ?array &$missingTables = null): array
     {
         $database = self::database();
         $result = [];
+        $missingTables = [];
         foreach ($seeders as $seeder) {
             $table = self::tableOf($seeder->mapper());
             $column = $seeder->markerColumn();
             if (preg_match('/^\w+$/', $column) !== 1) {
                 throw new \RuntimeException("PARA: la columna marcadora «{$column}» de " . get_class($seeder) . ' no es un nombre de columna');
             }
+            //Un clon con la tabla sin crear no tiene nada sembrado: sin esto, gates cae al arrancar (H718).
+            if (!self::tableExists($table)) {
+                $missingTables[get_class($seeder)] = $table;
+                $result[$table] = [];
+                continue;
+            }
             $statement = $database->prepare('SELECT id FROM `' . $table . '` WHERE `' . $column . '` LIKE ? ORDER BY id');
             $statement->execute([ModuleSeeder::PREFIX . '%']);
             $result[$table] = array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN));
         }
         return $result;
+    }
+
+    /**
+     * Si la tabla existe en la base ACTUAL, por `information_schema` como `TaskRunMapper::tableExists()`: `SHOW
+     * TABLES LIKE` toma el `_` por comodín. Sin memoria: la siembra puede correr después de crear la tabla.
+     *
+     * @param string $table
+     * @return bool
+     */
+    public static function tableExists(string $table): bool
+    {
+        $statement = self::database()->prepare('SELECT COUNT(*) FROM `information_schema`.`tables` WHERE `table_schema` = DATABASE() AND `table_name` = ?');
+        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o hace su trabajo o lanza. Lo que cuenta es el COUNT que sigue.
+        $statement->execute([$table]);
+        return ((int) $statement->fetchColumn()) > 0;
     }
 
     /**

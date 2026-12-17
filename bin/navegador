@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Recorre pantallas con el navegador del sistema y mira lo que ninguna otra medida mira:
+# imágenes rotas (las perezosas se fuerzan a cargar antes de juzgarlas), errores de consola, peticiones fallidas y
+# un mensaje de error con estilo de éxito.
+#
+# No descarga ningún navegador: usa el del sistema. No toca el perfil del usuario: usa uno propio.
+# NO está en bin/verify a propósito: primero hay que saber lo que tarda.
+#
+#   bin/navegador                                   las pantallas de siempre, por nombre contra el inventario de rutas
+#   bin/navegador --pantallas admin/,admin/users/list/  las que se digan, por dirección
+#   bin/navegador --capturas /ruta                   guarda una imagen de cada una, de la pantalla ENTERA, con los correos tapados
+#   bin/navegador --ancho 390                        ancho de la ventana (por omisión 1440)
+#   bin/navegador --alto 844                         alto inicial de la ventana (por omisión 1000)
+#   bin/navegador --tope-alto 40000                  alto máximo de una captura (por omisión 20000; la plana, 32000)
+#   bin/navegador --oculta '<selector>[,<selector>]' lo quita de las capturas, y solo de ellas (nada por omisión)
+#   bin/navegador --sin-prefijos                     quita de lo que se ve en las capturas el prefijo zz de los datos de
+#                                                    prueba y las llaves de mapas; si queda algo, la captura no se escribe
+#   bin/navegador --rellena '<selector>=<texto>'     pone ese value en esos campos, solo para la captura
+#   bin/navegador --formato webp --calidad 80        capturas en WebP (por omisión PNG, sin calidad)
+#   bin/navegador --mide '<expresión de JS>'          la evalúa en cada pantalla e imprime lo que devuelve
+#   bin/navegador --por-secciones <raíz>             la plana: <raíz>/todas-1920x1080/ y todas-390x844/; con plana previa,
+#                                                    solo lo tocado desde su commit (recorrido-por-secciones.js)
+#   bin/navegador --por-secciones --todo <raíz>      la plana, recapturándolo todo
+#   bin/navegador --por-secciones --para-el-disenador <destino> [--plana <raíz>]  copia de la plana los tres paneles de la
+#                                                    barra, a la estructura del diseñador; no captura
+#
+# La pantalla entera se mide en el contenedor con barra de desplazamiento: en el panel no es la página.
+set -euo pipefail
+#La ayuda ANTES que nada: sin esto, --help no se reconocía y lanzaba el recorrido entero.
+for ARGUMENTO in "$@"; do
+    if [ "$ARGUMENTO" = "--help" ] || [ "$ARGUMENTO" = "-h" ]; then
+        cat <<'AYUDA'
+Uso: bin/navegador [opciones]
+     bin/navegador --por-secciones [opciones] <raíz>
+     bin/navegador --por-secciones --para-el-disenador <destino> [--plana <raíz>]
+
+Recorrido simple (bin/tools/navegador/recorrer.js):
+  Una imagen loading="lazy" se fuerza a cargar (8 s como mucho) antes de juzgarla: oculta, el navegador no la pide.
+  --pantallas <ruta>[,<ruta>]  las que se digan, por dirección (sin ella, las de siempre, por nombre); la portada es ./ y
+                               una entrada vacía para con salida 2
+  --capturas <dir>             guarda una imagen de cada pantalla entera, con los correos tapados
+  --ancho <px>                 ancho de la ventana (por omisión 1440)
+  --alto <px>                  alto inicial de la ventana (por omisión 1000)
+  --tope-alto <px>             alto máximo de una captura; lo que pase sale recortado (por omisión 20000; con webp, como
+                               mucho 16383, el máximo de WebP)
+  --oculta '<sel>[,<sel>]'     lo quita de las capturas, y solo de ellas
+  --sin-prefijos               en las capturas, tras tapar los correos y solo en lo que se ve (texto, value de campos
+                               menos contraseñas, title, alt, placeholder, aria-*; nunca data-*): «zz-<palabra>-<resto>»
+                               pasa a «<Resto>», «Zz Nombre» a «Nombre», «Zz» suelto a «Ana» (sin distinguir mayúsculas) y las llaves «pk.»/«sk.»
+                               quedan «pk.…»; si queda algo de eso a la vista, o una ruta interna (la raíz del repositorio,
+                               /var/www/, /home/) o una cita «<archivo>.php:<línea>», esa captura no se escribe y la salida
+                               no es 0
+  --rellena '<sel>=<texto>[;<sel>=<texto>]'  en las capturas, pone ese value en los campos que casen (un dato real de
+                               la configuración, como el servidor de correo); como --oculta, solo afecta a la captura
+  --formato png|webp           el de las capturas (por omisión png)
+  --calidad <1-100>            solo con --formato webp (por omisión 80)
+  --mide '<expresión de JS>'   la evalúa en cada pantalla e imprime lo que devuelve
+  --espera <ms>                tope de espera de cada pantalla (por omisión 45000)
+  --sin-sesion                 recorre sin entrar
+  --oscuro                     en modo oscuro: pone dark en el usuario del recorrido (con db-backup antes) y le
+                               devuelve su modo al terminar, también si falla o se corta (Ctrl+C)
+  --base <url>                 la instalación (por omisión https://85.localhost/vicsen/piecesphp/src/)
+  --ejecutable <ruta>          el navegador (por omisión /usr/bin/chromium)
+  --perfil <dir>               el perfil del navegador (por omisión, el de PCSPHP_NAVEGADOR_PERFIL)
+  --ajustes <archivo>          de dónde leer las credenciales (por omisión .claude/settings.local.json)
+  --usuario-var <VAR>          la variable del usuario (por omisión PCSPHP_WALK_USER)
+  --clave-var <VAR>            la variable de la contraseña (por omisión PCSPHP_WALK_PASS)
+
+La plana (bin/tools/navegador/recorrido-por-secciones.js):
+  --todo                       la recaptura entera, no solo lo tocado
+  --con-avisos                 deja en las capturas los avisos flotantes
+  --tope-alto <px>             alto máximo de una captura; lo que pase sale recortado (por omisión 32000)
+  --para-el-disenador <dest>   copia de la plana los paneles de la barra; no captura
+  --plana <raíz>               la plana de la que copia --para-el-disenador
+  --base, --ejecutable, --perfil  como arriba
+
+Variables:
+  PCSPHP_NAVEGADOR_PERFIL      el perfil por omisión (si no, ${TMPDIR:-/tmp}/pcsphp-navegador-perfil)
+AYUDA
+        exit 0
+    fi
+done
+RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ ! -d "$RAIZ/node_modules/puppeteer-core" ]; then
+    echo "Falta node_modules/puppeteer-core. Se para: instalarlo es del PO." >&2
+    exit 2
+fi
+#El --perfil de la línea de órdenes manda: los guiones toman la PRIMERA aparición, así que el nuestro no se antepone.
+PERFIL_ARGUMENTOS=()
+PERFIL_DADO=no
+for ARGUMENTO in "$@"; do
+    [ "$ARGUMENTO" = "--perfil" ] && PERFIL_DADO=si
+done
+if [ "$PERFIL_DADO" = "no" ]; then
+    PERFIL="${PCSPHP_NAVEGADOR_PERFIL:-${TMPDIR:-/tmp}/pcsphp-navegador-perfil}"
+    mkdir -p "$PERFIL"
+    PERFIL_ARGUMENTOS=(--perfil "$PERFIL")
+fi
+cd "$RAIZ"
+if [ "${1:-}" = "--por-secciones" ]; then
+    exec node bin/tools/navegador/recorrido-por-secciones.js "${PERFIL_ARGUMENTOS[@]}" "${@:2}"
+fi
+exec node bin/tools/navegador/recorrer.js "${PERFIL_ARGUMENTOS[@]}" "$@"

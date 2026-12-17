@@ -228,6 +228,39 @@ CliActions::make('unit-tests:core/atlas-dictionaries', function ($args) {
         $check(($rSwitches['ztb-lang'] ?? null) === [], 'r5 DISCRIMINANTE: if (!self::ENABLE && $a) return; y if ($a && ZR_MODULE === false) return; no exigen nada: con $a falso se sigue con el módulo apagado', $show($rSwitches));
         $check(($rSwitches['ztc-lang'] ?? null) === [], 'r6 DISCRIMINANTE: un else if (!ZR_MODULE) { return; } no cuenta: pudo entrar la otra rama', $show($rSwitches));
 
+        echoTerminal("\e[36m[m] El interruptor por Clase::enabled(), en el if y en el retorno temprano (JTQ)\e[39m");
+        $writeM = fn(string $rel, string $content) => $write('m/' . $rel, $content);
+        $writeM('app/config/lang.php', "<?php\nset_config('allowed_langs', ['es', 'en']);\n");
+        $writeM('app/config/constants.php', "<?php\ndefine('ZM_MODULE', false);\ndefine('ZN_MODULE', true);\n");
+        $switchClass = fn(string $name, string $enable, string $body): string => "<?php\nnamespace {$name};\nuse PiecesPHP\\Core\\Config;\nuse PiecesPHP\\LangInjector;\n" . ($name === 'Zn' ? '' : "use Zn\\ZnRoutes;\n") . "class {$name}Routes\n{\n    const ENABLE = {$enable};\n    private static ?bool \$forTesting = null;\n    public static function enabled(): bool\n    {\n        return self::\$forTesting ?? self::ENABLE;\n    }\n    public static function other(): bool\n    {\n        return true;\n    }\n    public static function routes(\$group)\n    {\n        {$body}\n    }\n}\n";
+        $writeM('app/classes/Zm/ZmRoutes.php', $switchClass('Zm', 'ZM_MODULE', "if (self::enabled()) {\n            ZmLang::injectLang();\n        }"));
+        $writeM('app/classes/Zm/ZmLang.php', "<?php\nnamespace Zm;\nuse PiecesPHP\\Core\\Config;\nuse PiecesPHP\\LangInjector;\nclass ZmLang\n{\n    public static function injectLang()\n    {\n        " . $injectorCode('zm-lang') . "\n    }\n}\n");
+        $writeM('app/classes/Zn/ZnRoutes.php', $switchClass('Zn', 'ZN_MODULE && ZN_MODULE', 'return $group;'));
+        $writeM('app/classes/Zo/ZoRoutes.php', $switchClass('Zo', 'ZM_MODULE', "if (ZnRoutes::enabled()) {\n            " . $injectorCode('zo-lang') . "\n        }"));
+        $writeM('app/classes/Zx/ZxRoutes.php', $switchClass('Zx', 'ZM_MODULE', "if (self::other()) {\n            " . $injectorCode('zx-lang') . "\n        }"));
+        $writeM('app/classes/Zea/ZeaRoutes.php', $switchClass('Zea', 'ZM_MODULE', "if (!self::enabled()) {\n            return \$group;\n        }\n        " . $injectorCode('zea-lang') . "\n        return \$group;"));
+        $writeM('app/classes/Zeb/ZebRoutes.php', $switchClass('Zeb', 'ZM_MODULE', "if (!ZnRoutes::enabled()) return;\n        " . $injectorCode('zeb-lang')));
+        $writeM('app/classes/Zec/ZecRoutes.php', $switchClass('Zec', 'ZM_MODULE', "if (!self::other()) return;\n        " . $injectorCode('zec-lang')));
+        foreach (['Zm', 'Zo', 'Zx', 'Zea', 'Zeb', 'Zec'] as $module) {
+            $writeM("app/classes/{$module}/lang/en.php", "<?php\nreturn ['Hola' => 'Hi'];\n");
+        }
+        $m = Dictionaries::build("{$fixture}/m");
+        $mWinners = Dictionaries::winners($m);
+        $mSwitches = [];
+        foreach ($m['injectors'] as $injector) {
+            $mSwitches[(string) $injector['group']] = array_column($injector['switches'], 'enabled', 'constant');
+        }
+        $check(($mSwitches['zm-lang'] ?? null) === ['ZM_MODULE' => false] && !isset($mWinners['en']['zm-lang']) && in_array('ZM_MODULE', array_column($m['switchedOff'], 'constant'), true),
+            'm1 DISCRIMINANTE: if (self::enabled()) con ENABLE = ZM_MODULE apagado: el injectLang() lleva el define (apagado) y su texto no gana', $show($mSwitches));
+        $check(($mSwitches['zo-lang'] ?? null) === ['Zn\\ZnRoutes::ENABLE' => true] && isset($mWinners['en']['zo-lang']['Hola']),
+            'm2 DISCRIMINANTE: if (ZnRoutes::enabled()) de otra clase, con ENABLE = ZN_MODULE && ZN_MODULE: lleva Zn\\ZnRoutes::ENABLE encendido y gana', $show($mSwitches));
+        $check(($mSwitches['zx-lang'] ?? null) === [], 'm3 if (self::other()) no es un interruptor: solo enabled()', $show($mSwitches));
+        $check(($mSwitches['zea-lang'] ?? null) === ['ZM_MODULE' => false] && !isset($mWinners['en']['zea-lang']),
+            'm4 DISCRIMINANTE: if (!self::enabled()) { return $group; } antes del inyector: lo lleva (apagado) y su texto no gana', $show($mSwitches));
+        $check(($mSwitches['zeb-lang'] ?? null) === ['Zn\\ZnRoutes::ENABLE' => true] && isset($mWinners['en']['zeb-lang']['Hola']),
+            'm5 DISCRIMINANTE: if (!ZnRoutes::enabled()) return; sin llaves: exige Zn\\ZnRoutes::ENABLE, encendido, y gana', $show($mSwitches));
+        $check(($mSwitches['zec-lang'] ?? null) === [], 'm6 if (!self::other()) return; no exige nada: solo enabled()', $show($mSwitches));
+
         echoTerminal("\e[36m[d] compareLive: el índice frente a lo cargado (medida)\e[39m");
         $live = Config::get_translations();
         $compare = Dictionaries::compareLive($built, $live);

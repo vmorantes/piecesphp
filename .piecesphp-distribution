@@ -1,2 +1,10 @@
-etiqueta: v10.85.0
-commit: 76cb124a39e4309d8cbdd810e344059a8d6995b0
+etiqueta: v10.85.1
+commit: fe9e98879dc1ac65865e0aa42d1bfa88f8f9261a
+acción excluida: assistant-bench
+acción excluida: recorridos-alcance
+acción excluida: recorridos-datos
+acción excluida: test-run-prune
+acción excluida: unit-tests:core/actualizar-framework
+acción excluida: unit-tests:core/distribution-mark
+acción excluida: unit-tests:core/recorridos-toca
+acción excluida: unit-tests:core/retire-agents

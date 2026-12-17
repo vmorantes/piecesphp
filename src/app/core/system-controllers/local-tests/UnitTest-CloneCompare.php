@@ -113,7 +113,7 @@ CliActions::make('unit-tests:core/clone-compare', function ($args) {
             'nuevo' => file_put_contents("{$core}/zz-nuevo.txt", "nuevo\n"),
             'borrado' => unlink("{$core}/Config.php"),
             'antiguo' => $older !== false && file_put_contents("{$core}/psr4/PiecesPHP/Core/SessionToken.php", $older) !== false,
-            'no-viaja' => unlink("{$core}/extensions/walk-login-attempts.php"),
+            'no-viaja' => unlink("{$core}/extensions/test-run-prune.php"),
             //Un enlace con el MISMO contenido detrás: si se siguiera, saldría igual-nivel-1 en vez de modificado.
             'enlace' => copy($linked, "{$core}/zz-destino.php") && unlink($linked) && symlink('zz-destino.php', $linked),
             'excluido' => mkdir("{$fixture}/src/app/cache", 0775, true) && file_put_contents("{$fixture}/src/app/cache/zz.txt", "x\n") !== false
@@ -131,7 +131,7 @@ CliActions::make('unit-tests:core/clone-compare', function ($args) {
             'l1 un enlace en lugar del archivo: modificado, sin seguir el enlace' => ['modificado', 'src/app/core/custom-autoloads-config.php'],
             'p1 un archivo nuevo: solo-proyecto' => ['solo-proyecto', 'src/app/core/zz-nuevo.txt'],
             'f1 uno borrado: solo-framework' => ['solo-framework', 'src/app/core/Config.php'],
-            'f2 uno borrado que no viaja (bin/distribution-exclude.txt): solo-framework-no-viaja' => ['solo-framework-no-viaja', 'src/app/core/extensions/walk-login-attempts.php'],
+            'f2 uno borrado que no viaja (bin/distribution-exclude.txt): solo-framework-no-viaja' => ['solo-framework-no-viaja', 'src/app/core/extensions/test-run-prune.php'],
         ];
         foreach ($cases as $name => [$category, $path]) {
             $check($in($result, $category, $path), $name, "está en «{$where($result, $path)}»" . ($outcome['error'] !== null ? " · {$outcome['error']}" : ''));

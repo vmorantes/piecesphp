@@ -215,6 +215,11 @@ final class UserTypes
     private static ?string $cacheDirectoryOverride = null;
 
     /**
+     * @var bool|null Solo las pruebas lo ponen (swapOrganizationsForTesting); null es el interruptor real.
+     */
+    private static ?bool $organizationsForTesting = null;
+
+    /**
      * El archivo del proyecto.
      *
      * @return string
@@ -331,6 +336,17 @@ final class UserTypes
     public static function codes(): array
     {
         return array_keys(self::labels());
+    }
+
+    /**
+     * Los códigos que se pueden dar a un usuario al crearlo o editarlo: los de codes() que tienen rol en esta
+     * instalación. Sin el módulo de organizaciones, sin el administrador de organización (roles() no le da rol).
+     *
+     * @return int[]
+     */
+    public static function assignableCodes(): array
+    {
+        return array_values(array_filter(self::codes(), fn (int $code): bool => !self::withoutRole($code)));
     }
 
     /**
@@ -482,8 +498,6 @@ final class UserTypes
      */
     public static function roles(array $segments): array
     {
-        $withOrganizations = defined('CRITICAL_CONSTANTS') && is_array(CRITICAL_CONSTANTS) && (bool) (CRITICAL_CONSTANTS['ORGANIZATIONS_MODULE'] ?? false);
-
         //La posición de cada uno de fábrica es fija, aunque se retire otro; los propios van detrás, en su orden.
         $corePositions = array_flip(array_keys(self::CORE_PRIORITY));
         $nextPosition = count(self::CORE_PRIORITY);
@@ -493,7 +507,7 @@ final class UserTypes
             if ($type['label'] === null) {
                 continue;
             }
-            if ($code === UsersModel::TYPE_USER_ADMIN_ORG && !$withOrganizations) {
+            if (self::withoutRole($code)) {
                 continue;
             }
             $routes = $segments[$type['permissions']];
@@ -1406,6 +1420,33 @@ final class UserTypes
             }
         }
         return ['type' => $type, 'errors' => $errors, 'warnings' => $warnings, 'priorityValid' => $priorityValid];
+    }
+
+    /**
+     * Si un tipo con etiqueta se queda sin rol en esta instalación: roles() lo salta y assignableCodes() no lo ofrece.
+     *
+     * @param int $code
+     * @return bool
+     */
+    private static function withoutRole(int $code): bool
+    {
+        $withOrganizations = self::$organizationsForTesting
+            ?? (defined('CRITICAL_CONSTANTS') && is_array(CRITICAL_CONSTANTS) && (bool) (CRITICAL_CONSTANTS['ORGANIZATIONS_MODULE'] ?? false));
+        return $code === UsersModel::TYPE_USER_ADMIN_ORG && !$withOrganizations;
+    }
+
+    /**
+     * Solo para las pruebas: el módulo de organizaciones encendido o apagado para withoutRole(); null, el real.
+     * Devuelve el valor anterior, para reponerlo.
+     *
+     * @param bool|null $enabled
+     * @return bool|null
+     */
+    public static function swapOrganizationsForTesting(?bool $enabled): ?bool
+    {
+        $previous = self::$organizationsForTesting;
+        self::$organizationsForTesting = $enabled;
+        return $previous;
     }
 
 }

@@ -413,6 +413,15 @@ PHP,
         $baseUpdate = 'PiecesPHP\\Core\\BaseEntityMapper::update';
         $pairName = 'Publications\\Mappers\\PublicationMapper:updated';
         $listenerFile = 'app/classes/SystemApprovals/Util/SystemApprovalManager.php';
+        //Lo que cuelga del escuchador de SystemApprovalManager: sin el módulo no se registra y el caso no se mide.
+        $sinAprobaciones = \Terminal\ConfigConditions::unmet('constant:SYSTEM_APPROVALS_MODULE');
+        $checkAprobaciones = function (bool $condition, string $name, string $detail = '') use ($check, $sinAprobaciones): void {
+            if ($sinAprobaciones !== null) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m " . explode(' ', $name)[0] . ": {$sinAprobaciones}.");
+                return;
+            }
+            $check($condition, $name, $detail);
+        };
         $started = hrtime(true);
         $tree = Flow::trace('route', $route);
         $cold = round((hrtime(true) - $started) / 1e6, 1);
@@ -433,7 +442,7 @@ PHP,
                 $emit = $item;
             }
         }
-        $check($base !== null && $emit !== null && str_starts_with((string) ($emit['listeners'][0]['at'] ?? ''), $listenerFile . ':'), "t4 BaseEntityMapper::update emite {$pairName} («por clase», por el receptor de la cadena) con el escuchador de SystemApprovalManager", $show($base['emits'] ?? null));
+        $checkAprobaciones($base !== null && $emit !== null && str_starts_with((string) ($emit['listeners'][0]['at'] ?? ''), $listenerFile . ':'), "t4 BaseEntityMapper::update emite {$pairName} («por clase», por el receptor de la cadena) con el escuchador de SystemApprovalManager", $show($base['emits'] ?? null));
         $chain = [];
         for ($current = $base; is_array($current); $current = $current['parent'] !== null ? ($tree['steps'][$current['parent'] - 1] ?? null) : null) {
             $chain[] = $current['id'];
@@ -445,12 +454,12 @@ PHP,
                 $closure = $step;
             }
         }
-        $check($closure !== null && str_starts_with((string) $closure['id'], $listenerFile . ':') && $closure['parent'] === ($base['number'] ?? -1) && ($closure['via']['precision'] ?? null) === EventIndex::LIVE, 't6 la closure de SystemApprovalManager cuelga de BaseEntityMapper::update por «evento», precisión «vivo»', $show($closure));
+        $checkAprobaciones($closure !== null && str_starts_with((string) $closure['id'], $listenerFile . ':') && $closure['parent'] === ($base['number'] ?? -1) && ($closure['via']['precision'] ?? null) === EventIndex::LIVE, 't6 la closure de SystemApprovalManager cuelga de BaseEntityMapper::update por «evento», precisión «vivo»', $show($closure));
         $approvalTable = Atlas::tableIndex()->tableOfMapper('SystemApprovals\\Mappers\\SystemApprovalsMapper');
         $closureWrites = (array) ($closure['writes'] ?? []);
         $resolved = in_array($approvalTable, array_column($closureWrites, 'table'), true);
         $update83 = array_filter($closureWrites, fn(array $write): bool => $write['operation'] === 'update');
-        $check($resolved || $update83 !== [], 't7 la closure escribe: ' . ($resolved ? "en {$approvalTable}" : "un update «dinámica» (la tabla, {$approvalTable}, no se resuelve: el receptor sale de un retorno condicional)"), $show($closureWrites));
+        $checkAprobaciones($resolved || $update83 !== [], 't7 la closure escribe: ' . ($resolved ? "en {$approvalTable}" : "un update «dinámica» (la tabla, {$approvalTable}, no se resuelve: el receptor sale de un retorno condicional)"), $show($closureWrites));
         $check(($again['steps'] ?? null) == ($tree['steps'] ?? null), 't8 la segunda pasada da lo mismo');
         $writes = Flow::writesThroughEvents($route);
         $throughEvent = [];
@@ -463,7 +472,7 @@ PHP,
         }
         $constructor = $fullOf($tree, 'SystemApprovals\\Util\\SystemApprovalManager::__construct');
         $atConstructor = array_filter((array) ($constructor['writes'] ?? []), fn(array $item): bool => str_starts_with((string) $item['at'], $listenerFile . ':'));
-        $check($throughEvent !== [] && ($writes['throughEvents'] ?? 0) >= 1 && ($throughEvent[0]['caller'] ?? null) === ($closure['id'] ?? false), 't9 writesThroughEvents da la escritura del escuchador, alcanzada por «evento» y atribuida a su closure', $show([$throughEvent, $writes['throughEvents'] ?? null]));
+        $checkAprobaciones($throughEvent !== [] && ($writes['throughEvents'] ?? 0) >= 1 && ($throughEvent[0]['caller'] ?? null) === ($closure['id'] ?? false), 't9 writesThroughEvents da la escritura del escuchador, alcanzada por «evento» y atribuida a su closure', $show([$throughEvent, $writes['throughEvents'] ?? null]));
         $check($constructor !== null && $atConstructor === [], 't10 DISCRIMINANTE: SystemApprovalManager::__construct, que registra el escuchador (y está en el árbol por init()), no se queda con su escritura', $show($constructor['writes'] ?? null));
         $atlasWrites = Atlas::writes($route) ?? [];
         $rows = [];
@@ -473,7 +482,7 @@ PHP,
             }
         }
         $atListener = array_values(array_filter(array_merge(...array_values((array) ($atlasWrites['tables'] ?? []))), fn(array $item): bool => str_starts_with((string) $item['at'], $listenerFile . ':')));
-        $check(count($rows) === count(array_unique($rows)) && $atListener !== [] && array_unique(array_column($atListener, 'through')) === [Flow::VIA_EVENT] && count(array_unique(array_column($atListener, 'at'))) === count($atListener), 't11 DISCRIMINANTE: Atlas::writes da cada sitio una vez por tabla y operación, y la escritura de SystemApprovalManager solo por «evento» (la closure del listen() no es de __construct)', $show([array_count_values($rows), $atListener]));
+        $checkAprobaciones(count($rows) === count(array_unique($rows)) && $atListener !== [] && array_unique(array_column($atListener, 'through')) === [Flow::VIA_EVENT] && count(array_unique(array_column($atListener, 'at'))) === count($atListener), 't11 DISCRIMINANTE: Atlas::writes da cada sitio una vez por tabla y operación, y la escritura de SystemApprovalManager solo por «evento» (la closure del listen() no es de __construct)', $show([array_count_values($rows), $atListener]));
         $check(($atlasWrites['throughEvents'] ?? null) === count(array_unique(array_map(fn(array $item): string => $item['at'] . '|' . $item['operation'], array_filter(array_merge(...array_values((array) ($atlasWrites['tables'] ?? []))), fn(array $item): bool => ($item['through'] ?? Flow::VIA_CALL) !== Flow::VIA_CALL)))), 't12 throughEvents cuenta escrituras (sitio y operación), no filas por tabla', $show($atlasWrites['throughEvents'] ?? null));
         $organizationsRoute = 'organizations-admin-actions-edit';
         $organizationsPair = 'Organizations\\Mappers\\OrganizationMapper:updated';
@@ -482,7 +491,7 @@ PHP,
             $organizationsBase = $fullOf($organizationsTree, $baseUpdate);
             $organizationsWrites = Atlas::writes($organizationsRoute) ?? [];
             $check($organizationsBase !== null && in_array($organizationsPair, array_column((array) ($organizationsBase['emits'] ?? []), 'pair'), true) && $fullOf($organizationsTree, 'Organizations\\Mappers\\OrganizationMapper::update') !== null, "t13 DISCRIMINANTE: {$organizationsRoute} llega por OrganizationMapper::update → parent:: → parent:: a BaseEntityMapper::update, que emite {$organizationsPair}", $show(array_column($organizationsTree['steps'] ?? [], 'id')));
-            $check(array_filter((array) ($organizationsWrites['tables'][$approvalTable] ?? []), fn(array $item): bool => ($item['through'] ?? null) === Flow::VIA_EVENT) !== [], "t14 y Atlas::writes de {$organizationsRoute} llega a {$approvalTable} por «evento»", $show(array_keys((array) ($organizationsWrites['tables'] ?? []))));
+            $checkAprobaciones(array_filter((array) ($organizationsWrites['tables'][$approvalTable] ?? []), fn(array $item): bool => ($item['through'] ?? null) === Flow::VIA_EVENT) !== [], "t14 y Atlas::writes de {$organizationsRoute} llega a {$approvalTable} por «evento»", $show(array_keys((array) ($organizationsWrites['tables'] ?? []))));
         } else {
             echoTerminal("   NO APLICA t13-t14: la ruta {$organizationsRoute} no está registrada (Organizaciones apagado)");
         }
@@ -490,11 +499,11 @@ PHP,
 
         echoTerminal("\e[36m[v] El árbol: símbolo, evento, cola y tarea\e[39m");
         $symbolRun = Flow::trace('symbol', $mapperUpdate, 2);
-        $check(($symbolRun['steps'][0]['id'] ?? null) === $mapperUpdate && $fullOf($symbolRun, $baseUpdate) !== null && in_array(Flow::VIA_EVENT, array_column(array_column($symbolRun['steps'] ?? [], 'via'), 'type'), true), 'v1 symbol: desde PublicationMapper::update, con profundidad 2, llega al emisor y despliega el escuchador', $show($symbolRun['counts'] ?? null));
+        $checkAprobaciones(($symbolRun['steps'][0]['id'] ?? null) === $mapperUpdate && $fullOf($symbolRun, $baseUpdate) !== null && in_array(Flow::VIA_EVENT, array_column(array_column($symbolRun['steps'] ?? [], 'via'), 'type'), true), 'v1 symbol: desde PublicationMapper::update, con profundidad 2, llega al emisor y despliega el escuchador', $show($symbolRun['counts'] ?? null));
         $updated = Flow::trace('event', 'updated');
-        $check(($updated['steps'] ?? null) === [] && in_array($pairName, array_column($updated['candidates'] ?? [], 'pair'), true), 'v2 «updated» solo da candidatos, entre ellos el de PublicationMapper', $show($updated['candidates'] ?? null));
+        $checkAprobaciones(($updated['steps'] ?? null) === [] && in_array($pairName, array_column($updated['candidates'] ?? [], 'pair'), true), 'v2 «updated» solo da candidatos, entre ellos el de PublicationMapper', $show($updated['candidates'] ?? null));
         $pairRun = Flow::trace('event', $pairName);
-        $check(str_starts_with((string) ($pairRun['steps'][0]['id'] ?? ''), $listenerFile . ':') && ($pairRun['steps'][0]['via']['type'] ?? null) === Flow::VIA_EVENT, 'v3 el par despliega la closure de SystemApprovalManager', $show($pairRun['steps'][0] ?? null));
+        $checkAprobaciones(str_starts_with((string) ($pairRun['steps'][0]['id'] ?? ''), $listenerFile . ':') && ($pairRun['steps'][0]['via']['type'] ?? null) === Flow::VIA_EVENT, 'v3 el par despliega la closure de SystemApprovalManager', $show($pairRun['steps'][0] ?? null));
         $silent = Flow::trace('event', 'Backups:BackupCreated');
         $check(!isset($silent['error']) && ($silent['steps'] ?? null) === [] && ($silent['counts']['eventsWithoutListeners'] ?? null) === 1, 'v4 Backups:BackupCreated, sin escuchador: vacío y contado', $show($silent['counts'] ?? null));
         $queue = Flow::trace('event', \PiecesPHP\Core\TestQueueRequest::QUEUE_NAME);

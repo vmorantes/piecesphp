@@ -16,6 +16,7 @@ use PiecesPHP\PublicSite\MarkRules;
 use PiecesPHP\PublicSite\PublicSite;
 use PiecesPHP\PublicSite\ResourceContract;
 use PiecesPHP\PublicSite\ResourceRegistry;
+use PiecesPHP\PublicSite\SiteContract;
 use PiecesPHP\PublicSite\SiteExporter;
 use PiecesPHP\PublicSite\SiteImporter;
 use PiecesPHP\PublicSite\SiteRenderer;
@@ -84,8 +85,17 @@ CliActions::make('unit-tests:core/public-site', function ($args) {
     $hasAgentFile = fn (array $paths): bool => array_filter($paths, fn (string $path): bool => array_intersect(explode('/', $path), $agentNames) !== []) !== [];
     $previousResources = ResourceRegistry::swapForTesting(null);
     $previousMarks = MarkRegistry::swapForTesting(null);
+    //Un clon registra su SiteContract y ni el paquete sintético ni el ejemplo del kit lo cumplen (H724): el de juguete hace
+    //de proyecto, la suite corre sin él y al final tiene que volver (z3); después vuelve el de verdad.
+    $realContract = [SiteContract::swapForTesting(null), SiteContract::swapFilesForTesting(null), SiteContract::swapHandledForTesting(null)];
+    SiteContract::requireElement(SiteContract::ALL_PAGES, '[data-zz-juguete]', 1, null, 'Contrato de juguete de la suite.');
+    SiteContract::requireFile('assets/js/zz-juguete.js', 'Contrato de juguete de la suite.', __FILE__);
+    SiteContract::handleAttributes('data-zz-juguete-');
+    $toyContract = [SiteContract::all(), ['project' => SiteContract::projectFiles(), 'starter' => SiteContract::starterFiles()], SiteContract::handledAttributes()];
+    $previousContract = [SiteContract::swapForTesting(null), SiteContract::swapFilesForTesting(null), SiteContract::swapHandledForTesting(null)];
 
     try {
+        $check(SiteContract::all() === [] && SiteContract::projectFiles() === [] && SiteContract::handledAttributes() === [], 'a0 DISCRIMINANTE: el contrato que registró el proyecto (aquí, el de juguete) no se aplica dentro de la suite');
         $makeDirectory($root);
         ResourceRegistry::register(new ResourceContract('zz-items', [
             'title' => ['type' => ResourceContract::TYPE_TEXT, 'example' => 'Título'],
@@ -1237,6 +1247,14 @@ HTML;
     } finally {
         ResourceRegistry::swapForTesting($previousResources);
         MarkRegistry::swapForTesting($previousMarks);
+        SiteContract::swapForTesting($previousContract[0]);
+        SiteContract::swapFilesForTesting($previousContract[1]);
+        SiteContract::swapHandledForTesting($previousContract[2]);
+        $restoredContract = [SiteContract::all(), ['project' => SiteContract::projectFiles(), 'starter' => SiteContract::starterFiles()], SiteContract::handledAttributes()];
+        $check($restoredContract === $toyContract && $toyContract[0] !== [], 'z3 al terminar, el contrato registrado vuelve a ser el del proyecto (el de juguete)', (string) json_encode($restoredContract, JSON_UNESCAPED_UNICODE));
+        SiteContract::swapForTesting($realContract[0]);
+        SiteContract::swapFilesForTesting($realContract[1]);
+        SiteContract::swapHandledForTesting($realContract[2]);
         $left = SiteImporter::removeTree($root);
         (new SiteRenderer($site))->clearCache();
         $check($left === 0 && !is_dir($root), 'z1 el temporal se borró', "{$left} sin borrar");

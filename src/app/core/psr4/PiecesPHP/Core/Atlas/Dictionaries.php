@@ -1336,8 +1336,9 @@ final class Dictionaries
                 continue;
             }
             $unwrapped = self::unwrap($sig, $positive[0], $positive[1]);
-            //Sin paréntesis solo un nombre o `Clase::ENABLE`: `!X === false` niega X antes de comparar.
-            if ($unwrapped === $positive && !in_array($positive[1] - $positive[0], [1, 3], true)) {
+            //Sin paréntesis solo un nombre, `Clase::ENABLE` o `Clase::enabled()`: `!X === false` niega X antes de comparar.
+            $byMethod = $positive[1] - $positive[0] === 5 && $sig[$positive[0] + 2]->text === 'enabled' && $sig[$positive[0] + 3]->text === '(';
+            if ($unwrapped === $positive && !in_array($positive[1] - $positive[0], [1, 3], true) && !$byMethod) {
                 continue;
             }
             $positive = $unwrapped;
@@ -1406,9 +1407,13 @@ final class Dictionaries
                 $b -= 2;
             }
             $key = null;
+            $value = null;
+            //`Clase::enabled()` (SystemApprovalsRoutes) es el interruptor de su `const ENABLE`: su cuerpo no se evalúa.
+            $byMethod = $b - $a === 5 && $sig[$a]->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_STATIC]) && $sig[$a + 1]->is(T_DOUBLE_COLON)
+                && $sig[$a + 2]->text === 'enabled' && $sig[$a + 3]->text === '(' && $sig[$a + 4]->text === ')';
             if ($b - $a === 1 && $sig[$a]->is([T_STRING, T_NAME_FULLY_QUALIFIED]) && preg_match(ModuleSwitches::DEFINE_PATTERN, ltrim($sig[$a]->text, '\\')) === 1) {
                 $key = ltrim($sig[$a]->text, '\\');
-            } elseif ($b - $a === 3 && $sig[$a]->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_STATIC]) && $sig[$a + 1]->is(T_DOUBLE_COLON) && $sig[$a + 2]->text === 'ENABLE') {
+            } elseif (($byMethod || ($b - $a === 3 && $sig[$a]->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_STATIC]) && $sig[$a + 1]->is(T_DOUBLE_COLON) && $sig[$a + 2]->text === 'ENABLE'))) {
                 $target = $this->resolveClass($sig[$a]->text, $info, $class);
                 if ($target === null) {
                     continue;
@@ -1417,6 +1422,12 @@ final class Dictionaries
                 //Como ModuleSwitches: la `const ENABLE` que copia un define tal cual se nombra por el define.
                 $file = $this->classFile($target);
                 $range = $file !== null ? $this->constantRange($file, $target, 'ENABLE') : null;
+                if ($byMethod) {
+                    if ($range === null) {
+                        continue;
+                    }
+                    $value = $this->classConstant($target, 'ENABLE', 0, $sig[$a]->text . '::enabled()');
+                }
                 $copied = $file !== null && $range !== null && $range[1] - $range[0] === 1 ? $this->analyze($file)['sig'][$range[0]] : null;
                 if ($copied !== null && $copied->is(T_STRING) && preg_match(ModuleSwitches::DEFINE_PATTERN, $copied->text) === 1) {
                     $key = $copied->text;
@@ -1425,7 +1436,7 @@ final class Dictionaries
             if ($key === null) {
                 continue;
             }
-            $value = $this->evaluate($rel, $a, $b, $class);
+            $value = $value ?? $this->evaluate($rel, $a, $b, $class);
             $found[] = ['constant' => $key, 'enabled' => $value['ok'] && is_bool($value['value']) ? $value['value'] : null, 'at' => $rel . ':' . $line];
         }
         return $found;

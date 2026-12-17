@@ -223,6 +223,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         'bin/verify',
         //PHPStan, opcional en todo clon: sin nuestra línea base ni las extensiones de campaña (ADR 0085 §4).
         'bin/phpstan', 'bin/phpstan.neon', 'bin/tools/composer.json', 'bin/tools/composer.lock',
+        //El recorrido simple del navegador viaja: el censo funcional de un clon lo pide (H708).
+        'bin/navegador', 'bin/tools/navegador/enmascarado.js', 'bin/tools/navegador/marca.js', 'bin/tools/navegador/recorrer.js',
     ];
 
     /** La carpeta de las claves viaja solo con su protección, y nada más: algo de más puede ser una clave versionada (ADR 0050). */
@@ -9147,13 +9149,14 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
      *
      * La acción es la primera palabra tras `bin/cli`, sin opciones. No cuentan, por regla: un marcador (lleva `<`, `{` o
      * `$`, o es `...`), y la acción que el mismo documento declara con `CliActions::make('…')`, que es el ejemplo de la guía.
+     * En un clon, tampoco las que la distribución excluye a propósito y su marca nombra (Distribution::excludedActions()).
      *
      * @return string[]
      */
     protected static function checkDocumentedCliActions(): array
     {
-        $tareas = get_config('terminalTaskAvailablesVerbose');
-        $acciones = array_merge(CliActions::listActionNames(), array_map(static fn ($t): string => (string) ($t['name'] ?? ''), is_array($tareas) ? $tareas : []));
+        $excluidas = Distribution::excludedActions();
+        $acciones = self::documentedCliKnownActions();
         //Canario: cae la acción inventada; no caen una que existe, los marcadores ni el ejemplo que el texto declara.
         $sembrado = "bin/cli verify-integrity\nbin/cli zz-accion-inventada\nbin/cli <accion>\nbin/cli ...\nCliActions::make('zz-ejemplo', fn () => 1);\nbin/cli zz-ejemplo\n";
         if (!in_array('verify-integrity', $acciones, true) || self::documentedCliActionsMissing($sembrado, $acciones) !== [2 => 'zz-accion-inventada']) {
@@ -9180,9 +9183,23 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         if ($failures === []) {
             echoTerminal("\e[94mINFO:\e[39m acciones de bin/cli en la documentación: {$citas} cita(s) en " . count($documentos) . ' .md de source-docs/, todas existen.'
-                . ' No cuentan los marcadores ni el ejemplo que declara el propio documento.');
+                . ' No cuentan los marcadores ni el ejemplo que declara el propio documento'
+                . ($excluidas !== [] ? '; ' . count($excluidas) . ' acción(es) que la distribución excluye, según ' . Distribution::MARK_FILE . '.' : '.'));
         }
         return $failures;
+    }
+
+    /**
+     * Las acciones que una cita de la documentación puede nombrar: las de CliActions, las tareas de la terminal y, en un
+     * clon, las que la distribución excluye a propósito según su marca.
+     *
+     * @param string|null $markRoot La raíz donde se busca la marca; por defecto, la de esta instalación (las pruebas pasan otra).
+     * @return string[]
+     */
+    protected static function documentedCliKnownActions(?string $markRoot = null): array
+    {
+        $tareas = get_config('terminalTaskAvailablesVerbose');
+        return array_merge(CliActions::listActionNames(), array_map(static fn ($t): string => (string) ($t['name'] ?? ''), is_array($tareas) ? $tareas : []), Distribution::excludedActions($markRoot));
     }
 
     /**

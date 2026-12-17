@@ -56,12 +56,16 @@ CliActions::make('unit-tests:core/permissions-coherence', function ($args) {
     sort($sinLoginConRoles);
     //DECISIÓN PENDIENTE para las cuatro. En las tres de la API el reparto NO es adorno aunque no se aplique: es lo que
     //satisface la comprobación de `verify-integrity` que exige declarar `require_login` O `roles_allowed`.
-    $excepcionesDeclaradas = [
-        'api-admin-cron-jobs',
-        'api-admin-reports-actions',
-        'api-admin-users-actions',
-        'components-provider-provide',
-    ];
+    $excepcionesDeclaradas = [];
+    foreach (['api-admin-cron-jobs' => 'constant:API_CRONJOBS', 'api-admin-reports-actions' => 'constant:API_REPORTS', 'api-admin-users-actions' => 'constant:API_USERS', 'components-provider-provide' => null] as $excepcion => $condicion) {
+        //Con su interruptor apagado, la ruta no se registra y no se espera.
+        $motivo = $condicion !== null ? \Terminal\ConfigConditions::unmet($condicion) : null;
+        if ($motivo !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 1a {$excepcion}: {$motivo}.");
+            continue;
+        }
+        $excepcionesDeclaradas[] = $excepcion;
+    }
     $check($sinLoginConRoles === $excepcionesDeclaradas,
         '1a las únicas rutas sin login que reparten por roles son las cuatro declaradas, pendientes de decisión',
         'encontradas: ' . (implode(', ', $sinLoginConRoles) ?: 'ninguna') . ' | declaradas: ' . implode(', ', $excepcionesDeclaradas));
@@ -195,7 +199,13 @@ CliActions::make('unit-tests:core/permissions-coherence', function ($args) {
     foreach (['-list', '-forms-add', '-forms-edit', '-ajax-all', '-datatables', '-actions-add', '-actions-edit', '-actions-delete'] as $sufijo) {
         $esperado['built-in-banner-admin' . $sufijo] = [$comunicacionYSuperiores, 'Comunicaciones y superiores'];
     }
-    $esperado['helpers-system-generic-content-admin-forms-home-image'] = [$soloPrincipal, 'solo Principal'];
+    //La ruta de la imagen de portada solo se registra con HOME_IMAGE_BANNER.
+    $sinPortada = \Terminal\ConfigConditions::unmet('constant:HOME_IMAGE_BANNER');
+    if ($sinPortada !== null) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 6a y 6b helpers-system-generic-content-admin-forms-home-image: {$sinPortada}.");
+    } else {
+        $esperado['helpers-system-generic-content-admin-forms-home-image'] = [$soloPrincipal, 'solo Principal'];
+    }
     //La portada se guarda por la acción común de los ajustes, abierta a todos A PROPÓSITO: quien la cierra a Principal es
     //la comprobación interna con HOME_IMAGE_PERMISSIONS, que se mide en 6c.
     $esperado['helpers-system-generic-content-admin-actions-edit'] = [$todos, 'todos, y la imagen la filtra el controlador'];
