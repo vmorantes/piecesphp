@@ -228,8 +228,20 @@ y la página sigue: una marca rota no tumba el sitio.
 - un bloque de 300 caracteres o más (sin contar los espacios) que aparece igual en tres páginas o más fuera de
   `<pcs-part>`: parece una parte.
 
-La importación avisa de los recursos ajenos, de las rutas disfrazadas y de los bloques copiados con los mismos criterios,
-sin parar (lo que finge solo lo mira `CHECK.html`): el comprobador del diseñador es donde se corrigen.
+**La importación da el mismo veredicto que `CHECK.html`, con los mismos textos.** Además de lo anterior:
+
+- **son errores**, y paran la importación: una referencia a un archivo del paquete que no existe o que existe con otras
+  mayúsculas (`El archivo «assets/Logo.png» no existe con esas mayúsculas: se llama «assets/logo.png».`), en los `src` y
+  `href` de imágenes, guiones, hojas de estilo, vídeo, audio y enlaces, y en los `url()` de los `.css` (relativos a la
+  carpeta del `.css`); un archivo que el servidor podría ejecutar (`forbiddenFilesPattern` de `rules.json`); y la ruta
+  local disfrazada;
+- **son avisos**: lo que finge funcionar, los recursos ajenos, los bloques copiados, una imagen de más de 300 KB
+  (`imageWarningBytes`) y un elemento que se pulsa dentro de un enlace;
+- lo que lleva un atributo `data-pcs-*` o uno de los prefijos que el proyecto declara con
+  `SiteContract::handleAttributes()` no cuenta como algo que finge: el proyecto lo hace funcionar;
+- `.DS_Store`, `Thumbs.db` y `__MACOSX/` se ignoran.
+
+El comprobador del diseñador sigue siendo donde se corrigen: el diseñador ve lo mismo que verá la importación.
 
 **Lo que el framework trae registrado de fábrica:**
 
@@ -245,8 +257,23 @@ Usar un recurso o una acción que no existe es un error de importación que list
 
 Un `{{campo}}` se resuelve contra los campos que declara el recurso (letra inicial y luego letras, números o `_`). En un
 atributo de URL (`href`, `src`, `action`, `formaction`, `poster`, `srcset`, `xlink:href`, `data-src`, `data-srcset`) el
-valor pasa además por el filtro de direcciones, sea cual sea el tipo del campo. **No se admite un `{{campo}}`** en un
-atributo `on*`, en `style`, ni dentro de `<script>` o `<style>`: ahí el escapado de HTML no protege, y la marca se rechaza.
+valor pasa además por el filtro de direcciones, sea cual sea el tipo del campo.
+
+Un `{{campo}}` va en el **texto** o en el **valor de un atributo**, y en ningún otro sitio. Lo que sigue es un error de
+importación con su línea (y lo avisan igual `CHECK.html` y la vista previa), porque ahí el escapado de HTML no basta
+para que un dato no cambie lo que hace la página:
+
+| No se admite un `{{campo}}`… | Haz esto |
+| :-- | :-- |
+| en un atributo `on*`, en `style`, en `srcdoc`, dentro de `<script>` o `<style>` | Ponlo en el texto o en un atributo normal |
+| en el **nombre** de una etiqueta o de un atributo (`<input {{campo}}>`) | Ponlo en el valor: `atributo="{{campo}}"` |
+| en un comentario | Sácalo del comentario |
+| en un atributo de dirección, **si un dato puede decidir el esquema** (un texto fijo con dos puntos que un dato complete, como `{{x}}:…`) | El campo solo (`{{url}}`), detrás de un comienzo fijo (`./{{slug}}`, `/noticias/{{slug}}`, `#{{id}}`, `https://ejemplo.org/{{slug}}`, `mailto:{{email}}`) o delante de un texto sin dos puntos (`{{url}}?w=300`, `{{slug}}.html`) |
+| en un atributo de `<script>`, `<link>`, `<base>`, `<meta>`, `<object>` o `<frame>` | Sácalo del molde |
+| en el `src` de un `<iframe>` o un `<embed>` sin el dominio escrito, o en otro atributo suyo que no sea `title`, `width`, `height`, `class`, `id` o `aria-*` | Escribe el dominio (`https://www.youtube.com/embed/{{id}}`) o una ruta del sitio con algo fijo tras la `/` (`/videos/{{id}}`, `./{{id}}`) |
+| dentro de `<noscript>`, `<xmp>`, `<iframe>`, `<noembed>`, `<noframes>` o `<plaintext>`; y una lista o una parte dentro de `<noscript>`, `<svg>` o `<math>` (también en su `foreignObject`), o un `{{campo}}` en un atributo de `<annotation-xml>` | Sácalo de ahí. Para la carga diferida de imágenes, sin `<noscript>` en el molde |
+
+En `srcset` y `data-srcset` cada campo pasa por el filtro de direcciones, como siempre.
 
 ## La orden de importar
 
@@ -256,12 +283,19 @@ bin/cli public-site-import folder=<ruta del paquete> site=<nombre> [check=yes]
 
 | Parámetro | Qué es |
 | :-- | :-- |
-| `folder=` | La carpeta del paquete (la que tiene `site/` y `pcs.json`) |
+| `folder=` | La carpeta del paquete: la que tiene `site/` y, normalmente, `pcs.json` (si no lo trae, ver abajo) |
 | `site=` | El nombre del sitio: `app/view/<nombre>/` y `statics/<nombre>/`. Con la forma de un nombre y distinto de `backups` |
 | `check=yes` | Solo comprueba; no coloca nada |
 
-**Comprueba todo** antes de tocar nada: que `site/` exista y tenga páginas, que `pcs.json` esté y su versión de formato no
-sea posterior a la del proyecto, cada marca (atributos, partes, páginas, recursos, acciones), que ninguna página tome una
+**Devolver solo `site/`.** El diseñador puede devolver solo la carpeta `site/` (y su `DESIGN.md`, si lo cambió). Sin
+`pcs.json`, la orden toma el del sitio ya instalado con ese `site=` y lo dice en un aviso, y conserva su `DESIGN.md` si no
+viene otro; si no hay sitio instalado, falla. Si el paquete trae `pcs.json` y su nombre o su versión de formato no
+coinciden con los del instalado, falla con un error de contrato (se admite la versión de formato vigente
+del framework, para importar un paquete recién exportado tras actualizar). **Antes era un aviso** importar con otro
+nombre sobre un sitio instalado; ahora es un error: cambia el `name` del `pcs.json`.
+
+**Comprueba todo** antes de tocar nada: que `site/` exista y tenga páginas, que haya un `pcs.json` (del paquete o del
+instalado) y su versión de formato no sea posterior a la del proyecto, cada marca (atributos, partes, páginas, recursos, acciones), que ninguna página tome una
 dirección del sistema, que las partes no se incluyan en círculo ni una página acabe pintando más de 200 partes, que no haya
 enlaces simbólicos ni archivos que un servidor ejecutaría, y que el destino (`app/view/<sitio>/`, `statics/<sitio>/`) no
 sea una carpeta ajena que ya existía. Cada problema sale con su archivo, su línea y **qué hacer**. Sin portada
@@ -316,8 +350,8 @@ falla):
   relativa se resuelve contra la raíz del repositorio.
 - **Fuera del repositorio**: el paquete entero para el diseñador. Lleva `PROJECT.md`, que sale de `project-file=<ruta>` (un
   archivo dentro del repositorio; por omisión, `files/design/PROJECT.md`). **La orden falla sin escribir nada** si ese
-  archivo no existe, es un enlace, está fuera del repositorio o no tiene una línea exactamente igual a
-  `## Pendientes conocidos`. El paquete deja `PROJECT.md` protegido: los permisos que trae el paquete para la herramienta
+  archivo no existe, es un enlace, está fuera del repositorio o no tiene una línea `## Pendientes conocidos` (vale
+  numerada, `## 3. Pendientes conocidos` o `## 3 Pendientes conocidos`; no vale otro nivel ni otro texto). El paquete deja `PROJECT.md` protegido: los permisos que trae el paquete para la herramienta
   de agentes que los admite le niegan editarlo, y `CHECK.html` da un error si cambia. `DESIGN.md`, en cambio, es del diseñador y se edita.
 - **Dentro de `files/design/`**: solo el sitio (`site/` con `.pcs/`, `pcs.json` y `DESIGN.md` si el origen lo trae), sin el kit ni
   `CHECK.html`, `GUIDE.html` o `PROJECT.md`. Con `zip=yes` ahí, da error.
@@ -333,9 +367,9 @@ falla):
   `.claude/skills/adapt-design/*`, los tres subagentes (`design-explorer`, `design-adapter`, `design-reviewer`) en
   `.claude/agents/`, `.claude/settings.json` y las dos reglas de Cursor (`designer.mdc`, `adapt-design.mdc`). Cualquier otro
   destino en el mapa hace fallar la exportación.
-- Antes de dejar el paquete pasa por la comprobación de rastro de `bin/entregar-al-cliente` (necesita `bash` y `python3`):
-  si queda algo de la metodología del proyecto, la orden falla y enseña la salida. Sin esa comprobación presente, no se
-  exporta. **`DESIGN.md` y `PROJECT.md` van exentos**: lo que escribas en `PROJECT.md` viaja sin revisar, así que no
+- Antes de dejar el paquete pasa por la comprobación de rastro (`PublicSite\TraceScanner`, en PHP, la misma que hace
+  `bin/entregar-al-cliente` al entregar un proyecto): si queda algo de la metodología del proyecto, la orden falla y
+  enseña lo que encontró. Ya no necesita `bash` ni `python3`. **`DESIGN.md` y `PROJECT.md` van exentos**: lo que escribas en `PROJECT.md` viaja sin revisar, así que no
   nombres en él la metodología ni las herramientas del proyecto.
 
 `PROJECT.md` lleva dos secciones obligatorias, «Censo funcional» y «Pendientes conocidos». Hoy la orden solo comprueba la
@@ -411,9 +445,26 @@ recibe:
 
 Devuelve **HTML ya escapado**: el motor lo imprime tal cual. Escapa con `escape_html()` todo lo que venga de atributos o de
 datos; `$content` ya es HTML y no se escapa de nuevo. Si el pintor lanza una excepción, la marca sale vacía y queda en el
-registro. Una marca del proyecto no tiene reglas en `rules.json`: acepta cualquier atributo y cualquier contenido, y
-conviene cerrarla siempre (`<pcs-whatsapp …></pcs-whatsapp>`) y no ponerla en el `<head>`. Con `replace()` se cambia lo que
-pinta una de las siete de fábrica; con `remove()`, se quita.
+registro. Con `replace()` se cambia lo que pinta una de las siete de fábrica; con `remove()`, se quita. Conviene cerrarla
+siempre (`<pcs-whatsapp …></pcs-whatsapp>`) y no ponerla en el `<head>`.
+
+**Su regla y su vista previa**, para que el diseñador la vea y su `CHECK.html` la compruebe igual que la importación:
+
+```php
+MarkRegistry::register(
+    'pcs-whatsapp',
+    $pintor,
+    ['attributes' => ['number' => ['required' => true]], 'content' => 'any'],   // la forma de una entrada de «marks» en rules.json
+    __DIR__ . '/Statics/js/pcs-whatsapp.preview.js'                              // define su vista previa con PCSPreview.define()
+);
+```
+
+Firma completa: `register(string $name, callable $renderer, ?array $rule = null, ?string $previewScript = null)` (y
+`replace()`, la misma). Las reglas del kit y las del proyecto se unen en `MarkRules::rules()`, viajan en el paquete
+(`site/.pcs/rules.json` y `rules.js`) y entran en la huella de la caché. El script viaja como
+`site/.pcs/project/<marca>.js`. **Sin regla**, la marca acepta cualquier atributo y cualquier contenido y el comprobador
+del diseñador no la conoce (la señala como desconocida y la vista previa no la pinta). Una marca de fábrica no admite
+regla.
 
 ### Un recurso de lista
 
@@ -465,6 +516,47 @@ módulo registre su lector real.» Lo ven los usuarios root y administrador gene
 aviso flotante lo aparta unos días. Un recurso estimado nuevo lo vuelve a enseñar. Sin sitio activo, o sin recursos
 estimados, no hay aviso.
 
+### Con «Cargar más» y búsqueda: el paginador
+
+El quinto argumento de `ResourceContract`, opcional, es el paginador:
+`function (int $offset, int $limit, string $query, MarkContext $context): array`. Devuelve hasta `$limit` filas desde la
+`$offset` (desde 0), **en el mismo orden que el lector** y solo de las que casan con el texto buscado (`''` = todas), y
+filtra ella por permisos y visibilidad. Sin paginador, la lista se pinta pero no admite «Cargar más» ni búsqueda.
+
+El recurso de fábrica `publications` lo trae: las mismas filas que `publications/all/` ve el visitante (estado, fechas,
+aprobación, idioma), buscando por título.
+
+Las listas por atributo (`data-pcs-list`, ver «Las siete marcas» y `GUIDE.html` del kit) piden las páginas siguientes a dos
+rutas públicas de solo lectura, que solo existen con un sitio activo: `<prefijo>-pcs-lists`
+(`GET <inicio>/site-lists/<recurso>/?offset=&limit=&q=&exclude=`, `limit` hasta 50) y `<prefijo>-pcs-lists-script`
+(`GET <inicio>/site-lists/script.js`, el JavaScript de las listas). Un recurso que no existe o sin paginador da 404.
+
+### Lo que el proyecto exige al diseño: `SiteContract`
+
+Un proyecto puede exigir cosas concretas a su diseño, y se comprueban **como error en la importación y en el
+`CHECK.html` del diseñador, con el mismo mensaje** (el texto termina: «Lo pide el proyecto, no el kit»). Se declaran en el
+`routes()` del módulo, como los registros:
+
+```php
+use PiecesPHP\PublicSite\SiteContract;
+
+SiteContract::requireElement('*', 'pcs-part[name="aviso"]', 1, 1, 'Cada página incluye una vez la parte del aviso.');
+SiteContract::requireElement('parts/footer', '[data-mi-proyecto-contacto]', 1, null, 'El pie lleva el enlace de contacto.');
+SiteContract::requireText('assets/js/site.js', 'window.MiSitio = {', 'site.js define window.MiSitio.', true);   // true: solo aviso
+SiteContract::forbidText('*', 'pruebas.midominio.com', 'Nada apunta al dominio de pruebas.');
+SiteContract::requireFile('assets/js/integracion.js', 'Lo trae el proyecto: no se cambia.', __DIR__ . '/site-integration/integracion.js');
+SiteContract::starterFile('parts/aviso.html', __DIR__ . '/site-integration/parts/aviso.html');
+SiteContract::handleAttributes('data-mi-proyecto-');
+```
+
+- El primer argumento es el destino: una página (`index`), una parte (`parts/footer`), un archivo de `site/` o `*` (todas
+  las páginas). El selector es simple: etiqueta, `#id`, `.clase` y `[atributo]` o `[atributo="valor"]`.
+- `requireFile()` **con origen** es un archivo DEL PROYECTO: viaja en el paquete protegido y la importación rechaza uno
+  distinto; sin origen, lo tiene que traer el diseñador. `starterFile()` es una pieza de partida: la exportación la pone
+  si no viene, y después es del diseñador.
+- `handleAttributes()` declara prefijos de atributos que maneja el JavaScript del proyecto, para que el comprobador no los
+  tome por algo que finge funcionar.
+
 ### La vista previa y las listas vacías
 
 Dos formas de ver una lista sin filas en la vista previa, para comprobar el diseño del estado vacío:
@@ -476,8 +568,10 @@ Dos formas de ver una lista sin filas en la vista previa, para comprobar el dise
   toma una fila con los `example` de los campos; en los demás casos, la vista previa repite las filas que haya, en
   orden, hasta `count`.
 
-`count` es el **máximo** de filas que pinta una lista. La paginación, el «cargar más» y la búsqueda de una lista los
-hace el JavaScript del diseño sobre las filas ya pintadas, igual en la vista previa y en el sitio servido.
+`count` es el **máximo** de filas que pinta una `<pcs-list>`; su paginación la hace el JavaScript del diseño sobre las
+filas ya pintadas. Una lista por atributo (`data-pcs-list`) pinta las primeras en el servidor y pide las siguientes y la
+búsqueda con el JavaScript del kit, igual en la vista previa (con los ejemplos repetidos hasta 20 filas) y en el sitio
+servido (con el paginador del recurso).
 
 ### Una acción de formulario
 
@@ -516,15 +610,23 @@ Lo que hay que saber, en general:
 
 ## Límites conocidos
 
-- **Sin marcas dentro de la `<template>` de una lista.** No se resolverían: el compilador las quita y lo avisa.
+- **Sin marcas dentro de ninguna `<template>`.** No se resolverían: la importación lo señala con su línea, y `CHECK.html` da
+  un error.
+- **Una `<pcs-list>` no puede pintar filas de tabla.** Dentro de una `<table>`, el analizador la saca delante de la tabla.
+  Para filas, una lista por atributo sobre el `<tbody>` (`<tbody id="filas" data-pcs-list="…"><template><tr>…`).
+- **Una lista no se filtra por categoría ni por un parámetro de la dirección**: para tres listas de un mismo módulo
+  (por ejemplo, tres categorías de Publicaciones), el proyecto registra un recurso por cada una, con su lector y su
+  paginador.
 - **`pcs-text` dentro de `<title>` no se resuelve.** El título es texto sin elementos; se traduce **entero**, con su texto
   literal como clave, en el grupo `public-site-<sitio>`.
-- **Una marca registrada solo por el proyecto no la conoce el comprobador del diseñador**: el servidor y la importación sí,
-  pero `CHECK.html` la señalará como desconocida y la vista previa no la pinta.
+- **Una marca registrada por el proyecto SIN regla no la conoce el comprobador del diseñador**: `CHECK.html` la señala
+  como desconocida y la vista previa no la pinta. Con su regla y su vista previa, sí (ver «Una marca»).
 - **No hay orden para restaurar un respaldo**: se hace moviendo las carpetas (ver «La orden de importar»).
 - Las páginas viven en la raíz del sitio (`/<página>/`): no hay subcarpetas de páginas.
 
 ## Pruebas
 
-Dos suites: `unit-tests:core/public-site` (importar, compilar, pintar y exportar sobre un paquete sintético en un
-temporal) y `unit-tests:public-site/kit` (el kit del diseñador).
+Las suites: `unit-tests:core/public-site` (importar, compilar, pintar y exportar sobre un paquete sintético en un
+temporal), `unit-tests:public-site/kit` (el kit del diseñador), `unit-tests:public-site/contract` (el contrato del
+proyecto: el mismo veredicto en el servidor y en `check.js`), `unit-tests:public-site/lists` (las listas por atributo y
+sus rutas), `unit-tests:public-site/lint` y `unit-tests:public-site/trace-scanner`.

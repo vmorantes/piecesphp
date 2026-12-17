@@ -10,6 +10,12 @@ use PiecesPHP\Terminal\CliActions;
 
 CliActions::make('unit-tests:core/app-environment', function ($args) {
 
+    //PAPEL SONDA: un arranque entero por `cli` en otro proceso; dice qué responde is_local() ahí.
+    if (($args['papel'] ?? '') === 'sonda') {
+        echoTerminal('SONDA ' . json_encode(['is_local' => is_local(), 'display_errors' => (bool) ini_get('display_errors')]));
+        return ['success' => true, 'message' => 'sonda'];
+    }
+
     echoTerminal("\e[33m[TEST:AppEnvironment] El entorno sale de la configuración, no de la cabecera Host\e[39m");
     echoTerminal('');
 
@@ -114,6 +120,52 @@ CliActions::make('unit-tests:core/app-environment', function ($args) {
         $check(AppEnvironment::isLocalAtBoot(true, false) === false, 'f4 terminal sin --local → no es local aunque el archivo diga local');
         echoTerminal(' ');
 
+        //─── g · Un guion de terminal (P493), en otro proceso: el arranque corre una vez por proceso; el hijo fija su
+        //entorno con useForTesting() ANTES del arranque, que ya no relee otro archivo.
+        echoTerminal('[g] Con el Host fijado antes del arranque decide el entorno; por `cli`, --local');
+        $read = function (string $output): ?array {
+            $found = preg_match('/^SONDA (\{.*\})$/m', $output, $match) === 1 ? json_decode($match[1], true) : null;
+            return is_array($found) && is_bool($found['is_local'] ?? null) && is_bool($found['display_errors'] ?? null) ? $found : null;
+        };
+        $probe = "echo PHP_EOL . 'SONDA ' . json_encode(['is_local' => is_local(), 'display_errors' => (bool) ini_get('display_errors')]) . PHP_EOL;\n";
+        $index = 0;
+        foreach (['local' => $local, 'production' => $production, 'ausente' => "{$base}/no-existe.php"] as $envName => $envPath) {
+            foreach ([[true, true], [true, false], [false, true], [false, false]] as [$withHost, $withFlag]) {
+                $index++;
+                $argv = $withHost ? ['guion.php', 'x'] : ['index.php', 'cli'];
+                if ($withFlag) {
+                    $argv[] = '--local';
+                }
+                $code = "<?php\n"
+                    . 'require_once ' . var_export(basepath('app/core/psr4/PiecesPHP/Core/AppEnvironment.php'), true) . ";\n"
+                    . '\\PiecesPHP\\Core\\AppEnvironment::useForTesting(' . var_export($envPath, true) . ");\n"
+                    . 'chdir(' . var_export(basepath(''), true) . ");\n";
+                if ($withHost) {
+                    $code .= "\$_SERVER['HTTP_HOST'] = 'zz-guion.localhost';\n\$_SERVER['REQUEST_URI'] = '';\n\$_SERVER['SCRIPT_NAME'] = '';\n"
+                        . '$argv = ' . var_export($argv, true) . ";\n"
+                        . 'require ' . var_export(basepath('app/core/bootstrap.php'), true) . ";\n" . $probe;
+                } else {
+                    //`_list-actions` vuelve antes de despachar (como bin/check-routes). Sin --local la base no conecta y el
+                    //arranque sale con un error: por eso la sonda va al cierre del proceso.
+                    $argv[] = '_list-actions';
+                    $code .= '$argv = ' . var_export($argv, true) . ";\n\$_SERVER['argv'] = \$argv;\n\$_SERVER['argc'] = count(\$argv);\n"
+                        . "\$_SERVER['PHP_SELF'] = 'index.php';\n\$_SERVER['SCRIPT_NAME'] = 'index.php';\n\$_SERVER['SCRIPT_FILENAME'] = 'index.php';\n"
+                        . 'register_shutdown_function(function () { ' . trim($probe) . " });\nob_start();\nrequire 'index.php';\nob_end_clean();\n";
+                }
+                $script = $write("guion-{$index}.php", $code);
+                $output = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' 2>&1');
+                $found = $read($output);
+                $expected = $withHost ? $envName === 'local' : $withFlag;
+                $name = sprintf('g%d entorno %s, %s, %s → %s', $index, $envName, $withHost ? 'Host fijado' : '`index.php cli`', $withFlag ? 'con --local' : 'sin --local', $expected ? 'local' : 'no es local');
+                $detail = $found === null ? 'sin respuesta: ' . mb_substr(trim($output), -300) : json_encode($found);
+                $check($found !== null && $found['is_local'] === $expected && $found['display_errors'] === $expected, "{$name}, y display_errors igual", (string) $detail);
+            }
+        }
+        $cliOutput = (string) shell_exec('cd ' . escapeshellarg(basepath('')) . ' && ' . escapeshellarg(PHP_BINARY) . ' index.php cli --local unit-tests:core/app-environment papel=sonda 2>&1');
+        $cli = $read($cliOutput);
+        $check(($cli['is_local'] ?? null) === true, 'g13 `cli --local` por la rama normal, sin guion → local', var_export($cli, true) . ' ' . mb_substr(trim($cliOutput), -200));
+        echoTerminal(' ');
+
         //─── e · Esta instalación ───────────────────────────────────────────────────────────────────────
         echoTerminal('[e] Esta instalación');
         AppEnvironment::useForTesting(null);
@@ -130,7 +182,7 @@ CliActions::make('unit-tests:core/app-environment', function ($args) {
         } else {
             $_SERVER['HTTP_HOST'] = $previousHost;
         }
-        foreach (['production.php', 'local.php', 'garbage.php', 'not-string.php', 'throws.php'] as $name) {
+        foreach (['production.php', 'local.php', 'garbage.php', 'not-string.php', 'throws.php', ...array_map(fn(int $i) => "guion-{$i}.php", range(1, 12))] as $name) {
             if (is_file("{$base}/{$name}")) {
                 //RETORNO-IGNORADO: limpieza del temporal propio de la prueba.
                 @unlink("{$base}/{$name}");

@@ -67,11 +67,11 @@ footer{color:var(--muted);text-align:center;font-size:14px;padding:0 0 40px}
   <p class="sub">Los nombres van en inglés porque los lee el sistema.</p>
   <div class="tree">site/              tu sitio, como cualquier web
   index.html       la portada
-  contacto.html …  cada página, con enlaces normales entre ellas
+  contact.html …   cada página, con enlaces normales entre ellas
   parts/           lo que se repite: menú, cabecera, pie…
   assets/          tu CSS, tu JavaScript, imágenes y fuentes
   data/            los datos de ejemplo de la vista previa (los genera el proyecto: no se tocan)
-  .pcs/            el motor de la vista previa (oculto, no se toca)
+  .pcs/            el motor de la vista previa, con las vistas previas del proyecto (oculto, no se toca)
 CHECK.html         comprueba la carpeta
 GUIDE.html         esta guía
 DESIGN.md          tus reglas del diseño, si las escribes
@@ -86,9 +86,10 @@ PROJECT.md         las reglas del proyecto y lo pendiente (se lee, no se toca)</
     <tr><td><code>&lt;pcs-part name="menu"&gt;</code></td><td>Pone aquí la pieza <code>site/parts/menu.html</code>. Cámbiala una vez y cambia en todas las páginas.</td></tr>
     <tr><td><code>&lt;pcs-link page="contact"&gt;</code></td><td>Un enlace a otra página del sitio. El sistema pone la dirección correcta y el idioma. Con <code>anchor="seccion"</code> va a una sección; con <code>current-class="…"</code> marca la página actual en el menú.</td></tr>
     <tr><td><code>&lt;pcs-meta&gt;</code></td><td>El título y la descripción para buscadores y redes. Va en el <code>&lt;head&gt;</code>.</td></tr>
-    <tr><td><code>&lt;pcs-image brand="logo"&gt;</code></td><td>El logo o una imagen de la marca. El sistema pone la real, también en modo oscuro. Admite <code>width</code>, <code>height</code> y <code>loading</code>.</td></tr>
+    <tr><td><code>&lt;pcs-image brand="logo"&gt;</code></td><td>El logo o una imagen de la marca. El sistema pone la real, también en modo oscuro. Admite <code>width</code>, <code>height</code>, <code>loading</code>, <code>decoding</code> y <code>sizes</code>.</td></tr>
     <tr><td><code>&lt;pcs-text key="…"&gt;</code></td><td>Un texto que se traduce a otros idiomas.</td></tr>
-    <tr><td><code>&lt;pcs-list resource="…"&gt;</code></td><td>Una lista que llena el sistema (noticias, publicaciones…). Diseñas un elemento dentro de <code>&lt;template&gt;</code> y <code>{{campo}}</code> marca dónde va cada dato.</td></tr>
+    <tr><td><code>data-pcs-list="…"</code></td><td>Una lista que llena el sistema (noticias, publicaciones…), sobre tu propio contenedor: lo pones en el elemento que envuelve la lista, con un <code>id</code>, y dentro diseñas UN elemento en una <code>&lt;template&gt;</code>, con <code>{{campo}}</code> donde va cada dato. <code>data-pcs-count</code> dice cuántos se ven de entrada (1-50) y <code>data-pcs-skip</code>, cuántos se salta; <code>&lt;template data-pcs-empty&gt;</code>, lo que se ve si no hay ninguno. En tu botón, <code>data-pcs-more="id-de-la-lista"</code> hace «Cargar más»; en tu formulario, <code>data-pcs-search="id-de-la-lista"</code> y un campo <code>name="q"</code> hacen la búsqueda. No se programan: ya funcionan, también en la vista previa. Tu JavaScript puede animar lo nuevo con el evento <code>pcs:items</code>. Una lista no va dentro de la <code>&lt;template&gt;</code> de otra: ponlas una junto a otra.</td></tr>
+    <tr><td><code>&lt;pcs-list resource="…"&gt;</code></td><td>La forma anterior de una lista: sigue valiendo, pero sin «Cargar más» ni búsqueda.</td></tr>
     <tr><td><code>&lt;pcs-form action="…"&gt;</code></td><td>Un formulario que recibe el sistema. Diséñalo libremente; no cambies los <code>name</code> de sus campos.</td></tr>
   </table>
 </section>
@@ -103,10 +104,11 @@ PROJECT.md         las reglas del proyecto y lo pendiente (se lee, no se toca)</
       <li>Páginas nuevas: copia una de <code>site/</code>.</li>
     </ul></div>
     <div class="box no"><h3>Mejor no</h3><ul>
-      <li>Cambiar el nombre de una marca o de sus atributos.</li>
+      <li>Cambiar el nombre de una marca, de sus atributos o de los <code>data-pcs-…</code>.</li>
       <li>Usar un <code>{{campo}}</code> que no está en <code>site/data/</code>.</li>
       <li>Escribir a mano contenido que llena el sistema.</li>
       <li>Tocar <code>site/.pcs/</code> ni <code>pcs.json</code>, ni mover el <code>&lt;script src=".pcs/pcs.js"&gt;</code> del principio de cada página.</li>
+      <li>Cambiar los archivos de la integración del proyecto (los scripts, estilos y documentos de <code>site/</code> que nombra <code>PROJECT.md</code>): vienen en el paquete y <code>CHECK.html</code> da error si cambian.</li>
     </ul></div>
   </div>
 </section>
@@ -114,8 +116,10 @@ PROJECT.md         las reglas del proyecto y lo pendiente (se lee, no se toca)</
 <section>
   <h2>Cuando lo entregas</h2>
   <p class="sub">Comprueba, revisa y entrega la carpeta entera.</p>
+  <p>Son <strong>errores</strong> también, porque el servidor no los aceptaría: un archivo que no existe (también en el <code>url()</code> de tu CSS), un nombre escrito con otras mayúsculas que el archivo (en el servidor, <code>Logo.png</code> y <code>logo.png</code> son dos archivos distintos), un archivo de tu carpeta pedido con la dirección de otro dominio y un guion de sistema (<code>.sh</code>, <code>.bat</code>, <code>.ps1</code>). Las imágenes de más de 300 KB son un aviso: tardan en cargar. <code>.DS_Store</code>, <code>Thumbs.db</code> y <code>__MACOSX/</code> no cuentan.</p>
   <p><code>CHECK.html</code> también avisa de lo que parece funcionar y no funciona: un enlace que no lleva a ninguna parte, un botón o un campo que solo es un dibujo, una imagen sin texto alternativo, un formulario que no envía, un bloque copiado en varias páginas que debería ser una pieza repetida, y lo que la página carga desde otros dominios, salvo servicios conocidos como fuentes, vídeos y mapas (los enlaces a otras webs no avisan). Si una dirección apunta a un archivo que ya está en la carpeta, es un error: pon la ruta local que te indica.</p>
-  <p>Pasa <code>CHECK.html</code> hasta que no quede ningún aviso, repasa cada página en escritorio y en móvil, y entrega la carpeta tal cual. El equipo la sube con una orden. Si algo no estuviera bien, el sitio real no se rompe: sigue sirviendo la versión anterior hasta que se corrija.</p>
+  <p><code>CHECK.html</code> da también como <strong>error</strong> lo que el proyecto exige a tus páginas (un elemento, un texto o un archivo que su sistema necesita): cada uno dice qué falta y termina con «Lo pide el proyecto, no el kit». Si crees que sobra, habla con su equipo.</p>
+  <p>Pasa <code>CHECK.html</code> hasta que dé <strong>0 errores</strong> y no quede ningún aviso sin atender, repasa cada página en escritorio y en móvil, y entrega la carpeta tal cual. El equipo la sube con una orden. Si algo no estuviera bien, el sitio real no se rompe: sigue sirviendo la versión anterior hasta que se corrija.</p>
 </section>
 
 <section>

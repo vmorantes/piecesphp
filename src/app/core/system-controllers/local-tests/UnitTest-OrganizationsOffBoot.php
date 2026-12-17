@@ -172,6 +172,10 @@ CliActions::make('unit-tests:core/organizations-off-boot', function ($args) {
         $database->prepare('INSERT INTO `' . SystemApprovalsMapper::TABLE . '` (referenceAlias, referenceValue, referenceTable, referenceDate, createdAt, createdBy, status) VALUES (?, ?, ?, ?, NOW(), ?, ?)')
             ->execute([$prefijo, (string) $global, $tabla, date('Y-m-d H:i:s'), (int) $general->id, SystemApprovalsMapper::STATUS_PENDING]);
         $aprobacionOrg = (int) $database->lastInsertId();
+        //Dos filas de la global más una aprobación PENDIENTE de un miembro: el duplicado tumbaba el listado de k2 (H681).
+        $sembrarAprobacion = $database->prepare('INSERT INTO `' . SystemApprovalsMapper::TABLE . '` (referenceAlias, referenceValue, referenceTable, referenceDate, createdAt, createdBy, status) VALUES (?, ?, ?, ?, NOW(), ?, ?)');
+        $sembrarAprobacion->execute([$prefijo, (string) $global, $tabla, date('Y-m-d H:i:s'), (int) $general->id, SystemApprovalsMapper::STATUS_APPROVED]);
+        $sembrarAprobacion->execute([$prefijo, (string) $u12->id, UsersModel::TABLE, date('Y-m-d H:i:s'), (int) $u12->id, SystemApprovalsMapper::STATUS_PENDING]);
 
         $peticion = fn (array $cuerpo): RequestRoute => (new RequestRoute('POST', (new UriFactory())->createUri('http://localhost/zz-prueba-org-boot'), new Headers(), [], [], (new StreamFactory())->createStream('')))->withParsedBody($cuerpo);
         $cuerpoDe = fn ($respuesta): array => (array) json_decode((string) $respuesta->getBody(), true);
@@ -235,6 +239,27 @@ CliActions::make('unit-tests:core/organizations-off-boot', function ($args) {
                 ]);
             return $cuerpoDe($controlador->usersActions($p, new ResponseRoute()));
         };
+        //La misma, con las contraseñas iguales: solo se usa sin la -10, donde la clave foránea la para antes del correo.
+        $altaApiValida = function (string $sufijo) use ($cuerpoDe, $prefijo): array {
+            $controlador = new class extends APIController {
+                protected static function publicSignupEnabled(): bool
+                {
+                    return true;
+                }
+            };
+            $p = (new RequestRoute('POST', (new UriFactory())->createUri('http://localhost/zz-prueba-org-boot'), new Headers(), [], [], (new StreamFactory())->createStream('')))
+                ->withAttribute('actionType', 'register')
+                ->withParsedBody([
+                    'email' => "{$prefijo}-{$sufijo}@example.com",
+                    'password' => 'zz-Clave-Api-1',
+                    'passwordConfirm' => 'zz-Clave-Api-1',
+                    'firstName' => 'Zz',
+                    'firstLastName' => 'Api',
+                    'userType' => BaseHashEncryption::encryptBidirectionalHash((string) UsersModel::TYPE_USER_ADMIN_ORG),
+                ]);
+            return $cuerpoDe($controlador->usersActions($p, new ResponseRoute()));
+        };
+        $sinLaReferencia = fn (array $cuerpo): string => (string) preg_replace('~ERR-\d{8}-[A-Z0-9]{6}~', '', (string) ($cuerpo['message'] ?? ''));
         $sembradores = fn (): array => array_map('get_class', SeedPlanner::discover('all'));
         //El orden de la siembra: con Organizaciones apagado, el de usuarios no puede depender del que ya no corre.
         $orden = fn (): array => array_map('get_class', SeedPlanner::order(SeedPlanner::discover('all')));
@@ -333,6 +358,7 @@ CliActions::make('unit-tests:core/organizations-off-boot', function ($args) {
             }
             $r = $sinError($altaApi);
             $check($r['ok'] && !$sinReferencia($r['valor']), 'c4i el alta por API intenta crear la organización (y falla con su referencia)', $r['ok'] ? mb_substr((string) ($r['valor']['message'] ?? ''), 0, 160) : $r['error']);
+            $check(str_contains(\Directory\Controllers\DirectoryController::listDescription(), 'organizaciones') && str_contains(\ReportsManage\Controllers\ReportsManageController::figuresDescription(), 'organizaciones'), 'c4m encendido, el Directorio y el informe nombran las organizaciones en su descripción');
             $tipos = [APIController::publicSignupType((string) UsersModel::TYPE_USER_ADMIN_ORG, true), APIController::publicSignupType((string) UsersModel::TYPE_USER_GENERAL, true), APIController::publicSignupType('1', true), APIController::publicSignupType(null, true)];
             $check($tipos === [UsersModel::TYPE_USER_ADMIN_ORG, UsersModel::TYPE_USER_GENERAL, UsersModel::TYPE_USER_GENERAL, UsersModel::TYPE_USER_GENERAL], 'c4l encendido, el alta pública admite administrador de organización o general, y nada más', json_encode($tipos) ?: '');
             $r = $sinError($sembradores);
@@ -369,10 +395,11 @@ CliActions::make('unit-tests:core/organizations-off-boot', function ($args) {
             $check($r['ok'], '1e la verificación de la sesión responde', $r['error']);
             $r = $sinError($tarjeta);
             $check($r['ok'] && $r['valor'] !== '', '1f la tarjeta del listado de usuarios se pinta', $r['error']);
+            $r = $sinError($formulario);
             if ($sinOrganizacion !== null) {
-                $omitida('1g');
+                //Sin organización en el tipo general, el campo puede no estar: se mide que el formulario se pinte.
+                $check($r['ok'] && $r['valor'] !== '', "1g el formulario de edición se pinta (la organización, sin medir: {$sinOrganizacion})", $r['error']);
             } else {
-                $r = $sinError($formulario);
                 $check($r['ok'] && str_contains($r['valor'], 'name="organization"'), '1g el formulario de edición se pinta, con la organización oculta', $r['error'] ?: 'sin el campo organization');
             }
             foreach (['inexistente' => '987654321', 'vacia' => ''] as $caso => $valor) {
@@ -403,15 +430,12 @@ CliActions::make('unit-tests:core/organizations-off-boot', function ($args) {
             $manejadoresAntes = $manejadores->getValue($gestor);
             $manejadores->setValue($gestor, array_values(array_filter($manejadoresAntes, fn (string $clase): bool => $clase::isEnabled())));
             foreach ($caminos as $nombre => $camino) {
-                if ($sinOrganizacion !== null && strtok($nombre, ' ') === 'k12') {
-                    $omitida('2 k12');
-                    continue;
-                }
                 $r = $sinError($camino);
                 $esperado = match (strtok($nombre, ' ')) {
                     'k4', 'k7' => $r['valor'] === [],
                     'k9' => is_int($r['valor']),
-                    'k12' => $r['valor'] instanceof \stdClass && (int) ($r['valor']->organization ?? 0) === $global,
+                    //Sin organización en el tipo general, basta con que el usuario se lea; con ella, en la global.
+                    'k12' => $r['valor'] instanceof \stdClass && ($sinOrganizacion !== null || (int) ($r['valor']->organization ?? 0) === $global),
                     //UserHierarchy recorta al 12 por su organización también apagado: el aviso lo dice, sin leer la tabla.
                     'k10' => $r['valor'] === __(\PiecesPHP\Logs\Controllers\LogsController::LANG_GROUP, 'Solo sus registros y los de los usuarios de menor rango de su organización.'),
                     default => true,
@@ -432,6 +456,10 @@ CliActions::make('unit-tests:core/organizations-off-boot', function ($args) {
             $check(!str_contains(implode("\n", \Terminal\Tasks\GeoLoadFixtureTask::simulate(30)), OrganizationMapper::TABLE), '2 k9c y lo que escribiría no nombra su tabla');
             $check(!in_array(UsersModel::TYPE_USER_ADMIN_ORG, UsersSeeder::types(), true), '2 k11 la siembra de usuarios no incluye el administrador de organización (sin rol apagado)');
             $check(is_string(\Terminal\Tasks\OrganizationsAssignCodesTask::unavailableReason()), '2 k8 la tarea organizations-assign-codes no corre y lo dice');
+            $descripcion = \Directory\Controllers\DirectoryController::listDescription();
+            $check(mb_stripos($descripcion, 'organiza') === false && $descripcion !== '', '2 k5c la descripción del Directorio no nombra las organizaciones', $descripcion);
+            $descripcion = \ReportsManage\Controllers\ReportsManageController::figuresDescription();
+            $check(mb_stripos($descripcion, 'organiza') === false && $descripcion !== '', '2 k7b la del informe (pantalla y tarjeta del inicio) tampoco', $descripcion);
         } catch (\Throwable $e) {
             $check(false, 'c0 la prueba corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @ ' . basename($e->getFile()) . ':' . $e->getLine());
         } finally {
@@ -481,7 +509,15 @@ CliActions::make('unit-tests:core/organizations-off-boot', function ($args) {
                 set_config('current_user', null);
                 set_config($claveGuardado, null);
                 $anonima = $sinError(fn () => $altaPanel('sin-global-anonima', ''));
-                $check($anonima['ok'] && ($anonima['valor']['success'] ?? null) === false && !$sinReferencia($anonima['valor']), '3b sin sesión (el alta pública), el mensaje genérico con su referencia: no cuenta cómo está la instalación', $anonima['error'] ?: (string) ($anonima['valor']['message'] ?? ''));
+                $anonimaFallo = $check($anonima['ok'] && ($anonima['valor']['success'] ?? null) === false && !$sinReferencia($anonima['valor']), '3b sin sesión (el alta pública), el mensaje genérico con su referencia: no cuenta cómo está la instalación', $anonima['error'] ?: (string) ($anonima['valor']['message'] ?? ''));
+                //Solo si la clave foránea paró la del panel: un alta por API que saliera bien enviaría el correo.
+                if ($anonimaFallo) {
+                    $api = $sinError(fn () => $altaApiValida('api-sin-global'));
+                    $check($api['ok'] && ($api['valor']['success'] ?? null) === false && !$sinReferencia($api['valor']) && $sinLaReferencia($api['valor']) === $sinLaReferencia($anonima['valor']), '3c el alta pública por API sin la -10 responde lo mismo que la del panel (el genérico con su referencia)', $api['error'] ?: (string) ($api['valor']['message'] ?? ''));
+                    $check(UsersModel::getBy("{$prefijo}-api-sin-global@example.com", 'username') === null, '3d y no deja usuario');
+                } else {
+                    echoTerminal("   \e[33m[OMITIDA]\e[39m 3c y 3d: el alta del panel no falló sin la -10, y la de la API enviaría correo.");
+                }
                 $conRaiz();
                 $r = $sinError(fn () => $altaPanel('sin-global', ''));
                 $esperado = __(UsersController::LANG_GROUP, 'No existe la organización global (-10), donde va toda alta con Organizaciones apagado. Restáurala (databases/piecesphp_data.sql) antes de dar altas.');

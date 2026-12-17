@@ -633,10 +633,14 @@ CliActions::make('unit-tests:core/app-session-renewal', function ($args) {
         $check($e2 === 401 && ($c2['error'] ?? null) === AppSessionRenewal::ERROR_REAUTH_REQUIRED, 'b2 DISCRIMINANTE: la llave anterior con lo pendiente manipulado da 401 REAUTH_REQUIRED, no 409 (no se podrá reenviar nunca)', json_encode([$e2, $c2['error'] ?? null]) ?: '');
 
         //b3: la entrada de reutilización de r3 trae el id de la fila.
-        $variables = $database->prepare("SELECT textMessageVariables FROM `{$tablaRegistro}` WHERE referenceSource = ? AND referenceValue = ? AND textMessage = ? ORDER BY id DESC LIMIT 1");
-        $variables->execute([$tablaUsuarios, (string) $usuarioA, LogsMapper::messages()[LogsMapper::MSG_SESSION_REFRESH_REUSE]]);
-        $variablesR3 = json_decode((string) $variables->fetchColumn(), true);
-        $check(is_array($variablesR3) && (string) ($variablesR3['%sessionID%'] ?? '') === (string) $idA, 'b3 la entrada de reutilización trae el id de la fila', json_encode($variablesR3) ?: '');
+        if (!$conRegistro) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m b3: la entrada de reutilización, porque el registro de acciones está apagado.");
+        } else {
+            $variables = $database->prepare("SELECT textMessageVariables FROM `{$tablaRegistro}` WHERE referenceSource = ? AND referenceValue = ? AND textMessage = ? ORDER BY id DESC LIMIT 1");
+            $variables->execute([$tablaUsuarios, (string) $usuarioA, LogsMapper::messages()[LogsMapper::MSG_SESSION_REFRESH_REUSE]]);
+            $variablesR3 = json_decode((string) $variables->fetchColumn(), true);
+            $check(is_array($variablesR3) && (string) ($variablesR3['%sessionID%'] ?? '') === (string) $idA, 'b3 la entrada de reutilización trae el id de la fila', json_encode($variablesR3) ?: '');
+        }
 
         //i8: el código de un uso se sigue gastando; y se gasta DESPUÉS de abrir la sesión.
         $usuarioO = $crearUsuario('codigo');

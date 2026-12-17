@@ -1,6 +1,6 @@
 ---
 titulo: Usuarios
-rutas: [users-list, users-selection-create, users-form-create, users-form-edit]
+rutas: [users-list, users-selection-create, users-form-create, users-form-edit, users-change-type-form]
 ---
 
 # Usuarios
@@ -71,3 +71,17 @@ Debajo, la tabla de sus sesiones abiertas, con paginación y buscador por navega
   hacerlo sobre esa cuenta.
 
 Es la misma tabla de **Registros › Sesiones abiertas**, filtrada por esta persona.
+
+## Cambiar el tipo de un usuario
+<!-- ve: users-change-type-form -->
+
+Solo el superadministrador (root) puede hacerlo. En **«Editar usuario»**, pulsa **«Cambiar tipo»**. El botón no sale en tu propia cuenta ni en la del usuario de sistema.
+
+1. **Elige el nuevo tipo.** La pantalla dice el tipo que tiene hoy la persona y muestra una tarjeta por cada tipo al que puede pasar, con **«Pasar a …»**.
+2. **Revisa el formulario.** Se abre el formulario del tipo nuevo con los datos de la persona. **Solo se guardan el tipo y, si el tipo nuevo la lleva, la «Organización base»**; el resto se edita en «Editar usuario».
+3. **Pulsa «Guardar» y confirma.** Antes de guardar te avisa de que se cerrarán todas las sesiones de la persona. Al terminar, vuelves a su edición.
+
+Al cambiar el tipo se cierran todas sus sesiones, se guarda una copia de sus datos anteriores y, con los registros encendidos, queda anotado en el registro de actividad. No se puede cambiar el tipo:
+
+- del único superadministrador activo: antes, da ese tipo a otra cuenta;
+- del encargado de una organización: el aviso nombra sus organizaciones; asigna antes otro encargado.

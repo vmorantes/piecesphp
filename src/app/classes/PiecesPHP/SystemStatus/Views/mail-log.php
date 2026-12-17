@@ -115,7 +115,15 @@ $escape = fn($value): string => htmlspecialchars(is_scalar($value) ? (string) $v
     <?php //El cuerpo se pinta AISLADO: `sandbox` VACÍO —sin scripts, sin mismo origen, sin formularios—
     //y por `srcdoc`. Puede traer texto de quien llenó un formulario: pintarlo en el panel sería un XSS contra root. ?>
     <?php //En una ventana modal de Fomantic: Cerrar y Esc la cierran (mail-log.js), y al cerrarla se vacía el iframe. ?>
-    <div class="ui large modal" data-mail-log-body-viewer data-error-text="<?= $escape(__($langGroup, 'No se pudo pedir el cuerpo del correo.')); ?>">
+    <?php
+        //Los estáticos del propio sitio, del servidor (no del cuerpo del correo): el logo y las demás imágenes de los
+        //correos viven ahí; otra ruta del mismo origen no entra (un GET a la instalación desde el visor).
+        $staticsParts = parse_url(baseurl('statics/'));
+        $ownStatics = is_array($staticsParts) && in_array($staticsParts['scheme'] ?? '', ['http', 'https'], true) && is_string($staticsParts['host'] ?? null) && preg_match('/^[A-Za-z0-9.-]+$/', $staticsParts['host']) === 1 && preg_match('/^\/[A-Za-z0-9._~\/-]*\/$/', (string) ($staticsParts['path'] ?? '')) === 1
+            ? $staticsParts['scheme'] . '://' . $staticsParts['host'] . (isset($staticsParts['port']) ? ':' . (int) $staticsParts['port'] : '') . (string) ($staticsParts['path'] ?? '')
+            : '';
+    ?>
+    <div class="ui large modal" data-mail-log-body-viewer data-mail-log-own-statics="<?= escape_html($ownStatics); ?>" data-error-text="<?= $escape(__($langGroup, 'No se pudo pedir el cuerpo del correo.')); ?>">
         <div class="header"><?= __($langGroup, 'Cuerpo del correo'); ?></div>
         <div class="scrolling content">
             <p data-mail-log-body-message hidden></p>

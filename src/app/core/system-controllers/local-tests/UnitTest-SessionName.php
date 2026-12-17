@@ -99,6 +99,15 @@ CliActions::make('unit-tests:core/session-name', function ($args) {
         $escritaUnaVez = sha1_file($copia);
         [$codigo, $salida] = $tarea(['escribir=yes', 'nombre=zzSegundo', "archivo={$copia}"]);
         $check($codigo === 2 && str_contains($salida, 'PARA') && str_contains($salida, "\$config['session_token_name'] = 'zzSegundo';") && sha1_file($copia) === $escritaUnaVez, 'c2 sin la línea de la plantilla PARA, dice la línea que hay que pegar y no edita', $salida);
+        //La comprobación 81, la que corre al escribir (H427): con fuentes sembradas, sin leer el árbol.
+        $literal = SessionToken::TOKEN_NAME;
+        $literales = fn (array $fuentes, array $exenciones): array => \Terminal\Tasks\VerifyIntegrityTask::checkSessionNameLiterals($fuentes, $exenciones);
+        $fuente = "<?php\n\$a = '{$literal}';\n";
+        $suelto = $literales(['src/app/zz.php' => $fuente], []);
+        $declarado = $literales(['src/app/zz.php' => $fuente], ['src/app/zz.php' => ['count' => 1, 'why' => 'zz']]);
+        $deMas = $literales(['src/app/zz.php' => $fuente . "\$b = 'HTTP_" . strtoupper($literal) . "';\n"], ['src/app/zz.php' => ['count' => 1, 'why' => 'zz']]);
+        $soloNombres = $literales(['src/app/zz.php' => "<?php\n\$" . lcfirst($literal) . " = 1;\n// {$literal}\n"], []);
+        $check(count($suelto) === 1 && str_contains($suelto[0], 'src/app/zz.php:2') && $declarado === [] && count($deMas) === 1 && $soloNombres === [], 'd1 DISCRIMINANTE: el literal en una cadena fuera de SessionToken falla con su línea; declarado con su número, pasa; uno de más (también con HTTP_), falla; un identificador o un comentario, no cuentan', (string) json_encode([$suelto, $declarado, $deMas, $soloNombres], JSON_UNESCAPED_UNICODE));
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
     } finally {

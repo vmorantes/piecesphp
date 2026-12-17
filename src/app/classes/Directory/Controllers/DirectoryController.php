@@ -67,7 +67,7 @@ class DirectoryController extends AdminPanelController
     {
 
         $title = __(self::LANG_GROUP, 'Directorio');
-        $description = __(self::LANG_GROUP, 'Las personas y las organizaciones con su perfil público visible.');
+        $description = self::listDescription();
 
         set_title($title);
 
@@ -94,6 +94,18 @@ class DirectoryController extends AdminPanelController
         $this->render('list', $data);
         $this->helpController->render('panel/layout/footer');
 
+    }
+
+    /**
+     * La descripción del listado: con Organizaciones apagado el Directorio son solo las personas, y no las nombra (H428).
+     *
+     * @return string
+     */
+    public static function listDescription(): string
+    {
+        return \Organizations\OrganizationsRoutes::enabled()
+            ? __(self::LANG_GROUP, 'Las personas y las organizaciones con su perfil público visible.')
+            : __(self::LANG_GROUP, 'Las personas con su perfil público visible.');
     }
 
     /**

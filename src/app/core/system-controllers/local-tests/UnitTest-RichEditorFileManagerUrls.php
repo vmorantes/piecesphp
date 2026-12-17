@@ -188,6 +188,23 @@ CliActions::make('unit-tests:core/rich-editor-file-manager-urls', function ($arg
         $check($quedan === 0, 'z1 no queda el usuario de la prueba', "usuarios {$quedan}");
     }
 
+    //H686 (4): el editor enseña los avisos de elFinder con el grupo filemanager-lang; en inglés salían en español.
+    echoTerminal(' ');
+    echoTerminal('[c] Los avisos del gestor, en inglés');
+    $carpetaLang = basepath('app/classes/PiecesPHP/FileManager/lang');
+    $base = require $carpetaLang . '/default.php';
+    $ingles = require $carpetaLang . '/en.php';
+    $faltan = [];
+    foreach ($base as $clave => $texto) {
+        $traducido = $ingles[$clave] ?? null;
+        $cuentaBase = preg_match_all('/\$\d/', (string) $texto, $marcasBase);
+        $cuentaIngles = preg_match_all('/\$\d/', (string) $traducido, $marcasIngles);
+        if (!is_string($traducido) || trim($traducido) === '' || $cuentaBase !== $cuentaIngles || $marcasBase[0] !== $marcasIngles[0]) {
+            $faltan[] = $clave;
+        }
+    }
+    $check(count($base) > 0 && $faltan === [], 'c1 DISCRIMINANTE: cada aviso de elFinder de default.php tiene su inglés en en.php, con los mismos $1, $2…', implode(', ', array_slice($faltan, 0, 12)) . (count($faltan) > 12 ? ' (+' . (count($faltan) - 12) . ')' : ''));
+
     return $balance();
 
 })->setDescription('El explorador de archivos del editor enriquecido: el servidor da sus dos URL (con su prefijo admin/) y responden; el adaptador no las arma. Por HTTP, como root.')->setEffects([CliActions::EFFECT_DATABASE])->register();

@@ -21,7 +21,7 @@ final class DesignerKit
     const KIT_DIRECTORY = __DIR__ . '/kit';
 
     /** Lo oculto (también site/.pcs/): ni se importa ni entra en `files` de pcs.json (HIDDEN de check.js). */
-    const HIDDEN_PATTERN = '#(^|/)(\.|Thumbs\.db$|desktop\.ini$)#i';
+    const HIDDEN_PATTERN = '#(^|/)(\.|__MACOSX(/|$)|Thumbs\.db$|desktop\.ini$)#i';
 
     /** En el paquete, el sitio del diseñador; todo lo demás es del kit o de su agente. */
     const SITE_DIRECTORY = 'site';
@@ -32,6 +32,7 @@ final class DesignerKit
     /** Relativas a site/. */
     const PARTS_SCRIPT = 'parts/parts.js';
     const RULES_SCRIPT = '.pcs/rules.js';
+    const RULES_DATA = '.pcs/rules.json';
 
     const JSON_FLAGS = \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_LINE_TERMINATORS | \JSON_THROW_ON_ERROR;
 
@@ -62,13 +63,44 @@ final class DesignerKit
     }
 
     /**
-     * pcs/rules.js, desde rules.json.
+     * pcs/rules.js, desde unas reglas; sin ellas, las del kit (kit/pcs/rules.js). La exportación le pasa las que valen.
      *
+     * @param array<string,mixed>|null $rules
      * @return string
      */
-    public static function rulesScript(): string
+    public static function rulesScript(?array $rules = null): string
     {
-        return "/* Generado desde pcs/rules.json por CHECK.html (o por la exportación). No se edita a mano. */\nwindow.PCS_RULES = " . self::literal(MarkRules::rules()) . "\n";
+        return "/* Generado desde pcs/rules.json por CHECK.html (o por la exportación). No se edita a mano. */\nwindow.PCS_RULES = " . self::literal($rules ?? MarkRules::kitRules()) . "\n";
+    }
+
+    /**
+     * site/.pcs/rules.json del paquete: las reglas que valen (MarkRules::rules()), las del kit y las del proyecto.
+     *
+     * @param array<string,mixed>|null $rules
+     * @return string
+     */
+    public static function rulesJson(?array $rules = null): string
+    {
+        $rules ??= MarkRules::rules();
+        //Sin nada del proyecto, el archivo del kit tal cual: los mismos bytes que antes de que el proyecto pudiera ampliarlo.
+        if ($rules === MarkRules::kitRules() && is_file(MarkRules::RULES_FILE)) {
+            return (string) file_get_contents(MarkRules::RULES_FILE);
+        }
+        return json_encode($rules, self::JSON_FLAGS | \JSON_PRETTY_PRINT) . "\n";
+    }
+
+    /**
+     * Los scripts de vista previa de las marcas del proyecto, como van en site/.pcs/.
+     *
+     * @return array<string,string> Ruta relativa a site/.pcs/ => ruta absoluta del script
+     */
+    public static function previewScripts(): array
+    {
+        $files = [];
+        foreach (MarkRegistry::previewScripts() as $mark => $script) {
+            $files[MarkRules::PREVIEW_DIRECTORY . "/{$mark}.js"] = $script;
+        }
+        return $files;
     }
 
     /**

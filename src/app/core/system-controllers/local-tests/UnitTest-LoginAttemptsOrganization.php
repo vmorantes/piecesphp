@@ -161,8 +161,8 @@ CliActions::make('unit-tests:core/login-attempts-organization', function ($args)
         $esperadoSinIngreso = $esperadoUsuarios - $esperadoIngreso;
         $todosIntentos = (int) $database->query("SELECT COUNT(*) FROM `{$tablaIntentos}` WHERE date >= {$desde}")->fetchColumn();
         $todosIngreso = (int) $database->query("SELECT COUNT(*) FROM `{$tablaUsuarios}` WHERE id IN ({$conIngreso})")->fetchColumn();
-        //Sin el usuario de sistema: ningún listado lo enseña (B14).
-        $todosSinIngreso = (int) $database->query("SELECT COUNT(*) FROM `{$tablaUsuarios}` WHERE " . \PiecesPHP\UserSystem\ORM\UsersModel::excludeSystemUserSQL())->fetchColumn() - $todosIngreso;
+        //Sin el usuario de sistema (B14) y sin los Eliminados: la exportación de sin ingreso cuenta solo las cuentas vivas.
+        $todosSinIngreso = (int) $database->query("SELECT COUNT(*) FROM `{$tablaUsuarios}` WHERE " . \PiecesPHP\UserSystem\ORM\UsersModel::excludeSystemUserSQL() . ' AND status != ' . (int) \PiecesPHP\UserSystem\ORM\UsersModel::STATUS_USER_DELETED . " AND id NOT IN ({$conIngreso})")->fetchColumn();
 
         echoTerminal('[a] El resumen (sin XHR), en la pestaña «Accesos» de «Registros»: las cifras son de la propia');
         //La pantalla vieja ya solo redirige a la pestaña: se pide la pestaña, que es donde están las cifras.
@@ -409,6 +409,24 @@ CliActions::make('unit-tests:core/login-attempts-organization', function ($args)
         $enEspanol = LoginAttemptsController::formatDecimal(1203.5);
         $enIngles = number_format(1203.5, 1, lang(LOGIN_REPORT_LANG_GROUP, ',', 'en'), lang(LOGIN_REPORT_LANG_GROUP, '.', 'en'));
         $check(\PiecesPHP\Core\Config::get_lang() === 'es' && $enEspanol === '1.203,5' && $enIngles === '1,203.5', 'g6 DISCRIMINANTE: las horas, con coma decimal en español y punto en inglés', "{$enEspanol} / {$enIngles}");
+
+        //─── h · Un administrador de organización en la global (-10): el alcance de Registros (H578 c) ──
+        echoTerminal('');
+        echoTerminal('[h] Un administrador de organización en la global: las cifras y exportaciones de Accesos, con el alcance de la tabla');
+        $encargadoGlobal = $crearUsuario('h-encargado-global', UsersModel::TYPE_USER_ADMIN_ORG, OrganizationMapper::INITIAL_ID_GLOBAL);
+        $generalGlobal = $crearUsuario('h-general-global', UsersModel::TYPE_USER_GENERAL, OrganizationMapper::INITIAL_ID_GLOBAL);
+        $actorGlobal = (object) ['id' => $encargadoGlobal, 'type' => UsersModel::TYPE_USER_ADMIN_ORG, 'organization' => OrganizationMapper::INITIAL_ID_GLOBAL];
+        $visibles = array_map(fn($u) => (int) $u->id, (new \ReflectionMethod(LoginAttemptsController::class, 'visibleUsers'))->invoke(null, $actorGlobal));
+        $check(in_array($generalGlobal, $visibles, true) && in_array($encargadoGlobal, $visibles, true), 'h1 DISCRIMINANTE: ve a los de menor rango de la -10 y a sí mismo (con UsersModel::all() no veía a nadie)', json_encode(array_values(array_intersect($visibles, $usuarios))) ?: '');
+        $check(!in_array($usuarios['admin-general'], $visibles, true) && !in_array($usuarios['root'], $visibles, true) && !in_array($usuarios['propia-entro'], $visibles, true), 'h2 y no a los de rango igual o mayor ni a los de otra organización');
+        $tokenGlobal = UserSessions::issueToken($encargadoGlobal);
+        $consultaH = ['xhr' => 'yes', 'days' => '14', 'draw' => 1, 'start' => 0, 'length' => 200, 'search' => ['value' => "{$prefijo}-h-", 'regex' => 'false']];
+        $columnasH = array_map(fn($i) => ['data' => $i, 'searchable' => 'true', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']], [0, 1, 2]);
+        $tablaH = json_decode($pedir($ruta('reports-ajax', ['type' => 'not-logged']) . '?' . http_build_query($consultaH + ['columns' => $columnasH]), $tokenGlobal)['body'], true);
+        $enTablaH = $usuariosDe(is_array($tablaH['data'] ?? null) ? $tablaH['data'] : []);
+        sort($enTablaH);
+        $enCifrasH = ["{$prefijo}-h-encargado-global", "{$prefijo}-h-general-global"];
+        $check($enTablaH === $enCifrasH, 'h3 CANARIO: la tabla de sin ingreso (Registros, por UserHierarchy en SQL) trae a los mismos', json_encode($enTablaH) ?: '');
     } finally {
         echoTerminal(' ');
         echoTerminal('[z] Limpieza');

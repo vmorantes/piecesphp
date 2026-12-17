@@ -14,6 +14,7 @@ return [
     "La ficha pública de una persona del Directorio." => "The public profile of a person in the Directory.",
     "Directorio" => "Directory",
     "Las personas y las organizaciones con su perfil público visible." => "People and organizations whose public profile is visible.",
+    "Las personas con su perfil público visible." => "People whose public profile is visible.",
     "Personas" => "People",
     "Organizaciones" => "Organizations",
     "Acciones" => "Actions",

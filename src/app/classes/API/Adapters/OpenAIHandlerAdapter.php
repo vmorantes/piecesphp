@@ -7,8 +7,10 @@
 namespace API\Adapters;
 
 use API\APILang;
+use OpenAI\Exceptions\ErrorException;
 use OpenAI\Responses\Chat\CreateResponseUsage;
 use OpenAI\Responses\Threads\Runs\ThreadRunResponseUsage;
+use PiecesPHP\AI\Providers\GuardedHttpClient;
 use \OpenAI;
 use \OpenAI\Client as OpenAIClient;
 
@@ -35,6 +37,13 @@ class OpenAIHandlerAdapter
     protected array $lastAskToChatOriginalResponse = [];
 
     /**
+     * El cuerpo y el estado de la última respuesta del cliente de askToChat() y askToAssistent().
+     *
+     * @var \ArrayObject<string,mixed>
+     */
+    protected \ArrayObject $lastResponse;
+
+    /**
      * @var array[]
      */
     protected array $lastUsage = [];
@@ -44,7 +53,11 @@ class OpenAIHandlerAdapter
         $this->apiKey = $apiKey;
         $this->assistantID = $assistantID;
         $this->model = $model;
-        $this->openAIClient = OpenAI::client($this->apiKey);
+        $this->lastResponse = new \ArrayObject(['body' => '', 'status' => 0]);
+        //Lo que hacía OpenAI::client(), con el cliente HTTP de la guarda de red (sin red en una prueba) y el cuerpo capturado.
+        /** @var \OpenAI\Factory $factory */
+        $factory = OpenAI::factory()->withApiKey($this->apiKey)->withHttpHeader('OpenAI-Beta', 'assistants=v2')->withHttpClient(self::capturing(new GuardedHttpClient(), $this->lastResponse));
+        $this->openAIClient = $factory->make();
     }
 
     /**
@@ -107,14 +120,32 @@ class OpenAIHandlerAdapter
         ];
 
         //Crear chat
-        $response = $client->chat()->create($chatParameters);
+        $this->lastResponse['body'] = '';
+        $this->lastResponse['status'] = 0;
+        $error = null;
+        try {
+            $client->chat()->create($chatParameters);
+        } catch (\Throwable $e) {
+            $error = $e;
+        }
+        //Con una respuesta 2xx se lee del cuerpo, no de los objetos del SDK (afc4312c): un campo opcional del consumo que
+        //falte no puede tumbar una respuesta buena. Sin respuesta legible, el error del SDK sale como antes.
+        $response = self::readableBody($this->lastResponse);
+        if ($response === null) {
+            $decoded = self::successBody($this->lastResponse);
+            //Un 2xx sin choices daba texto vacío, no un error: quien lo llama (translate()) lo espera así.
+            if ($decoded !== null) {
+                $this->addLastUsage(is_array($decoded['usage'] ?? null) ? $decoded['usage'] : null);
+                $this->lastAskToChatOriginalResponse = $decoded;
+                return '';
+            }
+            throw $error ?? new \RuntimeException('OpenAI respondió con un error (HTTP ' . (int) $this->lastResponse['status'] . ', sin respuesta legible).', 0);
+        }
         //Registrar uso
-        $usageProperty = 'usage';
-        $this->addLastUsage(property_exists($response, $usageProperty) ? $response->$usageProperty : null);
-        $response = $response->toArray();
-        $choice = !empty($response['choices']) ? $response['choices'][0] : null;
+        $this->addLastUsage($response['usage'] ?? null);
+        $choice = $response['choices'][0];
         $this->lastAskToChatOriginalResponse = $response;
-        return $choice !== null && is_string($choice['message']['content']) ? $choice['message']['content'] : '';
+        return is_array($choice) && is_string($choice['message']['content'] ?? null) ? $choice['message']['content'] : '';
     }
 
     /**
@@ -143,14 +174,26 @@ class OpenAIHandlerAdapter
         if ($tools !== []) {
             $parameters['tools'] = $tools;
         }
+        /** @var \ArrayObject<string,mixed> $captured */
+        $captured = new \ArrayObject(['body' => '', 'status' => 0]);
+        $error = null;
         try {
             //Un cliente propio, con tiempo máximo: el de askToChat() no lo tiene, y no se toca.
-            $response = OpenAI::factory()->withApiKey($this->apiKey)->withHttpClient($this->chatHttpClient())->make()->chat()->create($parameters);
+            /** @var \OpenAI\Factory $factory */
+            $factory = OpenAI::factory()->withApiKey($this->apiKey)->withHttpClient(self::capturing($this->chatHttpClient(), $captured));
+            $factory->make()->chat()->create($parameters);
         } catch (\Throwable $e) {
-            throw new \RuntimeException('OpenAI respondió con un error (' . get_class($e) . ', código ' . $e->getCode() . ').', 0);
+            $error = $e;
         }
-        $this->addLastUsage($response->usage);
-        $data = $response->toArray();
+        //Del cuerpo, no de los objetos del SDK, como OpenAICompatibleChatProvider desde afc4312c.
+        $data = self::readableBody($captured);
+        if ($data === null) {
+            //Ni el mensaje ni el cuerpo: pueden repetir parte de la clave. El código es el HTTP; 0, sin respuesta.
+            $status = (int) $captured['status'];
+            $status = $error instanceof ErrorException ? $error->getStatusCode() : ($status >= 400 ? $status : 0);
+            throw new \RuntimeException('OpenAI respondió con un error (HTTP ' . $status . ', ' . ($error !== null ? get_class($error) : 'sin respuesta legible') . ').', 0);
+        }
+        $this->addLastUsage($data['usage'] ?? null);
         $this->lastAskToChatOriginalResponse = $data;
         return self::parseChatWithTools($data);
     }
@@ -162,7 +205,60 @@ class OpenAIHandlerAdapter
      */
     protected function chatHttpClient(): \Psr\Http\Client\ClientInterface
     {
-        return new \GuzzleHttp\Client(['timeout' => self::CHAT_TIMEOUT_SECONDS, 'connect_timeout' => self::CHAT_CONNECT_TIMEOUT_SECONDS]);
+        return new GuardedHttpClient(['timeout' => self::CHAT_TIMEOUT_SECONDS, 'connect_timeout' => self::CHAT_CONNECT_TIMEOUT_SECONDS]);
+    }
+
+    /**
+     * El cliente que guarda en $sink el cuerpo y el estado de cada respuesta y la devuelve con el cuerpo intacto.
+     *
+     * @param \Psr\Http\Client\ClientInterface $inner
+     * @param \ArrayObject<string,mixed> $sink
+     * @return \Psr\Http\Client\ClientInterface
+     */
+    protected static function capturing(\Psr\Http\Client\ClientInterface $inner, \ArrayObject $sink): \Psr\Http\Client\ClientInterface
+    {
+        return new class ($inner, $sink) implements \Psr\Http\Client\ClientInterface {
+            /**
+             * @param \Psr\Http\Client\ClientInterface $inner
+             * @param \ArrayObject<string,mixed> $sink
+             */
+            public function __construct(private \Psr\Http\Client\ClientInterface $inner, private \ArrayObject $sink)
+            {
+            }
+
+            public function sendRequest(\Psr\Http\Message\RequestInterface $request): \Psr\Http\Message\ResponseInterface
+            {
+                $response = $this->inner->sendRequest($request);
+                $this->sink['body'] = (string) $response->getBody();
+                $this->sink['status'] = $response->getStatusCode();
+                return $response->withBody(\GuzzleHttp\Psr7\Utils::streamFor($this->sink['body']));
+            }
+        };
+    }
+
+    /**
+     * El cuerpo capturado de una respuesta 2xx de chat/completions, decodificado; null si no es 2xx o no trae choices[0].
+     *
+     * @param \ArrayObject<string,mixed> $captured
+     * @return array<mixed>|null
+     */
+    protected static function readableBody(\ArrayObject $captured): ?array
+    {
+        $raw = self::successBody($captured);
+        return $raw !== null && is_array($raw['choices'][0] ?? null) ? $raw : null;
+    }
+
+    /**
+     * El cuerpo capturado de una respuesta 2xx, decodificado; null si no es 2xx o no es JSON.
+     *
+     * @param \ArrayObject<string,mixed> $captured
+     * @return array<mixed>|null
+     */
+    protected static function successBody(\ArrayObject $captured): ?array
+    {
+        $status = (int) $captured['status'];
+        $raw = $status >= 200 && $status < 300 ? json_decode((string) $captured['body'], true) : null;
+        return is_array($raw) ? $raw : null;
     }
 
     /**
@@ -331,6 +427,8 @@ class OpenAIHandlerAdapter
         if ($usage !== null) {
             if ($usage instanceof ThreadRunResponseUsage || $usage instanceof CreateResponseUsage) {
                 $this->lastUsage[] = $usage->toArray();
+            } elseif (is_array($usage)) {
+                $this->lastUsage[] = $usage;
             }
         }
         return $this;

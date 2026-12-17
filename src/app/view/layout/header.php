@@ -22,7 +22,11 @@ $alternativesURL = Config::get_config('alternatives_url');
     <?= \PiecesPHP\Core\Utilities\Helpers\MetaTags::getMetaTagsGeneric(); ?>
     <?= \PiecesPHP\Core\Utilities\Helpers\MetaTags::getMetaTagsOpenGraph(); ?>
     <?= \PiecesPHP\Core\Utilities\Helpers\StructuredData::get(); ?>
-    <link rel="shortcut icon" href="<?= add_cache_stamp_to_url(get_config('favicon')); ?>" type="image/x-icon">
+    <link rel="shortcut icon" href="<?= escape_html(add_cache_stamp_to_url(get_config('favicon'))); ?>" type="image/x-icon">
+    <?php $appleTouchIcon = \PiecesPHP\Settings\Controllers\SettingsController::appleTouchIcon(); ?>
+    <?php if ($appleTouchIcon !== null): ?>
+    <link rel="apple-touch-icon" href="<?= escape_html(baseurl($appleTouchIcon)); ?>">
+    <?php endif; ?>
     <?php load_font() ?>
     <?php load_css([
             'base_url' => "",

@@ -91,7 +91,11 @@ window.addEventListener('load', function () {
 			confirmAndSend(close.getAttribute('data-confirmation-message') || '', close.getAttribute('data-session-close'), new FormData(), function (response) {
 				//Cerrar la sesión de esta pestaña es cerrar sesión: la cookie fuera y al acceso.
 				if (response.values && response.values.current === true) {
-					typeof pcsphp === 'object' && pcsphp.authenticator ? pcsphp.authenticator.deleteSession() : window.location.reload()
+					//Se recarga siempre: deleteSession() solo lo hace si este navegador guardaba datos de sesión.
+					if (typeof pcsphp === 'object' && pcsphp.authenticator) {
+						pcsphp.authenticator.deleteSession(false)
+					}
+					window.location.reload()
 					return
 				}
 				refresh()

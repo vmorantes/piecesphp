@@ -76,7 +76,7 @@ git show ecd2407f:.agents/context/18-siguientes-ventanas.md | grep -n '^## T120 
 **Una cita al pasado es una referencia, no una fuente de trabajo**: lo vivo está en `abierto.md` y lo decidido en
 `decisiones-del-po.md`. Si algo vivo solo aparece en el pasado, **eso es el hallazgo** y se sube al índice.
 
-El subagente `context-curator` audita esto; el arquitecto decide y ejecuta.
+El arquitecto audita esto y ejecuta; si hace falta, con un agente de uso general a medida (ADR 0100).
 
 ## Arranque de una sesión nueva
 

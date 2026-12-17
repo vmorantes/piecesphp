@@ -241,6 +241,11 @@ CliActions::make('unit-tests:core/profile-recovery-guards', function ($args) {
         $check(($r['json']['error'] ?? null) !== UsersController::ACTIVE_SESSION && ($r['json']['auth'] ?? null) !== true && ($r['json']['error'] ?? null) === UsersController::INACTIVE_USER, 'd1 DISCRIMINANTE: con el token vivo de un usuario ya inactivo, el acceso no dice ACTIVE_SESSION: sigue el normal y lo rechaza por inactivo', $resumen($r));
         $r = $login("{$prefijo}-perfil", 'zz-mala', $jwtPerfil);
         $check(($r['json']['error'] ?? null) === UsersController::ACTIVE_SESSION, 'd2 CANARIO: con el token de un usuario activo, sigue diciendo ACTIVE_SESSION', $resumen($r));
+        //overwriteSession admite "yes"|"no": con «no» y la contraseña buena, la sesión abierta se respeta; con «yes», se sustituye.
+        $r = $pedir($rutaLogin, ['username' => "{$prefijo}-perfil", 'password' => $claveDe('perfil'), 'overwriteSession' => 'no'], $jwtPerfil);
+        $check(($r['json']['error'] ?? null) === UsersController::ACTIVE_SESSION && ($r['json']['auth'] ?? null) !== true, 'd2b DISCRIMINANTE: con overwriteSession=no, la contraseña buena y el token vivo, dice ACTIVE_SESSION (no un error de parámetro)', $resumen($r));
+        $r = $pedir($rutaLogin, ['username' => "{$prefijo}-perfil", 'password' => $claveDe('perfil'), 'overwriteSession' => 'yes'], $jwtPerfil);
+        $check(($r['json']['auth'] ?? null) === true, 'd2c CANARIO: con overwriteSession=yes, el mismo acceso entra', $resumen($r));
         //Una organización que ya no admite sesión (Inactiva), como en index.php: su usuario no tiene sesión abierta.
         $org = new OrganizationMapper();
         $org->name = "{$prefijo}-org";

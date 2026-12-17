@@ -262,18 +262,22 @@ CliActions::make('unit-tests:core/system-user', function ($args) {
         //─── e · Lo hecho sin sesión es suyo ──────────────────────────────────────────────────────
         echoTerminal(' ');
         echoTerminal('[e] Lo hecho sin sesión');
-        set_config('current_user', null);
-        getLoggedFrameworkUser(true);
-        LogsMapper::addLog(LogsMapper::MSG_IMPERSONATION_END, ['username' => $prefijo]);
-        set_config('current_user', $usuarioActualPrevio);
-        getLoggedFrameworkUser(true);
-        $leido = $database->prepare("SELECT createdBy, meta FROM `{$tablaRegistro}` WHERE id > ? AND textMessageVariables LIKE ? ORDER BY id DESC LIMIT 1");
-        //RETORNO-IGNORADO: lo que cuenta es la fila que sigue, y se comprueba.
-        $leido->execute([$maxRegistro, "%{$prefijo}%"]);
-        $registro = $leido->fetch(\PDO::FETCH_ASSOC);
-        $meta = is_array($registro) ? json_decode((string) $registro['meta'], true) : null;
-        $check(is_array($registro) && (int) $registro['createdBy'] === $sistema, 'e1 un addLog sin sesión deja createdBy = -10', json_encode($registro) ?: '');
-        $check(($meta[LogsMapper::META_ACTOR]['kind'] ?? null) === LogsMapper::ACTOR_SYSTEM, 'e2 y su meta dice que actuó el sistema');
+        if (!\EventsLog\LogsRoutes::enabled()) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m e1, e2: el registro de acciones está apagado (LogsRoutes::enabled()) y addLog() no guarda.");
+        } else {
+            set_config('current_user', null);
+            getLoggedFrameworkUser(true);
+            LogsMapper::addLog(LogsMapper::MSG_IMPERSONATION_END, ['username' => $prefijo]);
+            set_config('current_user', $usuarioActualPrevio);
+            getLoggedFrameworkUser(true);
+            $leido = $database->prepare("SELECT createdBy, meta FROM `{$tablaRegistro}` WHERE id > ? AND textMessageVariables LIKE ? ORDER BY id DESC LIMIT 1");
+            //RETORNO-IGNORADO: lo que cuenta es la fila que sigue, y se comprueba.
+            $leido->execute([$maxRegistro, "%{$prefijo}%"]);
+            $registro = $leido->fetch(\PDO::FETCH_ASSOC);
+            $meta = is_array($registro) ? json_decode((string) $registro['meta'], true) : null;
+            $check(is_array($registro) && (int) $registro['createdBy'] === $sistema, 'e1 un addLog sin sesión deja createdBy = -10', json_encode($registro) ?: '');
+            $check(($meta[LogsMapper::META_ACTOR]['kind'] ?? null) === LogsMapper::ACTOR_SYSTEM, 'e2 y su meta dice que actuó el sistema');
+        }
 
         //─── f · Sin aprobación ───────────────────────────────────────────────────────────────────
         echoTerminal(' ');

@@ -713,4 +713,22 @@ CREATE TABLE `user_system_profile` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 
+DROP TABLE IF EXISTS `user_type_archive`;
+CREATE TABLE `user_type_archive` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `user` bigint(20) NOT NULL,
+  `fromType` int(11) NOT NULL,
+  `toType` int(11) NOT NULL,
+  `archivedAt` datetime NOT NULL,
+  `archivedBy` bigint(20) DEFAULT NULL,
+  `payload` longtext NOT NULL,
+  `restoredAt` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `user` (`user`),
+  KEY `archivedBy` (`archivedBy`),
+  CONSTRAINT `user_type_archive_ibfk_1` FOREIGN KEY (`user`) REFERENCES `pcsphp_users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `user_type_archive_ibfk_2` FOREIGN KEY (`archivedBy`) REFERENCES `pcsphp_users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+
 -- 2026-08-22 18:22:37 UTC

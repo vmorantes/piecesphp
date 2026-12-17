@@ -12,13 +12,19 @@
     <pcs-part name="menu"></pcs-part>
     <main class="wrap">
         <h1><pcs-text key="news-title">Noticias</pcs-text></h1>
-        <ul class="list">
-            <pcs-list resource="publications">
-                <template>
-                    <li><a href="{{url}}">{{title}}</a> <span class="date">{{date}}</span></li>
-                </template>
-            </pcs-list>
+        <form class="search" role="search" data-pcs-search="news-list">
+            <label for="news-search">Buscar noticias</label>
+            <input id="news-search" type="search" name="q" placeholder="Buscar…" autocomplete="off">
+        </form>
+        <ul class="list" id="news-list" data-pcs-list="publications" data-pcs-count="2">
+            <template>
+                <li><a href="{{url}}">{{title}}</a> <span class="date">{{date}}</span></li>
+            </template>
+            <template data-pcs-empty>
+                <li>No hay noticias con esa búsqueda.</li>
+            </template>
         </ul>
+        <p><button type="button" class="button" data-pcs-more="news-list">Cargar más</button></p>
     </main>
     <pcs-part name="footer"></pcs-part>
 </body>

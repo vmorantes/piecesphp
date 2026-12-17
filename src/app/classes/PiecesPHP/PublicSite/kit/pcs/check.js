@@ -5,14 +5,24 @@
 
 	var VOID = 'area base br col embed hr img input link meta param source track wbr'.split(' ')
 	var RAW = ['script', 'style', 'textarea', 'title']
-	var BLOCK = 'address article aside blockquote div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table ul'.split(' ')
 	var PLACEHOLDER = /\{\{([^{}]*)\}\}/g
 	//Rutas relativas a la raíz del paquete: el sitio en site/, su lector oculto en site/.pcs/ y el agente fuera.
 	var SITE = 'site/'
 	var READER = 'site/.pcs/'
 	var RULES_FILE = READER + 'rules.json'
 	var PARTS_FILE = SITE + 'parts/parts.js'
+	//Lo que se añade a cada problema del contrato del proyecto: el mismo texto que SiteContract::FIX_SUFFIX.
+	var CONTRACT_FIX = 'Lo pide el proyecto, no el kit: si crees que sobra, habla con su equipo.'
 	var UNSAFE_FIX = 'Un dato no puede ir dentro de un evento, un estilo o un script; ponlo en el texto o en un atributo normal (class, href, src, alt…).'
+	//Lo mismo que Compiler::FIELD_IN_NAME_PROBLEM y Compiler::URL_START_PROBLEM.
+	var NAME_FIX = 'Un dato no puede ir en el nombre de una etiqueta ni de un atributo: ponlo en el valor, atributo="{{campo}}".'
+	var URL_START_FIX = 'Un dato no puede decidir el esquema de una dirección: pon el campo solo (href="{{campo}}"), detrás de un comienzo fijo (./, /, #, ?, https://…) o delante de un texto sin dos puntos ({{campo}}.html).'
+	var LOADING_FIX = {
+		carga: 'Lo que carga o redirige la página (<script>, <link>, <base>, <meta>, <object>, <frame>) lo escribe el diseñador: sácalo del molde.',
+		origen: 'Escribe el dominio (https://www.youtube.com/embed/{{id}}) o una ruta del sitio (/videos/{{id}}).',
+		atributo: 'En un <iframe> o un <embed>, un dato solo va en src (con el dominio escrito), title, width, height, class, id o aria-*.',
+	}
+	var CONTEXT_FIX = 'Ahí el navegador lo lee distinto que la importación: sácalo de ahí.'
 	//Qué hacer cuando un valor no casa con su «pattern» de las reglas; el mismo sentido que MarkRules::PATTERN_HINTS.
 	var PATTERN_FIX = {
 		name: 'Usa solo minúsculas, números y guiones, sin espacios ni tildes.',
@@ -33,7 +43,51 @@
 		return colon === -1 || (slash !== -1 && slash < colon) ? clean : ''
 	}
 
-	var HIDDEN = /(^|\/)(\.|Thumbs\.db$|desktop\.ini$)/i
+	//Compiler::urlStartIsFixed(): el esquema de una dirección con {{campo}} no lo elige un dato.
+	function urlStartIsFixed(value) {
+		var clean = String(value).replace(/^[\x00-\x20]+/, '').replace(/[\t\r\n]/g, '')
+		var field = /\{\{[\t\n\v\f\r ]*@?[a-zA-Z][a-zA-Z0-9_]*[\t\n\v\f\r ]*\}\}/
+		var first = field.exec(clean)
+		if (!first) {
+			return true
+		}
+		if (/^(https?|mailto|tel):/i.test(clean.slice(0, first.index))) {
+			return true
+		}
+		var delimiter = clean.replace(new RegExp(field.source, 'g'), '').match(/[:\/?#]/)
+		return !delimiter || delimiter[0] !== ':'
+	}
+
+	//Compiler::LOADING_ELEMENTS, EMBED_ELEMENTS, EMBED_FIELD_ATTRIBUTES y RAW_CONTEXT_ELEMENTS, los mismos en pcs.js y check.js.
+	var LOADING_ELEMENTS = ['script', 'link', 'base', 'meta', 'object', 'frame']
+	var EMBED_ELEMENTS = ['iframe', 'embed']
+	var EMBED_FIELD_ATTRIBUTES = ['title', 'width', 'height', 'class', 'id']
+	var RAW_CONTEXT_ELEMENTS = ['noscript', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext']
+
+	//Compiler::originIsFixed(): https?://<host entero escrito> y «/», «?» o «#»; «/» y texto fijo que no es «/» ni «\»; «./» o «../».
+	function originIsFixed(value) {
+		var clean = String(value).replace(/^[\x00-\x20]+/, '').replace(/[\t\r\n]/g, '')
+		return /^(?:https?:\/\/(?:(?!\{\{)[^\/?#\\])+[\/?#]|\/(?![\/\\]|\{\{)|\.\.?\/)/i.test(clean)
+	}
+
+	//Compiler::loadingFieldProblem(): '' si vale; si no, 'carga', 'origen' o 'atributo'.
+	function loadingFieldProblem(tag, name, value) {
+		if (String(value).indexOf('{{') === -1) {
+			return ''
+		}
+		if (LOADING_ELEMENTS.indexOf(tag) !== -1) {
+			return 'carga'
+		}
+		if (EMBED_ELEMENTS.indexOf(tag) === -1 || EMBED_FIELD_ATTRIBUTES.indexOf(name) !== -1 || name.indexOf('aria-') === 0) {
+			return ''
+		}
+		if (name === 'src') {
+			return originIsFixed(value) ? '' : 'origen'
+		}
+		return 'atributo'
+	}
+
+	var HIDDEN = /(^|\/)(\.|__MACOSX(\/|$)|Thumbs\.db$|desktop\.ini$)/i
 
 	//──── SHA-256 en JavaScript puro: con doble clic (file://) no siempre hay crypto.subtle ────
 	var K = [
@@ -152,11 +206,18 @@
 			if (text.startsWith('<!--', lt)) {
 				addText(position, lt)
 				var endComment = text.indexOf('-->', lt + 4)
+				//Aparte de children: un comentario no cuenta como contenido de una marca.
+				current.comments = current.comments || []
+				current.comments.push({ text: text.slice(lt + 4, endComment === -1 ? text.length : endComment), line: lineAt(lt) })
 				position = endComment === -1 ? text.length : endComment + 3
 				continue
 			}
 			if (text.startsWith('<!', lt) || text.startsWith('<?', lt)) {
 				addText(position, lt)
+				//<!…> y <?…> los lee el navegador como un comentario, hasta el primer «>».
+				var endBogus = text.indexOf('>', lt)
+				current.comments = current.comments || []
+				current.comments.push({ text: text.slice(lt + 2, endBogus === -1 ? text.length : endBogus), line: lineAt(lt) })
 				var endDecl = text.indexOf('>', lt)
 				position = endDecl === -1 ? text.length : endDecl + 1
 				continue
@@ -164,6 +225,11 @@
 			tagPattern.lastIndex = lt
 			var match = tagPattern.exec(text)
 			if (!match || match.index !== lt) {
+				//El navegador sí la lee como etiqueta, con el {{campo}} dentro del nombre: se anota para avisar.
+				var named = /^<[a-zA-Z][^\t\n\f\r \/>]*/.exec(text.slice(lt, lt + 200))
+				if (named && /\{\{|\}\}/.test(named[0])) {
+					current.children.push({ tag: '#field-in-name', attrs: {}, attrList: [], children: [], parent: current, line: lineAt(lt) })
+				}
 				addText(position, lt + 1)
 				position = lt + 1
 				continue
@@ -196,7 +262,8 @@
 			if (VOID.indexOf(tag) !== -1 || match[4] === '/' && tag.indexOf('-') === -1) {
 				continue
 			}
-			if (RAW.indexOf(tag) !== -1) {
+			//Dentro de <svg> o <math>, <title>, <style> o <script> no son texto crudo: el navegador lee lo de dentro.
+			if (RAW.indexOf(tag) !== -1 && !inForeignContent(current)) {
 				//Sin toLowerCase() sobre el texto entero: una «İ» cambia de longitud y desplazaría el cierre.
 				var rawClose = new RegExp('</' + tag, 'gi')
 				rawClose.lastIndex = position
@@ -223,6 +290,9 @@
 	//SiteLint.php en la importación: misma lista (rules.json), mismo recorrido por texto y blancos solo ASCII.
 	var BUTTON_CLASSES = ['btn', 'button', 'w-button']
 	var FIELD_CLASS = /^(search|field|input)(-|$)/i
+	var INTERACTIVE = ['a', 'button', 'input', 'select', 'textarea', 'pcs-link', 'pcs-form', 'form', 'iframe', 'details', 'label']
+	var IMAGE = /\.(jpe?g|png|gif|webp|avif)$/i
+	var PART_PATH_NOTE = ' (en una parte, las rutas se escriben como desde site/, porque la parte se pinta dentro de la página)'
 	var LINT_URL_ATTRIBUTES = ['src', 'href', 'srcset', 'data-srcset', 'poster', 'data-src', 'data-bg', 'data-background', 'action', 'formaction']
 	var RESOURCE_RELS = ['stylesheet', 'preload', 'modulepreload', 'prefetch', 'icon', 'apple-touch-icon', 'manifest']
 	var SCRIPT_TYPES = ['', 'text/javascript', 'application/javascript', 'module']
@@ -233,20 +303,40 @@
 	var BLOCK_MINIMUM = 300
 	var BLOCK_PAGES = 3
 
-	function lintFakes(path, tree, report) {
+	//Lo que lleva un atributo data-pcs- (lo maneja el kit) o uno de los prefijos que el proyecto declara
+	//(SiteContract::handleAttributes, `handledAttributes` de las reglas) no finge: lo maneja un JavaScript.
+	function isHandled(node, handled) {
+		return Object.keys(node.attrs || {}).some(function (name) {
+			return ['data-pcs-'].concat(handled).some(function (prefix) {
+				return name.indexOf(prefix) === 0
+			})
+		})
+	}
+
+	//Lo mismo que SiteLint::fakes(): enlaces sin destino, imágenes sin alt, formularios que no envían, botones y campos que
+	//solo son un dibujo, y un elemento interactivo dentro de un enlace.
+	function lintFakes(path, tree, report, handled) {
 		walk(tree, function (node) {
 			if (!node.attrs) {
 				return
 			}
 			var classes = (node.attrs['class'] || '').toLowerCase().split(/\s+/).filter(Boolean)
+			var handledHere = isHandled(node, handled || [])
+			if (node.tag === 'a' || node.tag === 'pcs-link') {
+				walk(node, function (inner) {
+					if (inner.attrs && INTERACTIVE.indexOf(inner.tag) !== -1) {
+						report('aviso', path, inner.line, 'Hay un <' + inner.tag + '> dentro de un enlace: un enlace no puede llevar dentro otro elemento que se pulse.', 'Sácalo del enlace, o quita uno de los dos.')
+					}
+				})
+			}
 			if (node.tag === 'a') {
 				var href = node.attrs.href
 				if (href === undefined) {
 					//Un <a id> o <a name> sin href es un ancla de destino, no un enlace.
-					if (!('id' in node.attrs) && !('name' in node.attrs)) {
+					if (!handledHere && !('id' in node.attrs) && !('name' in node.attrs)) {
 						report('aviso', path, node.line, 'Un enlace sin href no lleva a ninguna parte.', 'Ponle su destino (otra página, una sección con #id o una dirección), o usa <button> si es una acción.')
 					}
-				} else if (/^(#?|javascript:.*)$/i.test(href.replace(/\s+/g, ''))) {
+				} else if (!handledHere && /^(#?|javascript:.*)$/i.test(href.replace(/\s+/g, ''))) {
 					report('aviso', path, node.line, 'Un enlace finge: href="' + href.trim() + '" no lleva a ninguna parte.', 'Ponle su destino de verdad (otra página, una sección con #id o una dirección), o usa <button> si es una acción.')
 				}
 			} else if (node.tag === 'img' && !('alt' in node.attrs)) {
@@ -257,10 +347,10 @@
 				for (var up = node.parent; up; up = up.parent) {
 					inPcsForm = inPcsForm || up.tag === 'pcs-form'
 				}
-				if (!inPcsForm && (action === undefined || action.trim() === '' || action.trim() === '#')) {
+				if (!inPcsForm && !handledHere && (action === undefined || action.trim() === '' || action.trim() === '#')) {
 					report('aviso', path, node.line, 'Un formulario que no envía a ninguna parte.', 'Envuélvelo en <pcs-form action="…"> con la acción que te dé el equipo del proyecto.')
 				}
-			} else if (node.tag === 'div' || node.tag === 'span') {
+			} else if ((node.tag === 'div' || node.tag === 'span') && !handledHere) {
 				//Con role="button" y tabindex ya es un botón accesible (los menús de Webflow): no finge.
 				var fakeButton = (node.attrs.role || '').toLowerCase() === 'button' ? !('tabindex' in node.attrs) : classes.some(function (name) { return BUTTON_CLASSES.indexOf(name) !== -1 })
 				if (fakeButton) {
@@ -541,6 +631,9 @@
 	var ANIMATION_VALUE_ATTRIBUTES = ['to', 'from', 'values', 'by']
 
 	function unsafeElsewhere(node, attribute) {
+		if (node.tag === 'annotation-xml') {
+			return true
+		}
 		if (attribute === 'content' && node.tag === 'meta' && (node.attrs['http-equiv'] || '').trim().toLowerCase() === 'refresh') {
 			return true
 		}
@@ -548,6 +641,60 @@
 			return true
 		}
 		return (attribute === 'href' || attribute === 'xlink:href') && (node.tag === 'math' || closest(node, 'math') !== null)
+	}
+
+	//El <svg> o <math> que contiene a node, o '': como Compiler::insideSvgOrMath(), también por un foreignObject o el
+	//texto de MathML.
+	function foreignOf(node) {
+		for (var up = node.parent; up; up = up.parent) {
+			if (up.tag === 'svg' || up.tag === 'math') {
+				return up.tag
+			}
+		}
+		return ''
+	}
+
+	//Si lo que se abra dentro de node está en contenido de <svg> o <math> (y no donde vuelve a ser HTML).
+	function inForeignContent(node) {
+		for (var up = node; up; up = up.parent) {
+			if (['foreignobject', 'desc', 'title', 'mi', 'mo', 'mn', 'ms', 'mtext'].indexOf(up.tag) !== -1) {
+				return false
+			}
+			if (up.tag === 'annotation-xml' && /^(text\/html|application\/xhtml\+xml)$/i.test(up.attrs.encoding || '')) {
+				return false
+			}
+			if (up.tag === 'svg' || up.tag === 'math') {
+				return true
+			}
+		}
+		return false
+	}
+
+	//Si dentro de node (atributos, comentarios o texto, a cualquier profundidad) hay un «</noscript».
+	function closesNoscript(node) {
+		var closing = /<\/noscript/i
+		var inAttributes = (node.attrList || []).some(function (name) {
+			return closing.test(node.attrs[name])
+		})
+		var inComments = (node.comments || []).some(function (comment) {
+			return closing.test(comment.text)
+		})
+		return inAttributes || inComments || (node.children || []).some(function (child) {
+			return child.tag === '#text' ? closing.test(child.text) : closesNoscript(child)
+		})
+	}
+
+	//El elemento de RAW_CONTEXT_ELEMENTS que es o contiene a node, o ''.
+	function rawContextOf(node) {
+		if (RAW_CONTEXT_ELEMENTS.indexOf(node.tag) !== -1) {
+			return node.tag
+		}
+		for (var up = node.parent; up; up = up.parent) {
+			if (RAW_CONTEXT_ELEMENTS.indexOf(up.tag) !== -1) {
+				return up.tag
+			}
+		}
+		return ''
 	}
 
 	function closest(node, tag) {
@@ -663,6 +810,8 @@
 		var namePattern = new RegExp(rules.namePattern)
 		var fieldPattern = new RegExp(rules.fieldPattern)
 		var markNames = Object.keys(rules.marks)
+		//Las listas por atributo (rules.json, `lists`); con unas reglas viejas sin la sección, sus nombres de siempre.
+		var lists = rules.lists ? { attribute: 'data-pcs-list', attributes: rules.lists.attributes || {}, empty: rules.lists.empty, more: rules.lists.more, search: rules.lists.search, searchInput: rules.lists.searchInput } : { attribute: 'data-pcs-list', attributes: {}, empty: 'data-pcs-empty', more: 'data-pcs-more', search: 'data-pcs-search', searchInput: 'q' }
 		//Si las reglas declaran atributos comunes (class, id, data-*…), valen en cualquier marca; si no, ninguno.
 		var globalAttributes = Array.isArray(rules.globalAttributes) ? rules.globalAttributes : []
 		function isGlobalAttribute(name) {
@@ -698,6 +847,7 @@
 
 		var data = {}
 		var examples = {}
+		var paginated = {}
 		function examplesOf(resource, field) {
 			return examples[resource].map(function (item) {
 				var value = item && item[field] !== undefined && item[field] !== null ? item[field] : (data[resource][field] || {}).example
@@ -736,6 +886,7 @@
 					})
 				})
 			data[resource] = fields
+			paginated[resource] = set.paginated === true
 			examples[resource] = (Array.isArray(set.items) ? set.items : []).concat([{}])
 		})
 
@@ -743,7 +894,8 @@
 
 		function checkLocalReference(path, element, attribute, fromPart) {
 			var value = (element.attrs[attribute] || '').trim()
-			if (!value || /^([a-z][a-z0-9+.-]*:|\/\/|#|\{\{|\?)/i.test(value)) {
+			//Con un {{campo}} no se sabe qué archivo será: no se comprueba.
+			if (!value || /^([a-z][a-z0-9+.-]*:|\/\/|#|\?)/i.test(value) || value.indexOf('{{') !== -1) {
 				return
 			}
 			var clean = value.split('#')[0].split('?')[0]
@@ -755,13 +907,9 @@
 			if (target.indexOf(READER) === 0) {
 				return
 			}
+			//Si el archivo existe o no lo mira lintSite(), igual que la importación (SiteLint::references()).
 			if (/\.html?$/i.test(clean) && element.tag === 'a' && /^site\/[^/]+\.html?$/i.test(target)) {
 				report('error', path, element.line, 'El enlace <a href="' + value + '"> va a otra página con un enlace normal, que no funcionará en el sitio real.', 'Cámbialo por <pcs-link page="' + target.replace(/^site\//, '').replace(/\.html?$/i, '') + '">…</pcs-link>.')
-				return
-			}
-			if (!files[target]) {
-				var where = fromPart ? ' (en una parte, las rutas se escriben como desde site/, porque la parte se pinta dentro de la página)' : ''
-				report('error', path, element.line, 'El archivo «' + value + '» no existe' + where + '.', 'Corrige la ruta o copia el archivo a site/assets/.')
 			}
 		}
 
@@ -772,8 +920,36 @@
 			var scriptBefore = false
 			var hasTitle = false
 			var hasMeta = false
+			var listIds = {}
+			var controls = []
 			walk(tree, function (node, inTemplate) {
+				//El molde de una <pcs-list> o el de una lista por atributo, también desde una <template> anidada: las mismas reglas.
+				var isMold = moldOf(node) !== null
+				var inMold = inTemplate && isMold
+				if (node.comments && isMold) {
+					node.comments.forEach(function (comment) {
+						if (comment.text.indexOf('{{') !== -1) {
+							report('error', path, comment.line, 'Hay un {{campo}} en un comentario del molde.', 'Sácalo del comentario.')
+						}
+					})
+				}
+				var context = inMold ? rawContextOf(node) : ''
+				if (node.tag === 'noscript' && closesNoscript(node)) {
+					report('error', path, node.line, 'Un <noscript> lleva «</noscript» dentro (en un atributo, un comentario o un texto).', 'El navegador lo cierra ahí y lee lo demás distinto que la importación: quítalo de dentro del <noscript>.')
+				}
+				if (inMold && node.tag === 'noscript') {
+					report('error', path, node.line, 'Hay un <noscript> en el molde de una lista.', 'Sácalo: el navegador lo lee distinto que la importación.')
+				}
+				if (node.tag === '#field-in-name') {
+					if (inMold) {
+						report('error', path, node.line, 'Hay un {{campo}} en el nombre de una etiqueta.', NAME_FIX)
+					}
+					return
+				}
 				if (node.tag === '#text') {
+					if (context && node.text.indexOf('{{') !== -1) {
+						report('error', path, node.line, 'Hay un {{campo}} dentro de <' + context + '>.', CONTEXT_FIX)
+					}
 					if (!node.raw) {
 						checkPlaceholders(path, node.line, node.text, node, inTemplate, null)
 					} else if (inTemplate && node.parent && (node.parent.tag === 'script' || node.parent.tag === 'style') && node.text.indexOf('{{') !== -1) {
@@ -795,6 +971,20 @@
 				}
 				node.attrList.forEach(function (attribute) {
 					var value = node.attrs[attribute]
+					if (inMold && /\{\{|\}\}/.test(attribute)) {
+						report('error', path, node.line, 'Hay un {{campo}} en el nombre del atributo ' + attribute + '.', NAME_FIX)
+					}
+					if (inMold && URL_ATTRIBUTES.indexOf(attribute) !== -1 && attribute !== 'srcset' && attribute !== 'data-srcset' && !urlStartIsFixed(value)) {
+						report('error', path, node.line, 'En ' + attribute + ', un dato puede decidir el esquema de la dirección.', URL_START_FIX)
+					}
+					var loading = inMold ? loadingFieldProblem(node.tag, attribute, value) : ''
+					if (loading) {
+						report('error', path, node.line, loading === 'atributo' ? 'En <' + node.tag + '>, un dato en ' + attribute + '.' : loading === 'origen' ? 'En el src de <' + node.tag + '>, un dato decide de dónde se carga.' : 'En <' + node.tag + '> no va ningún dato.', LOADING_FIX[loading])
+					}
+					var around = inMold && node.parent ? rawContextOf(node.parent) : ''
+					if (around && value.indexOf('{{') !== -1) {
+						report('error', path, node.line, 'Hay un {{campo}} dentro de <' + around + '>.', CONTEXT_FIX)
+					}
 					if (value.indexOf('{{') !== -1) {
 						checkPlaceholders(path, node.line, value, node, inTemplate, attribute)
 					}
@@ -811,17 +1001,34 @@
 				if (node.tag === 'base') {
 					report('error', path, node.line, 'Tu página trae su propio <base>.', 'Quita tu <base>; el sitio pone el suyo.')
 				}
+				if (!inTemplate && Object.prototype.hasOwnProperty.call(node.attrs, lists.attribute)) {
+					checkAttributeList(path, node, listIds)
+				}
+				if (inTemplate && Object.prototype.hasOwnProperty.call(node.attrs, lists.attribute)) {
+					report('error', path, node.line, 'Hay una lista (' + lists.attribute + ') dentro del molde de otra lista: no se resolvería en el sitio real.', 'Ponlas una junto a otra, cada una con su <template> (por ejemplo, la destacada con ' + lists.attribute + ' y data-pcs-count="1", y el resto con data-pcs-skip="1").')
+				}
+				if (!inTemplate && (Object.prototype.hasOwnProperty.call(node.attrs, lists.more) || Object.prototype.hasOwnProperty.call(node.attrs, lists.search))) {
+					controls.push(node)
+				}
 				if (node.tag.indexOf('pcs-') !== 0) {
 					return
 				}
 				if (inTemplate) {
-					report('error', path, node.line, 'Dentro del molde de una lista no van marcas: <' + node.tag + '> no se resolvería en el sitio real.', 'Sácala de la <template>; dentro solo van HTML y {{campos}}.')
+					report('error', path, node.line, 'Dentro de una <template> no van marcas: <' + node.tag + '> no se resolvería en el sitio real.', 'Sácala de la <template>; dentro solo van HTML y {{campos}}.')
 				}
 				if (node.tag === 'pcs-meta') {
 					hasMeta = true
 				}
+				var foreign = node.tag === 'pcs-list' || node.tag === 'pcs-part' ? foreignOf(node) : ''
+				if (foreign) {
+					report('error', path, node.line, '<' + node.tag + '> está dentro de <' + foreign + '>.', 'Sácala de ahí: una lista o una parte no puede ir dentro de <svg> ni de <math>.')
+				}
+				if ((node.tag === 'pcs-list' || node.tag === 'pcs-part') && closest(node, 'noscript')) {
+					report('error', path, node.line, '<' + node.tag + '> está dentro de <noscript>.', 'Sácala de ahí: el navegador lee un <noscript> distinto que la importación.')
+				}
 				checkMark(path, node, isPart)
 			})
+			checkListControls(path, controls, listIds)
 			if (!isPart) {
 				if (!hasScript) {
 					report('aviso', path, 1, 'La página no carga la vista previa.', 'Pon <script src=".pcs/pcs.js"></script> dentro de <head>: sin eso las marcas no se ven al abrirla.')
@@ -836,8 +1043,8 @@
 			PLACEHOLDER.lastIndex = 0
 			var match
 			while ((match = PLACEHOLDER.exec(text))) {
-				var field = match[1].trim()
-				var list = inTemplate ? closest(closest(node, 'template') || node, 'pcs-list') : null
+				var field = match[1].replace(/^[\t\n\v\f\r ]+|[\t\n\v\f\r ]+$/g, '')
+				var list = inTemplate ? listOf(node) : null
 				if (!inTemplate || !list) {
 					report('aviso', path, line, '{{' + field + '}} está fuera de una lista: se verá tal cual.', 'Los {{campos}} solo se rellenan dentro de la <template> de una <pcs-list>.')
 					continue
@@ -862,6 +1069,104 @@
 					}
 				}
 			}
+		}
+
+		//La lista de un {{campo}}: la del molde de una lista por atributo (la <template> hija directa, sin data-pcs-empty, de
+		//un elemento con data-pcs-list) o la <pcs-list> que lo contiene. Con la forma de una <pcs-list> (attrs.resource).
+		function listOf(node) {
+			var template = moldOf(node)
+			var owner = template && template.parent
+			if (owner && owner.attrs && Object.prototype.hasOwnProperty.call(owner.attrs, lists.attribute)) {
+				return { attrs: { resource: owner.attrs[lists.attribute] } }
+			}
+			return template ? closest(template, 'pcs-list') : null
+		}
+
+		//El molde de node, también desde una <template> anidada; la del vacío (data-pcs-empty) no lo es: el servidor la pinta
+		//tal cual, sin datos.
+		function moldOf(node) {
+			for (var template = node.tag === 'template' ? node : closest(node, 'template'); template; template = closest(template, 'template')) {
+				if (closest(template, 'pcs-list')) {
+					return template
+				}
+				var owner = template.parent
+				if (owner && owner.attrs && Object.prototype.hasOwnProperty.call(owner.attrs, lists.attribute) && !Object.prototype.hasOwnProperty.call(template.attrs || {}, lists.empty)) {
+					return template
+				}
+			}
+			return null
+		}
+
+		//Una lista por atributo: sus atributos (las reglas de `lists`), su molde y que el recurso tenga datos de ejemplo.
+		function checkAttributeList(path, node, listIds) {
+			var resource = node.attrs[lists.attribute]
+			Object.keys(lists.attributes).forEach(function (name) {
+				var spec = lists.attributes[name]
+				var value = node.attrs[name]
+				if (value === undefined || (value === '' && !spec.required && Array.isArray(spec.values))) {
+					if (value === undefined && spec.required) {
+						report('error', path, node.line, 'A la lista le falta el atributo ' + name + '.', 'Escríbelo así: ' + name + '="…".')
+					}
+					return
+				}
+				if (value === '' && spec.required) {
+					report('error', path, node.line, 'El atributo ' + name + ' de la lista está vacío.', 'Pon el nombre del recurso: ' + name + '="noticias", por ejemplo.')
+					return
+				}
+				if (spec.pattern && !new RegExp(rules[spec.pattern + 'Pattern'] || spec.pattern).test(value)) {
+					report('error', path, node.line, 'El valor ' + name + '="' + value + '" de la lista no vale.', PATTERN_FIX[spec.pattern] || 'Corrígelo como indica GUIDE.html.')
+				}
+				if (spec.integer && (!/^\d+$/.test(value) || Number(value) < spec.integer.min || Number(value) > spec.integer.max)) {
+					report('error', path, node.line, 'El valor ' + name + '="' + value + '" de la lista no vale.', 'Pon un número entero entre ' + spec.integer.min + ' y ' + spec.integer.max + '.')
+				}
+				if (Array.isArray(spec.values) && spec.values.indexOf(value) === -1) {
+					report('error', path, node.line, 'El valor ' + name + '="' + value + '" de la lista no existe.', 'Escríbelo sin valor: ' + name + '.')
+				}
+			})
+			var templates = node.children.filter(function (child) {
+				return child.tag === 'template' && !Object.prototype.hasOwnProperty.call(child.attrs, lists.empty)
+			})
+			if (templates.length === 0) {
+				report('error', path, node.line, 'La lista data-pcs-list="' + resource + '" no tiene una <template> hija directa con lo que se repite.', 'Pon dentro del contenedor, como hija directa, <template> con el HTML de UN elemento de la lista; se repite solo.')
+			}
+			if (resource && namePattern.test(resource) && !data[resource]) {
+				var known = Object.keys(data)
+				report('error', path, node.line, 'No hay datos de ejemplo para «' + resource + '».', known.length ? 'Los recursos que hay son: ' + known.join(', ') + '.' : 'Falta site/data/' + resource + '.js: pídeselo al equipo del proyecto.')
+			}
+			if (node.attrs.id) {
+				listIds[node.attrs.id] = resource
+			}
+		}
+
+		//Cada «Cargar más» y cada búsqueda apunta al id de una lista por atributo de la misma página; la búsqueda es un
+		//<form> con su <input name="q">; y si el recurso no se puede paginar, se avisa: no hará nada.
+		function checkListControls(path, controls, listIds) {
+			controls.forEach(function (node) {
+				;[lists.more, lists.search].forEach(function (attribute) {
+					if (!Object.prototype.hasOwnProperty.call(node.attrs, attribute)) {
+						return
+					}
+					var id = (node.attrs[attribute] || '').trim()
+					if (!Object.prototype.hasOwnProperty.call(listIds, id)) {
+						report('error', path, node.line, attribute + '="' + id + '" apunta a un id que no es una lista (data-pcs-list) de esta página.', 'Pon el id del contenedor de la lista: <div id="noticias" data-pcs-list="…"> y ' + attribute + '="noticias".')
+						return
+					}
+					if (attribute === lists.search) {
+						var input = false
+						walk(node, function (child) {
+							if (child.tag === 'input' && child.attrs.name === lists.searchInput) {
+								input = true
+							}
+						}, false)
+						if (node.tag !== 'form' || !input) {
+							report('error', path, node.line, attribute + '="' + id + '" va en un <form> con un <input name="' + lists.searchInput + '">.', 'Escríbelo así: <form ' + attribute + '="' + id + '"><input type="search" name="' + lists.searchInput + '"></form>.')
+						}
+					}
+					if (data[listIds[id]] && !paginated[listIds[id]]) {
+						report('aviso', path, node.line, attribute + '="' + id + '": el recurso «' + listIds[id] + '» no se puede paginar ni buscar, así que no hará nada.', 'Pídeselo al equipo del proyecto o quita ' + attribute + '.')
+					}
+				})
+			})
 		}
 
 		function checkMark(path, node, isPart) {
@@ -933,13 +1238,6 @@
 					report('aviso', path, node.line, 'Lo que hay en <' + node.tag + '> fuera de la <template> se pierde.', 'Mételo dentro de la <template> o sácalo de la lista.')
 				}
 			}
-			if (rule.content === 'inline') {
-				walk(node, function (child) {
-					if (BLOCK.indexOf(child.tag) !== -1) {
-						report('aviso', path, child.line, '<' + child.tag + '> dentro de <' + node.tag + '>: un enlace no debería llevar bloques.', 'Deja dentro solo texto, imágenes o etiquetas de línea (span, strong, img…).')
-					}
-				})
-			}
 			if (node.tag === 'pcs-part' && node.attrs.name && namePattern.test(node.attrs.name)) {
 				if (!files[SITE + 'parts/' + node.attrs.name + '.html']) {
 					report('error', path, node.line, 'La parte «' + node.attrs.name + '» no existe.', 'Crea site/parts/' + node.attrs.name + '.html o corrige el nombre.')
@@ -985,6 +1283,208 @@
 			}
 		})
 
+		checkContract(Array.isArray(rules.contract) ? rules.contract : [])
+		lintSite()
+
+		//Lo mismo que SiteLint::problems(), con los mismos textos y en su orden: lo que no es de un sitio, el peso de las
+		//imágenes, las referencias (HTML, partes y CSS), lo que finge, las URL ajenas y los bloques repetidos.
+		function lintSite() {
+			var visible = {}
+			Object.keys(files).forEach(function (path) {
+				if (path.indexOf(SITE) === 0 && !HIDDEN.test(path.slice(SITE.length))) {
+					visible[path.slice(SITE.length)] = files[path]
+				}
+			})
+			var names = Object.keys(visible).sort()
+			var forbidden = rules.forbiddenFilesPattern ? new RegExp(rules.forbiddenFilesPattern, 'i') : null
+			var limit = Number(rules.imageWarningBytes) || 0
+			names.forEach(function (path) {
+				if (forbidden && forbidden.test(path)) {
+					report('error', SITE + path, 0, 'Este tipo de archivo no se admite en un sitio: el servidor podría ejecutarlo.', 'Quítalo; el sitio solo lleva HTML, CSS, JavaScript, imágenes, fuentes y documentos.')
+				}
+				var file = visible[path]
+				var size = file.bytes ? file.bytes.length : typeof file.size === 'number' ? file.size : utf8(file.text || '').length
+				if (limit > 0 && IMAGE.test(path) && size > limit) {
+					report('aviso', SITE + path, 0, 'Esta imagen pesa ' + Math.round(size / 1024) + ' KB (más de ' + Math.round(limit / 1024) + ' KB): tarda en cargar.', 'Guárdala más ligera (WebP, a la medida en que se ve) antes de devolver el paquete.')
+				}
+			})
+			var lower = {}
+			names.forEach(function (path) {
+				if (!Object.prototype.hasOwnProperty.call(lower, path.toLowerCase())) {
+					lower[path.toLowerCase()] = path
+				}
+			})
+			function localTarget(base, value) {
+				//Con un {{campo}} en cualquier sitio no se sabe qué archivo será: no se comprueba.
+				if (value === '' || /^([a-z][a-z0-9+.-]*:|\/\/|#|\?)/i.test(value) || value.indexOf('{{') !== -1) {
+					return null
+				}
+				var clean = value.split('#')[0].split('?')[0]
+				if (clean === '') {
+					return null
+				}
+				var target = resolve(base, clean)
+				//El lector (site/.pcs/) no es del diseñador: lo vigila checkIntegrity con `protected`, también donde no se ve.
+				return (SITE + target).indexOf(READER) === 0 ? null : target
+			}
+			function reference(file, line, value, target, note, tag) {
+				//La raíz del paquete («/», «./»): no es un archivo y en la vista previa no lleva a la portada; el mismo texto que
+				//SiteLint.php. tag vacío es un url() de CSS.
+				if (target === '') {
+					if (tag === 'a') {
+						report('error', file, line, 'El enlace «' + value + '» no lleva a la portada del paquete.', 'Cámbialo por <pcs-link page="index">…</pcs-link>: el sitio sirve la portada en su dirección.')
+					} else {
+						report('error', file, line, '«' + value + '» apunta a la raíz del sitio, no a un archivo del paquete.', 'Escribe la ruta del archivo dentro de site/ (por ejemplo, assets/…).')
+					}
+					return
+				}
+				if (Object.prototype.hasOwnProperty.call(visible, target)) {
+					return
+				}
+				var other = lower[target.toLowerCase()]
+				if (other !== undefined) {
+					report('error', file, line, 'El archivo «' + value + '» no existe con esas mayúsculas: se llama «' + other + '».', 'Escribe el nombre tal cual: en el servidor una mayúscula cambia el archivo.')
+					return
+				}
+				report('error', file, line, 'El archivo «' + value + '» no existe' + note + '.', 'Corrige la ruta o copia el archivo a site/assets/.')
+			}
+			var handled = Array.isArray(rules.handledAttributes) ? rules.handledAttributes : []
+			var htmlPaths = names.filter(function (path) {
+				return /^([^/]+|parts\/[^/]+)\.html$/i.test(path)
+			})
+			var attributes = { img: 'src', script: 'src', source: 'src', video: 'src', audio: 'src', link: 'href', a: 'href' }
+			htmlPaths.forEach(function (path) {
+				var tree = parseHtml(visible[path].text || '')
+				walk(tree, function (node) {
+					var attribute = node.attrs ? attributes[node.tag] : undefined
+					if (!attribute) {
+						return
+					}
+					var value = (node.attrs[attribute] || '').replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '')
+					var target = localTarget('', value)
+					if (target === null || (node.tag === 'a' && /\.html?$/i.test(target) && target.indexOf('/') === -1)) {
+						return
+					}
+					reference(SITE + path, node.line, value, target, path.indexOf('parts/') === 0 ? PART_PATH_NOTE : '', node.tag)
+				})
+				lintFakes(SITE + path, tree, report, handled)
+			})
+			names.forEach(function (path) {
+				if (!/^assets\/.+\.css$/i.test(path)) {
+					return
+				}
+				var clean = withoutComments(visible[path].text || '', 'css')
+				var lineAt = lineFinder(clean)
+				var directory = path.indexOf('/') !== -1 ? path.slice(0, path.lastIndexOf('/') + 1) : ''
+				var pattern = /url\([\t\n\f\r ]*(['"]?)([^'")]*)\1[\t\n\f\r ]*\)/gi
+				var match
+				while ((match = pattern.exec(clean))) {
+					var value = match[2].replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '')
+					var target = localTarget(directory, value)
+					if (target !== null) {
+						reference(SITE + path, lineAt(match.index), value, target, '', '')
+					}
+				}
+			})
+			var urlInputs = htmlPaths.map(function (path) {
+				return { file: SITE + path, text: visible[path].text || '', kind: 'html' }
+			}).concat(names.filter(function (path) {
+				return /^assets\/.+\.(css|js)$/i.test(path)
+			}).map(function (path) {
+				return { file: SITE + path, text: visible[path].text || '', kind: /\.js$/i.test(path) ? 'js' : 'css' }
+			}))
+			externalUrls(urlInputs, knownHostList(rules), names).forEach(function (url) {
+				if (url.exact) {
+					report('error', url.file, url.line, 'Es una ruta local disfrazada: «' + url.url + '» apunta a un archivo que está en el paquete (' + url.path + ').', 'Enlázalo con su ruta relativa dentro del paquete, la de site/' + url.path + '.')
+				} else if (url.path !== '') {
+					report('aviso', url.file, url.line, 'Quizá una ruta local disfrazada: «' + url.url + '» se llama como un archivo del paquete (' + url.path + ').', 'Si es ese archivo, enlázalo con su ruta relativa (site/' + url.path + '); si es otro de fuera, déjalo.')
+				} else {
+					report('aviso', url.file, url.line, 'Una dirección absoluta a un servicio que el proyecto no conoce (' + url.host + ').', 'Si el archivo es tuyo, ponlo en el paquete y enlázalo con su ruta relativa; si es un servicio de fuera, pídele al equipo del proyecto que lo añada a su lista.')
+				}
+			})
+			var pageTexts = {}
+			htmlPaths.forEach(function (path) {
+				if (path.indexOf('/') === -1) {
+					pageTexts[SITE + path] = visible[path].text || ''
+				}
+			})
+			repeatedBlocks(pageTexts).forEach(function (block) {
+				report('aviso', block.file, block.line, 'Este bloque aparece igual en ' + block.pages.length + ' páginas (' + block.pages.map(function (path) { return path.slice(SITE.length) }).join(', ') + '): parece una parte.', 'Pásalo a site/parts/<nombre>.html y ponlo en cada página con <pcs-part name="<nombre>"></pcs-part>.')
+			})
+		}
+
+		//Lo que el proyecto exige a las páginas (`contract` de las reglas, SiteContract en el servidor): el mismo veredicto
+		//y los mismos textos que SiteContract::problems(). Los elementos se cuentan con parseHtml, plantillas incluidas.
+		function checkContract(contract) {
+			var visible = {}
+			Object.keys(files).forEach(function (path) {
+				if (path.indexOf(SITE) === 0 && !HIDDEN.test(path.slice(SITE.length))) {
+					visible[path.slice(SITE.length)] = files[path]
+				}
+			})
+			var contractPages = Object.keys(visible)
+				.map(function (path) {
+					var match = /^([^/]+)\.html$/i.exec(path)
+					return match ? match[1] : null
+				})
+				.filter(function (page) {
+					return page !== null
+				})
+				.sort()
+			function has(path) {
+				return Object.prototype.hasOwnProperty.call(visible, path)
+			}
+			var level = 'error'
+			function fail(path, message, fix) {
+				report(level, SITE + path, 0, message, fix + ' ' + CONTRACT_FIX)
+			}
+			function targetPath(target) {
+				if (namePattern.test(target) || (target.indexOf('parts/') === 0 && namePattern.test(target.slice(6)))) {
+					return target + '.html'
+				}
+				return target
+			}
+			contract.forEach(function (requirement) {
+				//Una exigencia que el proyecto no puede dictar al pie de la letra va como aviso (SiteContract::requireText).
+				level = requirement.level === 'aviso' ? 'aviso' : 'error'
+				var type = String(requirement.type || '')
+				var target = String(requirement.target || '')
+				var message = String(requirement.message || '')
+				if (type === 'file') {
+					if (!has(target)) {
+						fail(target, message || 'Falta este archivo.', 'El proyecto lo necesita en esta ruta.')
+					}
+					return
+				}
+				var paths = target === '*' ? contractPages.map(function (page) { return page + '.html' }) : [targetPath(target)]
+				paths.forEach(function (path) {
+					if (!has(path)) {
+						fail(path, message || 'Falta este archivo.', 'El proyecto necesita que exista y lo mira.')
+						return
+					}
+					var text = visible[path].text || ''
+					if (type === 'text' && text.indexOf(String(requirement.text)) === -1) {
+						fail(path, message || 'Falta un texto que el proyecto necesita.', 'Tiene que estar, tal cual: «' + requirement.text + '».')
+					} else if (type === 'forbidText' && text.indexOf(String(requirement.text)) !== -1) {
+						fail(path, message || 'Hay un texto que el proyecto no admite.', 'Quita «' + requirement.text + '».')
+					} else if (type === 'element') {
+						var count = 0
+						walk(parseHtml(text), function (node) {
+							if (node.tag !== '#text' && contractMatches(node, requirement.match || {})) {
+								count++
+							}
+						}, false)
+						var min = Number(requirement.min)
+						var max = requirement.max === undefined || requirement.max === null ? null : Number(requirement.max)
+						if (count < min || (max !== null && count > max)) {
+							var range = max === null ? 'al menos ' + min : min === max ? 'exactamente ' + min : 'entre ' + min + ' y ' + max
+							fail(path, message || 'No está lo que el proyecto necesita.', 'Hay ' + count + ' «' + requirement.selector + '» y tiene que haber ' + range + '.')
+						}
+					}
+				})
+			})
+		}
+
 		//──── Lo generado y lo que ha cambiado ────
 		var generated = {}
 		var changed = []
@@ -1018,44 +1518,6 @@
 		if (stale.length) {
 			report('aviso', PARTS_FILE, 0, 'El paquete de partes no estaba al día (' + stale.sort().join(', ') + ').', 'Pulsa «Actualizar el paquete»: la vista previa usa el paquete, no los archivos de site/parts/.')
 		}
-
-		//Lo que finge, las URL ajenas y los bloques copiados: avisos (la ruta local disfrazada, error).
-		var htmlPaths = Object.keys(files).filter(function (path) {
-			return /^site\/([^/]+|parts\/[^/]+)\.html$/i.test(path)
-		}).sort()
-		htmlPaths.forEach(function (path) {
-			lintFakes(path, parseHtml(files[path].text || ''), report)
-		})
-		var packagePaths = Object.keys(files).filter(function (path) {
-			return path.indexOf(SITE) === 0 && path.indexOf(READER) !== 0
-		}).map(function (path) {
-			return path.slice(SITE.length)
-		}).sort()
-		var urlInputs = htmlPaths.map(function (path) {
-			return { file: path, text: files[path].text || '', kind: 'html' }
-		}).concat(Object.keys(files).filter(function (path) {
-			return /^site\/assets\/.+\.(css|js)$/i.test(path)
-		}).sort().map(function (path) {
-			return { file: path, text: files[path].text || '', kind: /\.js$/i.test(path) ? 'js' : 'css' }
-		}))
-		externalUrls(urlInputs, knownHostList(rules), packagePaths).forEach(function (url) {
-			if (url.exact) {
-				report('error', url.file, url.line, 'Es una ruta local disfrazada: «' + url.url + '» apunta a un archivo que está en el paquete (' + url.path + ').', 'Enlázalo con su ruta relativa dentro del paquete, la de site/' + url.path + '.')
-			} else if (url.path !== '') {
-				report('aviso', url.file, url.line, 'Quizá una ruta local disfrazada: «' + url.url + '» se llama como un archivo del paquete (' + url.path + ').', 'Si es ese archivo, enlázalo con su ruta relativa (site/' + url.path + '); si es otro de fuera, déjalo.')
-			} else {
-				report('aviso', url.file, url.line, 'Una dirección absoluta a un servicio que el proyecto no conoce (' + url.host + ').', 'Si el archivo es tuyo, ponlo en el paquete y enlázalo con su ruta relativa; si es un servicio de fuera, pídele al equipo del proyecto que lo añada a su lista.')
-			}
-		})
-		var pageTexts = {}
-		htmlPaths.forEach(function (path) {
-			if (/^site\/[^/]+\.html$/i.test(path)) {
-				pageTexts[path] = files[path].text || ''
-			}
-		})
-		repeatedBlocks(pageTexts).forEach(function (block) {
-			report('aviso', block.file, block.line, 'Este bloque aparece igual en ' + block.pages.length + ' páginas (' + block.pages.map(function (path) { return path.slice(SITE.length) }).join(', ') + '): parece una parte.', 'Pásalo a site/parts/<nombre>.html y ponlo en cada página con <pcs-part name="<nombre>"></pcs-part>.')
-		})
 
 		var manifest = { name: '', formatVersion: formatVersion, files: {} }
 		var protectedFiles = null
@@ -1110,7 +1572,12 @@
 			if (!files[path]) {
 				report('error', path, 0, 'Falta una pieza que no se toca.', 'Vuelve a pedir el paquete o restaura ' + path + ' desde el original.')
 			} else if (sha256(files[path].bytes || utf8(files[path].text || '')) !== protectedFiles[path]) {
-				report('error', path, 0, 'Se cambió una pieza que no se toca.', 'Vuelve a pedir el paquete o restaura ' + path + ' desde el original.')
+				//Un archivo de site/ fuera del lector es la integración del proyecto (SiteContract::requireFile con origen).
+				if (path.indexOf(SITE) === 0 && path.indexOf(READER) !== 0) {
+					report('error', path, 0, 'Este archivo es del proyecto: no lo cambies.', 'Pide el paquete nuevo al equipo del proyecto, que lo trae al día, o restaura ' + path + ' desde el paquete.')
+				} else {
+					report('error', path, 0, 'Se cambió una pieza que no se toca.', 'Vuelve a pedir el paquete o restaura ' + path + ' desde el original.')
+				}
 			}
 		})
 		Object.keys(files).forEach(function (path) {
@@ -1118,6 +1585,32 @@
 				report('error', path, 0, 'Hay un archivo que no es del paquete dentro de site/.pcs/.', 'Bórralo: en site/.pcs/ solo va lo que trae el paquete.')
 			}
 		})
+	}
+
+	//Un elemento contra un selector ya descompuesto (SiteContract::parseSelector): tag, id, clases y atributos.
+	function contractMatches(node, match) {
+		if (match.tag && node.tag !== match.tag) {
+			return false
+		}
+		if (match.id && node.attrs.id !== match.id) {
+			return false
+		}
+		var classes = (node.attrs['class'] || '').replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, '').split(/[ \t\n\f\r]+/)
+		var wanted = Array.isArray(match.classes) ? match.classes : []
+		for (var i = 0; i < wanted.length; i++) {
+			if (classes.indexOf(wanted[i]) === -1) {
+				return false
+			}
+		}
+		var attributes = Array.isArray(match.attributes) ? match.attributes : []
+		for (var k = 0; k < attributes.length; k++) {
+			var name = attributes[k][0]
+			var value = attributes[k][1]
+			if (!Object.prototype.hasOwnProperty.call(node.attrs, name) || (value !== null && value !== undefined && node.attrs[name] !== value)) {
+				return false
+			}
+		}
+		return true
 	}
 
 	function resolve(base, relative) {
@@ -1141,7 +1634,7 @@
 		}
 	}
 
-	var api = { run: run, safeUrl: safeUrl, parseHtml: parseHtml, externalUrls: externalUrls, repeatedBlocks: repeatedBlocks, knownHostList: knownHostList, sha256: sha256, utf8: utf8, buildRulesJs: buildRulesJs, buildPartsJs: buildPartsJs }
+	var api = { run: run, safeUrl: safeUrl, urlStartIsFixed: urlStartIsFixed, originIsFixed: originIsFixed, loadingFieldProblem: loadingFieldProblem, parseHtml: parseHtml, externalUrls: externalUrls, repeatedBlocks: repeatedBlocks, knownHostList: knownHostList, sha256: sha256, utf8: utf8, buildRulesJs: buildRulesJs, buildPartsJs: buildPartsJs }
 	if (typeof module !== 'undefined' && module.exports) {
 		module.exports = api
 	} else {

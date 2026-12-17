@@ -25,6 +25,8 @@ require_once __DIR__ . "/../config/critical-definitions.php";
 
 //Preparación para solicitudes desde la terminal
 require_once __DIR__ . "/psr4/PiecesPHP/Cli.php"; //Incluye la clase Cli
+//El Host lo manda el cliente: el entorno sale de environment.php o de --local (P58). Se carga a mano: aún no hay autoloads.
+require_once __DIR__ . "/psr4/PiecesPHP/Core/AppEnvironment.php";
 $cliHandler = new Cli($argv ?? [], [
     'addLines' => false,
     'skipArgs' => 2, //El nombre del script y el comando cli
@@ -42,7 +44,8 @@ $_SERVER['PCSPHP_TERMINAL_DATA'] = [
     'isTerminal' => defined('STDIN'),
     'arguments' => [],
     'route' => '',
-    'local' => true,
+    //Fuera de `index.php cli` (un guion con el Host fijado) decide environment.php, como en la web; ausente, no (P493).
+    'local' => \PiecesPHP\Core\AppEnvironment::get() === \PiecesPHP\Core\AppEnvironment::LOCAL,
     'cli' => $cliHandler,
 ];
 if (!isset($_SERVER['HTTP_HOST'])) {
@@ -96,9 +99,8 @@ if (!isset($_SERVER['HTTP_HOST'])) {
 
 //Manejo de errores
 error_reporting(E_ALL);
-//El Host lo manda el cliente: el entorno sale de environment.php o de --local (P58). Se carga a mano: aún no hay autoloads.
-require_once __DIR__ . "/psr4/PiecesPHP/Core/AppEnvironment.php";
-$isLocalBootstrap = \PiecesPHP\Core\AppEnvironment::isLocalAtBoot($cliHandler->isCliPlatform, (bool) ($cliHandler->orginalArguments['--local'] ?? false));
+//Lo mismo que dirá is_local(): en la terminal, el 'local' ya resuelto arriba; en la web, el entorno.
+$isLocalBootstrap = \PiecesPHP\Core\AppEnvironment::isLocalAtBoot((bool) $_SERVER['PCSPHP_TERMINAL_DATA']['isTerminal'], (bool) $_SERVER['PCSPHP_TERMINAL_DATA']['local']);
 ini_set('display_errors', $isLocalBootstrap);
 //El cuerpo vive en PhpErrorHandler para que las pruebas lo ejerzan fuera de local sin tocar la instalación. Se carga a
 //mano: el manejador se registra antes que los autoloads y un aviso en medio no encontraría la clase.
@@ -207,11 +209,11 @@ if (!defined('APP_VERSION')) {
     /**
      * Versión de la aplicación
      */
-    define('APP_VERSION', 'v10.83.0');
+    define('APP_VERSION', 'v10.84.0');
     /**
      * Fecha de la versión de la aplicación
      */
-    define('APP_VERSION_DATE', (new \DateTime('2026-12-11'))->format('Y-m-d'));
+    define('APP_VERSION_DATE', (new \DateTime('2026-12-16'))->format('Y-m-d'));
 }
 
 require $directories['utilities'];

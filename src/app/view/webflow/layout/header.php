@@ -28,8 +28,8 @@ $alternativesURL = Config::get_config('alternatives_url');
     <?=\PiecesPHP\Core\Utilities\Helpers\MetaTags::getMetaTagsGeneric();?>
     <?=\PiecesPHP\Core\Utilities\Helpers\MetaTags::getMetaTagsOpenGraph();?>
     <?= \PiecesPHP\Core\Utilities\Helpers\StructuredData::get(); ?>
-    <link href="<?=add_cache_stamp_to_url(get_config('favicon'));?>" rel="shortcut icon" type="image/x-icon">
-    <link href="<?=add_cache_stamp_to_url(get_config('favicon'));?>" rel="apple-touch-icon">
+    <link href="<?=escape_html(add_cache_stamp_to_url(get_config('favicon')));?>" rel="shortcut icon" type="image/x-icon">
+    <link href="<?=escape_html(add_cache_stamp_to_url(get_config('favicon')));?>" rel="apple-touch-icon">
     <?php load_font()?>
     <?php load_css([
             'base_url' => "",

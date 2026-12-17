@@ -269,8 +269,10 @@ class PiecesPHPSystemUserHelper {
 	/**
 	 * Cierra la sesión EN EL SERVIDOR (su fila; ADR 0026, fase B), que borra la cookie, y solo entonces lo que guarda
 	 * este navegador. La dirección la da el servidor en <meta name="logout-url">; sin ella, solo lo del navegador.
-	 * - Éxito (JSON con success === true): se borra lo local y se recarga.
-	 * - 401 o 403: ya no había sesión en el servidor; se borra lo local igual.
+	 * - Éxito (JSON con success === true): se borra lo local y se sale.
+	 * - 401 o 403: ya no había sesión en el servidor; se borra lo local igual y se sale.
+	 *   Salir es recargar: sin sesión, el servidor manda al acceso. No depende de lo que guardara este navegador: si otra
+	 *   pestaña ya lo vació, deleteSession() no recargaría y el botón no haría nada.
 	 * - Cualquier otra cosa (red caída, 5xx, 503, JSON sin success): la cookie HttpOnly sigue viva, así que NO se borra
 	 *   lo local: hacerlo diría «has salido» con la sesión abierta. Se avisa y el usuario lo reintenta.
 	 * @param {Boolean} reload
@@ -281,7 +283,11 @@ class PiecesPHPSystemUserHelper {
 		let url = meta !== null ? meta.getAttribute('value') : null
 		url = typeof url === 'string' && url.trim().length > 0 ? atob(url.trim()) : ''
 		if (url === '') {
-			instance.deleteSession(reload)
+			//Se recarga aunque este navegador no guardara nada (otra pestaña pudo vaciarlo), salvo en el acceso.
+			instance.deleteSession(false)
+			if (reload && document.querySelector('[login-form-js]') === null) {
+				window.location.reload()
+			}
 			return
 		}
 		const fail = () => {
@@ -295,10 +301,16 @@ class PiecesPHPSystemUserHelper {
 			}
 		}
 		//La cookie de sesión va sola: el servidor cierra la fila y la borra.
+		const leave = () => {
+			instance.deleteSession(false)
+			if (reload) {
+				window.location.reload()
+			}
+		}
 		fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
 			.then((response) => {
 				if (response.status === 401 || response.status === 403) {
-					instance.deleteSession(reload)
+					leave()
 					return
 				}
 				if (!response.ok) {
@@ -307,7 +319,7 @@ class PiecesPHPSystemUserHelper {
 				}
 				return response.json().then((json) => {
 					if (json !== null && typeof json == 'object' && json.success === true) {
-						instance.deleteSession(reload)
+						leave()
 					} else {
 						fail()
 					}

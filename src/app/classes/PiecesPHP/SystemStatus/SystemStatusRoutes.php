@@ -35,6 +35,7 @@ use PiecesPHP\SystemStatus\Controllers\SystemStatusController;
 use PiecesPHP\SystemStatus\Mappers\MailLogMapper;
 use PiecesPHP\Terminal\TaskRunMapper;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\ORM\UserTypeArchiveMapper;
 
 /**
  * SystemStatusRoutes - Avisos del sistema y mantenimiento: rutas, estáticos y los avisos que trae el núcleo.
@@ -415,6 +416,21 @@ class SystemStatusRoutes
                 TaskRunMapper::UPDATE_FILE
             ),
             fn(): bool => !TaskRunMapper::tableExists(),
+            false,
+            [UsersModel::TYPE_USER_ROOT],
+            true
+        ));
+
+        //Sin el archivo, todo cambio de tipo se rechaza con 503: root tiene que saberlo antes de intentarlo.
+        SystemAlertRegistry::register(new SystemAlert(
+            'user-type-archive-sin-tabla',
+            SystemAlert::SEVERITY_WARNING,
+            fn(): string => sprintf(
+                __(SystemStatusController::LANG_GROUP, 'Falta la tabla del archivo de cambios de tipo: no se puede cambiar el tipo de un usuario. Aplique «%s» en la base de datos de esta instalación.'),
+                UserTypeArchiveMapper::UPDATE_FILE
+            ),
+            //Solo si la base dice que falta: si no contesta, el error va al registro y el aviso no afirma lo que no sabe.
+            fn(): bool => UserTypeArchiveMapper::tableState() === false,
             false,
             [UsersModel::TYPE_USER_ROOT],
             true

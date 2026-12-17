@@ -167,6 +167,10 @@
 	function renderPart(element, depth) {
 		var name = element.getAttribute('name')
 		var parts = window.PCS_PARTS || {}
+		if (element.closest && element.closest('svg, math')) {
+			problemBox(element, 'La parte «' + name + '» está dentro de <svg> o de <math>: una parte no puede ir ahí; sácala.')
+			return
+		}
 		if (!Object.prototype.hasOwnProperty.call(parts, name)) {
 			problemBox(element, 'Falta la parte «' + name + '» en el paquete: crea parts/' + name + '.html y abre CHECK.html.')
 			return
@@ -182,6 +186,8 @@
 			fresh.text = scripts[i].text
 			scripts[i].replaceWith(fresh)
 		}
+		//Con pcs.js async, defer o tarde, la parte llega después de marksInTemplates(document): sus <template>, aquí.
+		marksInTemplates(fragment)
 		//Se pinta antes de insertarla: sus propios <script> ya ven sus marcas resueltas.
 		var waiting = renderSync(Array.prototype.slice.call(fragment.childNodes), depth + 1)
 		element.replaceWith(fragment)
@@ -329,7 +335,8 @@
 		return ''
 	}
 
-	var PLACEHOLDER = /\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}/g
+	//Los blancos y el nombre del campo, los del servidor (MarkRegistry, rules.json): sin NBSP.
+	var PLACEHOLDER = /\{\{[\t\n\v\f\r ]*([a-zA-Z][a-zA-Z0-9_]*)[\t\n\v\f\r ]*\}\}/g
 
 	//Los atributos de URL y la lista blanca de safeUrl() son los del servidor (MarkRegistry::safeUrl): misma salida.
 	var URL_ATTRIBUTES = ['href', 'src', 'action', 'formaction', 'poster', 'srcset', 'xlink:href', 'data-src', 'data-srcset']
@@ -342,6 +349,50 @@
 		var colon = clean.indexOf(':')
 		var slash = clean.indexOf('/')
 		return colon === -1 || (slash !== -1 && slash < colon) ? clean : ''
+	}
+
+	//Compiler::urlStartIsFixed(): el esquema de una dirección con {{campo}} no lo elige un dato.
+	function urlStartIsFixed(value) {
+		var clean = String(value).replace(/^[\x00-\x20]+/, '').replace(/[\t\r\n]/g, '')
+		var field = /\{\{[\t\n\v\f\r ]*@?[a-zA-Z][a-zA-Z0-9_]*[\t\n\v\f\r ]*\}\}/
+		var first = field.exec(clean)
+		if (!first) {
+			return true
+		}
+		if (/^(https?|mailto|tel):/i.test(clean.slice(0, first.index))) {
+			return true
+		}
+		var delimiter = clean.replace(new RegExp(field.source, 'g'), '').match(/[:\/?#]/)
+		return !delimiter || delimiter[0] !== ':'
+	}
+
+	//Compiler::LOADING_ELEMENTS, EMBED_ELEMENTS, EMBED_FIELD_ATTRIBUTES y RAW_CONTEXT_ELEMENTS, los mismos en pcs.js y check.js.
+	var LOADING_ELEMENTS = ['script', 'link', 'base', 'meta', 'object', 'frame']
+	var EMBED_ELEMENTS = ['iframe', 'embed']
+	var EMBED_FIELD_ATTRIBUTES = ['title', 'width', 'height', 'class', 'id']
+	var RAW_CONTEXT_ELEMENTS = ['noscript', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext']
+
+	//Compiler::originIsFixed(): https?://<host entero escrito> y «/», «?» o «#»; «/» y texto fijo que no es «/» ni «\»; «./» o «../».
+	function originIsFixed(value) {
+		var clean = String(value).replace(/^[\x00-\x20]+/, '').replace(/[\t\r\n]/g, '')
+		return /^(?:https?:\/\/(?:(?!\{\{)[^\/?#\\])+[\/?#]|\/(?![\/\\]|\{\{)|\.\.?\/)/i.test(clean)
+	}
+
+	//Compiler::loadingFieldProblem(): '' si vale; si no, 'carga', 'origen' o 'atributo'.
+	function loadingFieldProblem(tag, name, value) {
+		if (String(value).indexOf('{{') === -1) {
+			return ''
+		}
+		if (LOADING_ELEMENTS.indexOf(tag) !== -1) {
+			return 'carga'
+		}
+		if (EMBED_ELEMENTS.indexOf(tag) === -1 || EMBED_FIELD_ATTRIBUTES.indexOf(name) !== -1 || name.indexOf('aria-') === 0) {
+			return ''
+		}
+		if (name === 'src') {
+			return originIsFixed(value) ? '' : 'origen'
+		}
+		return 'atributo'
 	}
 
 	function fill(text, item, fields, resource, asUrl) {
@@ -362,6 +413,9 @@
 
 	function unsafeElsewhere(element, name) {
 		var tag = element.localName.toLowerCase()
+		if (tag === 'annotation-xml') {
+			return true
+		}
 		if (name === 'content' && tag === 'meta' && (element.getAttribute('http-equiv') || '').trim().toLowerCase() === 'refresh') {
 			return true
 		}
@@ -371,22 +425,106 @@
 		return (name === 'href' || name === 'xlink:href') && !!element.closest('math')
 	}
 
+	//Dónde está el dato que no se admite («nombre», «dirección:<atributo>» u otro); baja a las <template>, como el servidor.
 	function unsafePlaceholder(content) {
 		var elements = content.querySelectorAll('*')
 		for (var i = 0; i < elements.length; i++) {
 			var element = elements[i]
+			if (/\{\{|\}\}/.test(element.localName)) {
+				return 'nombre'
+			}
 			if ((element.localName === 'script' || element.localName === 'style') && element.textContent.indexOf('{{') !== -1) {
 				return '<' + element.localName + '>'
 			}
+			var tag = element.localName.toLowerCase()
+			if (tag === 'noscript') {
+				return 'noscript'
+			}
+			if (RAW_CONTEXT_ELEMENTS.indexOf(tag) !== -1 && contextField(element)) {
+				return 'contexto:' + tag
+			}
 			for (var k = 0; k < element.attributes.length; k++) {
 				var name = element.attributes[k].name.toLowerCase()
+				if (/\{\{|\}\}/.test(name)) {
+					return 'nombre'
+				}
 				var dangerous = name.indexOf('on') === 0 || name === 'style' || name === 'srcdoc' || (name === 'data' && element.localName === 'object') || unsafeElsewhere(element, name)
 				if (dangerous && element.attributes[k].value.indexOf('{{') !== -1) {
 					return name
 				}
+				if (URL_ATTRIBUTES.indexOf(name) !== -1 && name !== 'srcset' && name !== 'data-srcset' && !urlStartIsFixed(element.attributes[k].value)) {
+					return 'dirección:' + name
+				}
+				var loading = loadingFieldProblem(tag, name, element.attributes[k].value)
+				if (loading) {
+					return loading + ':' + tag + ':' + name
+				}
+			}
+			if (element.localName === 'template' && element.content) {
+				var inner = unsafePlaceholder(element.content)
+				if (inner) {
+					return inner
+				}
 			}
 		}
-		return ''
+		return commentField(content) ? 'comentario' : ''
+	}
+
+	//Si dentro de element (su texto o un atributo de lo de dentro) hay un {{campo}}: con scripting, el navegador lo lee crudo.
+	function contextField(element) {
+		if (element.textContent.indexOf('{{') !== -1) {
+			return true
+		}
+		var inside = element.querySelectorAll('*')
+		for (var i = 0; i < inside.length; i++) {
+			for (var k = 0; k < inside[i].attributes.length; k++) {
+				if (inside[i].attributes[k].value.indexOf('{{') !== -1) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	//Si un comentario de node (sin entrar en sus <template>, que mira unsafePlaceholder) lleva un {{campo}}.
+	function commentField(node) {
+		for (var i = 0; i < node.childNodes.length; i++) {
+			var child = node.childNodes[i]
+			if ((child.nodeType === 8 && child.data.indexOf('{{') !== -1) || (child.nodeType === 1 && child.localName !== 'template' && commentField(child))) {
+				return true
+			}
+		}
+		return false
+	}
+
+	//El texto del recuadro según lo que devolvió unsafePlaceholder(); el mismo sentido que los errores del servidor.
+	function unsafeMessage(resource, unsafe) {
+		if (unsafe === 'nombre') {
+			return 'La lista «' + resource + '» pone un dato en el nombre de una etiqueta o de un atributo: un dato no puede ir ahí; ponlo en el valor, atributo="{{campo}}".'
+		}
+		if (unsafe.indexOf('dirección:') === 0) {
+			return 'La lista «' + resource + '» deja que un dato pueda decidir el esquema de la dirección en ' + unsafe.slice(10) + ': pon el campo solo (href="{{campo}}"), detrás de un comienzo fijo (./, /, #, ?, https://…) o delante de un texto sin dos puntos ({{campo}}.html).'
+		}
+		var part = unsafe.split(':')
+		if (part[0] === 'carga') {
+			return 'La lista «' + resource + '» pone un dato en <' + part[1] + '>: lo que carga o redirige la página lo escribe el diseñador; sácalo del molde.'
+		}
+		if (part[0] === 'origen') {
+			return 'La lista «' + resource + '» deja que un dato decida de dónde se carga <' + part[1] + '>: escribe el dominio (https://www.youtube.com/embed/{{id}}) o una ruta del sitio.'
+		}
+		if (part[0] === 'atributo') {
+			return 'La lista «' + resource + '» pone un dato en ' + part[2] + ' de <' + part[1] + '>: ahí solo va en src (con el dominio escrito), title, width, height, class, id o aria-*.'
+		}
+		if (part[0] === 'contexto') {
+			return 'La lista «' + resource + '» pone un dato dentro de <' + part[1] + '>: ahí el navegador lo lee distinto que la importación; sácalo de ahí.'
+		}
+		if (unsafe === 'noscript') {
+			return 'La lista «' + resource + '» lleva un <noscript> en su molde: el navegador lo lee distinto que la importación; sácalo.'
+		}
+		if (unsafe === 'comentario') {
+			return 'La lista «' + resource + '» pone un dato en un comentario: sácalo del comentario.'
+		}
+		return 'La lista «' + resource + '» pone un dato en ' + unsafe + ': un dato no puede ir dentro de un evento, un estilo o un script; ponlo en el texto o en un atributo normal.'
 	}
 
 	//Sustituye {{campo}} SIEMPRE como texto: nodeValue y setAttribute, nunca innerHTML. Un dato con <script> sale escrito.
@@ -412,13 +550,30 @@
 		}
 	}
 
-	//Una marca en el molde de una lista no se pinta, como en el servidor: se queda su recuadro rojo.
-	function markInTemplate(copy) {
-		var inner = copy.querySelectorAll('*')
+	//Una marca dentro de una <template> (el molde de una lista o cualquier otra) no se pinta, como en el servidor y en
+	//CHECK: se queda su recuadro rojo. Baja también a las <template> de dentro, que querySelectorAll no ve.
+	function markInTemplate(content) {
+		//Una <template> dentro de <svg> o <math> no es de HTML y no tiene content: su lista ya da su recuadro.
+		if (!content) {
+			return
+		}
+		var inner = content.querySelectorAll('*')
 		for (var i = 0; i < inner.length; i++) {
-			if (inner[i].localName.indexOf('pcs-') === 0 && copy.contains(inner[i])) {
-				problemBox(inner[i], 'Dentro del molde de una lista no van marcas: <' + inner[i].localName + '> no se pinta. Sácala de la <template>.')
+			if (!content.contains(inner[i])) {
+				continue
 			}
+			if (inner[i].localName === 'template') {
+				markInTemplate(inner[i].content)
+			} else if (inner[i].localName.indexOf('pcs-') === 0) {
+				problemBox(inner[i], 'Dentro de una <template> no van marcas: <' + inner[i].localName + '> no se resolvería en el sitio real.')
+			}
+		}
+	}
+
+	function marksInTemplates(root) {
+		var templates = root.querySelectorAll('template')
+		for (var i = 0; i < templates.length; i++) {
+			markInTemplate(templates[i].content)
 		}
 	}
 
@@ -435,9 +590,13 @@
 			problemBox(element, 'La lista «' + resource + '» no tiene <template> dentro: es el molde que se repite.')
 			return
 		}
+		if ((element.namespaceURI && element.namespaceURI !== 'http://www.w3.org/1999/xhtml') || element.closest('svg, math')) {
+			problemBox(element, 'La lista «' + resource + '» está dentro de <svg> o de <math>: una lista no puede ir ahí; sácala.')
+			return
+		}
 		var unsafe = unsafePlaceholder(template.content)
 		if (unsafe) {
-			problemBox(element, 'La lista «' + resource + '» pone un dato en ' + unsafe + ': un dato no puede ir dentro de un evento, un estilo o un script; ponlo en el texto o en un atributo normal.')
+			problemBox(element, unsafeMessage(resource, unsafe))
 			return
 		}
 		var all = rules()
@@ -457,6 +616,135 @@
 		var nodes = Array.prototype.slice.call(fragment.childNodes)
 		element.replaceWith(fragment)
 		return { nodes: nodes, depth: depth + 1 }
+	}
+
+	//──── Listas por atributo (data-pcs-list): el contenedor del diseñador se queda; las filas van antes de su molde ────
+
+	//Las filas de ejemplo de una lista y de su «Cargar más»: los ejemplos repetidos hasta PREVIEW_LIST_ROWS, para que haya
+	//páginas que añadir; con búsqueda, las que tienen el texto en su campo de búsqueda (sin tildes ni mayúsculas).
+	var PREVIEW_LIST_ROWS = 20
+
+	//El campo en el que busca la vista previa: title, como el paginador de publications en el servidor; si el recurso no
+	//lo tiene, su primer campo de texto; sin ninguno, null (no filtra). El de un recurso del proyecto lo decide su paginador.
+	function searchField(fields) {
+		var names = Object.keys(fields || {})
+		if (names.indexOf('title') !== -1) {
+			return 'title'
+		}
+		for (var i = 0; i < names.length; i++) {
+			var spec = fields[names[i]]
+			if (!spec || !spec.type || spec.type === 'text') {
+				return names[i]
+			}
+		}
+		return null
+	}
+
+	function normalized(text) {
+		return String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+	}
+
+	function listRows(resource, offset, limit, query) {
+		var data = (window.PCS_DATA || {})[resource]
+		if (!data) {
+			return { items: [], isFinal: true, fields: {} }
+		}
+		var source = exampleItems(resource, Math.max(PREVIEW_LIST_ROWS, Array.isArray(data.items) ? data.items.length : 0))
+		var wanted = normalized(query)
+		var field = searchField(source.fields)
+		var matching = source.items.filter(function (item) {
+			return !wanted || field === null || normalized(valueOf(item, source.fields, field)).indexOf(wanted) !== -1
+		})
+		return { items: matching.slice(offset, offset + limit), isFinal: offset + limit >= matching.length, fields: source.fields }
+	}
+
+	function childTemplate(container, empty) {
+		var marker = rules() ? rules().lists.empty : 'data-pcs-empty'
+		for (var i = 0; i < container.children.length; i++) {
+			var child = container.children[i]
+			if (child.localName === 'template' && child.hasAttribute(marker) === empty) {
+				return child
+			}
+		}
+		return null
+	}
+
+	function listNumber(container, name, fallback) {
+		var value = container.getAttribute(name)
+		return value !== null && /^\d+$/.test(value) ? Number(value) : fallback
+	}
+
+	//Una fila del molde: el mismo relleno que una <pcs-list>, cada elemento de primer nivel con data-pcs-item.
+	function listRow(template, item, fields, resource) {
+		var row = document.importNode(template.content, true)
+		markInTemplate(row)
+		fillNode(row, item, fields, resource)
+		var marker = rules() ? rules().lists.item : 'data-pcs-item'
+		Array.prototype.forEach.call(row.children, function (child) {
+			child.setAttribute(marker, '')
+		})
+		return row
+	}
+
+	var paintedLists = typeof WeakSet === 'function' ? new WeakSet() : null
+
+	function paintList(container) {
+		if (!paintedLists || paintedLists.has(container)) {
+			return
+		}
+		paintedLists.add(container)
+		var all = rules()
+		var resource = container.getAttribute('data-pcs-list') || ''
+		var template = childTemplate(container, false)
+		var place = function (text) {
+			var box = document.createElement('span')
+			container.insertBefore(box, container.firstChild)
+			problemBox(box, text)
+		}
+		if (!template) {
+			place('La lista «' + resource + '» no tiene <template> dentro: es el molde que se repite.')
+			return
+		}
+		var unsafe = unsafePlaceholder(template.content)
+		if (unsafe) {
+			place('La lista «' + resource + '» pone un dato en ' + unsafe + ': un dato no puede ir dentro de un evento, un estilo o un script; ponlo en el texto o en un atributo normal.')
+			return
+		}
+		if (!(window.PCS_DATA || {})[resource]) {
+			place('No hay datos de ejemplo para «' + resource + '»: falta data/' + resource + '.js.')
+			return
+		}
+		var max = all ? all.lists.maxLimit : 50
+		var count = Math.min(max, Math.max(1, listNumber(container, 'data-pcs-count', all ? all.marks['pcs-list'].attributes.count.default : 10)))
+		var skip = Math.min(max, listNumber(container, 'data-pcs-skip', 0))
+		var page = listRows(resource, skip, count, '')
+		var nodes = []
+		page.items.forEach(function (row) {
+			var fragment = listRow(template, row, page.fields, resource)
+			nodes = nodes.concat(Array.prototype.slice.call(fragment.childNodes))
+			container.insertBefore(fragment, template)
+		})
+		var empty = childTemplate(container, true)
+		if (page.items.length === 0 && empty) {
+			var copy = document.importNode(empty.content, true)
+			Array.prototype.forEach.call(copy.children, function (child) {
+				child.setAttribute(all ? all.lists.item : 'data-pcs-item', '')
+			})
+			container.insertBefore(copy, template)
+		}
+		template.setAttribute('data-pcs-next', String(skip + page.items.length))
+		template.setAttribute('data-pcs-final', page.isFinal ? '1' : '0')
+		renderSync(nodes, 1)
+	}
+
+	//Las listas ya leídas enteras (la última etiqueta leída no está dentro), o todas cuando la página terminó de leerse.
+	function paintLists() {
+		var containers = document.querySelectorAll('[data-pcs-list]')
+		for (var i = 0; i < containers.length; i++) {
+			if (document.readyState !== 'loading' || !containers[i].contains(lastNode())) {
+				paintList(containers[i])
+			}
+		}
 	}
 
 	function renderForm(element) {
@@ -604,6 +892,7 @@
 			renderLater(renderSync([mark], 0))
 		})
 		pending = open.concat(pending)
+		paintLists()
 	}
 
 	//Hasta que no quede nada por cargar, también lo que se pidió mientras se esperaba.
@@ -713,6 +1002,30 @@
 		})
 	}
 
+	//Las vistas previas de las marcas del proyecto (rules.js, `previews`): cada script llama a PCSPreview.define(). Van en
+	//la misma parada que los datos, antes del HTML del diseñador. Solo rutas de site/.pcs/project/.
+	function loadPreviews() {
+		var previews = rules() && rules().previews ? rules().previews : {}
+		return Promise.all(Object.keys(previews).map(function (name) {
+			var path = previews[name]
+			if (typeof path !== 'string' || !/^project\/pcs-[a-z0-9]+(-[a-z0-9]+)*\.js$/.test(path)) {
+				notice('La vista previa de <' + name + '> no tiene una ruta válida en .pcs/rules.js: pide el paquete de nuevo.')
+				return true
+			}
+			return loadScript('.pcs/' + path)
+		}))
+	}
+
+	//Un comportamiento de vista previa del proyecto, con la misma firma que los de fábrica: (elemento, profundidad). Solo
+	//para las marcas que rules.js anuncia en `previews`: las de fábrica no se sustituyen.
+	function define(name, behavior) {
+		if (typeof behavior !== 'function' || !(rules() && rules().previews && Object.prototype.hasOwnProperty.call(rules().previews, name))) {
+			return
+		}
+		behaviors[name] = behavior
+		defineMarks([name])
+	}
+
 	function afterRules() {
 		if (!rules()) {
 			notice('No se pudo cargar .pcs/rules.js: la carpeta oculta .pcs/ de site/ no se mueve ni se borra.')
@@ -730,12 +1043,30 @@
 
 	var observer = null
 
+	//Un «</noscript» dentro de un atributo o un comentario: el navegador ya cerró ahí el <noscript>, y su texto acaba en
+	//una etiqueta o un comentario sin cerrar. La importación lo rechaza; aquí se avisa.
+	function brokenNoscripts(root) {
+		var noscripts = root.querySelectorAll('noscript')
+		for (var i = 0; i < noscripts.length; i++) {
+			if (/<(?:[a-zA-Z][^>]*|!--(?:(?!-->)[\s\S])*)$/.test(noscripts[i].textContent || '')) {
+				notice('Un <noscript> lleva «</noscript» dentro (en un atributo o un comentario): el navegador lo cierra ahí y lee lo demás distinto que la importación. Quítalo de dentro del <noscript>; CHECK.html te dice la línea.')
+			}
+		}
+	}
+
 	function finish() {
 		if (observer) {
 			observer.disconnect()
 		}
+		marksInTemplates(document)
+		brokenNoscripts(document)
 		flush()
+		paintLists()
 		renderNodes([document.documentElement], 0)
+		//«Cargar más» y la búsqueda de las listas: el mismo JavaScript que en el sitio, con los ejemplos (listRows).
+		if (document.querySelector('[data-pcs-more], [data-pcs-search]')) {
+			loadScript('.pcs/pcs-lists.js')
+		}
 		settle().then(function () {
 			document.documentElement.setAttribute('data-pcs-preview', 'ready')
 			showNotices()
@@ -749,6 +1080,7 @@
 		if (step === 1) {
 			writing = true
 			afterRules()
+			loadPreviews()
 			if (window.PCS_PARTS && !Array.isArray(window.PCS_RESOURCES)) {
 				notice('El paquete es de una versión anterior: abre CHECK.html y pulsa «Actualizar el paquete» para que las listas se pinten antes que tus scripts.')
 			}
@@ -786,6 +1118,8 @@
 		var go = function () {
 			loadScript('.pcs/rules.js').then(function () {
 				afterRules()
+				return loadPreviews()
+			}).then(function () {
 				booted = true
 				finish()
 			})
@@ -799,6 +1133,8 @@
 
 	window.PCSPreview = {
 		behaviors: Object.keys(behaviors),
+		define: define,
+		listRows: listRows,
 		notices: notices,
 		resume: resume,
 	}

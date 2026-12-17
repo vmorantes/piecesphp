@@ -51,8 +51,9 @@ Tipo: object (TranslateResponse).
 | `error` | string \| null | no | El mensaje del error, solo si falló el servicio o faltó un parámetro. |
 | `AI` | object | no | Uso del proveedor de IA (tokensUsed, lastUsage). En local trae además la respuesta original del proveedor. |
 | `AI.provider` | cualquiera | no |  |
-| `AI.modelOpenAI` | cualquiera | no |  |
-| `AI.modelMistral` | cualquiera | no |  |
+| `AI.model` | string \| null | no | El modelo que pidió al proveedor de IA que tradujo (el mismo que se anota en el consumo); null si la IA no está disponible. |
+| `AI.modelOpenAI` | cualquiera | no | En desuso hasta la 11.0.0: el modelo configurado para OpenAI en la configuración antigua, aunque traduzca otro proveedor. Usa `model`. |
+| `AI.modelMistral` | cualquiera | no | En desuso hasta la 11.0.0: el modelo configurado para Mistral en la configuración antigua, aunque traduzca otro proveedor. Usa `model`. |
 | `AI.lastUsage` | array \| object | no |  |
 | `AI.tokensUsed` | integer | no |  |
 | `AI.lastAskToChatOriginalResponseOnError` | array de cualquiera | no |  |
@@ -185,8 +186,9 @@ Tipo: object (TranslateResponse).
 | `error` | string \| null | no | El mensaje del error, solo si falló el servicio o faltó un parámetro. |
 | `AI` | object | no | Uso del proveedor de IA (tokensUsed, lastUsage). En local trae además la respuesta original del proveedor. |
 | `AI.provider` | cualquiera | no |  |
-| `AI.modelOpenAI` | cualquiera | no |  |
-| `AI.modelMistral` | cualquiera | no |  |
+| `AI.model` | string \| null | no | El modelo que pidió al proveedor de IA que tradujo (el mismo que se anota en el consumo); null si la IA no está disponible. |
+| `AI.modelOpenAI` | cualquiera | no | En desuso hasta la 11.0.0: el modelo configurado para OpenAI en la configuración antigua, aunque traduzca otro proveedor. Usa `model`. |
+| `AI.modelMistral` | cualquiera | no | En desuso hasta la 11.0.0: el modelo configurado para Mistral en la configuración antigua, aunque traduzca otro proveedor. Usa `model`. |
 | `AI.lastUsage` | array \| object | no |  |
 | `AI.tokensUsed` | integer | no |  |
 | `AI.lastAskToChatOriginalResponseOnError` | array de cualquiera | no |  |
@@ -286,8 +288,9 @@ Tipo: object (TranslateResponse).
 | `error` | string \| null | no | El mensaje del error, solo si falló el servicio o faltó un parámetro. |
 | `AI` | object | no | Uso del proveedor de IA (tokensUsed, lastUsage). En local trae además la respuesta original del proveedor. |
 | `AI.provider` | cualquiera | no |  |
-| `AI.modelOpenAI` | cualquiera | no |  |
-| `AI.modelMistral` | cualquiera | no |  |
+| `AI.model` | string \| null | no | El modelo que pidió al proveedor de IA que tradujo (el mismo que se anota en el consumo); null si la IA no está disponible. |
+| `AI.modelOpenAI` | cualquiera | no | En desuso hasta la 11.0.0: el modelo configurado para OpenAI en la configuración antigua, aunque traduzca otro proveedor. Usa `model`. |
+| `AI.modelMistral` | cualquiera | no | En desuso hasta la 11.0.0: el modelo configurado para Mistral en la configuración antigua, aunque traduzca otro proveedor. Usa `model`. |
 | `AI.lastUsage` | array \| object | no |  |
 | `AI.tokensUsed` | integer | no |  |
 | `AI.lastAskToChatOriginalResponseOnError` | array de cualquiera | no |  |
@@ -420,8 +423,9 @@ Tipo: object (TranslateResponse).
 | `error` | string \| null | no | El mensaje del error, solo si falló el servicio o faltó un parámetro. |
 | `AI` | object | no | Uso del proveedor de IA (tokensUsed, lastUsage). En local trae además la respuesta original del proveedor. |
 | `AI.provider` | cualquiera | no |  |
-| `AI.modelOpenAI` | cualquiera | no |  |
-| `AI.modelMistral` | cualquiera | no |  |
+| `AI.model` | string \| null | no | El modelo que pidió al proveedor de IA que tradujo (el mismo que se anota en el consumo); null si la IA no está disponible. |
+| `AI.modelOpenAI` | cualquiera | no | En desuso hasta la 11.0.0: el modelo configurado para OpenAI en la configuración antigua, aunque traduzca otro proveedor. Usa `model`. |
+| `AI.modelMistral` | cualquiera | no | En desuso hasta la 11.0.0: el modelo configurado para Mistral en la configuración antigua, aunque traduzca otro proveedor. Usa `model`. |
 | `AI.lastUsage` | array \| object | no |  |
 | `AI.tokensUsed` | integer | no |  |
 | `AI.lastAskToChatOriginalResponseOnError` | array de cualquiera | no |  |

@@ -622,7 +622,7 @@ final class PublicationsMcp
             'endDate' => (string) $row->endDateFormat,
             'createdAt' => (string) $row->createdAt,
             'updatedAt' => $row->updatedAt !== null ? (string) $row->updatedAt : null,
-            'author' => (string) $row->authorUser,
+            'author' => (string) $row->authorName,
             'category' => (string) $row->categoryName,
             'content' => $truncated ? mb_substr($content, 0, self::CONTENT_MAX_LENGTH) . '…' : $content,
             'contentTruncated' => $truncated,

@@ -93,3 +93,17 @@ body {
     background: #eee;
     color: #555;
 }
+
+.search {
+    margin: 16px 0;
+}
+
+.search label {
+    display: block;
+    margin-bottom: 4px;
+}
+
+.search input {
+    padding: 6px 8px;
+    font: inherit;
+}

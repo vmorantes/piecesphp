@@ -423,14 +423,21 @@ class LoginAttemptsController extends AdminPanelController
     }
 
     /**
-     * Los usuarios que quien mira puede ver (P133): lo suyo y lo de rangos menores.
+     * Los usuarios que quien mira puede ver (P133): lo suyo y lo de rangos menores, con el mismo alcance que Registros
+     * (UserHierarchy sobre todos, sin el usuario de sistema).
      *
+     * @param object|null $actor Quién mira; null, el usuario de la sesión
      * @return array<int,\stdClass>
      */
-    private static function visibleUsers(): array
+    private static function visibleUsers(?object $actor = null): array
     {
-        $currentUser = getLoggedFrameworkUser();
-        return array_values(array_filter(UsersModel::all(), fn($user) => UserHierarchy::canSee(
+        $currentUser = $actor ?? getLoggedFrameworkUser();
+        //No UsersModel::all(): con la -10 (Organizaciones apagado) da [] y las cifras de Accesos quedaban en cero (H578 c).
+        $model = UsersModel::model();
+        $model->select(['id', 'type', 'organization', 'status', 'firstname', 'secondname', 'firstLastname', 'secondLastname'])
+            ->where(new WhereSegment([new WhereItem('id', WhereItem::NOT_EQUAL_OPERATOR, UsersModel::SYSTEM_USER_ID, WhereItem::AND_OPERATOR)]));
+        $model->execute();
+        return array_values(array_filter((array) $model->result(), fn($user) => UserHierarchy::canSee(
             $currentUser,
             (int) $user->id,
             (int) $user->type,

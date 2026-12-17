@@ -42,6 +42,10 @@ CliActions::make('unit-tests:core/public-site', function ($args) {
         }
     };
 
+    //Pintar páginas genera el apple-touch-icon del favicon, y un favicon de prueba que no está en disco deja su marca .failed,
+    //los dos en las subidas reales: lo que la suite añada ahí se retira al final (z2).
+    $appleFolder = basepath(SettingsController::SETTINGS_UPLOADS_FOLDER . '/brand');
+    $appleBefore = glob("{$appleFolder}/apple-touch-icon-*") ?: [];
     $root = rtrim(sys_get_temp_dir(), '/') . '/zz-public-site-' . getmypid() . '-' . bin2hex(random_bytes(3));
     $site = 'zz-site';
     $makeDirectory = function (string $directory): void {
@@ -198,6 +202,21 @@ HTML;
         $cached = glob("{$cache}/{$site}/page-index-*.php") ?: [];
         $check(SiteRenderer::compilations() === $afterFirst + 1 && str_contains($changed, 'Bienvenida cambiada ZZ') && count($cached) === 1, 'e2 con cambios recompila y deja solo la vista nueva', (string) count($cached));
         $write("{$viewRoot}/{$site}/pages/index.html", $index);
+        $engineRenderer = new SiteRenderer($site, "{$viewRoot}/{$site}", $cache);
+        $engineRenderer->renderPage('index');
+        $fingerprintFor = fn (string $engine): string => (string) (new \ReflectionMethod(SiteRenderer::class, 'fingerprint'))->invoke($engineRenderer, $engine, Compiler::KIND_PAGE, 'index', (string) file_get_contents("{$viewRoot}/{$site}/pages/index.html"), $engineRenderer->pages(), $engineRenderer->parts());
+        $currentBase = "{$cache}/{$site}/page-index-" . $fingerprintFor(PublicSite::ENGINE_VERSION);
+        //Otro motor cualquiera, fabricado: la prueba no supone que ENGINE_VERSION sea un número.
+        $oldEngine = PublicSite::ENGINE_VERSION . '-zz-viejo';
+        $oldBase = "{$cache}/{$site}/page-index-" . $fingerprintFor($oldEngine);
+        $modelled = is_file("{$currentBase}.php") && count(glob("{$cache}/{$site}/page-index-*.php") ?: []) === 1;
+        $write("{$oldBase}.json", (string) file_get_contents("{$currentBase}.json"));
+        $write("{$oldBase}.php", "<?php defined('BASEPATH') or die(); /* Vista compilada por PiecesPHP\\PublicSite {$oldEngine}: no se edita. */ ?>\nMOTOR-VIEJO-ZZ");
+        $remove("{$currentBase}.php");
+        $remove("{$currentBase}.json");
+        $beforeEngine = SiteRenderer::compilations();
+        $engineHtml = (new SiteRenderer($site, "{$viewRoot}/{$site}", $cache))->renderPage('index');
+        $check($modelled && SiteRenderer::compilations() === $beforeEngine + 1 && !str_contains($engineHtml, 'MOTOR-VIEJO-ZZ') && str_contains($engineHtml, 'Bienvenida ZZ') && is_file("{$currentBase}.php") && !file_exists("{$oldBase}.php") && !file_exists("{$oldBase}.json"), "e3 DISCRIMINANTE: una vista compilada con otro motor ({$oldEngine}) no se sirve: se recompila al servir y la vieja se borra", (string) json_encode(['modelada' => $modelled, 'compilaciones' => SiteRenderer::compilations() - $beforeEngine, 'vieja' => str_contains($engineHtml, 'MOTOR-VIEJO-ZZ')]));
 
         //─── f · Marca desconocida y PHP del diseñador ───────────────────────────────────────────────────
         echoTerminal('[f] Marca desconocida y PHP del diseñador');
@@ -324,6 +343,51 @@ HTML;
         $exportK2 = (new SiteExporter($site, $outK2, false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", repositoryRoot: $repo))->export();
         $check($exportK2['ok'] && @file_get_contents("{$outK2}/DESIGN.md") === $designText, 'ex4 ida y vuelta: exportar, importar y exportar deja DESIGN.md igual byte a byte');
 
+        //─── so · El diseñador devuelve solo site/ (H549 e) ─────────────────────────────────────────────────
+        echoTerminal('[so] Importar solo site/: el contrato del sitio instalado');
+        $onlySite = "{$root}/solo-site";
+        foreach (PublicSite::filesIn("{$outK}/site") as $relativeFile) {
+            if (!str_starts_with($relativeFile, '.pcs/') && !str_starts_with($relativeFile, 'data/')) {
+                SiteImporter::copyFile("{$outK}/site/{$relativeFile}", "{$onlySite}/site/{$relativeFile}");
+            }
+        }
+        $installedView = $treeHashes("{$viewRoot}/{$site}");
+        $installedStatics = $treeHashes("{$staticsRoot}/{$site}");
+        $importOnly = (new SiteImporter($onlySite, $site, $viewRoot, $staticsRoot, $backupRoot))->import();
+        $onlyWarnings = implode(' | ', array_map(fn (array $p): string => "{$p['file']} {$p['message']}", array_filter($importOnly['problems'], fn (array $p): bool => $p['level'] === 'aviso')));
+        $check($importOnly['ok'] && $treeHashes("{$viewRoot}/{$site}") === $installedView && $treeHashes("{$staticsRoot}/{$site}") === $installedStatics && str_contains($onlyWarnings, 'pcs.json El paquete no trae pcs.json: se toma el del sitio instalado') && str_contains($onlyWarnings, 'DESIGN.md El paquete no trae DESIGN.md: se conserva el del sitio instalado'), 'so1 DISCRIMINANTE: solo site/ (sin pcs.json, .pcs/, data/ ni DESIGN.md) sobre un sitio instalado se importa con su manifiesto y su DESIGN.md, y lo avisa', (string) json_encode($importOnly['problems'], JSON_UNESCAPED_UNICODE));
+        $newDesign = "# Notas nuevas del diseñador ZZ\n";
+        $write("{$onlySite}/DESIGN.md", $newDesign);
+        $importOnlyDesign = (new SiteImporter($onlySite, $site, $viewRoot, $staticsRoot, $backupRoot))->import();
+        $check($importOnlyDesign['ok'] && @file_get_contents("{$viewRoot}/{$site}/DESIGN.md") === $newDesign, 'so2 el DESIGN.md que viene junto a site/ se recoge', (string) json_encode($importOnlyDesign['problems'], JSON_UNESCAPED_UNICODE));
+        $restored = (new SiteImporter($outK, $site, $viewRoot, $staticsRoot, $backupRoot))->import();
+        $check($restored['ok'] && $treeHashes("{$viewRoot}/{$site}") === $installedView, 'so3 el paquete entero, con el mismo contrato que el instalado, se importa');
+        foreach (['so4' => ['name' => 'zz-otro-sitio'], 'so5' => ['formatVersion' => 0], 'so6' => 'dañado'] as $label => $change) {
+            $manifestBytes = $change === 'dañado' ? '{"name":' : (string) json_encode(array_merge((array) json_decode((string) file_get_contents("{$outK}/pcs.json"), true), $change));
+            $write("{$onlySite}/pcs.json", $manifestBytes);
+            $sha1Before = sha1(implode(',', $treeHashes("{$viewRoot}/{$site}")) . implode(',', $treeHashes("{$staticsRoot}/{$site}")));
+            $mismatch = (new SiteImporter($onlySite, $site, $viewRoot, $staticsRoot, $backupRoot))->import();
+            $mismatchText = (string) json_encode($mismatch['problems'], JSON_UNESCAPED_UNICODE);
+            $expectedText = $change === 'dañado' ? 'está dañado' : 'cambia ' . array_key_first($change) . '. Es un cambio de contrato';
+            $check(!$mismatch['ok'] && str_contains($mismatchText, $expectedText) && sha1(implode(',', $treeHashes("{$viewRoot}/{$site}")) . implode(',', $treeHashes("{$staticsRoot}/{$site}"))) === $sha1Before, "{$label} DISCRIMINANTE: un pcs.json " . ($change === 'dañado' ? 'dañado falla (no se toma el del instalado)' : 'con otro ' . array_key_first($change) . ' que el instalado falla') . ', lo dice y deja el sitio intacto (sha1)', $mismatchText);
+        }
+        $remove("{$onlySite}/pcs.json");
+        $notInstalled = (new SiteImporter($onlySite, 'zz-sin-instalar', $viewRoot, $staticsRoot, $backupRoot))->import();
+        $check(!$notInstalled['ok'] && !is_dir("{$viewRoot}/zz-sin-instalar") && !is_dir("{$staticsRoot}/zz-sin-instalar") && str_contains((string) json_encode($notInstalled['problems'], JSON_UNESCAPED_UNICODE), 'Falta el manifiesto pcs.json'), 'so7 solo site/ sin un sitio instalado de ese nombre falla como siempre y no crea nada', (string) json_encode($notInstalled['problems'], JSON_UNESCAPED_UNICODE));
+        $current = MarkRules::formatVersion();
+        $check(SiteImporter::contractDifferences(['name' => 'a', 'formatVersion' => $current, 'protected' => ['x' => '1', 'y' => '2']], ['name' => 'a', 'formatVersion' => $current, 'protected' => ['y' => '2', 'x' => '1']]) === [] && SiteImporter::contractDifferences(['name' => 'a', 'formatVersion' => $current, 'protected' => ['x' => '1']], ['name' => 'a', 'formatVersion' => $current, 'protected' => ['x' => '9']]) === ['protected'] && SiteImporter::contractDifferences(['name' => 'a', 'formatVersion' => $current, 'protected' => ['x' => '1']], ['name' => 'a', 'formatVersion' => $current]) === [] && SiteImporter::contractDifferences(['name' => 'a', 'formatVersion' => $current], ['name' => 'a', 'formatVersion' => $current - 1]) === [] && SiteImporter::contractDifferences(['name' => 'a', 'formatVersion' => $current - 1], ['name' => 'a', 'formatVersion' => $current - 2]) === ['formatVersion'], 'so8 protected se compara sin orden y solo si el instalado lo guarda; el formato vigente vale sobre un instalado anterior');
+        $installedManifest = (array) json_decode((string) file_get_contents("{$viewRoot}/{$site}/pcs.json"), true);
+        $write("{$viewRoot}/{$site}/pcs.json", (string) json_encode(array_merge($installedManifest, ['formatVersion' => $current - 1])));
+        $write("{$onlySite}/pcs.json", (string) json_encode(array_merge((array) json_decode((string) file_get_contents("{$outK}/pcs.json"), true), ['formatVersion' => $current + 1])));
+        $sha1Later = sha1(implode(',', $treeHashes("{$viewRoot}/{$site}")) . implode(',', $treeHashes("{$staticsRoot}/{$site}")));
+        $later = (new SiteImporter($onlySite, $site, $viewRoot, $staticsRoot, $backupRoot))->import();
+        $check(!$later['ok'] && str_contains((string) json_encode($later['problems'], JSON_UNESCAPED_UNICODE), 'que este proyecto no conoce') && sha1(implode(',', $treeHashes("{$viewRoot}/{$site}")) . implode(',', $treeHashes("{$staticsRoot}/{$site}"))) === $sha1Later, 'so9 un pcs.json con un formatVersion posterior al vigente (' . ($current + 1) . ') falla, lo dice y deja el sitio intacto (sha1)', (string) json_encode($later['problems'], JSON_UNESCAPED_UNICODE));
+        $write("{$onlySite}/pcs.json", (string) json_encode(array_merge((array) json_decode((string) file_get_contents("{$outK}/pcs.json"), true), ['formatVersion' => $current])));
+        $currentFormat = (new SiteImporter($onlySite, $site, $viewRoot, $staticsRoot, $backupRoot))->import();
+        $afterFormat = json_decode((string) file_get_contents("{$viewRoot}/{$site}/pcs.json"), true);
+        $check($currentFormat['ok'] && is_array($afterFormat) && ($afterFormat['formatVersion'] ?? null) === $current, 'so10 DISCRIMINANTE: un pcs.json con el formatVersion vigente (' . $current . ') sobre un instalado con uno anterior (' . ($current - 1) . ') se importa y el instalado queda con el vigente', (string) json_encode([$currentFormat['problems'], $afterFormat['formatVersion'] ?? null], JSON_UNESCAPED_UNICODE));
+        $remove("{$onlySite}/pcs.json");
+
         $outNo = "{$root}/out/k-sin-proyecto";
         $remove("{$repo}/files/design/PROJECT.md");
         $noProject = (new SiteExporter($site, $outNo, false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", repositoryRoot: $repo))->export();
@@ -331,6 +395,12 @@ HTML;
         $write("{$repo}/files/design/PROJECT.md", "# Reglas\n\n## Pendientes\n\nNinguno.\n");
         $noPending = (new SiteExporter($site, $outNo, false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", repositoryRoot: $repo))->export();
         $check(!$noPending['ok'] && !file_exists($outNo) && (glob("{$root}/out/.k-sin-proyecto*") ?: []) === [] && str_contains((string) json_encode($noPending['problems'], JSON_UNESCAPED_UNICODE), 'Pendientes conocidos'), 'ex6 DISCRIMINANTE: sin la línea «## Pendientes conocidos» falla y no deja nada', (string) json_encode($noPending['problems'], JSON_UNESCAPED_UNICODE));
+        foreach (['ex6b' => ["## 5. Pendientes conocidos", true], 'ex6c' => ["## 12 Pendientes conocidos\r", true], 'ex6d' => ["### Pendientes conocidos", false], 'ex6e' => ["# Pendientes conocidos", false], 'ex6f' => ["## 5. Pendientes conocidos y otros", false], 'ex6g' => ["## a. Pendientes conocidos", false]] as $label => [$heading, $passes]) {
+            $write("{$repo}/files/design/PROJECT.md", "# Reglas\n\n## 4. Censo\n\nNada.\n\n{$heading}\n\nNinguno.\n");
+            $outHeading = "{$root}/out/k-encabezado-{$label}";
+            $headingExport = (new SiteExporter($site, $outHeading, false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", repositoryRoot: $repo))->export();
+            $check($headingExport['ok'] === $passes && is_dir($outHeading) === $passes, "{$label} PROJECT.md con «" . rtrim($heading, "\r") . '» ' . ($passes ? 'se exporta' : 'falla y no deja nada'), (string) json_encode($headingExport['problems'], JSON_UNESCAPED_UNICODE));
+        }
         $outside = "{$root}/fuera-del-repo.md";
         $write($outside, $projectText);
         $farProject = (new SiteExporter($site, $outNo, false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", projectFile: $outside, repositoryRoot: $repo))->export();
@@ -454,8 +524,10 @@ HTML;
             return false;
         };
         $lintErrors = array_values(array_filter($lintChecks, fn (array $p): bool => $p['level'] === 'error'));
-        $check($lintErrors === [] && $lintFind('site/urls.html', 5, 'cdn.ajeno-zz.com') && !$lintFind('site/urls.html', 7, 'no conoce'), 'ex26 importar: una URL absoluta a un servicio fuera de knownHosts es aviso (no error); fonts.googleapis.com, nada', (string) json_encode($lintChecks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        $check($lintFind('site/urls.html', 6, 'ruta local disfrazada'), 'ex27 importar: la ruta local disfrazada (a.png está en el paquete) es aviso; en CHECK es error');
+        //La ruta local disfrazada exacta es error, como en CHECK (ADR 0099 §4): la única de este paquete.
+        $disguised = array_values(array_filter($lintErrors, fn (array $p): bool => $p['file'] === 'site/urls.html' && $p['line'] === 6 && str_contains($p['message'], 'ruta local disfrazada')));
+        $check(count($lintErrors) === 1 && count($disguised) === 1 && $lintFind('site/urls.html', 5, 'cdn.ajeno-zz.com') && !$lintFind('site/urls.html', 7, 'no conoce'), 'ex26 importar: una URL absoluta a un servicio fuera de knownHosts es aviso (no error); fonts.googleapis.com, nada; el único error, la ruta disfrazada', (string) json_encode($lintChecks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $check(count($disguised) === 1, 'ex27 importar: la ruta local disfrazada (a.png está en el paquete) es error, como en CHECK');
         $check($lintFind('site/b1.html', 5, 'parece una parte') && !$lintFind('site/b2.html', 5, 'parece una parte'), 'ex28 importar: un bloque largo idéntico en 3 páginas avisa una vez, en la primera');
 
         $exampleHashes = [];
@@ -644,18 +716,92 @@ HTML;
         $hostileTexts = (string) json_encode([MarkRules::attributeProblems('pcs-link', ['page' => 'index', 'anchor' => $hostile, "zz\e[2K" => '1']), (new Compiler('zz-based', ['index'], []))->compile('<!DOCTYPE html><html><head><title>t</title></head><body><pcs-link page="index" anchor="' . $hostile . '">a</pcs-link><a href="no' . "\e[2K" . '.html">b</a></body></html>', Compiler::KIND_PAGE, 'index')['problems']]);
         $check(str_contains($hostileTexts, 'x]0;ZZ[2K31m') && !str_contains($hostileTexts, '\u001b') && !str_contains($hostileTexts, '\u0007') && !str_contains($hostileTexts, '\u009b') && str_contains($hostileTexts, 'zz[2K') && str_contains($hostileTexts, 'no[2K.html'), 'k12 un valor o un nombre del diseñador con órdenes de terminal (C0, DEL, C1) llega a los mensajes sin ellas', $hostileTexts);
         $embedPage = fn (string $inner): array => (new Compiler($site, ['index'], []))->compile('<!DOCTYPE html><html><head><title>t</title></head><body><pcs-list resource="zz-items"><template>' . $inner . '</template></pcs-list></body></html>', Compiler::KIND_PAGE, 'index');
-        $embedRefused = array_map(fn (string $inner): bool => !str_contains($embedPage($inner)['php'], 'MarkRegistry::render(\'pcs-list\'') && str_contains((string) json_encode($embedPage($inner)['problems'], JSON_UNESCAPED_UNICODE), 'no se admite'), ['srcdoc' => '<iframe srcdoc="{{title}}"></iframe>', 'object' => '<object data="{{url}}"></object>', 'div' => '<div data="{{title}}">x</div>', 'iframe-src' => '<iframe src="{{url}}"></iframe>']);
-        $check($embedRefused === ['srcdoc' => true, 'object' => true, 'div' => false, 'iframe-src' => false], 'k13 un {{campo}} en srcdoc o en el data de <object> no se admite: la lista se pinta vacía y queda el problema (el data de otro elemento y el src del iframe, sí)', (string) json_encode($embedRefused));
+        $embedRefused = array_map(fn (string $inner): bool => !str_contains($embedPage($inner)['php'], 'MarkRegistry::render(\'pcs-list\'') && str_contains((string) json_encode($embedPage($inner)['problems'], JSON_UNESCAPED_UNICODE), 'no se admite'), ['srcdoc' => '<iframe srcdoc="{{title}}"></iframe>', 'object' => '<object data="{{url}}"></object>', 'div' => '<div data="{{title}}">x</div>', 'iframe-src' => '<iframe src="https://www.youtube.com/embed/{{title}}"></iframe>']);
+        $check($embedRefused === ['srcdoc' => true, 'object' => true, 'div' => false, 'iframe-src' => false], 'k13 un {{campo}} en srcdoc o en el data de <object> no se admite: la lista se pinta vacía y queda el problema (el data de otro elemento y el src del iframe con su dominio, sí)', (string) json_encode($embedRefused));
         $imageWithGlobals = MarkRegistry::render('pcs-image', ['brand' => 'logo', 'id' => 'zz-id', 'style' => 'zz:1', 'data-zz' => '1', 'title' => 'zz-title', 'width' => '5'], '', new MarkContext($site, 'index'));
         $check(MarkRegistry::imageAttributes() === ['width', 'height', 'loading', 'decoding', 'sizes'] && str_contains($imageWithGlobals, 'width="5"') && !str_contains($imageWithGlobals, 'zz-id') && !str_contains($imageWithGlobals, 'zz:1') && !str_contains($imageWithGlobals, 'data-zz') && !str_contains($imageWithGlobals, 'zz-title'), 'k14 pcs-image pinta solo lo que declara rules.json (sin brand): id, style, data-* o title no llegan', $imageWithGlobals);
         $f1Cases = [
             'math-href' => ['<math><mi href="{{url}}">x</mi></math>', true], 'math-xlink' => ['<math><mrow><mi xlink:href="{{url}}">x</mi></mrow></math>', true], 'math-self' => ['<math href="{{url}}"><mi>x</mi></math>', true],
             'meta-refresh' => ['<meta http-equiv="Refresh" content="0;url={{url}}">', true], 'svg-set' => ['<svg><a><set attributeName="href" to="{{url}}"></set></a></svg>', true], 'svg-animate-values' => ['<svg><animate attributeName="href" values="{{url}}"></animate></svg>', true],
             'svg-animate-from' => ['<svg><animate attributeName="x" from="{{title}}"></animate></svg>', true], 'svg-transform' => ['<svg><animateTransform attributeName="transform" to="{{title}}"></animateTransform></svg>', true], 'svg-motion' => ['<svg><animateMotion values="{{title}}"></animateMotion></svg>', true], 'svg-by' => ['<svg><animate attributeName="x" by="{{title}}"></animate></svg>', true],
-            'meta-name' => ['<meta name="description" content="{{title}}">', false], 'a-href' => ['<a href="{{url}}">x</a>', false], 'svg-rect' => ['<svg><rect width="{{title}}"></rect></svg>', false],
+            'meta-name' => ['<meta name="description" content="{{title}}">', true], 'a-href' => ['<a href="{{url}}">x</a>', false], 'svg-rect' => ['<svg><rect width="{{title}}"></rect></svg>', false],
         ];
         $f1Got = array_map(fn (array $case): bool => !str_contains($embedPage($case[0])['php'], 'MarkRegistry::render(\'pcs-list\''), $f1Cases);
-        $check($f1Got === array_map(fn (array $case): bool => $case[1], $f1Cases), 'k15 un {{campo}} en el href de MathML, el content de <meta http-equiv=refresh> o to/from/values/by de set/animate/animateTransform/animateMotion no se admite; el content de otro meta, el href de un <a> o el width de un <rect>, sí', (string) json_encode($f1Got));
+        $check($f1Got === array_map(fn (array $case): bool => $case[1], $f1Cases), 'k15 un {{campo}} en el href de MathML, el content de <meta http-equiv=refresh> o to/from/values/by de set/animate/animateTransform/animateMotion no se admite, ni en otro <meta>; el href de un <a> o el width de un <rect>, sí', (string) json_encode($f1Got));
+        $write("{$viewRoot}/{$site}/pages/zz-template.html", "<!DOCTYPE html><html><head><title>t</title></head><body>\n<img class=\"zz-out\" src=\"assets/img/a.png\"><a class=\"zz-out\" href=\"index.html\">o</a>\n<template id=\"zz-tpl\">\n<img class=\"zz-in\" src=\"assets/img/a.png\"><a class=\"zz-in\" href=\"index.html\">i</a><template><img class=\"zz-deep\" src=\"assets/img/a.png\"></template></template></body></html>");
+        $templateHtml = (new SiteRenderer($site, "{$viewRoot}/{$site}", $cache))->renderPage('zz-template');
+        $remove("{$viewRoot}/{$site}/pages/zz-template.html");
+        $assetUrl = escape_html(baseurl("statics/{$site}/img/a.png"));
+        $indexUrl = escape_html(PublicSite::pageURL('index'));
+        $templateGot = ['out' => str_contains($templateHtml, "<img class=\"zz-out\" src=\"{$assetUrl}\">") && str_contains($templateHtml, "<a class=\"zz-out\" href=\"{$indexUrl}\">"), 'in' => str_contains($templateHtml, "<img class=\"zz-in\" src=\"{$assetUrl}\">") && str_contains($templateHtml, "<a class=\"zz-in\" href=\"{$indexUrl}\">"), 'deep' => str_contains($templateHtml, "<img class=\"zz-deep\" src=\"{$assetUrl}\">"), 'raw' => str_contains($templateHtml, 'src="assets/') || str_contains($templateHtml, 'href="index.html"')];
+        $check($templateGot === ['out' => true, 'in' => true, 'deep' => true, 'raw' => false], 'k16 servida, una <template> del diseñador (y otra dentro) lleva sus URL de assets/ y sus enlaces a páginas reescritos, como lo de fuera', (string) json_encode([$templateGot, substr((string) strstr($templateHtml, '<template'), 0, 400)], JSON_UNESCAPED_SLASHES));
+        $markedTemplate = (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<template>\n<p>a</p><a href=\"zz-no.html\">n</a>\n<pcs-link page=\"index\">x</pcs-link><template>\n<pcs-image brand=\"logo\"></template></template></body></html>", Compiler::KIND_PAGE, 'index');
+        $markedLines = array_map(fn (array $p): int => $p['line'], array_values(array_filter($markedTemplate['problems'], fn (array $p): bool => str_contains($p['message'], 'Dentro de una <template> no van marcas'))));
+        $missingLines = array_map(fn (array $p): int => $p['line'], array_values(array_filter($markedTemplate['problems'], fn (array $p): bool => str_contains($p['message'], 'zz-no.html'))));
+        $check($markedLines === [4, 5] && $missingLines === [3] && !str_contains($markedTemplate['php'], 'pcs-link') && !str_contains($markedTemplate['php'], 'data-pcs-mark') && !str_contains($markedTemplate['php'], 'MarkRegistry::render') && str_contains($markedTemplate['php'], '<p>a</p>'), 'k17 una marca <pcs-…> dentro de una <template> que no es la de pcs-list es error con su línea, y se quita; un enlace a una página que no existe, también con su línea', (string) json_encode($markedTemplate['problems'], JSON_UNESCAPED_UNICODE));
+        $rowTemplate = (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<table><tbody></tbody></table><template id=\"row\">\n<tr>\n<td><a href=\"index.html\">a</a></td>\n</tr>\n</template><template><td>c</td></template></body></html>", Compiler::KIND_PAGE, 'index');
+        $check($rowTemplate['problems'] === [] && str_contains($rowTemplate['php'], "<template id=\"row\">\n<tr>\n<td><a href=\"<?php echo escape_html(\\PiecesPHP\\PublicSite\\PublicSite::pageURL('index')") && !str_contains($rowTemplate['php'], 'href="index.html"') && str_contains($rowTemplate['php'], "</a></td>\n</tr>\n</template><template><td>c</td></template>"), 'k18 una <template> de fila (o de celda) conserva <tr> y <td> y reescribe su enlace', substr((string) strstr($rowTemplate['php'], '<template'), 0, 400));
+        $mixedTemplate = (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<p>x</p>\n<template><td>a</td><div><a href=\"index.html\">b</a></div></template>\n<template>fila: <tr><td><a href=\"index.html\">c</a></td></tr></template></body></html>", Compiler::KIND_PAGE, 'index');
+        $mixedLines = array_map(fn (array $p): int => $p['line'], array_values(array_filter($mixedTemplate['problems'], fn (array $p): bool => str_contains($p['message'], 'no se puede releer'))));
+        $check($mixedLines === [3, 4] && str_contains($mixedTemplate['php'], '<template><td>a</td><div><a href="index.html">b</a></div></template>') && str_contains($mixedTemplate['php'], '<template>fila: <tr><td><a href="index.html">c</a></td></tr></template>'), 'k19 una <template> que el analizador cambiaría al releerla (celda y <div> mezclados, texto antes de una fila) se deja intacta y queda el problema con su línea', (string) json_encode([$mixedTemplate['problems'], substr((string) strstr($mixedTemplate['php'], '<template'), 0, 200)], JSON_UNESCAPED_UNICODE));
+        $nestedTemplates = fn (int $levels): array => (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<p>x</p>\n" . str_repeat('<template>', $levels) . '<a href="index.html">d</a>' . str_repeat('</template>', $levels) . '</body></html>', Compiler::KIND_PAGE, 'index');
+        $atLimit = $nestedTemplates(Compiler::TEMPLATE_DEPTH_LIMIT);
+        $overLimit = $nestedTemplates(Compiler::TEMPLATE_DEPTH_LIMIT + 1);
+        $depthLines = array_map(fn (array $p): int => $p['line'], array_values(array_filter($overLimit['problems'], fn (array $p): bool => str_contains($p['message'], 'anidadas'))));
+        $check($atLimit['problems'] === [] && !str_contains($atLimit['php'], 'href="index.html"') && $depthLines === [3] && count($overLimit['problems']) === 1, 'k20 ' . Compiler::TEMPLATE_DEPTH_LIMIT . ' <template> anidadas se compilan y reescriben hasta el fondo; una más es error con su línea', (string) json_encode([$atLimit['problems'], $overLimit['problems']], JSON_UNESCAPED_UNICODE));
+        $listRow = (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<table><tbody></tbody></table><pcs-list resource=\"zz-items\"><template><tr class=\"zz-row\"><td><a href=\"index.html\">{{title}}</a></td><td><img src=\"assets/img/a.png\"></td></tr></template></pcs-list></body></html>", Compiler::KIND_PAGE, 'index');
+        $check($listRow['problems'] === [] && str_contains($listRow['php'], '<tr class="zz-row"><td><a href="') && str_contains($listRow['php'], '</a></td><td><img src="') && !str_contains($listRow['php'], 'href="index.html"') && !str_contains($listRow['php'], 'src="assets/'), 'k21 DISCRIMINANTE: la <template> de pcs-list con filas de tabla conserva <tr> y <td> y reescribe sus URL', (string) json_encode([$listRow['problems'], substr((string) strstr($listRow['php'], 'pcs-list'), 0, 400)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $commentRow = (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<template><!-- fila --> <tr><td><a href=\"index.html\">a</a></td></tr></template>\n<pcs-list resource=\"zz-items\"><template><!-- fila --><tr class=\"zz-c\"><td>{{title}}</td></tr></template></pcs-list></body></html>", Compiler::KIND_PAGE, 'index');
+        $check($commentRow['problems'] === [] && str_contains($commentRow['php'], '<template><!-- fila --> <tr><td><a href="') && !str_contains($commentRow['php'], 'href="index.html"') && str_contains($commentRow['php'], '<!-- fila --><tr class="zz-c"><td>'), 'k22 DISCRIMINANTE: un comentario o un espacio al principio de una <template> no le quitan el contexto de tabla: quedan el comentario, <tr> y <td>, en una <template> suelta y en la de pcs-list', (string) json_encode([$commentRow['problems'], substr((string) strstr($commentRow['php'], '<template'), 0, 500)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $markedList = (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<ul><pcs-list resource=\"zz-items\"><template>\n<li><pcs-link page=\"index\">x</pcs-link>{{title}}\n<pcs-image brand=\"logo\"><pcs-part name=\"zz-nada\"><pcs-meta></pcs-meta></li></template></pcs-list></ul></body></html>", Compiler::KIND_PAGE, 'index');
+        $markedListGot = array_map(fn (array $p): string => $p['line'] . ' ' . $p['message'], $markedList['problems']);
+        $markedListWant = array_map(fn (array $p): string => "{$p[0]} Dentro de una <template> no van marcas: <{$p[1]}> no se resolvería en el sitio real; se quita", [[3, 'pcs-link'], [4, 'pcs-image'], [4, 'pcs-part'], [4, 'pcs-meta']]);
+        $check($markedListGot === $markedListWant && !str_contains($markedList['php'], 'data-pcs-mark') && !str_contains($markedList['php'], 'pcs-link') && str_contains($markedList['php'], "MarkRegistry::render('pcs-list'"), 'k23 DISCRIMINANTE: en la <template> de pcs-list, una marca (también pcs-image, pcs-part o pcs-meta) es error con su línea y el mensaje de CHECK, y se quita; la lista se pinta', (string) json_encode([$markedListGot, substr((string) strstr($markedList['php'], 'pcs-list'), 0, 300)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $moldCompile = fn (string $mold): array => (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<pcs-list resource=\"zz-items\"><template>{$mold}</template></pcs-list></body></html>", Compiler::KIND_PAGE, 'index')['problems'];
+        $moldLost = array_map(fn (string $mold): array => array_map(fn (array $p): string => $p['line'] . ' ' . $p['message'], $moldCompile($mold)), ['<tr><td>a</td></tr>texto', '<tr><td>a</td></tr><p>x</p>', '<tr><td>a</td></tr>{{title}}<tr><td>b</td></tr>']);
+        $moldKept = array_map($moldCompile, ["<li><img src='assets/img/a.png' /><br/>{{title}}</li>", '<tr><td>A&amp;B {{title}}</td></tr>', '<TR><TD>{{title}}</TD></TR>']);
+        $moldWant = ['2 la <template> de pcs-list no se puede releer sin cambiarla: perdería texto o etiquetas fuera de su sitio'];
+        $check($moldLost === [$moldWant, $moldWant, $moldWant] && $moldKept === [[], [], []], 'k24 DISCRIMINANTE: el molde de pcs-list que pierde contenido al releerse (texto tras la fila, <p> tras <tr>, {{campo}} suelto entre filas) es error con su línea; lo que solo cambia de forma (<br/>, comillas simples, &amp;, mayúsculas) no', (string) json_encode([$moldLost, $moldKept], JSON_UNESCAPED_UNICODE));
+        $nestedUnsafe = ['onclick' => '<li><template><b onclick="{{title}}">x</b></template></li>', 'style' => '<li><template><b style="{{title}}">x</b></template></li>', 'srcdoc' => '<li><template><iframe srcdoc="{{title}}"></iframe></template></li>', 'style-tag' => '<li><template><style>{{title}}</style></template></li>', 'script-tag' => '<li><template><script>{{title}}</script></template></li>', 'deeper' => '<li><template><template><i onmouseover="{{title}}">x</i></template></template></li>'];
+        $nestedUnsafeGot = array_map(function (string $mold) use ($embedPage): string {
+            $compiled = $embedPage($mold);
+            $refusals = count(array_filter($compiled['problems'], fn (array $p): bool => str_contains($p['message'], 'no se admite')));
+            $generic = count(array_filter($compiled['problems'], fn (array $p): bool => str_contains($p['message'], 'donde no se puede poner')));
+            return (str_contains($compiled['php'], 'MarkRegistry::render(\'pcs-list\'') ? 'pinta' : 'vacía') . " {$refusals} {$generic}";
+        }, $nestedUnsafe);
+        $check($nestedUnsafeGot === array_fill_keys(array_keys($nestedUnsafe), 'vacía 1 1'), 'k25 DISCRIMINANTE: un {{campo}} en on*, style, srcdoc, <style> o <script> de una <template> dentro del molde de pcs-list (o más adentro) no se admite: la lista no se pinta y queda un solo problema', (string) json_encode($nestedUnsafeGot));
+        $nestedMarks = (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<ul><pcs-list resource=\"zz-items\"><template>\n<li><template>\n<pcs-link page=\"index\">x</pcs-link>\n<pcs-image brand=\"logo\"><a href=\"index.html\">i</a><img src=\"assets/img/a.png\"><a href=\"{{url}}\">u</a></template>{{title}}</li></template></pcs-list></ul></body></html>", Compiler::KIND_PAGE, 'index');
+        $nestedMarksGot = array_map(fn (array $p): string => $p['line'] . ' ' . $p['message'], $nestedMarks['problems']);
+        $nestedMarksWant = array_map(fn (array $p): string => "{$p[0]} Dentro de una <template> no van marcas: <{$p[1]}> no se resolvería en el sitio real; se quita", [[4, 'pcs-link'], [5, 'pcs-image']]);
+        $check($nestedMarksGot === $nestedMarksWant && !str_contains($nestedMarks['php'], 'pcs-link') && !str_contains($nestedMarks['php'], 'data-pcs-mark') && !str_contains($nestedMarks['php'], 'href="index.html"') && !str_contains($nestedMarks['php'], 'src="assets/') && str_contains($nestedMarks['php'], '{{@url}}') && str_contains($nestedMarks['php'], "MarkRegistry::render('pcs-list'"), 'k26 DISCRIMINANTE: en una <template> dentro del molde de pcs-list, una marca (también la vacía convertida) es error con su línea y se quita; sus URL se reescriben y un {{campo}} de URL pasa por el filtro; la lista se pinta', (string) json_encode([$nestedMarksGot, substr((string) strstr($nestedMarks['php'], 'pcs-list'), 0, 500)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $nestedDepth = fn (int $levels): array => (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<pcs-list resource=\"zz-items\"><template><li>{{title}}\n" . str_repeat('<template>', $levels) . '<a href="index.html">d</a>' . str_repeat('</template>', $levels) . '</li></template></pcs-list></body></html>', Compiler::KIND_PAGE, 'index');
+        $nestedAtLimit = $nestedDepth(Compiler::TEMPLATE_DEPTH_LIMIT - 1);
+        $nestedOverLimit = $nestedDepth(Compiler::TEMPLATE_DEPTH_LIMIT);
+        $nestedDepthGot = [$nestedAtLimit['problems'], !str_contains($nestedAtLimit['php'], 'href="index.html"') && str_contains($nestedAtLimit['php'], "MarkRegistry::render('pcs-list'"), array_map(fn (array $p): string => $p['line'] . ' ' . $p['message'], $nestedOverLimit['problems']), str_contains($nestedOverLimit['php'], "MarkRegistry::render('pcs-list'")];
+        $check($nestedDepthGot === [[], true, ['3 hay más de ' . Compiler::TEMPLATE_DEPTH_LIMIT . ' <template> anidadas en pcs-list: lo de dentro no se revisa y la lista no se pinta'], false], 'k27 el molde de pcs-list y ' . (Compiler::TEMPLATE_DEPTH_LIMIT - 1) . ' <template> dentro se revisan y reescriben hasta el fondo; una más es error con su línea y la lista no se pinta', (string) json_encode([$nestedDepthGot, $nestedOverLimit['problems']], JSON_UNESCAPED_UNICODE));
+        $preMold = $embedPage("<li><pre>\n\ncode</pre><textarea>\n\nt</textarea><listing>\n\nl</listing>{{title}}</li>");
+        $preLoose = (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<template><li><pre>\n\ncode</pre><textarea>\n\nt</textarea><listing>\n\nl</listing><a href=\"index.html\">x</a></li></template></body></html>", Compiler::KIND_PAGE, 'index');
+        $preLost = $moldCompile("<tr><td><pre>\n\nx</pre></td></tr>texto");
+        $preGot = [$preMold['problems'], str_contains($preMold['php'], "<li><pre>\n\ncode</pre><textarea>\n\nt</textarea><listing>\n\nl</listing>{{title}}</li>"), $preLoose['problems'], str_contains($preLoose['php'], "<template><li><pre>\ncode</pre><textarea>\nt</textarea><listing>\nl</listing><a href=\""), str_contains($preLoose['php'], 'href="index.html"'), array_map(fn (array $p): string => $p['line'] . ' ' . $p['message'], $preLost)];
+        $check($preGot === [[], true, [], true, false, $moldWant], 'k28 DISCRIMINANTE: el salto de línea que el analizador quita tras <pre>, <textarea> o <listing> no es contenido perdido (en el molde de pcs-list y en una <template> suelta): lo servido conserva la línea en blanco, como la vista previa; otra pérdida junto a un <pre> sigue siendo error', (string) json_encode([$preGot, substr((string) strstr($preMold['php'], 'pcs-list'), 0, 300), substr((string) strstr($preLoose['php'], '<template'), 0, 300)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $assetField = ['mold-style-attr' => '<li style="background-image:url(assets/img/{{title}}.jpg)">x</li>', 'nested-style-attr' => '<li>{{title}}<template><b style="background-image:url(assets/img/{{title}}.jpg)">x</b></template></li>', 'mold-style-tag' => '<li>{{title}}<style>.a{background:url(assets/{{title}})}</style></li>', 'nested-style-tag' => '<li>{{title}}<template><style>.a{background:url(assets/{{title}})}</style></template></li>'];
+        $assetFieldGot = array_map(function (string $mold) use ($embedPage): string {
+            $compiled = $embedPage($mold);
+            $refusals = count(array_filter($compiled['problems'], fn (array $p): bool => str_contains($p['message'], 'no se admite')));
+            return (str_contains($compiled['php'], 'MarkRegistry::render(\'pcs-list\'') ? 'pinta' : 'vacía') . " {$refusals}";
+        }, $assetField);
+        $check($assetFieldGot === array_fill_keys(array_keys($assetField), 'vacía 1'), 'k32 DISCRIMINANTE: un {{campo}} dentro de un url(assets/…) en style o en <style>, en el molde de pcs-list o en una <template> de dentro, no se admite: lo inseguro se decide antes de reescribir las URL', (string) json_encode($assetFieldGot));
+        $nestedLost = $embedPage('<li>{{title}}<template>x<tr><td>a</td></tr></template></li>');
+        $nestedLostGot = [array_map(fn (array $p): string => $p['message'], $nestedLost['problems']), str_contains($nestedLost['php'], "MarkRegistry::render('pcs-list'")];
+        $check($nestedLostGot === [['una <template> dentro de la de pcs-list no se puede releer sin cambiarla: perdería texto o etiquetas fuera de su sitio; la lista no se pinta'], false] && !str_contains($nestedLost['php'], 'xa'), 'k30 DISCRIMINANTE: una <template> dentro del molde de pcs-list que releída perdería contenido (texto antes de una fila) es error y la lista no se pinta: nunca se escribe lo perdido', (string) json_encode([$nestedLostGot, substr((string) strstr($nestedLost['php'], '<body>'), 0, 300)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $nestedCss = $embedPage('<li>{{title}}<template><style>.zz{background:url(assets/img/a.png)}</style></template></li>');
+        $check($nestedCss['problems'] === [] && !str_contains($nestedCss['php'], 'url(assets/') && str_contains($nestedCss['php'], 'statics/') && str_contains($nestedCss['php'], "MarkRegistry::render('pcs-list'"), 'k31 los url() de un <style> en una <template> dentro del molde de pcs-list se reescriben, como en una <template> suelta', (string) json_encode([$nestedCss['problems'], substr((string) strstr($nestedCss['php'], 'pcs-list'), 0, 400)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $voidLines = array_map(function (string $image) use ($site): array {
+            $compiled = (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n{$image}\n<p>x</p>\n<pcs-link page=\"zz-nope\">x</pcs-link></body></html>", Compiler::KIND_PAGE, 'index');
+            return array_map(fn (array $p): int => $p['line'], array_values(array_filter($compiled['problems'], fn (array $p): bool => str_contains($p['message'], 'zz-nope'))));
+        }, ['one' => '<pcs-image brand="logo">', 'two' => "<pcs-image\n brand=\"logo\">", 'closed' => "<pcs-image brand=\"logo\">\n</pcs-image>"]);
+        $voidNewLines = substr_count((string) Compiler::voidMarks("<pcs-image\n brand=\"logo\"\n>"), "\n");
+        $check($voidLines === ['one' => [4], 'two' => [5], 'closed' => [5]] && $voidNewLines === 2, 'k29 una marca vacía escrita en varias líneas no mueve las líneas de lo que viene detrás', (string) json_encode([$voidLines, $voidNewLines]));
         echoTerminal(' ');
 
         //─── l · El contrato estimado y su aviso (ADR 0087 §5, precisiones 6 y 11) ───────────────────────
@@ -808,6 +954,12 @@ HTML;
         //─── n · La poda de los respaldos (H550, H557) ───────────────────────────────────────────────────
         echoTerminal('[n] Tras una importación buena quedan los ' . SiteImporter::BACKUPS_KEPT . ' respaldos más recientes de cada sitio, y solo se toca lo suyo');
         $pruneSite = 'zz-poda';
+        //El paquete con su propio nombre: sobre un sitio instalado, otro name en pcs.json es un cambio de contrato (H549 e).
+        $prunePackage = "{$root}/package-poda";
+        foreach (PublicSite::filesIn($package) as $relativeFile) {
+            SiteImporter::copyFile("{$package}/{$relativeFile}", "{$prunePackage}/{$relativeFile}");
+        }
+        $write("{$prunePackage}/pcs.json", (string) json_encode(['name' => $pruneSite, 'formatVersion' => MarkRules::formatVersion(), 'files' => new stdClass()]));
         //Fechas relativas a ahora: ni un reloj atrasado ni una corrida a otra hora cambian el orden.
         $stamp = fn (int $seconds): string => date('YmdHis', time() + $seconds);
         $day = 86400;
@@ -838,7 +990,7 @@ HTML;
         ];
         $failedImport = $importInto($pruneRoot, $broken);
         $check(!$failedImport['ok'] && $failedImport['pruned'] === [] && array_values(array_intersect($listBackups($pruneRoot), $ownBackups)) === $ownBackups, 'n1 una importación que falla no borra ningún respaldo', (string) json_encode($listBackups($pruneRoot)));
-        $prunedImport = $importInto($pruneRoot, $package);
+        $prunedImport = $importInto($pruneRoot, $prunePackage);
         $expected = array_merge(array_slice($ownBackups, 2), $notOwn);
         sort($expected, \SORT_STRING);
         $expectedPruned = ["{$pruneRoot}/{$ownBackups[0]}", "{$pruneRoot}/{$ownBackups[1]}"];
@@ -853,7 +1005,7 @@ HTML;
         if (!chmod("{$locked}/view/pages", 0555)) {
             throw new \RuntimeException("No se pudo cerrar {$locked}/view/pages");
         }
-        $lockedImport = $importInto($pruneRoot, $package);
+        $lockedImport = $importInto($pruneRoot, $prunePackage);
         foreach ([$locked, $lockedDeleting] as $reopen) {
             if (is_dir("{$reopen}/view/pages") && !chmod("{$reopen}/view/pages", 0775)) {
                 throw new \RuntimeException("No se pudo reabrir {$reopen}/view/pages");
@@ -867,7 +1019,7 @@ HTML;
             $fakeBackup($currentRoot, "{$pruneSite}-" . $stamp($hours * 3600) . "-0000a{$hours}");
         }
         $olderThanCurrent = basename($fakeBackup($currentRoot, "{$pruneSite}-" . $stamp(-$day) . '-0000b1'));
-        $currentImport = $importInto($currentRoot, $package);
+        $currentImport = $importInto($currentRoot, $prunePackage);
         $check($currentImport['ok'] && is_string($currentImport['backup']) && is_dir($currentImport['backup']) && !is_dir("{$currentRoot}/{$olderThanCurrent}"), 'n4 el respaldo en curso no se borra aunque tres falsos lo dejen cuarto; el más antiguo, sí', (string) json_encode([$listBackups($currentRoot), $currentImport['backup']], JSON_UNESCAPED_UNICODE));
 
         //n5: una fecha de más de un día en el futuro no cuenta para el orden ni se borra.
@@ -877,7 +1029,7 @@ HTML;
             $pastFuture[$daysAgo] = basename($fakeBackup($futureRoot, "{$pruneSite}-" . $stamp(-$daysAgo * $day) . "-0000c{$daysAgo}"));
         }
         $future = basename($fakeBackup($futureRoot, "{$pruneSite}-" . $stamp(3 * $day) . '-0000d1'));
-        $futureImport = $importInto($futureRoot, $package);
+        $futureImport = $importInto($futureRoot, $prunePackage);
         $futureLeft = $listBackups($futureRoot);
         $check($futureImport['ok'] && in_array($future, $futureLeft, true) && in_array($pastFuture[2], $futureLeft, true) && in_array($pastFuture[1], $futureLeft, true) && !in_array($pastFuture[3], $futureLeft, true) && !in_array($pastFuture[4], $futureLeft, true) && count($notesWith($futureImport, 'fecha futura')) === 1, 'n5 el de fecha futura queda, con su aviso, y no cuenta: quedan el en curso y los 2 más recientes de los demás', (string) json_encode([$futureLeft, $futureImport['problems']], JSON_UNESCAPED_UNICODE));
 
@@ -890,7 +1042,7 @@ HTML;
         }
         SiteImporter::ownerForTesting((function_exists('posix_geteuid') ? posix_geteuid() : 0) + 1);
         try {
-            $foreignImport = $importInto($foreignRoot, $package);
+            $foreignImport = $importInto($foreignRoot, $prunePackage);
         } finally {
             SiteImporter::ownerForTesting(null);
         }
@@ -907,7 +1059,7 @@ HTML;
         if (!symlink($linkTarget, "{$linkRoot}/{$linkName}")) {
             throw new \RuntimeException('No se pudo crear el enlace');
         }
-        $linkImport = $importInto($linkRoot, $package);
+        $linkImport = $importInto($linkRoot, $prunePackage);
         $check($linkImport['ok'] && is_link("{$linkRoot}/{$linkName}") && is_file("{$linkTarget}/zz-no-borrar.txt"), 'n7 un enlace con nombre de respaldo sigue en su sitio, y lo que apunta, intacto', (string) json_encode([$listBackups($linkRoot), $linkImport['pruned']], JSON_UNESCAPED_UNICODE));
         //n8: un enlace DENTRO de un respaldo podado no se sigue: el respaldo se va y lo enlazado queda.
         $innerRoot = "{$root}/backups-enlace-dentro";
@@ -920,7 +1072,7 @@ HTML;
         if (!symlink($innerTarget, "{$innerRoot}/{$withInnerLink}/view/enlace")) {
             throw new \RuntimeException('No se pudo crear el enlace interior');
         }
-        $innerImport = $importInto($innerRoot, $package);
+        $innerImport = $importInto($innerRoot, $prunePackage);
         $check($innerImport['ok'] && in_array("{$innerRoot}/{$withInnerLink}", $innerImport['pruned'], true) && !file_exists("{$innerRoot}/{$withInnerLink}") && is_file("{$innerTarget}/zz-no-borrar.txt"), 'n8 un respaldo podado con un enlace dentro se borra entero y lo enlazado queda intacto', (string) json_encode([$listBackups($innerRoot), $innerImport['problems']], JSON_UNESCAPED_UNICODE));
 
         //n9: sin poder lanzar rm (sin proc_open), no se poda, se avisa y la importación sale bien.
@@ -930,7 +1082,7 @@ HTML;
         }
         SiteImporter::commandDeletionForTesting(false);
         try {
-            $noCommandImport = $importInto($noCommandRoot, $package);
+            $noCommandImport = $importInto($noCommandRoot, $prunePackage);
         } finally {
             SiteImporter::commandDeletionForTesting(null);
         }
@@ -941,16 +1093,143 @@ HTML;
         $privateRoot = "{$root}/zz-app/backups/public-site";
         $legacyRoot = "{$root}/zz-cache-de-antes";
         $legacyKept = basename($fakeBackup($legacyRoot, "{$pruneSite}-" . $stamp(-30 * $day) . '-0003a1'));
-        $privateImport = (new SiteImporter($package, $pruneSite, $viewRoot, $staticsRoot, $privateRoot, $legacyRoot))->import();
+        $privateImport = (new SiteImporter($prunePackage, $pruneSite, $viewRoot, $staticsRoot, $privateRoot, $legacyRoot))->import();
         clearstatcache();
         $modes = [is_dir($privateRoot) ? decoct(fileperms($privateRoot) & 0777) : null, is_string($privateImport['backup']) && is_dir($privateImport['backup']) ? decoct(fileperms($privateImport['backup']) & 0777) : null, decoct(fileperms(dirname($privateRoot)) & 0777)];
         $check($privateImport['ok'] && $modes === ['700', '700', '700'], 'o1 la carpeta de respaldos, su carpeta de arriba y el respaldo nuevo, con modo 0700', (string) json_encode([$modes, $privateImport['backup']]));
         $legacyNotes = $notesWith($privateImport, 'Quedan respaldos de importaciones anteriores');
         $check(count($legacyNotes) === 1 && str_contains($legacyNotes[0]['message'], $legacyRoot) && is_dir("{$legacyRoot}/{$legacyKept}"), 'o2 de los respaldos de la carpeta de antes se avisa una vez, y siguen ahí: no se mueven ni se borran', (string) json_encode($legacyNotes, JSON_UNESCAPED_UNICODE));
-        $noLegacyImport = (new SiteImporter($package, $pruneSite, $viewRoot, $staticsRoot, $privateRoot, "{$root}/no-existe"))->import();
+        $noLegacyImport = (new SiteImporter($prunePackage, $pruneSite, $viewRoot, $staticsRoot, $privateRoot, "{$root}/no-existe"))->import();
         $check($noLegacyImport['ok'] && $notesWith($noLegacyImport, 'Quedan respaldos de importaciones anteriores') === [], 'o3 sin la carpeta de antes, ningún aviso');
         $check(SiteImporter::BACKUP_DIRECTORY === 'app/backups/public-site' && !in_array('app/backups', SystemHealth::writableDirs(), true) && !in_array(SiteImporter::BACKUP_DIRECTORY, SystemHealth::writableDirs(), true), 'o4 la ruta de la instalación, app/backups/public-site, no está en writable-dirs.txt');
         (new SiteRenderer($pruneSite))->clearCache();
+        echoTerminal(' ');
+
+        //─── p · Los datos del molde, en su sitio ──────────────────────────────────────────────────────────
+        echoTerminal('[p] Los datos del molde: solo en un texto o en el valor de un atributo, y una dirección que empieza fija');
+        $moldPage = fn (string $mold): array => (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<pcs-list resource=\"zz-items\"><template>{$mold}</template></pcs-list></body></html>", Compiler::KIND_PAGE, 'index');
+        $painted = fn (array $result): bool => str_contains($result['php'], "MarkRegistry::render('pcs-list'");
+        $inName = [
+            'input' => '<input {{title}}>', 'nombre' => '<a {{title}}="1">x</a>', 'espacios' => '<a {{ title }}>x</a>', 'etiqueta' => '<b{{title}}>x</b{{title}}>',
+            'cierre' => '<b{{title}}>x</b>', 'anidada' => '<div><template><input {{title}}></template></div>', 'anidada-etiqueta' => '<div><template><i{{title}}>x</i{{title}}></template></div>',
+        ];
+        $inNameGot = array_map(fn (string $mold): bool => !$painted($moldPage($mold)), $inName);
+        $check(!in_array(false, $inNameGot, true), 'p1 un dato en el nombre de un atributo o de una etiqueta, también en una <template> de dentro: la lista no se pinta', (string) json_encode($inNameGot));
+        $inNameMessage = array_map(fn (string $mold): bool => in_array(Compiler::FIELD_IN_NAME_PROBLEM, array_column($moldPage($mold)['problems'], 'message'), true), $inName);
+        $check(!in_array(false, $inNameMessage, true), 'p2 y el problema dice que un dato no va en un nombre y cómo ponerlo en el valor', (string) json_encode($inNameMessage));
+        $legit = $moldPage("<a class=\"zz-{{title}}\" title=\"{{ title }}\">{{title}}</a><!-- sin datos --><iframe src=\"https://www.youtube.com/embed/{{title}}\" title=\"{{title}}\" width=\"{{title}}\" aria-label=\"{{title}}\"></iframe><textarea>{{title}}</textarea><div><template><p data-x=\"{{title}}\">{{title}}</p></template></div>");
+        $check($painted($legit) && $legit['problems'] === [], 'p3 un dato en el valor de un atributo, en el texto, en un iframe con su dominio o en una <template> de dentro: se pinta, sin problemas', (string) json_encode($legit['problems'], JSON_UNESCAPED_UNICODE));
+        //El invariante, por sí solo: no depende de que la comprobación de nombres lo haya visto antes.
+        $lands = fn (string $html): bool => (bool) (new \ReflectionMethod(Compiler::class, 'fieldsLandInValues'))->invoke(null, $html);
+        $landsCases = [
+            'texto' => ['<p>{{title}}</p>', true], 'valor' => ['<a href="{{@url}}" title="{{ title }}">x</a>', true], 'comentario' => ['<p>x</p><!-- {{title}} -->', false], 'noscript' => ['<noscript><p>{{title}}</p></noscript>', false], 'xmp' => ['<xmp>{{title}}</xmp>', false], 'noscript-sin-dato' => ['<noscript>x</noscript><p>{{title}}</p>', false], 'fila' => ['<tr><td>{{title}}</td></tr>', true],
+            'anidada' => ['<template><p>{{title}}</p></template>', true], 'nombre' => ['<input {{title}}="">', false], 'etiqueta' => ['<b{{title}}>x</b{{title}}>', false], 'script' => ['<script>{{title}}</script>', false],
+            'anidada-nombre' => ['<template><template><input {{title}}=""></template></template>', false], 'svg' => ['<svg><a{{title}}></a{{title}}></svg>', false], 'fuera' => ['<col>{{title}}', false],
+        ];
+        $landsGot = array_map(fn (array $case): bool => $lands($case[0]), $landsCases);
+        $check($landsGot === array_map(fn (array $case): bool => $case[1], $landsCases), 'p4 DISCRIMINANTE: la red del compilador, sola, rechaza un dato que acaba en un nombre o en un <script>, también anidado, en un comentario, en noscript o xmp, o que se pierde al releer, y acepta texto, valor y fila', (string) json_encode($landsGot));
+        //Un dato no puede decidir el esquema de una dirección: lo fija el texto del diseñador, o los campos filtrados.
+        $urlStartCases = [
+            '<a href="javascript:{{title}}">x</a>' => false, '<a href="{{title}}://{{url}}">x</a>' => false, '<a href="{{title}}:foo">x</a>' => false,
+            '<iframe src="data:{{title}}"></iframe>' => false, '<form><button formaction="x:{{title}}">b</button></form>' => false, '<svg><a xlink:href="x:{{title}}"><text>t</text></a></svg>' => false,
+            '<a href="java{{title}}:zz(1)">x</a>' => false, '<a href="foto{{title}}:x">x</a>' => false, "<a href=\" \tjava\nscript:{{title}}\">x</a>" => false,
+            '<a href="{{url}}">x</a>' => true, '<a href="{{ url }}">x</a>' => true, '<a href="https://x.org/{{title}}">x</a>' => true, '<a href="/noticias/{{title}}">x</a>' => true,
+            '<a href="./{{title}}">x</a>' => true, '<a href="#{{title}}">x</a>' => true, '<a href="?q={{title}}">x</a>' => true, '<img src="assets/{{title}}.jpg">' => true,
+            '<a href="mailto:{{title}}">x</a>' => true, '<a href="MAILTO:{{title}}">x</a>' => true, '<img srcset="{{url}} 1x" src="assets/img/a.png">' => true, '<a href="foto-{{title}}.jpg">x</a>' => true, '<a href="{{title}}{{url}}">x</a>' => true, '<a href="{{url}}?ref=1">x</a>' => true,
+            '<a href="{{title}}.html">x</a>' => true, '<img src="{{url}}?w=300">' => true, '<a href="{{url}}#c">x</a>' => true,
+        ];
+        $urlStartGot = array_map(fn (string $mold): bool => $painted($moldPage($mold)), array_combine(array_keys($urlStartCases), array_keys($urlStartCases)));
+        $pageLinkProblems = $moldPage('<a href="{{title}}.html">x</a><a href="./{{title}}.html#a">y</a>')['problems'];
+        $check($pageLinkProblems === [], 'p5b un enlace con {{campo}} a «.html» no se da por página que no existe', (string) json_encode($pageLinkProblems, JSON_UNESCAPED_UNICODE));
+        $check($urlStartGot === $urlStartCases, 'p5 DISCRIMINANTE: en un atributo de dirección, un dato que puede decidir el esquema (esquema delante, «:» fijo tras un campo) no se pinta; un campo solo, un comienzo fijo, un campo delante de un texto sin dos puntos, mailto: o un srcset, sí', (string) json_encode(array_filter(array_combine(array_keys($urlStartCases), array_map(fn (bool $got, bool $want): string => $got === $want ? '' : ($want ? 'rechazado' : 'aceptado'), $urlStartGot, $urlStartCases)), fn (string $v): bool => $v !== ''), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $urlStartMessage = in_array('en «href», ' . Compiler::URL_START_PROBLEM, array_column($moldPage('<a href="javascript:{{title}}">x</a>')['problems'], 'message'), true);
+        $check($urlStartMessage, 'p6 y el problema dice en qué atributo y cómo arreglarlo');
+        $fixedHref = MarkRegistry::render('pcs-list', ['resource' => 'zz-items'], '<a class="zz-f" href="/n/{{@url}}">{{title}}</a>', new MarkContext($site, 'index'));
+        //Un sitio importado con el motor anterior, cuyo molde ahora se rechaza: al servir se recompila y la lista deja de pintarse.
+        $motorPage = "<!DOCTYPE html><html><head><title>m</title></head><body><ul><pcs-list resource=\"zz-items\"><template><li {{title}}>{{title}}</li></template></pcs-list></ul><p>MOTOR-ZZ</p></body></html>";
+        $write("{$viewRoot}/{$site}/pages/zz-motor.html", $motorPage);
+        $motorRenderer = new SiteRenderer($site, "{$viewRoot}/{$site}", $cache);
+        $motorRenderer->renderPage('zz-motor');
+        $motorFingerprint = fn (string $engine): string => (string) (new \ReflectionMethod(SiteRenderer::class, 'fingerprint'))->invoke($motorRenderer, $engine, Compiler::KIND_PAGE, 'zz-motor', $motorPage, $motorRenderer->pages(), $motorRenderer->parts());
+        $motorCurrent = "{$cache}/{$site}/page-zz-motor-" . $motorFingerprint(PublicSite::ENGINE_VERSION);
+        $motorOldEngine = PublicSite::ENGINE_VERSION . '-zz-anterior';
+        $motorOld = "{$cache}/{$site}/page-zz-motor-" . $motorFingerprint($motorOldEngine);
+        $motorModelled = is_file("{$motorCurrent}.php") && is_file("{$motorCurrent}.json");
+        $write("{$motorOld}.json", (string) file_get_contents("{$motorCurrent}.json"));
+        //Lo que el motor anterior dejaba pasar: la lista pintada, con el dato en el nombre.
+        $write("{$motorOld}.php", "<?php defined('BASEPATH') or die(); /* Vista compilada por PiecesPHP\\PublicSite {$motorOldEngine}: no se edita. */ ?>\n<ul><li zz-lista-vieja>x</li></ul><p>MOTOR-ZZ</p>");
+        $remove("{$motorCurrent}.php");
+        $remove("{$motorCurrent}.json");
+        $beforeMotor = SiteRenderer::compilations();
+        $motorHtml = (new SiteRenderer($site, "{$viewRoot}/{$site}", $cache))->renderPage('zz-motor');
+        $motorProblems = array_column((new Compiler($site, ['index', 'zz-motor'], []))->compile($motorPage, Compiler::KIND_PAGE, 'zz-motor')['problems'], 'message');
+        $remove("{$viewRoot}/{$site}/pages/zz-motor.html");
+        $check($motorModelled && SiteRenderer::compilations() === $beforeMotor + 1 && !str_contains($motorHtml, 'zz-lista-vieja') && str_contains($motorHtml, '<ul></ul><p>MOTOR-ZZ</p>') && str_contains($motorHtml, 'MOTOR-ZZ') && !file_exists("{$motorOld}.php") && in_array(Compiler::FIELD_IN_NAME_PROBLEM, $motorProblems, true), 'p7 DISCRIMINANTE: una vista del motor anterior con un dato en un nombre se recompila al servir con el motor ' . PublicSite::ENGINE_VERSION . ', la lista deja de pintarse y el problema queda dicho', (string) json_encode(['modelada' => $motorModelled, 'compilaciones' => SiteRenderer::compilations() - $beforeMotor, 'html' => substr((string) strstr($motorHtml, '<ul'), 0, 120), 'problemas' => $motorProblems], JSON_UNESCAPED_UNICODE));
+        $check(str_contains($fixedHref, 'href="/n/"') && str_contains($fixedHref, 'href="/n/https://example.org/a?b=1&amp;c=2"') && !str_contains($fixedHref, 'javascript'), 'p8 con el comienzo fijo, cada campo sigue pasando por el filtro de dirección', substr($fixedHref, 0, 300));
+        //Lo que carga, redirige o incrusta: un dato no elige qué se carga ni de dónde.
+        $loadingCases = [
+            'script-src' => ['<script src="{{url}}"></script>', false], 'link' => ['<link rel="stylesheet" href="{{url}}">', false], 'link-rel' => ['<link rel="{{title}}" href="/a.css">', false],
+            'base' => ['<base href="{{url}}">', true], 'meta-equiv' => ['<meta http-equiv="{{title}}" content="0">', false], 'object' => ['<object data-x="{{title}}"></object>', false],
+            'svg-script' => ['<svg><script href="/a/{{title}}"></script></svg>', false], 'iframe-campo' => ['<iframe src="{{url}}"></iframe>', false], 'iframe-raiz' => ['<iframe src="/{{title}}"></iframe>', false],
+            'iframe-doble' => ['<iframe src="//e.example/{{title}}"></iframe>', false], 'iframe-barra' => ['<iframe src="/\\e.example/{{title}}"></iframe>', false], 'iframe-host' => ['<iframe src="https://e.example{{title}}"></iframe>', false],
+            'iframe-name' => ['<iframe src="/v/x" name="{{title}}"></iframe>', false], 'embed-campo' => ['<embed src="{{url}}">', false], 'embed-type' => ['<embed src="/v/x" type="{{title}}">', false],
+            'iframe-youtube' => ['<iframe src="https://www.youtube.com/embed/{{title}}" title="{{title}}" class="{{title}}" id="v-{{title}}" height="{{title}}" aria-label="{{title}}"></iframe>', true],
+            'iframe-ruta' => ['<iframe src="/videos/{{title}}"></iframe>', true], 'iframe-relativa' => ['<iframe src="./{{title}}"></iframe>', true], 'embed-subir' => ['<embed src="../{{title}}">', true],
+        ];
+        $loadingGot = array_map(fn (array $case): bool => $painted($moldPage($case[0])), $loadingCases);
+        $check($loadingGot === array_map(fn (array $case): bool => $case[1], $loadingCases), 'p9 DISCRIMINANTE: un dato en <script>, <link>, <meta> u <object> no se pinta (un <base> se quita antes con su error, k11); en un <iframe> o un <embed>, solo en su src con el origen escrito (dominio entero o ruta del sitio) o en title, class, id, width, height y aria-*', (string) json_encode($loadingGot));
+        $loadingMessages = implode(' ', array_column(array_merge($moldPage('<script src="{{url}}"></script>')['problems'], $moldPage('<iframe src="/{{title}}"></iframe>')['problems']), 'message'));
+        $check(str_contains($loadingMessages, 'lo que carga o redirige la página lo escribe el diseñador') && str_contains($loadingMessages, 'escribe el dominio'), 'p9b y el problema dice que eso lo escribe el diseñador, o que escriba el dominio', $loadingMessages);
+        //Donde el navegador lee distinto que la importación: texto crudo, <noscript>, y una lista dentro de <svg> o <math>.
+        $contextCases = [
+            'noscript' => '<noscript><p>{{title}}</p></noscript>', 'noscript-atributo' => '<noscript><p title="{{title}}">x</p></noscript>', 'xmp' => '<xmp>{{title}}</xmp>',
+            'iframe-contenido' => '<iframe src="/v/x">{{title}}</iframe>', 'noembed' => '<noembed>{{title}}</noembed>', 'noframes' => '<noframes>{{title}}</noframes>',
+        ];
+        $contextGot = array_map(fn (string $mold): bool => !$painted($moldPage($mold)) && str_contains(implode(' ', array_column($moldPage($mold)['problems'], 'message')), 'ahí el navegador lo lee distinto'), $contextCases);
+        $check(!in_array(false, $contextGot, true), 'p10 DISCRIMINANTE: un dato dentro de <noscript> (también en un atributo de dentro), <xmp>, el contenido de un <iframe>, <noembed> o <noframes> no se pinta, y el problema lo dice', (string) json_encode($contextGot));
+        $foreign = array_map(fn (string $wrapper): array => (new Compiler($site, ['index'], []))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n<{$wrapper}><pcs-list resource=\"zz-items\"><template><text>{{title}}</text></template></pcs-list></{$wrapper}></body></html>", Compiler::KIND_PAGE, 'index'), ['svg' => 'svg', 'math' => 'math', 'foreignObject' => 'svg><foreignObject', 'mi' => 'math><mi']);
+        $foreignGot = array_map(fn (array $result): bool => !$painted($result) && str_contains(implode(' ', array_column($result['problems'], 'message')), 'no puede ir dentro de <svg> ni de <math>'), $foreign);
+        $check($foreignGot === ['svg' => true, 'math' => true, 'foreignObject' => true, 'mi' => true] && $painted($moldPage('<svg><text>{{title}}</text></svg>')), 'p10b una lista dentro de <svg> o de <math>, también en su foreignObject o el texto de MathML, no se pinta y el problema lo dice; un <svg> dentro del molde, sí', (string) json_encode($foreignGot));
+        //Un comentario del molde: con lo que el diseñador escriba detrás, un dato puede cerrarlo.
+        $commentCases = ['suelto' => ['<p>x</p><!-- {{title}} -->', false], 'anidado' => ['<div><template><!-- {{title}} --><p>y</p></template></div>', false], 'sin-dato' => ['<!-- nota --><p>{{title}}</p>', true]];
+        $commentGot = array_map(fn (array $case): bool => $painted($moldPage($case[0])), $commentCases);
+        $commentMessage = str_contains(implode(' ', array_column($moldPage('<p>x</p><!-- {{title}} -->')['problems'], 'message')), 'un dato no puede ir en un comentario del molde');
+        $check($commentGot === array_map(fn (array $case): bool => $case[1], $commentCases) && $commentMessage, 'p11 DISCRIMINANTE: un dato en un comentario del molde (también en una <template> de dentro) no se pinta y el problema lo dice; un comentario sin datos, sí', (string) json_encode([$commentGot, $commentMessage]));
+        //H679: lo que el navegador lee distinto que la importación, fuera y dentro del molde.
+        $pageWith = fn (string $body): array => (new Compiler($site, ['index'], ['zz-p']))->compile("<!DOCTYPE html><html><head><title>t</title></head><body>\n{$body}</body></html>", Compiler::KIND_PAGE, 'index');
+        $messages = fn (array $result): string => implode(' ', array_column($result['problems'], 'message'));
+        $outerCases = [
+            'lista-noscript' => ['<noscript><pcs-list resource="zz-items"><template><p>{{title}}</p></template></pcs-list></noscript>', 'no puede ir dentro de <noscript>'],
+            'parte-noscript' => ['<noscript><pcs-part name="zz-p"></pcs-part></noscript>', 'no puede ir dentro de <noscript>'],
+            'parte-math' => ['<math><mi><pcs-part name="zz-p"></pcs-part></mi></math>', 'no puede ir dentro de <svg> ni de <math>'],
+            'parte-svg' => ['<svg><pcs-part name="zz-p"></pcs-part></svg>', 'no puede ir dentro de <svg> ni de <math>'],
+            'parte-svg-g' => ['<svg><g><pcs-part name="zz-p"></pcs-part></g></svg>', 'no puede ir dentro de <svg> ni de <math>'],
+            'parte-math-directa' => ['<math><pcs-part name="zz-p"></pcs-part></math>', 'no puede ir dentro de <svg> ni de <math>'],
+        ];
+        $outerGot = array_map(fn (array $case): bool => str_contains($messages($pageWith($case[0])), $case[1]) && !str_contains($pageWith($case[0])['php'], "MarkRegistry::render('pcs-list'") && !str_contains($pageWith($case[0])['php'], "MarkRegistry::render('pcs-part'"), $outerCases);
+        $loosePart = $pageWith('<svg><g></g></svg><!-- <svg> --><pcs-part name="zz-p"></pcs-part>');
+        $check(!in_array(false, $outerGot, true) && $messages($loosePart) === '' && str_contains($loosePart['php'], "MarkRegistry::render('pcs-part'"), 'p12 DISCRIMINANTE: una lista o una parte dentro de un <noscript> de la página, o una parte dentro de un <svg> o un <math> (también directa, aunque al convertirla el analizador la sacaría), es error y no se pinta; una parte suelta o detrás de un <svg> cerrado, sí', (string) json_encode($outerGot));
+        $noscriptMold = $moldPage('<noscript>sin datos</noscript><p>{{title}}</p>');
+        $check(!$painted($noscriptMold) && str_contains($messages($noscriptMold), 'un <noscript> no puede ir en el molde de una lista'), 'p13 DISCRIMINANTE: un <noscript> en el molde, aunque no lleve datos, es error y la lista no se pinta', $messages($noscriptMold));
+        $annotation = $moldPage('<math><annotation-xml encoding="{{title}}"><mi>x</mi></annotation-xml></math><p>{{title}}</p>');
+        $check(!$painted($annotation) && str_contains($messages($annotation), 'no se admite') && $painted($moldPage('<math><annotation-xml encoding="text/plain"><mi>{{title}}</mi></annotation-xml></math>')), 'p14 DISCRIMINANTE: un dato en un atributo de <annotation-xml> no se pinta; el encoding fijo, sí', $messages($annotation));
+        //Un <noscript> que lleva «</noscript» dentro: el navegador lo cierra ahí y lee lo demás distinto.
+        $noscriptPage = fn (string $head, string $body, string $kind = Compiler::KIND_PAGE): array => (new Compiler($site, ['index'], []))->compile($kind === Compiler::KIND_PAGE ? "<!DOCTYPE html><html><head><title>t</title>{$head}</head><body>\n{$body}</body></html>" : $body, $kind, 'index');
+        $noscriptCases = [
+            'gtm' => ['', '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-X" height="0" width="0" style="display:none"></iframe></noscript>', false],
+            'style' => ['', '<noscript><style>.zz{display:none}</style></noscript>', false], 'img' => ['', '<noscript><img src="assets/img/a.png" alt="a"></noscript>', false],
+            'texto' => ['', '<noscript><p>Usa &lt;/noscript&gt; si quieres</p></noscript>', false], 'link' => ['<noscript><link rel="stylesheet" href="assets/css/site.css"></noscript>', '', false],
+            'atributo' => ['', '<noscript><p title="</noscript><img src=x title="></p></noscript>', true], 'comentario' => ['', '<noscript><!--</noscript><img src=x title="--></noscript>', true],
+            'sombra' => ['', '<div><template shadowrootmode="open"><noscript><p title="</noscript><img src=x title="></p></noscript></template></div>', true],
+            'plantilla' => ['', '<template><template><noscript><!--</noscript><img src=x title="--></noscript></template></template>', true],
+            'sombra-normal' => ['', '<div><template shadowrootmode="open"><noscript><img src="assets/img/a.png" alt="a"></noscript><p>x</p></template></div>', false],
+        ];
+        $noscriptGot = array_map(function (array $case) use ($noscriptPage): bool {
+            $result = $noscriptPage($case[0], $case[1]);
+            return str_contains(implode(' ', array_column($result['problems'], 'message')), 'lleva «</noscript» dentro') && !str_contains($result['php'], 'title="</noscript>');
+        }, $noscriptCases);
+        $noscriptPart = $noscriptPage('', '<noscript><p title="</NOSCRIPT><img src=x>"></p></noscript><p>x</p>', Compiler::KIND_PART);
+        $check($noscriptGot === array_map(fn (array $case): bool => $case[2], $noscriptCases) && str_contains(implode(' ', array_column($noscriptPart['problems'], 'message')), 'lleva «</noscript» dentro'), 'p15 DISCRIMINANTE: un <noscript> con «</noscript» dentro (en un atributo o un comentario, también en una parte, en mayúsculas y dentro de una <template>, con shadowrootmode o anidada) es error y se quita; los de GTM, <style>, <img>, texto escapado y <link>, no', (string) json_encode($noscriptGot));
         echoTerminal(' ');
 
     } catch (\Throwable $e) {
@@ -961,6 +1240,12 @@ HTML;
         $left = SiteImporter::removeTree($root);
         (new SiteRenderer($site))->clearCache();
         $check($left === 0 && !is_dir($root), 'z1 el temporal se borró', "{$left} sin borrar");
+        foreach (array_diff(glob("{$appleFolder}/apple-touch-icon-*") ?: [], $appleBefore) as $appleLeft) {
+            //RETORNO-IGNORADO: si no se borra, z2 lo dice.
+            @unlink($appleLeft);
+        }
+        $appleNew = array_values(array_diff(glob("{$appleFolder}/apple-touch-icon-*") ?: [], $appleBefore));
+        $check($appleNew === [], 'z2 lo que la suite añadió del apple-touch-icon a las subidas reales se retiró', (string) json_encode($appleNew));
     }
 
     $total = $passed + $failed;
@@ -970,4 +1255,4 @@ HTML;
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('El sitio público por marcas (ADR 0084) sobre un paquete sintético: la importación y su rechazo sin tocar nada, las siete marcas pintadas, el escapado de {{campo}}, la caché por huella, la marca desconocida (vacía y anotada), el PHP del diseñador neutralizado, la exportación con el andamiaje del diseñador, el .zip, la comprobación de rastro, la ida y vuelta idéntica, el contrato estimado con su aviso, los ejemplos de publications sin fingir y lo global del framework por defecto, con sus exclusiones (H488).')->setEffects([CliActions::EFFECT_FILES])->register();
+})->setDescription('El sitio público por marcas (ADR 0084) sobre un paquete sintético: la importación y su rechazo sin tocar nada, las siete marcas pintadas, el escapado de {{campo}}, la caché por huella, la marca desconocida (vacía y anotada), el PHP del diseñador neutralizado, la exportación con el andamiaje del diseñador, el .zip, la comprobación de rastro, la ida y vuelta idéntica, el contrato estimado con su aviso, los ejemplos de publications sin fingir y lo global del framework por defecto, con sus exclusiones (H488), devolver solo site/ sobre el sitio instalado con su contrato (H549 e) y el encabezado de pendientes numerado (H551).')->setEffects([CliActions::EFFECT_FILES])->register();

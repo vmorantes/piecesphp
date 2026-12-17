@@ -5,4 +5,4 @@ window.PCS_PARTS = {
 }
 window.PCS_PAGES = ["contact", "index", "news"]
 window.PCS_RESOURCES = ["publications"]
-window.PCS_PARTS_INFO = { "formatVersion": 1 }
+window.PCS_PARTS_INFO = { "formatVersion": 2 }

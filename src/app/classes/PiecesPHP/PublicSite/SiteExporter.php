@@ -17,8 +17,8 @@ namespace PiecesPHP\PublicSite;
  * sitio (site/, pcs.json y DESIGN.md), que es lo que el proyecto versiona.
  *
  * Qué sale del kit y adónde: PACKAGE_FILES, más kit/package-map.json si existe ({"files": {destino: origen | null}}).
- * El andamiaje solo puede caer en ALLOWED_AGENT_PATTERNS, y el paquete pasa por la comprobación de rastro de
- * entregar-al-cliente con esos archivos como única excepción: si queda otro rastro, falla y no deja nada.
+ * El andamiaje solo puede caer en ALLOWED_AGENT_PATTERNS, y el paquete pasa por la comprobación de rastro
+ * (TraceScanner) con esos archivos como única excepción: si queda otro rastro, falla y no deja nada.
  *
  * @package     PiecesPHP\PublicSite
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -78,17 +78,17 @@ final class SiteExporter
     /** Las reglas del proyecto para el diseñador: solo van al paquete, protegidas; la importación las ignora. */
     const PROJECT_FILE = 'PROJECT.md';
 
-    /** La línea que PROJECT.md tiene que llevar tal cual (ADR 0087, precisión 7). */
+    /** La línea que PROJECT.md tiene que llevar (ADR 0087, precisión 7); se busca con PENDING_HEADING_PATTERN. */
     const PENDING_HEADING = '## Pendientes conocidos';
+
+    /** PENDING_HEADING tal cual o numerada («## 5. Pendientes conocidos», «## 5 Pendientes conocidos»); nada más laxo (H551). */
+    const PENDING_HEADING_PATTERN = '/^## (?:[0-9]+\.? )?Pendientes conocidos\r*$/m';
 
     /** Donde el proyecto guarda el diseño, relativa a la raíz: el único destino permitido dentro del proyecto. */
     const DESIGN_DIRECTORY = 'files/design';
 
     /** El sitio de ejemplo del kit, origen de un sitio que aún no existe. */
     const EXAMPLE_DIRECTORY = 'example';
-
-    /** La comprobación de rastro, relativa a la raíz: la del clon (bin/clonar-proyecto la instala ahí) o su plantilla. */
-    const TRACE_CHECKS = ['bin/entregar-al-cliente', 'bin/tools/clonar-proyecto/entregar-al-cliente'];
 
     /**
      * @var string
@@ -153,6 +153,38 @@ final class SiteExporter
     public static function fromRoot(string $path, string $root): string
     {
         return str_starts_with($path, '/') ? $path : rtrim($root, '/') . '/' . $path;
+    }
+
+    /**
+     * Lo que el contrato del proyecto (SiteContract) pide al origen y el origen aún no cumple baja a aviso: el origen es el
+     * punto de partida (el ejemplo del kit no conoce el proyecto) y la adaptación lo deja en cero errores. Un archivo del
+     * proyecto distinto en el origen, también: el paquete lleva el del proyecto. La importación los sigue dando por error.
+     *
+     * @param array<int,array{level:string,file:string,line:int,message:string,fix:string}> $problems
+     * @param string $siteRoot La carpeta site/ del origen
+     * @return array<int,array{level:string,file:string,line:int,message:string,fix:string}>
+     */
+    public static function contractAsWarnings(array $problems, string $siteRoot): array
+    {
+        $texts = [];
+        foreach (PublicSite::filesIn($siteRoot) as $relative) {
+            $texts[$relative] = preg_match(SiteImporter::TEXT_FILES_PATTERN, $relative) === 1 ? (string) file_get_contents("{$siteRoot}/{$relative}") : null;
+        }
+        $contract = array_map(fn (array $p): string => "{$p['file']}\0{$p['message']}", SiteContract::problems($texts));
+        $prefix = DesignerKit::SITE_DIRECTORY . '/';
+        foreach ($problems as $index => $problem) {
+            if ($problem['level'] !== 'error') {
+                continue;
+            }
+            if (str_starts_with($problem['file'], $prefix) && array_key_exists(substr($problem['file'], strlen($prefix)), SiteContract::projectFiles())) {
+                $problems[$index]['level'] = 'aviso';
+                $problems[$index]['message'] .= ' (Se reemplaza por el del proyecto en el paquete.)';
+            } elseif (in_array("{$problem['file']}\0{$problem['message']}", $contract, true)) {
+                $problems[$index]['level'] = 'aviso';
+                $problems[$index]['message'] .= ' (Lo exige el proyecto: la adaptación tiene que cumplirlo.)';
+            }
+        }
+        return $problems;
     }
 
     /**
@@ -274,6 +306,7 @@ final class SiteExporter
             if ($this->from === null) {
                 $sourceChecks = array_values(array_filter($sourceChecks, fn (array $p): bool => !($p['level'] === 'aviso' && $p['file'] === PublicSite::MANIFEST && str_starts_with($p['message'], 'El manifiesto dice que el sitio es'))));
             }
+            $sourceChecks = self::contractAsWarnings($sourceChecks, "{$folder}/" . DesignerKit::SITE_DIRECTORY);
             $problems = $sourceChecks;
             if (array_filter($sourceChecks, fn (array $p): bool => $p['level'] === 'error') !== []) {
                 return $fail($this->from ?? 'kit/' . self::EXAMPLE_DIRECTORY, 'La carpeta de origen no pasa las comprobaciones de la importación (arriba).', 'Corrígela antes de exportarla.');
@@ -334,8 +367,8 @@ final class SiteExporter
                 return $fail($projectFile, 'No está PROJECT.md (las reglas del proyecto para el diseñador), o no es un archivo normal dentro del repositorio.', 'Escríbelo en ' . self::DESIGN_DIRECTORY . '/' . self::PROJECT_FILE . ' (o indica otro dentro del repositorio con project-file=), con su sección «' . self::PENDING_HEADING . '».');
             }
             $projectBytes = file_get_contents($realProject);
-            if ($projectBytes === false || !in_array(self::PENDING_HEADING, array_map(fn (string $line): string => rtrim($line, "\r"), explode("\n", $projectBytes)), true)) {
-                return $fail($projectFile, 'PROJECT.md no tiene la línea «' . self::PENDING_HEADING . '».', 'Añádela tal cual, con lo que queda pendiente debajo (o «Ninguno»): sin ella no se exporta.');
+            if ($projectBytes === false || preg_match(self::PENDING_HEADING_PATTERN, $projectBytes) !== 1) {
+                return $fail($projectFile, 'PROJECT.md no tiene la línea «' . self::PENDING_HEADING . '».', 'Añádela tal cual (o numerada, «## 5. Pendientes conocidos»), con lo que queda pendiente debajo (o «Ninguno»): sin ella no se exporta.');
             }
             $projectFile = $realProject;
         }
@@ -395,13 +428,33 @@ final class SiteExporter
                 SiteImporter::copyFile("{$assetsDirectory}/{$relative}", "{$staging}/{$site}/assets/{$relative}");
             }
             SiteImporter::ensureDirectory("{$staging}/{$site}/assets");
+            //La integración del proyecto (SiteContract::requireFile con origen) viaja siempre, la suya, y protegida; las
+            //piezas de partida, solo si el sitio no las trae. Antes de generar parts.js: una parte de partida cuenta.
+            foreach (SiteContract::projectFiles() as $relative => $source) {
+                if (is_dir("{$staging}/{$site}/{$relative}")) {
+                    SiteImporter::removeTree("{$staging}/{$site}/{$relative}");
+                }
+                SiteImporter::copyFile($source, "{$staging}/{$site}/{$relative}");
+            }
+            foreach (SiteContract::starterFiles() as $relative => $source) {
+                if (!file_exists("{$staging}/{$site}/{$relative}")) {
+                    SiteImporter::copyFile($source, "{$staging}/{$site}/{$relative}");
+                }
+            }
             foreach (SiteImporter::generated("{$staging}/{$site}/parts", "{$staging}/{$site}") as $relative => $content) {
                 SiteImporter::write("{$staging}/{$site}/{$relative}", $content);
             }
             foreach (PublicSite::filesIn($reader) as $relative) {
                 SiteImporter::copyFile("{$reader}/{$relative}", "{$staging}/{$site}/" . DesignerKit::READER_DIRECTORY . "/{$relative}");
             }
-            SiteImporter::write("{$staging}/{$site}/" . DesignerKit::RULES_SCRIPT, DesignerKit::rulesScript());
+            //Las reglas que valen (las del kit y las de las marcas del proyecto), en las dos formas: CHECK.html lee rules.json
+            //y la vista previa, rules.js. Con ellas, los scripts de vista previa del proyecto; todo queda en `protected`.
+            $rules = MarkRules::rules();
+            SiteImporter::write("{$staging}/{$site}/" . DesignerKit::RULES_DATA, DesignerKit::rulesJson($rules));
+            SiteImporter::write("{$staging}/{$site}/" . DesignerKit::RULES_SCRIPT, DesignerKit::rulesScript($rules));
+            foreach (DesignerKit::previewScripts() as $relative => $script) {
+                SiteImporter::copyFile($script, "{$staging}/{$site}/" . DesignerKit::READER_DIRECTORY . "/{$relative}");
+            }
             foreach ($packageFiles as $to => $from) {
                 SiteImporter::copyFile("{$this->kitDirectory}/{$from}", "{$staging}/{$to}");
             }
@@ -417,7 +470,7 @@ final class SiteExporter
             }
             $protected = [];
             foreach ($siteHashes as $relative => $hash) {
-                if (str_starts_with($relative, DesignerKit::READER_DIRECTORY . '/')) {
+                if (str_starts_with($relative, DesignerKit::READER_DIRECTORY . '/') || array_key_exists($relative, SiteContract::projectFiles())) {
                     $protected["{$site}/{$relative}"] = $hash;
                 }
             }
@@ -501,7 +554,7 @@ final class SiteExporter
     }
 
     /**
-     * La comprobación de rastro de entregar-al-cliente sobre una carpeta, con esos archivos como únicas excepciones.
+     * La comprobación de rastro (TraceScanner, en PHP) sobre una carpeta, con esos archivos como únicas excepciones.
      *
      * @param string $folder
      * @param string[] $allowed Rutas exactas, relativas a la carpeta
@@ -509,27 +562,7 @@ final class SiteExporter
      */
     public static function traceCheck(string $folder, array $allowed): array
     {
-        $root = dirname(rtrim(basepath(), '/'));
-        $script = null;
-        foreach (self::TRACE_CHECKS as $candidate) {
-            if (is_file("{$root}/{$candidate}")) {
-                $script = "{$root}/{$candidate}";
-                break;
-            }
-        }
-        if ($script === null) {
-            return [false, 'No está la comprobación de rastro (' . implode(' ni ', self::TRACE_CHECKS) . '): sin ella no se exporta.'];
-        }
-        $command = ['bash', $script, '--comprobar', $folder];
-        foreach ($allowed as $file) {
-            array_push($command, '--permitir', $file);
-        }
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        if (!is_resource($process)) {
-            return [false, 'No se pudo ejecutar la comprobación de rastro (bash y python3).'];
-        }
-        $output = (string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]);
-        return [proc_close($process) === 0, trim($output)];
+        return TraceScanner::check($folder, $allowed);
     }
 
     /**

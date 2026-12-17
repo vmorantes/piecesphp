@@ -244,7 +244,7 @@ CliActions::make('unit-tests:core/file-manager-editor-names', function ($args) {
         $nuevos = $errores() - $antes;
         echoTerminal("      medido: HTTP {$r['status']}, entradas nuevas en el registro de errores: {$nuevos}");
         $check($r['status'] === 200 && (($r['json']['error'] ?? [])[0] ?? '') === 'errUnknownCmd' && $nuevos === 0, 'g3 DISCRIMINANTE: file con cpath como lista sobre un archivo que existe responde errUnknownCmd, sin error del servidor', "HTTP {$r['status']} {$r['body']}");
-        $r = $pedir(['cmd' => 'file', 'target' => $hashImagen, 'download' => 1, 'cpath' => '/vicsen/piecesphp/src/admin/', 'reqid' => bin2hex(random_bytes(6))], false, true);
+        $r = $pedir(['cmd' => 'file', 'target' => $hashImagen, 'download' => 1, 'cpath' => '/app/src/admin/', 'reqid' => bin2hex(random_bytes(6))], false, true);
         $check($r['status'] === 200 && $r['raw'] === $png, 'g2 CANARIO: file con cpath y un reqid hexadecimal, como el del cliente, descarga la imagen', "HTTP {$r['status']}");
         //Un corte a medias de elFinder no deja en la respuesta de error las cabeceras del archivo ni su caché.
         $antes = $errores();

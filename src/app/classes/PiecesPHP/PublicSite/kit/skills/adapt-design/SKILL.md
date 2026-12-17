@@ -117,23 +117,35 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
    | título, descripción y vista previa para redes | `<pcs-meta></pcs-meta>` en el `<head>` (un `<title>` no la exige: al servir, el proyecto pone sus metadatos igual); `structured-data="off"` si el original trae su propio JSON-LD |
    | una imagen de la marca **que el proyecto haya decidido** (regla 7) | `<pcs-image brand="logo" width="…" height="…"></pcs-image>`, con las dimensiones y el `loading` del original (en el sitio real solo pasan `class`, `alt`, `width`, `height`, `loading`, `decoding` y `sizes`) |
    | un texto que se traduce (solo si el sitio tiene más de un idioma; cuáles, lo dice `PROJECT.md`) | `<pcs-text key="Texto en español">Texto en español</pcs-text>` |
-   | una lista de cosas del sistema | `<pcs-list resource="publications" count="3"><template>…{{title}}…</template></pcs-list>` |
+   | una lista de cosas del sistema | sobre el contenedor del original, sin cajas nuevas: `data-pcs-list="publications"` (con un `id`, y `data-pcs-count="3"` si se ve un número fijo), una `<template>` hija directa con UNA unidad del original y `{{campo}}` donde va cada dato, y `<template data-pcs-empty>` con lo que se ve si no hay ninguno |
+   | un «cargar más» o una búsqueda de esa lista | en el botón del original, `data-pcs-more="<id de la lista>"`; en su formulario, `data-pcs-search="<id de la lista>"` y el campo con `name="q"` |
    | un formulario que el sistema recibe | `<pcs-form action="contact">…</pcs-form>`, conservando los `name` del original (los campos que la acción no espera llegan igual al correo) |
 
    En una lista, la `<template>` es UN elemento repetido del diseño, con `{{campo}}` donde va cada dato, y dentro de ella
-   no van otras marcas. Los campos disponibles de cada recurso están en `site/data/` (los genera el proyecto desde su
-   contrato): no inventes campos.
+   no van otras marcas ni otra lista (dos listas, «destacada + resto», van una junto a otra: la segunda con
+   `data-pcs-skip`). Los campos disponibles de cada recurso están en `site/data/` (los genera el proyecto desde su
+   contrato): no inventes campos. `<pcs-list resource="…">` es la forma anterior: sigue valiendo, pero mete una caja que
+   el CSS del original no espera y no tiene «cargar más» ni búsqueda; no la uses en una adaptación nueva.
+   **Las marcas del proyecto** (las que nombre `PROJECT.md`, con su vista previa en `site/.pcs/project/`) se ponen igual
+   que las del kit, donde el proyecto lo pida.
 7. **Las listas funcionan en la vista previa**, sin marcas nuevas:
-   - `count` es el máximo de filas que pinta la lista. Si el diseño trae «cargar más», paginación o búsqueda, el
-     JavaScript del diseño (en `site.<área>.js`, §4) los hace sobre las filas ya pintadas: igual en la vista previa y
-     servido. Más allá de `count`, lo resuelve el proyecto en su integración.
+   - `data-pcs-count` es cuántas filas se ven de entrada. «Cargar más» (`data-pcs-more`) y la búsqueda
+     (`data-pcs-search`) los hace el kit, con un mismo JavaScript en la vista previa (sobre los datos de ejemplo) y
+     servido (sobre los datos reales): no los programes ni los dejes al JavaScript del diseño. Funcionan si el recurso
+     se puede paginar (`site/data/<recurso>.js` dice `"paginated": true`); si no, `CHECK.html` avisa. Si el JavaScript
+     del diseño animaba las tarjetas, que escuche el evento `pcs:items` de la lista.
    - Para ver la lista vacía, abre la página con `?pcs-vacio=<recurso>` (varios, separados por coma; `?pcs-vacio` sin
      valor, todas) y comprueba que el diseño la resuelve.
    - Si un recurso aún no existe en el proyecto, el proyecto registra un contrato estimado (con sus campos y al menos
      `count` ejemplos distintos, para que «cargar más» no repita): no lo simules con HTML fijo.
 8. **Lo que NO lleva marca**: el diseño. Colores, tipografías, animaciones, rejillas, textos que no se traducen, imágenes
    decorativas, el logo (regla 7). Cuantas menos marcas, más libre queda el diseñador.
-9. **Comprueba**: abre `CHECK.html`, elige la carpeta y corrige hasta que no quede ningún aviso: también avisa de lo que
+9. **Comprueba**: abre `CHECK.html`, elige la carpeta y corrige hasta **0 errores** y sin avisos. Son errores también
+   las exigencias del proyecto (terminan con «Lo pide el proyecto, no el kit»: un elemento, un texto o un archivo que su
+   sistema necesita) y un archivo de su integración cambiado (los que nombra `PROJECT.md` vienen en el paquete y no se
+   tocan); un archivo que no existe o que se nombra con otras mayúsculas (también en un `url()` del CSS); un archivo del
+   paquete pedido con la dirección de otro dominio; y un guion de sistema (`.sh`, `.bat`, `.ps1`). Las imágenes de más de
+   300 KB son aviso. Avisa también de lo que
    finge, de los recursos de dominios desconocidos (y es un error una ruta local disfrazada, cuando el final de la ruta
    coincide con un archivo del paquete) y de los bloques copiados. En el proyecto, `files/design/adaptado/` no lleva
    `CHECK.html`: se exporta el paquete a una carpeta temporal fuera del proyecto y se abre el suyo. Un agente sin
@@ -173,7 +185,7 @@ se entregó.
 ## 5. Terminado cuando
 
 - Hay una página en `site/` por cada página del original, y ningún archivo que esta skill no pida.
-- `CHECK.html` no da ningún aviso, salvo los anotados en «Pendientes conocidos»: un servicio externo legítimo que no
+- `CHECK.html` da 0 errores, también los que exige el proyecto, y ningún aviso salvo los anotados en «Pendientes conocidos»: un servicio externo legítimo que no
   está en su lista, o un destino o una acción que no se saben (regla 4).
 - **Fidelidad**: fuera de las marcas y de lo que fingía, el texto y el marcado de cada página son los del original (sin
   contar espacios, saltos de línea ni rutas), y abierta con doble clic se ve igual en escritorio y en móvil.

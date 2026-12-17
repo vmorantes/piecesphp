@@ -149,12 +149,9 @@ class PublicationsController extends AdminPanelController
 
         PublicationCategoryMapper::uncategorizedCategory();
 
-        //Para autor: lo mismo que acepta el guardado (assertValidAuthor); la organización de quien mira la pone el selector.
-        $ignoreTypesForAuthor = array_filter(UserTypes::codes(), fn ($type): bool => !in_array($type, self::AUTHOR_TYPES, true));
-        $this->urlForSearchUsers = URLManager::fromString(\PiecesPHP\UserSystem\Controllers\UsersController::routeName('search-dropdown'))
+        //Para autor: su propia ruta; los tipos, los estados y la organización los fija el servidor (authorSearch()).
+        $this->urlForSearchUsers = URLManager::fromString(self::routeName('author-search'))
             ->withQueryParameter('search', '{query}')
-            ->withQueryParameter('ignoreTypes', implode(',', $ignoreTypesForAuthor))
-            ->withQueryParameter('ignoreStatuses', implode(',', self::AUTHOR_EXCLUDED_STATUSES))
             ->__toString();
 
     }
@@ -1141,6 +1138,28 @@ class PublicationsController extends AdminPanelController
     }
 
     /**
+     * El selector de autor (publications-author-search): los usuarios que pueden ser autor, de la organización de quien
+     * mira si no puede con todas, solo con su nombre visible. Tope 15, mínimo 2 caracteres y sin búsqueda nada (UsersController::dropdownRows).
+     *
+     * @param Request $request
+     * @param Response $response
+     * @return Response
+     */
+    public function authorSearch(Request $request, Response $response)
+    {
+        $search = $request->getQueryParam('search', null);
+        $search = is_string($search) && mb_strlen(trim($search)) > 0 ? trim($search) : null;
+        //Lo que acepta el guardado (assertValidAuthor), por lista blanca y fijado aquí: lo que mande el cliente no amplía nada.
+        $rows = \PiecesPHP\UserSystem\Controllers\UsersController::dropdownRows(new UsersModel($this->user->id), $search, [], self::AUTHOR_EXCLUDED_STATUSES, false, self::AUTHOR_TYPES);
+        $results = [];
+        foreach ($rows as $row) {
+            //Fomantic pinta `name` como HTML (preserveHTML): va escapado.
+            $results[] = ['value' => $row->id, 'name' => escape_html($row->fullname)];
+        }
+        return $response->withJson(['success' => true, 'results' => $results]);
+    }
+
+    /**
      * @param Request $request
      * @param Response $response
      * @return Response
@@ -1260,6 +1279,8 @@ class PublicationsController extends AdminPanelController
         $title = $expectedParameters->getValue('title');
         $featured = $expectedParameters->getValue('featured');
         $ignoreSlugs = $expectedParameters->getValue('ignoreSlugs');
+        //El aleatorio lo pide esta ruta (listing.js) y llega a _all() como argumento: el método no lee la petición.
+        $random = $request->getQueryParam('random', null) === 'yes';
 
         $ignoreStatus = $status === 'ANY';
         $status = $status === 'ANY' ? null : $status;
@@ -1298,7 +1319,7 @@ class PublicationsController extends AdminPanelController
                 $title,
                 $featured,
                 $ignoreSlugs,
-                $request->getQueryParam('random', null) === 'yes',
+                $random,
                 sha1($activesByDateIDs . ':' . $lastModification->getTimestamp()),
                 $organizationScope
             );
@@ -1329,7 +1350,7 @@ class PublicationsController extends AdminPanelController
 
                 if (!$hasCache) {
 
-                    $result = self::_all($page, $perPage, $category, $status, $featured, $title, $ignoreStatus, false, $ignoreSlugs, $organizationScope);
+                    $result = self::_all($page, $perPage, $category, $status, $featured, $title, $ignoreStatus, false, $ignoreSlugs, $organizationScope, $random);
                     $response = $response->withJson($result);
 
                     //Definir respuesta para la generación del archivo estático
@@ -1347,7 +1368,7 @@ class PublicationsController extends AdminPanelController
         } else {
 
             $sourceData = self::RESPONSE_SOURCE_NORMAL_RESULT;
-            $result = self::_all($page, $perPage, $category, $status, $featured, $title, $ignoreStatus, false, $ignoreSlugs, $organizationScope);
+            $result = self::_all($page, $perPage, $category, $status, $featured, $title, $ignoreStatus, false, $ignoreSlugs, $organizationScope, $random);
             $response = $response->withJson($result);
 
         }
@@ -1462,7 +1483,7 @@ class PublicationsController extends AdminPanelController
             ['title', "{$table}.id", 'categoryName'],
             'visibilityText',
             'publicDateFormat',
-            'authorUser',
+            'authorName',
             'visits',
             'featuredDisplay',
         ];
@@ -1471,7 +1492,7 @@ class PublicationsController extends AdminPanelController
             "{$table}.id" => 'DESC',
             'createdAt' => 'DESC',
             'updatedAt' => 'DESC',
-            'authorUser' => 'DESC',
+            'authorName' => 'DESC',
             'categoryName' => 'DESC',
             'featuredDisplay' => 'DESC',
         ];
@@ -1526,7 +1547,7 @@ class PublicationsController extends AdminPanelController
                 $columns[] = $titleHTML . '<br><span class="ui small grey text">' . escape_html($e->categoryName) . '</span>';
                 $columns[] = StatusLabel::html($e->visibilityText, $tagColor);
                 $columns[] = $e->publicDateFormat;
-                $columns[] = escape_html($e->authorUser);
+                $columns[] = escape_html($e->authorName);
                 $columns[] = $e->visits;
                 $columns[] = $e->featuredDisplay;
                 $columns[] = RowActions::cell($direct, $menu);
@@ -1761,6 +1782,7 @@ class PublicationsController extends AdminPanelController
      * @param bool $ignoreDateLimit =false
      * @param string[] $ignoreSlugs =[]
      * @param int|null $nonActiveOrganization =null Si viene, lo que no está activo solo sale de esa organización
+     * @param bool $random =false Orden aleatorio en vez del de preferencia
      * @return PaginationResult
      */
     public static function _all(
@@ -1773,7 +1795,8 @@ class PublicationsController extends AdminPanelController
         bool $ignoreStatus = false,
         bool $ignoreDateLimit = false,
         array $ignoreSlugs = [],
-        ?int $nonActiveOrganization = null
+        ?int $nonActiveOrganization = null,
+        bool $random = false
     ) {
         $page ??= 1;
         $perPage ??= 10;
@@ -1830,9 +1853,9 @@ class PublicationsController extends AdminPanelController
 
             $beforeOperator = !empty($where) ? $and : '';
             $titleField = PublicationMapper::fieldCurrentLangForSQL('title');
-            //Valor de la petición: va por marcador.
-            $critery = "UPPER({$titleField}) LIKE UPPER(:title)";
-            $boundValues[':title'] = "%{$title}%";
+            //Valor de la petición: va por marcador, con %, _ y | escapados con | y ESCAPE '|' (como Region): se leen como texto.
+            $critery = "UPPER({$titleField}) LIKE UPPER(:title) ESCAPE '|'";
+            $boundValues[':title'] = '%' . str_replace(['|', '%', '_'], ['||', '|%', '|_'], $title) . '%';
             $where[] = "{$beforeOperator} ({$critery})";
 
         }
@@ -1906,10 +1929,7 @@ class PublicationsController extends AdminPanelController
 
         $sqlCount = "SELECT COUNT(subQuery.id) AS total FROM ({$sqlSelect}) " . 'AS subQuery';
 
-        $orderBy = PublicationMapper::ORDER_BY_PREFERENCE;
-        if (isset($_GET['random']) && $_GET['random'] === 'yes') {
-            $orderBy = ['RAND()'];
-        }
+        $orderBy = $random ? ['RAND()'] : PublicationMapper::ORDER_BY_PREFERENCE;
         $sqlSelect .= " ORDER BY " . implode(', ', $orderBy);
 
         $pageQuery = new PageQuery($sqlSelect, $sqlCount, $page, $perPage, 'total', $boundValues);
@@ -2222,6 +2242,15 @@ class PublicationsController extends AdminPanelController
                 true,
                 null,
                 $list
+            ),
+            new Route( //Selector de autor: los tipos que pueden ser autor, solo su nombre
+                "{$startRoute}/author-search[/]",
+                $classname . ':authorSearch',
+                self::$baseRouteName . '-author-search',
+                'GET',
+                true,
+                null,
+                $edition
             ),
 
             //──── POST ──────────────────────────────────────────────────────────────────────────────

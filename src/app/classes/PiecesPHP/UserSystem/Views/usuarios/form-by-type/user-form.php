@@ -16,6 +16,8 @@ use PiecesPHP\UserSystem\UserTypes;
  * @var string $formType La carpeta del tipo de fábrica (UsersController::FORM_TYPE_FOLDERS), si lo incluye un envoltorio sin el código.
  * @var array<string,int> $status_options Sin 'profile'.
  * @var \stdClass $edit_user Sin 'create'.
+ * @var string $formAction Opcional: otro destino del formulario. El cambio de tipo (H184) lo pone y manda además el tipo.
+ * @var string $formConfirmation Opcional, con $formAction: lo que se pregunta antes de enviar.
  */
 $langGroup = UsersController::LANG_GROUP;
 $typeConstants = array_flip(UsersController::FORM_TYPE_FOLDERS);
@@ -32,22 +34,28 @@ $organizations = $canPickOrganization ? OrganizationMapper::all(false) : [];
 //Su organización eliminada se enseña, deshabilitada y elegida: sin ella el navegador elegía la primera y guardar lo movía.
 $currentOrganization = $canPickOrganization && !$isCreate && $edit_user->organization !== null ? OrganizationMapper::getBy($edit_user->organization, 'id') : null;
 $deletedOrganization = is_object($currentOrganization) && (int) $currentOrganization->status === OrganizationMapper::DELETED ? $currentOrganization : null;
+$formAction = isset($formAction) && is_string($formAction) && $formAction !== '' ? $formAction : null;
+$formConfirmation = $formAction !== null && isset($formConfirmation) && is_string($formConfirmation) ? $formConfirmation : null;
+//El cambio de tipo solo envía id, type y organization: lo demás se enseña sin poder editarse (y un disabled no se envía).
+$locked = $formAction !== null;
 $userValue = fn(string $property): string => $isCreate ? '' : escape_html($edit_user->$property);
 $idOf = fn(string $inputName): string => "user-{$formMode}-{$inputName}";
-$textField = function (string $inputName, string $property, string $label, bool $required, string $type = 'text') use ($idOf, $userValue): void {
+$textField = function (string $inputName, string $property, string $label, bool $required, string $type = 'text') use ($idOf, $userValue, $locked): void {
+    $required = $required && !$locked;
     ?>
-    <div class="<?= $required ? 'required ' : ''; ?>field">
+    <div class="<?= $required ? 'required ' : ''; ?><?= $locked ? 'disabled ' : ''; ?>field">
         <label for="<?= $idOf($inputName); ?>"><?= $label; ?></label>
-        <input <?= $required ? 'required ' : ''; ?>type="<?= $type; ?>" id="<?= $idOf($inputName); ?>" name="<?= $inputName; ?>" value="<?= ($userValue)($property); ?>">
+        <input <?= $required ? 'required ' : ''; ?><?= $locked ? 'disabled ' : ''; ?>type="<?= $type; ?>" id="<?= $idOf($inputName); ?>" name="<?= $inputName; ?>" value="<?= ($userValue)($property); ?>">
     </div>
     <?php
         };
     ?>
-<form class="ui form initial segment users <?= $formMode; ?> <?= $typeClass; ?>" action="<?= UsersController::routeName($isCreate ? 'register-request' : 'edit-request'); ?>" data-content-form>
+<form class="ui form initial segment users <?= $formMode; ?> <?= $typeClass; ?>" action="<?= escape_html($formAction ?? UsersController::routeName($isCreate ? 'register-request' : 'edit-request')); ?>" data-content-form<?= $formAction !== null ? ' data-change-type' : ''; ?><?= $formConfirmation !== null ? ' data-confirmation-title="' . escape_html(__($langGroup, 'Cambiar tipo de usuario')) . '" data-confirmation-message="' . escape_html($formConfirmation) . '"' : ''; ?>>
 
-    <?php if ($isCreate): ?>
+    <?php if ($isCreate || $formAction !== null): ?>
     <input type="hidden" name="type" value="<?= $typeCode; ?>">
-    <?php else: ?>
+    <?php endif; ?>
+    <?php if (!$isCreate): ?>
     <input type="hidden" name='id' value="<?= $edit_user->id; ?>">
     <?php endif; ?>
     <?php if ($isProfile): ?>
@@ -115,8 +123,9 @@ $textField = function (string $inputName, string $property, string $label, bool 
             ?>
         </div>
         <?php endif; ?>
-        <div class="two fields">
+        <div class="two fields"<?= $locked ? ' hidden' : ''; ?>>
             <?php
+                $passwordAttributes = $locked ? ['disabled' => 'disabled'] : [];
                 $this->helpController->_render('panel/built-in/content/password-field.php', [
                     'id' => $idOf('password'),
                     'inputName' => 'password',
@@ -124,6 +133,7 @@ $textField = function (string $inputName, string $property, string $label, bool 
                     'autocomplete' => 'new-password',
                     //Al crear es obligatoria (el servidor ya la exige); al editar, vacía no la cambia.
                     'required' => $isCreate,
+                    'attributes' => $passwordAttributes,
                 ]);
                 $this->helpController->_render('panel/built-in/content/password-field.php', [
                     'id' => $idOf('password2'),
@@ -131,14 +141,15 @@ $textField = function (string $inputName, string $property, string $label, bool 
                     'label' => __($langGroup, 'confirm-password'),
                     'autocomplete' => 'new-password',
                     'required' => $isCreate,
+                    'attributes' => $passwordAttributes,
                 ]);
             ?>
         </div>
         <?php if (!$isProfile): ?>
         <div class="fields">
-            <div class="eight wide required field">
+            <div class="eight wide <?= $locked ? 'disabled' : 'required'; ?> field">
                 <label><?= __($langGroup, 'status'); ?></label>
-                <select class="ui fluid dropdown" required name="status">
+                <select class="ui fluid dropdown" <?= $locked ? 'disabled' : 'required'; ?> name="status">
                     <option value=""><?= __($langGroup, 'status'); ?></option>
                     <?php foreach ($status_options as $statusName => $statusValue): ?>
                     <option value="<?= $statusValue; ?>"<?= !$isCreate && $statusValue == $edit_user->status ? ' selected' : ''; ?>><?= $statusName; ?></option>

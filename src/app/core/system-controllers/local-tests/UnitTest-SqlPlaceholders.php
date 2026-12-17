@@ -261,25 +261,25 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         'Si vuelve, el `having` de la búsqueda lo pisa y los eliminados reaparecen al escribir.'
     );
 
-    //La cara complementaria: si `searchDropdown` cae en CONFIRMADO es que se perdió su entrada
-    //declarada; si no aparece en NINGUNA de las dos, el censo dejó de verlo.
+    //JSY: la consulta vive en `dropdownRows` y los tipos y estados excluidos van con «!=» por marcador: no queda NINGÚN
+    //sitio de UsersController en el censo; si vuelve uno (CONFIRMADO, DECLARADO o REVISAR), alguien volvió a concatenar.
     if (isset($salida) && is_array($salida)) {
         $seccion = '';
         $donde = '';
         foreach ($salida as $linea) {
             if (mb_strpos($linea, '── ') === 0) {
                 $seccion = mb_strpos($linea, '── CONFIRMADO') === 0 ? 'CONFIRMADO'
-                    : (mb_strpos($linea, '── DECLARADO') === 0 ? 'DECLARADO' : '');
+                    : (mb_strpos($linea, '── DECLARADO') === 0 ? 'DECLARADO' : (mb_strpos($linea, '── REVISAR') === 0 ? 'REVISAR' : ''));
                 continue;
             }
-            if ($seccion !== '' && mb_strpos($linea, 'UsersController.php') !== false) {
+            if ($seccion !== '' && mb_strpos($linea, 'UsersController.php') !== false && mb_strpos($linea, 'dropdownRows()') !== false) {
                 $donde = $seccion;
             }
         }
         $check(
-            $donde === 'DECLARADO',
-            'searchDropdown figura entre los DECLARADO, no entre los CONFIRMADO',
-            $donde === '' ? 'el censo ya NO lo ve: revisa el instrumento.' : "el censo lo pone en {$donde}."
+            $donde === '',
+            'dropdownRows (el selector de usuarios) no concatena: UsersController no figura en el censo',
+            "el censo lo pone en {$donde}."
         );
     }
     echoTerminal(' ');

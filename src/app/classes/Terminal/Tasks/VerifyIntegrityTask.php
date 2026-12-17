@@ -13,6 +13,7 @@ use PiecesPHP\Core\ProjectStart;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
+use PiecesPHP\Core\SessionToken;
 use PiecesPHP\Core\Utilities\Helpers\StructuredData;
 use PiecesPHP\LocalizationSystem\Util\ProjectTranslations;
 use PiecesPHP\PublicSite\SiteExporter;
@@ -286,7 +287,11 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         77 => [self::WRITABLE_INCLUDES_RELATIVE_PATH],
         78 => [self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH],
         79 => [WalkthroughActions::BASELINE_RELATIVE_PATH, WalkthroughActions::PIECES_RELATIVE_DIR, '.git'],
+        81 => [self::SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH],
     ];
+
+    /** Dónde puede ir el literal del nombre de sesión fuera de SessionToken, por archivo con su número y su motivo (comprobación 81, H427). */
+    const SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH = 'files/dev/session-name-literal-exemptions.json';
 
     /** Los include con ruta dinámica, revisados a mano con su motivo (comprobación 77, ADR 0094). */
     const WRITABLE_INCLUDES_RELATIVE_PATH = 'files/dev/writable-includes-reviewed.json';
@@ -664,6 +669,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //──── 80. Toda plantilla con su propio <html> lleva los atributos del cargador (H654) ─
         $htmlLoaderFailures = self::checkHtmlLoaderAttributes();
 
+        //──── 81. El literal del nombre de sesión no aparece fuera de SessionToken sin declararse (H427) ─
+        $sessionLiteralFailures = Distribution::applies('81', self::DISTRIBUTION_REQUIREMENTS[81]) ? self::checkSessionNameLiterals() : [];
+
         //──── 56. La matriz de permisos y lo declarado dicen lo mismo ───────────────────
         $matrixFailures = Distribution::applies('56', ['files/dev/permissions-matrix.json', 'files/dev/permissions-declared.json', self::PERMISSIONS_MATRIX_EXCEPTIONS_RELATIVE_PATH])
             ? self::checkPermissionsMatrixAgainstDeclared() : [];
@@ -709,7 +717,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
          + count($structuredDataFailures) + count($formFieldFailures) + count($scssCensusFailures) + count($showcaseFailures)
          + count($deprecationGateFailures) + count($atlasFailures) + count($testingSwitchFailures)
          + count($legacyTranslationFailures) + count($writableIncludeFailures) + count($atlasMarkFailures) + count($walkthroughFailures)
-         + count($htmlLoaderFailures);
+         + count($htmlLoaderFailures) + count($sessionLiteralFailures);
 
         foreach ($cloneFailures as $line) {
             echoTerminal("\e[31mLÍNEA BASE DEL CLON:\e[39m {$line}");
@@ -788,6 +796,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         foreach ($htmlLoaderFailures as $line) {
             echoTerminal("\e[31mCARGADOR EN <html>:\e[39m {$line}");
+        }
+        foreach ($sessionLiteralFailures as $line) {
+            echoTerminal("\e[31mLITERAL DE SESIÓN:\e[39m {$line}");
         }
         foreach ($looseColorFailures as $line) {
             echoTerminal("\e[31mCOLOR SUELTO:\e[39m {$line}");
@@ -956,7 +967,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
 
         if ($failures === 0) {
-            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
+            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, el literal del nombre de sesión, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
             if (self::$withoutShell > 0) {
                 echoTerminal("\e[33mSIN PROCESOS:\e[39m " . self::$withoutShell . ' comprobación(es) NO se hicieron, cada una con su línea «' . Shell::NOT_APPLICABLE . '» arriba: el OK solo vale para las demás.');
             }
@@ -9907,6 +9918,127 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             }
         }
         return false;
+    }
+
+    /**
+     * 81. El literal del nombre de sesión por defecto (`SessionToken::TOKEN_NAME`) no aparece, por tokens, fuera de
+     * SessionToken ni de lo declarado en files/dev/session-name-literal-exemptions.json (H427): con un nombre propio
+     * (`bin/cli session-name`), un literal escrito busca la sesión donde ya no está. Universo: el PHP de src/ y de bin/,
+     * sin vendor/, node_modules/ ni la copia ignorada de phpstan-src/; comentarios y docblocks no cuentan; `HTTP_` delante y las mayúsculas, sí. El JS,
+     * el Python y el bash no se miran: el valor por defecto del JS lo vigila la 33. La lista va por archivo con su número
+     * exacto y solo encoge. La llama también `bin/cli session-name` al escribir.
+     *
+     * @param array<string,string>|null $sources Ruta relativa a la raíz del repositorio => código; null lee el árbol.
+     * @param array<string,mixed>|null $exemptions Las entradas de la lista; null la lee del árbol.
+     * @return string[]
+     */
+    public static function checkSessionNameLiterals(?array $sources = null, ?array $exemptions = null): array
+    {
+        $fromTree = $sources === null;
+        $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+        $literal = SessionToken::TOKEN_NAME;
+        $sourceFile = 'src/app/core/psr4/PiecesPHP/Core/SessionToken.php';
+
+        //Canario de dos caras (LEY 16): ve el literal en una cadena y con HTTP_, y NO en un comentario ni dentro de otro nombre.
+        $seeded = self::sessionNameLiteralLines("<?php\n\$a = '" . $literal . "';\n// " . $literal . "\n\$b = \$_SERVER['HTTP_" . strtoupper($literal) . "'];\n\$c = 'x" . $literal . "Name';\n");
+        if ($seeded !== [2, 4]) {
+            return ['canario muerto: el tokenizador no ve el literal sembrado, o cuenta un comentario o un nombre que lo contiene: la comprobación no miró nada'];
+        }
+
+        if ($exemptions === null) {
+            $registry = json_decode((string) @file_get_contents($root . '/' . self::SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH), true);
+            $exemptions = is_array($registry) && is_array($registry['files'] ?? null) ? $registry['files'] : null;
+            if ($exemptions === null) {
+                return ['no se pudo leer ' . self::SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH . ': la comprobación no miró nada'];
+            }
+        }
+
+        if ($sources === null) {
+            $sources = [];
+            foreach (['src', 'bin'] as $top) {
+                if (!is_dir($root . '/' . $top)) {
+                    continue;
+                }
+                $directories = new \RecursiveCallbackFilterIterator(
+                    new \RecursiveDirectoryIterator($root . '/' . $top, \FilesystemIterator::SKIP_DOTS),
+                    fn(\SplFileInfo $file): bool => !$file->isDir() || !in_array($file->getFilename(), ['vendor', 'node_modules', 'phpstan-src'], true)
+                );
+                foreach (new \RecursiveIteratorIterator($directories) as $file) {
+                    $path = str_replace('\\', '/', (string) $file->getPathname());
+                    $relative = mb_substr($path, mb_strlen($root) + 1);
+                    if ($file->isFile() && self::looksLikePhp($relative, $path)) {
+                        $sources[$relative] = (string) @file_get_contents($path);
+                    }
+                }
+            }
+            ksort($sources);
+        }
+
+        $failures = [];
+        $found = [];
+        foreach ($sources as $relative => $code) {
+            if (stripos($code, $literal) === false) {
+                continue;
+            }
+            $lines = self::sessionNameLiteralLines($code);
+            if ($lines !== []) {
+                $found[(string) $relative] = $lines;
+            }
+        }
+
+        $inSource = count($found[$sourceFile] ?? []);
+        unset($found[$sourceFile]);
+        if ($fromTree && $inSource !== 1) {
+            $failures[] = $inSource === 0
+                ? "CANARIO: {$sourceFile} no lleva el literal «{$literal}»: o la constante se movió o el instrumento no ve"
+                : "{$sourceFile} lleva el literal «{$literal}» {$inSource} veces: solo en TOKEN_NAME; lo demás, por tokenName() o headerName()";
+        }
+
+        $declared = 0;
+        foreach ($found as $relative => $lines) {
+            $entry = $exemptions[$relative] ?? null;
+            $allowed = is_array($entry) && is_int($entry['count'] ?? null) && trim((string) ($entry['why'] ?? '')) !== '' ? $entry['count'] : null;
+            if ($allowed === count($lines)) {
+                $declared += $allowed;
+                continue;
+            }
+            $where = $relative . ':' . implode(',', $lines);
+            $failures[] = $allowed === null
+                ? "{$where} lleva el literal «{$literal}» fuera de SessionToken: usa SessionToken::tokenName() o headerName(); si es a propósito, declara el archivo con su número y su motivo en " . self::SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH
+                : "{$where} lleva el literal «{$literal}» " . count($lines) . ' vez/veces y ' . self::SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH . " declara {$allowed}: la lista no crece, y si bajó, baja el número";
+        }
+        foreach ($exemptions as $relative => $entry) {
+            if (!isset($found[(string) $relative])) {
+                $failures[] = self::SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH . ": `{$relative}` ya no lleva el literal; la lista solo encoge: quita la entrada";
+            }
+        }
+
+        if ($fromTree && $failures === []) {
+            echoTerminal("\e[94mINFO:\e[39m 81 literal del nombre de sesión: " . count($sources) . " archivo(s) PHP de src/ y bin/ (sin vendor/, node_modules/ ni bin/tools/phpstan-src/); {$inSource} en SessionToken y {$declared} en " . count($found) . ' archivo(s) declarados en ' . self::SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH . '; el JS, el Python y el bash no se miran.');
+        }
+        return $failures;
+    }
+
+    /**
+     * Las líneas, una por aparición, del literal del nombre de sesión en los tokens de texto (cadenas y HTML suelto).
+     *
+     * @return int[]
+     */
+    protected static function sessionNameLiteralLines(string $code): array
+    {
+        $pattern = '/(?<![A-Za-z0-9_])(?:HTTP_)?' . preg_quote(SessionToken::TOKEN_NAME, '/') . '(?![A-Za-z0-9_])/i';
+        $lines = [];
+        foreach (\PhpToken::tokenize($code) as $token) {
+            //Solo texto: un identificador ($jwtAuth, un espacio de nombres de una biblioteca) no busca la sesión.
+            if (!$token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML])) {
+                continue;
+            }
+            $count = preg_match_all($pattern, $token->text);
+            for ($i = 0; $i < (int) $count; $i++) {
+                $lines[] = $token->line;
+            }
+        }
+        return $lines;
     }
 
     /**

@@ -38,12 +38,37 @@ final class MarkRegistry
     private static $defaultsLoaded = false;
 
     /**
+     * Las reglas y los scripts de vista previa de las marcas del proyecto que los declaran (marca => valor).
+     *
+     * @var array<string,array<string,mixed>>
+     */
+    private static $rules = [];
+
+    /**
+     * @var array<string,string>
+     */
+    private static $previewScripts = [];
+
+    /**
+     * Dónde sigue cada lista por atributo pintada en esta petición (la fila siguiente del recurso) y si ya no hay más.
+     *
+     * @var array<string,array{next:int,final:bool}>
+     */
+    private static $listStates = [];
+
+    /**
      * @param string $name El nombre del elemento, con el prefijo «pcs-»
      * @param callable(array<string,string>,string,MarkContext):string $renderer
+     * @param array<string,mixed>|null $rule La regla de la marca, con la forma de una entrada de «marks» en rules.json
+     *                                       (attributes y content). Con null, como antes: contenido any, cualquier
+     *                                       atributo, y el comprobador del diseñador no la conoce.
+     * @param string|null $previewScript Ruta absoluta a un .js del proyecto que define su vista previa con
+     *                                   PCSPreview.define(); viaja al paquete en site/.pcs/project/<marca>.js
      * @return void
-     * @throws \InvalidArgumentException Si el nombre no empieza por «pcs-» o ya existe (usa replace())
+     * @throws \InvalidArgumentException Si el nombre no empieza por «pcs-», ya existe (usa replace()), la regla no tiene
+     *                                   la forma esperada o el script no es un .js que exista
      */
-    public static function register(string $name, callable $renderer): void
+    public static function register(string $name, callable $renderer, ?array $rule = null, ?string $previewScript = null): void
     {
         self::loadDefaults();
         if (preg_match('/^pcs-[a-z0-9]+(-[a-z0-9]+)*$/D', $name) !== 1) {
@@ -52,22 +77,55 @@ final class MarkRegistry
         if (array_key_exists($name, self::$marks)) {
             throw new \InvalidArgumentException("La marca «{$name}» ya está registrada: usa replace() para cambiarla.");
         }
+        self::validateExtras($name, $rule, $previewScript);
         self::$marks[$name] = $renderer;
+        self::storeExtras($name, $rule, $previewScript);
     }
 
     /**
      * @param string $name
      * @param callable(array<string,string>,string,MarkContext):string $renderer
+     * @param array<string,mixed>|null $rule Como en register()
+     * @param string|null $previewScript Como en register()
      * @return void
-     * @throws \InvalidArgumentException Si no existe
+     * @throws \InvalidArgumentException Si no existe, o si la regla o el script no valen
      */
-    public static function replace(string $name, callable $renderer): void
+    public static function replace(string $name, callable $renderer, ?array $rule = null, ?string $previewScript = null): void
     {
         self::loadDefaults();
         if (!array_key_exists($name, self::$marks)) {
             throw new \InvalidArgumentException("No hay ninguna marca «{$name}» que sustituir.");
         }
+        self::validateExtras($name, $rule, $previewScript);
         self::$marks[$name] = $renderer;
+        self::storeExtras($name, $rule, $previewScript);
+    }
+
+    /**
+     * Las reglas de las marcas del proyecto que las declaran; las une MarkRules::rules() con las del kit.
+     *
+     * @return array<string,array<string,mixed>> Ordenadas por nombre
+     */
+    public static function rules(): array
+    {
+        //Solo las de marcas que están: swapForTesting() cambia las marcas y, al devolverlas, vuelven con su regla.
+        self::loadDefaults();
+        $rules = array_intersect_key(self::$rules, self::$marks);
+        ksort($rules, \SORT_STRING);
+        return $rules;
+    }
+
+    /**
+     * Los scripts de vista previa de las marcas del proyecto.
+     *
+     * @return array<string,string> Marca => ruta absoluta, ordenadas por nombre
+     */
+    public static function previewScripts(): array
+    {
+        self::loadDefaults();
+        $scripts = array_intersect_key(self::$previewScripts, self::$marks);
+        ksort($scripts, \SORT_STRING);
+        return $scripts;
     }
 
     /**
@@ -78,7 +136,7 @@ final class MarkRegistry
     {
         self::loadDefaults();
         $existed = array_key_exists($name, self::$marks);
-        unset(self::$marks[$name]);
+        unset(self::$marks[$name], self::$rules[$name], self::$previewScripts[$name]);
         return $existed;
     }
 
@@ -101,6 +159,86 @@ final class MarkRegistry
         $names = array_keys(self::$marks);
         sort($names);
         return $names;
+    }
+
+    /**
+     * La primera página de una lista por atributo (data-pcs-list): las filas reales con su molde (el compilador ya puso
+     * data-pcs-item en sus elementos de primer nivel); sin filas, el contenido de su <template data-pcs-empty>. Los datos
+     * solo se escapan y se pegan: nada vuelve a leer ni a serializar el HTML ya relleno. Salta data-pcs-skip filas y, con
+     * data-pcs-exclude-current, la de la página que se sirve. Lo que deja en listState() lo pinta el compilador en la
+     * <template> para que el JavaScript de las listas siga desde ahí.
+     *
+     * @param string $resource
+     * @param array<string,string> $attributes Los del contenedor
+     * @param string $template El molde, ya compilado ({{campo}} y {{@campo}})
+     * @param string $empty Lo que se pinta sin filas
+     * @param string $key El de la lista en esta vista
+     * @param MarkContext $context
+     * @return string
+     */
+    public static function renderAttributeList(string $resource, array $attributes, string $template, string $empty, string $key, MarkContext $context): string
+    {
+        self::$listStates[$key] = ['next' => 0, 'final' => true];
+        $contract = ResourceRegistry::get($resource);
+        if ($contract === null) {
+            self::report($context, "la lista data-pcs-list=\"{$resource}\" pide un recurso que no está registrado");
+            return $empty;
+        }
+        $settings = MarkRules::listSettings($attributes);
+        $wanted = $settings['skip'] + $settings['count'];
+        $asked = $wanted + ($settings['excludeCurrent'] ? 1 : 0);
+        $rows = $contract->rows($asked, $context);
+        $here = $settings['excludeCurrent'] ? $context->currentPath() : '';
+        $kept = [];
+        $consumed = 0;
+        foreach ($rows as $row) {
+            if (count($kept) >= $wanted) {
+                break;
+            }
+            $consumed++;
+            if ($here !== '' && MarkContext::pathOf($row['url'] ?? '') === $here) {
+                continue;
+            }
+            $kept[] = $row;
+        }
+        $shown = array_slice($kept, $settings['skip']);
+        self::$listStates[$key] = ['next' => $consumed, 'final' => count($rows) < $asked && $consumed >= count($rows)];
+        if ($shown === []) {
+            return $empty;
+        }
+        $html = '';
+        foreach ($shown as $row) {
+            $html .= self::fillRow($template, $row, $contract);
+        }
+        return $html;
+    }
+
+    /**
+     * Dónde sigue una lista ya pintada en esta petición: la fila siguiente del recurso y si no hay más.
+     *
+     * @param string $key
+     * @return array{next:int,final:bool}
+     */
+    public static function listState(string $key): array
+    {
+        return self::$listStates[$key] ?? ['next' => 0, 'final' => true];
+    }
+
+    /**
+     * Un molde con los datos de una fila: cada {{campo}} escapado y, si es URL o imagen o va en un atributo de URL
+     * ({{@campo}}), pasado antes por safeUrl(). El mismo relleno que pcs-list.
+     *
+     * @param string $template
+     * @param array<string,string> $row
+     * @param ResourceContract $contract
+     * @return string
+     */
+    public static function fillRow(string $template, array $row, ResourceContract $contract): string
+    {
+        return (string) preg_replace_callback('/\{\{\s*+(@?)(' . trim(MarkRules::fieldPattern(), '^$') . ')\s*+\}\}/', function (array $match) use ($row, $contract): string {
+            $type = $contract->fields[$match[2]]['type'] ?? null;
+            return $type !== null ? self::fieldValue($row[$match[2]] ?? '', $type, $match[1] === '@') : '';
+        }, $template);
     }
 
     /**
@@ -223,6 +361,53 @@ final class MarkRegistry
             $value = self::safeUrl($value);
         }
         return escape_html($value);
+    }
+
+    /**
+     * @param string $name
+     * @param array<string,mixed>|null $rule
+     * @param string|null $previewScript
+     * @return void
+     * @throws \InvalidArgumentException
+     */
+    private static function validateExtras(string $name, ?array $rule, ?string $previewScript): void
+    {
+        if ($rule !== null) {
+            if (array_key_exists($name, MarkRules::kitRules()['marks'])) {
+                throw new \InvalidArgumentException("La marca «{$name}» es del kit: su regla está en rules.json y no se cambia desde el proyecto.");
+            }
+            $attributes = $rule['attributes'] ?? [];
+            $content = $rule['content'] ?? MarkRules::CONTENT_ANY;
+            $contents = [MarkRules::CONTENT_EMPTY, MarkRules::CONTENT_TEXT, MarkRules::CONTENT_INLINE, MarkRules::CONTENT_TEMPLATE, MarkRules::CONTENT_ANY];
+            if (!is_array($attributes) || !in_array($content, $contents, true) || array_diff(array_keys($rule), ['attributes', 'content', 'passesGlobalAttributes']) !== []) {
+                throw new \InvalidArgumentException("La regla de «{$name}» no tiene la forma de rules.json: attributes (objeto) y content (" . implode(', ', $contents) . ').');
+            }
+            foreach ($attributes as $attribute => $spec) {
+                if (!is_string($attribute) || !self::isSafeAttributeName($attribute) || !is_array($spec)) {
+                    throw new \InvalidArgumentException("La regla de «{$name}» declara mal el atributo «{$attribute}».");
+                }
+            }
+        }
+        if ($previewScript !== null && (!str_starts_with($previewScript, '/') || !str_ends_with($previewScript, '.js') || !is_file($previewScript))) {
+            throw new \InvalidArgumentException("El script de vista previa de «{$name}» tiene que ser la ruta absoluta de un .js que exista: {$previewScript}");
+        }
+    }
+
+    /**
+     * @param string $name
+     * @param array<string,mixed>|null $rule
+     * @param string|null $previewScript
+     * @return void
+     */
+    private static function storeExtras(string $name, ?array $rule, ?string $previewScript): void
+    {
+        unset(self::$rules[$name], self::$previewScripts[$name]);
+        if ($rule !== null) {
+            self::$rules[$name] = ['attributes' => $rule['attributes'] ?? [], 'content' => $rule['content'] ?? MarkRules::CONTENT_ANY] + (array_key_exists('passesGlobalAttributes', $rule) ? ['passesGlobalAttributes' => $rule['passesGlobalAttributes']] : []);
+        }
+        if ($previewScript !== null) {
+            self::$previewScripts[$name] = $previewScript;
+        }
     }
 
     /**

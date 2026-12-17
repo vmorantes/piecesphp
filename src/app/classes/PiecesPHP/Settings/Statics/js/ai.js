@@ -30,6 +30,8 @@ window.addEventListener('load', () => {
 		},
 		onSuccess: (formProcess, formData, response) => {
 			applyNewProviderIds(response)
+			rememberSavedKeys()
+			rememberDestinations()
 		},
 		onError: (formProcess, formData, response) => {
 			applyNewProviderIds(response)
@@ -251,6 +253,11 @@ window.addEventListener('load', () => {
 		select.parent().find('input.search').trigger('focus')
 	})
 
+	//«Quitar» en una fila de precio: al guardar, el servidor olvida ese modelo del registro (el que usa una función no la tiene).
+	form.on('click', '[data-ai-price-remove]', function () {
+		$(this).closest('[data-ai-price]').remove()
+	})
+
 	//«N» solo cuenta con «Cada N días» y «Cada N meses». Sin JS se ve siempre, y no hace daño.
 	const showLength = function (select) {
 		const owner = $(select).closest('[data-ai-capability], [data-ai-provider]')
@@ -278,6 +285,66 @@ window.addEventListener('load', () => {
 		row.find('[data-ai-key-stored]').prop('hidden', fromFile)
 		row.find('[data-ai-key-file]').prop('hidden', !fromFile)
 	})
+	//H651: con clave guardada, cambiar el tipo, la dirección o la cabecera sin pegar otra hace que el guardado la pida; la
+	//fila lo dice antes. El destino se compara como SettingsController::aiProviderDestinationChanged().
+	const destination = (row) => {
+		const type = String(row.find('select[data-ai-provider-type]').val() || '')
+		const custom = type === 'custom'
+		const field = (name) => String(row.find(`[name$="[${name}]"]`).val() || '').trim()
+		return JSON.stringify([type, custom ? field('baseUrl').replace(/\/+$/, '') : '', custom ? field('keyHeader') : ''])
+	}
+	const savedDestination = new WeakMap()
+	const showKeyMoved = (row) => {
+		const notice = row.find('[data-ai-key-moved]')
+		if (notice.length === 0) {
+			return
+		}
+		const hasSaved = String(row.attr('data-ai-key-saved') || '') === '1'
+		const moved = savedDestination.has(row.get(0)) && savedDestination.get(row.get(0)) !== destination(row)
+		const typed = String(row.find('input[name$="[key]"]').val() || '').trim() !== ''
+		const cleared = row.find('[data-clear-saved]').is(':checked')
+		const fromFile = row.find('select[data-ai-key-source]').val() === 'file'
+		notice.prop('hidden', !hasSaved || !moved || typed || cleared || fromFile)
+	}
+	//Tras guardar, lo que la fila tiene guardado, en el orden de SettingsController::aiProviderKeysFromInput(): el origen
+	//«archivo» la quita; la clave escrita gana a «Quitar la guardada»; sin escribir, «Quitar la guardada» la quita.
+	const rememberSavedKeys = () => {
+		form.find('[data-ai-provider]').each(function () {
+			const row = $(this)
+			if (String(row.attr('data-ai-provider-id') || '') === '') {
+				return
+			}
+			const keyInput = row.find('input[name$="[key]"]')
+			const written = String(keyInput.val() || '').trim()
+			const clear = row.find('[data-clear-saved]')
+			const showSaved = (saved, last) => {
+				row.attr('data-ai-key-saved', saved ? '1' : '')
+				//Como al recargar: el campo vacío (la clave escrita no se queda a la vista ni viaja si luego cambia el
+				//destino), su marcador y «Quitar la guardada» solo con clave guardada.
+				keyInput.val('')
+				keyInput.attr('placeholder', saved ? String(keyInput.attr('data-placeholder-saved') || '').replace('%last%', () => last) : String(keyInput.attr('data-placeholder-empty') || ''))
+				clear.prop('checked', false)
+				row.find('[data-ai-clear-wrap]').prop('hidden', !saved)
+			}
+			if (row.find('select[data-ai-key-source]').val() === 'file') {
+				showSaved(false, '')
+			} else if (written !== '') {
+				showSaved(true, Array.from(written).slice(-4).join(''))
+			} else if (clear.is(':checked')) {
+				showSaved(false, '')
+			}
+		})
+	}
+	const rememberDestinations = () => {
+		form.find('[data-ai-provider]').each(function () {
+			savedDestination.set(this, destination($(this)))
+			showKeyMoved($(this))
+		})
+	}
+	form.on('input change', '[data-ai-provider] select[data-ai-provider-type], [data-ai-provider] input[name$="[baseUrl]"], [data-ai-provider] input[name$="[keyHeader]"], [data-ai-provider] input[name$="[key]"], [data-ai-provider] [data-clear-saved], [data-ai-provider] select[data-ai-key-source]', function () {
+		showKeyMoved($(this).closest('[data-ai-provider]'))
+	})
+	rememberDestinations()
 	const list = form.find('[data-ai-providers-list]')
 	const addButton = form.find('[data-ai-provider-add]')
 	const template = form.find('template[data-ai-provider-template]').get(0)

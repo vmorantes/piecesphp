@@ -1074,9 +1074,10 @@ class UsersModel extends EntityMapperExtensible
      * en este mismo segundo queda revocado (`<=`).
      *
      * @param int $id
+     * @param string $reason El motivo que queda en sus filas de sesión (UserSessions::REASON_*)
      * @return bool
      */
-    public function revokeSessions(int $id): bool
+    public function revokeSessions(int $id, string $reason = UserSessions::REASON_REVOKE_ALL_USER): bool
     {
         $model = $this->getModel();
         $model->resetAll();
@@ -1086,10 +1087,26 @@ class UsersModel extends EntityMapperExtensible
         //Y sus filas (fase B): la marca sigue siendo la que echa; la fila dice en la lista que ya no está abierta.
         if ($marked) {
             $actor = getLoggedFrameworkUser();
-            UserSessions::closeAllOfUser($id, $actor !== null ? (int) $actor->id : null, UserSessions::REASON_REVOKE_ALL_USER);
-            McpApiKeys::onOwnerSessionsClosed($id, UserSessions::REASON_REVOKE_ALL_USER);
+            UserSessions::closeAllOfUser($id, $actor !== null ? (int) $actor->id : null, $reason);
+            McpApiKeys::onOwnerSessionsClosed($id, $reason);
         }
         return $marked;
+    }
+
+    /**
+     * Cuántos root activos quedan sin contar a uno: type root, estado fuera de STATUSES_INACTIVE_EQUIVALENT, sin el de
+     * sistema. Bloquea esas filas (FOR UPDATE): se llama dentro de la transacción que va a quitarle el root a $exceptID.
+     *
+     * @param int $exceptID
+     * @return int
+     */
+    public static function otherActiveRootsCount(int $exceptID): int
+    {
+        $inactive = implode(', ', array_map('intval', self::STATUSES_INACTIVE_EQUIVALENT));
+        $statement = self::model()->prepare('SELECT COUNT(*) FROM `' . self::TABLE . "` WHERE type = ? AND status NOT IN ({$inactive}) AND id <> ? AND " . self::excludeSystemUserSQL() . ' FOR UPDATE');
+        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o cuenta o lanza.
+        $statement->execute([self::TYPE_USER_ROOT, $exceptID]);
+        return (int) $statement->fetchColumn();
     }
 
     /**

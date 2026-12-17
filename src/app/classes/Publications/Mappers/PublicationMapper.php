@@ -809,7 +809,8 @@ class PublicationMapper extends EntityMapperExtensible
      * Campos extra:
      *  - idPadding
      *  - categoryName
-     *  - authorUser
+     *  - authorUser (en desuso hasta la 11.0.0: el nombre visible, ya no el usuario de acceso)
+     *  - authorName
      *  - featuredDisplay
      *  - statusText
      *  - isActiveByDate
@@ -833,6 +834,10 @@ class PublicationMapper extends EntityMapperExtensible
         $tableView = self::VIEW_ACTIVE_DATE;
         $tableCategory = PublicationCategoryMapper::TABLE;
         $tableUser = UsersModel::TABLE;
+
+        $authorSecondName = "IF({$tableUser}.secondname IS NOT NULL, CONCAT(' ', {$tableUser}.secondname), '')";
+        $authorSecondLastName = "IF({$tableUser}.secondLastname IS NOT NULL, CONCAT(' ', {$tableUser}.secondLastname), '')";
+        $authorFullname = "TRIM(CONCAT(TRIM(CONCAT({$tableUser}.firstname, {$authorSecondName})), ' ', TRIM(CONCAT({$tableUser}.firstLastname, {$authorSecondLastName}))))";
 
         //Usuario-Organización
         $organizationID = "(SELECT {$tableUser}.organization FROM {$tableUser} WHERE {$tableUser}.id = {$table}.createdBy)";
@@ -877,7 +882,9 @@ class PublicationMapper extends EntityMapperExtensible
         $fields = [
             "LPAD({$table}.id, GREATEST(5, CHAR_LENGTH({$table}.id)), '0') AS idPadding",
             "({$categoryNameSubQuery}) AS categoryName",
-            "(SELECT {$tableUser}.username FROM {$tableUser} WHERE {$tableUser}.id = {$table}.author) AS authorUser",
+            "(SELECT {$authorFullname} FROM {$tableUser} WHERE {$tableUser}.id = {$table}.author) AS authorUser",
+            //El nombre visible, como el fullname de UsersModel: el listado del panel no enseña el usuario de acceso.
+            "(SELECT {$authorFullname} FROM {$tableUser} WHERE {$tableUser}.id = {$table}.author) AS authorName",
             "IF({$table}.featured, '{$yesText}', '{$noText}') AS featuredDisplay",
             "JSON_UNQUOTE(JSON_EXTRACT(" . sqlStringLiteral($statusesJSON) . ", CONCAT('$.', {$table}.status))) AS statusText",
             "{$isActiveByDate} AS isActiveByDate",

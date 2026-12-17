@@ -269,7 +269,7 @@ CliActions::make('unit-tests:core/ai-center-screen', function ($args) {
         echoTerminal(' ');
 
         //─── s8 · Cambiar el destino de un registro guardado ────────────────────────────────────────────
-        echoTerminal('[s8] Cambiar la dirección de un registro guardado borra su clave escrita y su lista de modelos');
+        echoTerminal('[s8] Cambiar la dirección de un registro guardado pide su clave (H651); con la nueva, la vieja y su lista de modelos salen');
         $registrosS8 = [
             ['id' => 'zz-prov-d', 'type' => 'custom', 'alias' => 'Zz destino', 'baseUrl' => 'https://zz-a.example/v1', 'keyHeader' => null, 'models' => [], 'quota' => 0, 'period' => 'accumulated', 'periodLength' => 1, 'keySource' => 'stored', 'keyFile' => null],
             ['id' => 'zz-prov-e', 'type' => 'custom', 'alias' => 'Zz queda', 'baseUrl' => 'https://zz-e.example/v1', 'keyHeader' => null, 'models' => [], 'quota' => 0, 'period' => 'accumulated', 'periodLength' => 1, 'keySource' => 'stored', 'keyFile' => null],
@@ -278,13 +278,17 @@ CliActions::make('unit-tests:core/ai-center-screen', function ($args) {
         set_config(AIProviderRegistry::KEYS_CONFIG_NAME, AIProviderRegistry::sealKeys(['zz-prov-d' => 'zz-clave-d', 'zz-prov-e' => 'zz-clave-e']));
         set_config(AIGateway::MODELS_CONFIG_NAME, ['zz-prov-d' => ['models' => ['zz-m'], 'fetchedAt' => '2026-11-16 10:00:00'], 'zz-prov-e' => ['models' => ['zz-m'], 'fetchedAt' => '2026-11-16 10:00:00']]);
         $filaS8 = fn(array $registro, array $cambios): array => array_merge(array_map(fn($valor) => $valor === null ? '' : (is_array($valor) ? $valor : (string) $valor), array_diff_key($registro, ['models' => true])), ['key' => ''], $cambios);
-        $respuestaS8 = $guardar(['enabled' => '1', 'providers_sent' => '1', 'converted_sent' => '1', 'providers' => [$filaS8($registrosS8[0], ['baseUrl' => 'https://zz-b.example/v1']), $filaS8($registrosS8[1], ['alias' => 'Zz queda renombrado'])], 'capabilities' => []]);
+        $rechazoS8 = $guardar(['enabled' => '1', 'providers_sent' => '1', 'converted_sent' => '1', 'providers' => [$filaS8($registrosS8[0], ['baseUrl' => 'https://zz-b.example/v1']), $filaS8($registrosS8[1], ['alias' => 'Zz queda renombrado'])], 'capabilities' => []]);
+        $clavesRechazoS8 = AIProviderRegistry::keys();
+        $cacheRechazoS8 = AIGateway::modelsCache();
+        $check(($rechazoS8['success'] ?? null) === false && mb_strpos((string) ($rechazoS8['message'] ?? ''), '«Zz destino»') !== false && ($clavesRechazoS8['zz-prov-d'] ?? null) === 'zz-clave-d' && ($clavesRechazoS8['zz-prov-e'] ?? null) === 'zz-clave-e' && isset($cacheRechazoS8['zz-prov-d'], $cacheRechazoS8['zz-prov-e']), 's8a la dirección nueva SIN clave nueva: el guardado se rechaza con su sobrenombre y las dos claves y listas de modelos siguen', (string) json_encode([$rechazoS8['success'] ?? null, array_keys($clavesRechazoS8), array_keys($cacheRechazoS8), $rechazoS8['message'] ?? null], \JSON_UNESCAPED_UNICODE));
+        $respuestaS8 = $guardar(['enabled' => '1', 'providers_sent' => '1', 'converted_sent' => '1', 'providers' => [$filaS8($registrosS8[0], ['baseUrl' => 'https://zz-b.example/v1', 'key' => 'zz-clave-d-nueva']), $filaS8($registrosS8[1], ['alias' => 'Zz queda renombrado'])], 'capabilities' => []]);
         $configuraciones = SettingsModel::getConfigurations();
         set_config(AIProviderRegistry::KEYS_CONFIG_NAME, $configuraciones[AIProviderRegistry::KEYS_CONFIG_NAME] ?? false);
         set_config(AIGateway::MODELS_CONFIG_NAME, $configuraciones[AIGateway::MODELS_CONFIG_NAME] ?? false);
         $clavesS8 = AIProviderRegistry::keys();
         $cacheS8 = AIGateway::modelsCache();
-        $check(($respuestaS8['success'] ?? null) === true && !isset($clavesS8['zz-prov-d']) && ($clavesS8['zz-prov-e'] ?? null) === 'zz-clave-e' && !isset($cacheS8['zz-prov-d']) && isset($cacheS8['zz-prov-e']), 's8a la dirección nueva sin clave nueva: su clave sale de ai_provider_keys y su lista de ai_provider_models; el que solo cambió de sobrenombre conserva las dos', (string) json_encode([array_keys($clavesS8), array_keys($cacheS8), $respuestaS8['message'] ?? null], \JSON_UNESCAPED_UNICODE));
+        $check(($respuestaS8['success'] ?? null) === true && ($clavesS8['zz-prov-d'] ?? null) === 'zz-clave-d-nueva' && ($clavesS8['zz-prov-e'] ?? null) === 'zz-clave-e' && !isset($cacheS8['zz-prov-d']) && isset($cacheS8['zz-prov-e']), 's8b la dirección nueva CON clave nueva: se guarda la nueva y su lista de ai_provider_models sale; el que solo cambió de sobrenombre conserva las dos', (string) json_encode([array_keys($clavesS8), array_keys($cacheS8), $respuestaS8['message'] ?? null], \JSON_UNESCAPED_UNICODE));
         echoTerminal(' ');
 
         //─── s9 · Quitar un convertido vacía su opción de antes ─────────────────────────────────────────

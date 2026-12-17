@@ -25,6 +25,7 @@ use PiecesPHP\GoogleReCaptchaV3\GoogleReCaptchaV3Routes;
 use PiecesPHP\MailCatalog\Definitions\ContactFormMail;
 use PiecesPHP\MailCatalog\MailCatalog;
 use PiecesPHP\PublicSite\PublicSite;
+use PiecesPHP\PublicSite\SiteLists;
 use PiecesPHP\PublicSite\SiteRenderer;
 use PiecesPHP\Settings\Controllers\SettingsController;
 use PiecesPHP\UserSystem\Controllers\UsersController;
@@ -215,6 +216,34 @@ class PublicAreaController extends BaseController
             throw new NotFoundException($req, $res);
         }
         return $response;
+    }
+
+    /**
+     * Los datos de una lista del sitio (data-pcs-list) para su «Cargar más» y su búsqueda: {items, isFinal}. 404 si el
+     * recurso no existe o no se puede paginar (SiteLists::data()).
+     *
+     * @param Request $req
+     * @param Response $res
+     * @param array<string,string> $args
+     * @return Response
+     */
+    public function publicSiteListsData(Request $req, Response $res, array $args)
+    {
+        $result = SiteLists::data((string) ($args['resource'] ?? ''), $req->getQueryParams());
+        return $res->withJson($result['body'], $result['status']);
+    }
+
+    /**
+     * El JavaScript de las listas del kit (kit/pcs/pcs-lists.js): lo pide la página que lleva «Cargar más» o búsqueda.
+     *
+     * @param Request $req
+     * @param Response $res
+     * @return Response
+     */
+    public function publicSiteListsScript(Request $req, Response $res)
+    {
+        $res->getBody()->write(SiteLists::script());
+        return $res->withHeader('Content-Type', 'application/javascript; charset=utf-8')->withHeader('Cache-Control', 'public, max-age=86400');
     }
 
     /**
@@ -566,6 +595,22 @@ class PublicAreaController extends BaseController
                 "{$startRoute}/{$page}[/]",
                 self::class . ":publicSiteView",
                 "{$namePrefix}-" . PublicSite::routeSuffix($page),
+                'GET'
+            );
+        }
+        //Antes del comodín, y con nombres fuera de «<prefijo>-site-» (el de las páginas del diseñador): una página «lists»
+        //chocaría.
+        if ($site !== null) {
+            $siteRoutes[] = new Route(
+                "{$startRoute}/site-lists/script.js",
+                self::class . ":publicSiteListsScript",
+                "{$namePrefix}-pcs-lists-script",
+                'GET'
+            );
+            $siteRoutes[] = new Route(
+                "{$startRoute}/site-lists/{resource:[a-z0-9]+(?:-[a-z0-9]+)*}[/]",
+                self::class . ":publicSiteListsData",
+                "{$namePrefix}-pcs-lists",
                 'GET'
             );
         }

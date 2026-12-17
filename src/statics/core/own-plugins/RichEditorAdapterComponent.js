@@ -317,6 +317,22 @@ function RichEditorAdapterComponent(adapterOptions = {}, toolbar = null, silentE
 					return new UploadAdapter(loader)
 				}
 
+				//El botón de subir descarta en silencio lo que no es una imagen de sus tipos (image.upload.types; sin
+				//configurar, los de CKEditor): se avisa con el mismo texto que da el gestor a un tipo no permitido.
+				const imageTypes = ((editor.config.get('image.upload.types') || ['jpeg', 'png', 'gif', 'bmp', 'webp', 'tiff'])).map(type => String(type).toLowerCase())
+				editor.ui.view.element.addEventListener('change', function (event) {
+					const input = event.target
+					if (!(input instanceof HTMLInputElement) || input.type !== 'file' || !input.closest('.ck-file-dialog-button')) {
+						return
+					}
+					Array.from(input.files || []).forEach(file => {
+						const match = /^image\/(.+)$/.exec(String(file.type || '').toLowerCase())
+						if (match === null || !imageTypes.includes(match[1])) {
+							errorMessage(_i18n(langGroup, 'Error'), uploadErrorText({ warning: ['errUploadFile', file.name, 'errUploadMime', file.type ? '(' + file.type + ')' : ''] }))
+						}
+					})
+				}, true)
+
 				eventer.dispatchEvent(new Event(RichEditorAdapterComponent.events.instanceReady))
 
 			})

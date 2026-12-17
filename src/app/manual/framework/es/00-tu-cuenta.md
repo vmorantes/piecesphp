@@ -39,6 +39,7 @@ muestra que cambian al momento con lo que elijas:
     de tu nombre, en **«Modo de color»**, para cambiarlo rápido.
   - **Tamaño de letra**: **«Normal»**, **«Grande»** o **«Más grande»**.
   - **Espaciado del texto**: **«Normal»** o **«Amplio»**, con más espacio entre líneas, párrafos, palabras y letras.
+  - **Fuente**: **«Atkinson Hyperlegible Next»**, **«Red Hat Text»**, **«IBM Plex Sans»** u **«Onest»**, la letra con la que lees el panel. Con **«Como el sitio»** usas la que haya elegido quien administra.
 - **Lectura y movimiento**:
   - **Contraste**: **«Automático»** (sigue a tu dispositivo) o **«Más contraste»**, con textos y colores más marcados.
   - **Movimiento**: **«Automático»** (sigue a tu dispositivo) o **«Reducir movimiento»**, con menos animaciones.

@@ -26,7 +26,7 @@ final class PublicSite
     const CONFIG_KEY = 'public_site';
 
     /** Sube cuando cambia lo que escribe el compilador: invalida todas las vistas compiladas. */
-    const ENGINE_VERSION = '7';
+    const ENGINE_VERSION = '10';
 
     const MANIFEST = 'pcs.json';
 
@@ -388,6 +388,39 @@ final class PublicSite
     {
         $url = PublicAreaController::routeName(self::routeSuffix($page), [], true);
         return is_string($url) ? $url : '';
+    }
+
+    /**
+     * La dirección de los datos de las listas de un recurso (ruta <prefijo>-pcs-lists): la página siguiente y la
+     * búsqueda. Vacía si el recurso no existe, no tiene paginador o la ruta no está registrada.
+     *
+     * @param string $resource
+     * @return string
+     */
+    public static function listDataURL(string $resource): string
+    {
+        $contract = ResourceRegistry::get($resource);
+        if ($contract === null || !$contract->hasPaginator()) {
+            return '';
+        }
+        $url = PublicAreaController::routeName('pcs-lists', ['resource' => $resource], true);
+        return is_string($url) ? $url : '';
+    }
+
+    /**
+     * La dirección del JavaScript de las listas del kit (ruta <prefijo>-pcs-lists-script), con la huella del archivo para
+     * que un cambio llegue aunque el navegador lo guarde un día; vacía si no está registrada.
+     *
+     * @return string
+     */
+    public static function listScriptURL(): string
+    {
+        $url = PublicAreaController::routeName('pcs-lists-script', [], true);
+        if (!is_string($url) || $url === '') {
+            return '';
+        }
+        $hash = is_file(SiteLists::SCRIPT_FILE) ? sha1_file(SiteLists::SCRIPT_FILE) : false;
+        return $url . (is_string($hash) ? '?v=' . substr($hash, 0, 12) : '');
     }
 
     /**

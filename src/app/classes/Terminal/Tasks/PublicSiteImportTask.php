@@ -40,7 +40,8 @@ class PublicSiteImportTask extends TerminalTaskAbstract
         $this->description = new StringArray([
             "Importa la carpeta del diseñador como sitio público: la comprueba y la coloca sin dejar nada a medias.\r\n",
             "\tParámetros:\r\n",
-            "\t  folder=<ruta> La carpeta del paquete del diseñador (la que tiene site/ y pcs.json), relativa a la raíz o absoluta\r\n",
+            "\t  folder=<ruta> La carpeta del paquete del diseñador (la que tiene site/ y pcs.json), relativa a la raíz o absoluta.\r\n",
+            "\t                pcs.json puede faltar si ya hay un sitio instalado con ese site=: se toma el suyo\r\n",
             "\t  site=<nombre> El nombre del sitio: app/view/<nombre>/ y statics/<nombre>/\r\n",
             "\t  check=yes     Solo comprueba; no coloca nada\r\n",
         ]);

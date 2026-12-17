@@ -10,7 +10,13 @@ namespace PiecesPHP\PublicSite;
  * SiteImporter - `bin/cli public-site-import`: comprueba site/ del paquete del diseñador con las reglas de rules.json
  * (las de CHECK.html), el contrato de los recursos y lo que existe, y la coloca en app/view/<sitio>/ y statics/<sitio>/.
  * DESIGN.md, si está en la raíz del paquete, va byte a byte a app/view/<sitio>/DESIGN.md. Lo demás del paquete
- * (CHECK.html, GUIDE.html, PROJECT.md, AGENTS.md, CLAUDE.md, .agents/, .claude/, .cursor/, site/.pcs/) se ignora.
+ * (CHECK.html, GUIDE.html, PROJECT.md, AGENTS.md, CLAUDE.md, .agents/, .claude/, .cursor/, site/.pcs/) se ignora, y
+ * site/data/ no se guarda: ni site/.pcs/ ni site/data/ hacen falta.
+ *
+ * El diseñador puede devolver solo site/ (y DESIGN.md si lo cambió; H549 e): sin pcs.json, si <sitio> ya está importado
+ * (app/view/<sitio>/pcs.json, por el site= de la orden), se toma su manifiesto y se conserva su DESIGN.md, con un aviso.
+ * Si pcs.json viene y <sitio> está importado, su name y protected tienen que ser los del instalado, y su formatVersion, el
+ * del instalado o el vigente del framework (contractDifferences()). Un formatVersion mayor que el vigente falla siempre.
  *
  * Coloca de forma atómica: prepara todo en carpetas temporales hermanas y cambia nombres; lo anterior se guarda en
  * app/backups/public-site/, fuera de lo que escribe la web y con modo 0700 (ADR 0094). Si algo falla, no queda nada a
@@ -23,8 +29,8 @@ namespace PiecesPHP\PublicSite;
 final class SiteImporter
 {
 
-    /** Lo que el servidor web ejecutaría o leería como configuración si estuviera en statics/. */
-    const FORBIDDEN_FILES_PATTERN = '/\.(php\d?|phtml|phar|pht|phps|cgi|pl|py|sh|asp|aspx|jsp|shtml?)(\.|$)|(^|\/)(\.htaccess|\.user\.ini|web\.config)$/iD';
+    /** Los archivos que CHECK.html lee como texto (TEXT de CHECK.html): los demás llegan al contrato sin texto. */
+    const TEXT_FILES_PATTERN = '/\.(html?|js|json|css|svg|txt|md|xml)$/iD';
 
     /** Nombres de sitio que no se pueden usar: chocan con carpetas propias del motor. */
     const RESERVED_SITES = ['backups'];
@@ -60,6 +66,13 @@ final class SiteImporter
      * @var array<int,array{level:string,file:string,line:int,message:string,fix:string}>
      */
     private $problems = [];
+
+    /**
+     * El paquete no trae pcs.json y vale el del sitio instalado: la importación conserva también su DESIGN.md.
+     *
+     * @var bool
+     */
+    private $manifestFromInstalled = false;
 
     /**
      * @var string
@@ -135,6 +148,7 @@ final class SiteImporter
     public function check(): array
     {
         $this->problems = [];
+        $this->manifestFromInstalled = false;
         $folder = rtrim($this->folder, '/');
         $siteRoot = $folder . '/' . DesignerKit::SITE_DIRECTORY;
         if (!PublicSite::isValidName($this->site) || in_array($this->site, self::RESERVED_SITES, true)) {
@@ -147,7 +161,7 @@ final class SiteImporter
             return $this->problems;
         }
         if (!is_dir($siteRoot)) {
-            $this->error($folder, 0, 'No encuentro la carpeta site/ del paquete.', 'Indica con folder= la carpeta del paquete: la que tiene CHECK.html, pcs.json y site/.');
+            $this->error($folder, 0, 'No encuentro la carpeta site/ del paquete.', 'Indica con folder= la carpeta que contiene site/: la del paquete, o donde dejaste lo que devolvió el diseñador.');
             return $this->problems;
         }
         $this->checkDestination();
@@ -163,8 +177,9 @@ final class SiteImporter
                 $this->error($path, 0, 'Es un enlace simbólico.', 'Cópialo como archivo normal.');
             } elseif (str_contains($relative, '\\')) {
                 $this->error($path, 0, 'El nombre lleva una barra invertida «\\».', 'Renómbralo sin ella.');
-            } elseif (preg_match(self::FORBIDDEN_FILES_PATTERN, $relative) === 1) {
-                $this->error($path, 0, 'Este tipo de archivo no se admite en un sitio: el servidor podría ejecutarlo.', 'Quítalo; el sitio solo lleva HTML, CSS, JavaScript, imágenes, fuentes y documentos.');
+            } elseif (self::isForbidden($relative)) {
+                //El error lo da SiteLint, con el texto de CHECK.html; aquí solo no se sigue mirando.
+                continue;
             } elseif (!str_contains($relative, '/')) {
                 if (!str_ends_with($relative, '.html')) {
                     $this->warning($path, 0, 'En la raíz de site/ solo van las páginas .html: este archivo no se importa.', 'Muévelo a site/assets/ y enlázalo desde ahí.');
@@ -194,62 +209,56 @@ final class SiteImporter
                 $result = $compiler->compile((string) file_get_contents("{$siteRoot}/{$file}"), $directory === '' ? Compiler::KIND_PAGE : Compiler::KIND_PART, $name);
                 $includes[$directory][$name] = $result['parts'];
                 foreach ($result['problems'] as $problem) {
-                    $this->error(DesignerKit::SITE_DIRECTORY . "/{$file}", $problem['line'], ucfirst(preg_replace('/: (se pinta vacía|se sale como texto y no se ejecuta|sale vacío|se quita)$/', '', $problem['message']) ?? '') . '.', self::fixFor($problem['message']));
+                    $this->error(DesignerKit::SITE_DIRECTORY . "/{$file}", $problem['line'], ucfirst(preg_replace('/: (se pinta vacía|se sale como texto y no se ejecuta|sale vacío|se quita|se queda sin filas|no hará nada)$/', '', $problem['message']) ?? '') . '.', self::fixFor($problem['message']));
+                }
+                foreach ($result['notices'] as $notice) {
+                    $this->warning(DesignerKit::SITE_DIRECTORY . "/{$file}", $notice['line'], ucfirst($notice['message']) . '.', 'Pídeselo al equipo del proyecto o quita ese atributo.');
                 }
             }
         }
         $this->checkPartGraph($includes['parts/'], $includes['']);
-        $this->checkLint($siteRoot, $pages, $parts);
+        //Lo que el proyecto exige a las páginas (SiteContract): lo mismo que comprueba CHECK.html, con los mismos textos.
+        $texts = [];
+        foreach (PublicSite::filesIn($siteRoot) as $relative) {
+            $texts[$relative] = preg_match(self::TEXT_FILES_PATTERN, $relative) === 1 ? (string) file_get_contents("{$siteRoot}/{$relative}") : null;
+        }
+        foreach (SiteContract::problems($texts) as $problem) {
+            if ($problem['level'] === 'aviso') {
+                $this->warning($problem['file'], $problem['line'], $problem['message'], $problem['fix']);
+            } else {
+                $this->error($problem['file'], $problem['line'], $problem['message'], $problem['fix']);
+            }
+        }
+        //Los archivos del proyecto (requireFile con origen): idénticos a los suyos, o no se importa.
+        foreach (SiteContract::projectFileProblems($siteRoot) as $problem) {
+            $this->error($problem['file'], $problem['line'], $problem['message'], $problem['fix']);
+        }
+        //Lo demás que mira CHECK.html (SiteLint): lo que no es de un sitio, el peso de las imágenes, las referencias, lo que
+        //finge, las URL ajenas y los bloques repetidos. Lo oculto (.DS_Store, Thumbs.db, __MACOSX/) no cuenta.
+        $lint = [];
+        foreach (PublicSite::filesIn($siteRoot) as $relative) {
+            $lint[$relative] = ['text' => $texts[$relative] ?? null, 'size' => (int) filesize("{$siteRoot}/{$relative}")];
+        }
+        foreach (SiteLint::problems($lint, SiteContract::handledAttributes()) as $problem) {
+            if ($problem['level'] === 'error') {
+                $this->error($problem['file'], $problem['line'], $problem['message'], $problem['fix']);
+            } else {
+                $this->warning($problem['file'], $problem['line'], $problem['message'], $problem['fix']);
+            }
+        }
         return $this->problems;
     }
 
     /**
-     * Las URL absolutas a servicios que el proyecto no conoce y los bloques copiados en vez de partes: avisos, como en
-     * CHECK.html (allí la ruta local disfrazada es error; aquí, aviso: el compilador no la mira).
+     * Si un archivo es de los que el servidor ejecutaría o leería como configuración (rules.json, forbiddenFilesPattern,
+     * siempre con su suelo: MarkRules::forbiddenFilesPattern()).
      *
-     * @param string $siteRoot
-     * @param string[] $pages
-     * @param string[] $parts
-     * @return void
+     * @param string $relative
+     * @return bool
      */
-    private function checkLint(string $siteRoot, array $pages, array $parts): void
+    public static function isForbidden(string $relative): bool
     {
-        $site = DesignerKit::SITE_DIRECTORY;
-        $inputs = [];
-        $pageTexts = [];
-        foreach ($pages as $name) {
-            $text = (string) file_get_contents("{$siteRoot}/{$name}.html");
-            $inputs[] = ['file' => "{$site}/{$name}.html", 'text' => $text, 'kind' => 'html'];
-            $pageTexts["{$site}/{$name}.html"] = $text;
-        }
-        foreach ($parts as $name) {
-            $inputs[] = ['file' => "{$site}/parts/{$name}.html", 'text' => (string) file_get_contents("{$siteRoot}/parts/{$name}.html"), 'kind' => 'html'];
-        }
-        $packagePaths = [];
-        $all = PublicSite::filesIn($siteRoot);
-        sort($all, \SORT_STRING);
-        foreach ($all as $relative) {
-            if (preg_match(DesignerKit::HIDDEN_PATTERN, $relative) === 1) {
-                continue;
-            }
-            $packagePaths[] = $relative;
-            if (preg_match('#^assets/.+\.(css|js)$#i', $relative, $extension) === 1) {
-                $inputs[] = ['file' => "{$site}/{$relative}", 'text' => (string) file_get_contents("{$siteRoot}/{$relative}"), 'kind' => strtolower($extension[1])];
-            }
-        }
-        foreach (SiteLint::externalUrls($inputs, MarkRules::knownHosts(), $packagePaths) as $url) {
-            if ($url['exact']) {
-                $this->warning($url['file'], $url['line'], "Es una ruta local disfrazada: «{$url['url']}» apunta a un archivo que está en el paquete ({$url['path']}).", "Enlázalo con su ruta relativa dentro del paquete, la de site/{$url['path']}.");
-            } elseif ($url['path'] !== '') {
-                $this->warning($url['file'], $url['line'], "Quizá una ruta local disfrazada: «{$url['url']}» se llama como un archivo del paquete ({$url['path']}).", "Si es ese archivo, enlázalo con su ruta relativa (site/{$url['path']}); si es otro de fuera, déjalo.");
-            } else {
-                $this->warning($url['file'], $url['line'], "Una dirección absoluta a un servicio que el proyecto no conoce ({$url['host']}).", 'Si el archivo es del sitio, va en el paquete con su ruta relativa; si es un servicio de fuera que el sitio necesita, el aviso es solo informativo.');
-            }
-        }
-        foreach (SiteLint::repeatedBlocks($pageTexts) as $block) {
-            $pageList = implode(', ', array_map(fn (string $path): string => substr($path, strlen($site) + 1), $block['pages']));
-            $this->warning($block['file'], $block['line'], 'Este bloque aparece igual en ' . count($block['pages']) . " páginas ({$pageList}): parece una parte.", 'Pásalo a site/parts/<nombre>.html y ponlo en cada página con <pcs-part name="<nombre>"></pcs-part>.');
-        }
+        return MarkRules::isForbiddenPath($relative);
     }
 
     /**
@@ -357,6 +366,14 @@ final class SiteImporter
                     throw new \RuntimeException("no se pudo leer {$designFile}");
                 }
                 self::write("{$viewStaging}/" . SiteExporter::DESIGN_FILE, $designBytes);
+            } elseif ($this->manifestFromInstalled && is_file("{$viewTarget}/" . SiteExporter::DESIGN_FILE) && !is_link("{$viewTarget}/" . SiteExporter::DESIGN_FILE)) {
+                //Solo site/: las notas del diseño que no vuelven son las del sitio instalado.
+                $designBytes = file_get_contents("{$viewTarget}/" . SiteExporter::DESIGN_FILE);
+                if ($designBytes === false) {
+                    throw new \RuntimeException("no se pudo leer {$viewTarget}/" . SiteExporter::DESIGN_FILE);
+                }
+                self::write("{$viewStaging}/" . SiteExporter::DESIGN_FILE, $designBytes);
+                $problems[] = ['level' => 'aviso', 'file' => SiteExporter::DESIGN_FILE, 'line' => 0, 'message' => 'El paquete no trae DESIGN.md: se conserva el del sitio instalado.', 'fix' => 'Si el diseñador lo cambió, que lo devuelva junto a site/.'];
             }
             $generated = self::generated("{$viewStaging}/parts", "{$viewStaging}/pages");
             self::write("{$viewStaging}/" . DesignerKit::PARTS_SCRIPT, $generated[DesignerKit::PARTS_SCRIPT]);
@@ -565,24 +582,92 @@ final class SiteImporter
     }
 
     /**
+     * El pcs.json del paquete o, si no lo trae, el del sitio instalado con el mismo nombre (H549 e).
+     *
      * @param string $folder
      * @return void
      */
     private function checkManifest(string $folder): void
     {
-        $raw = is_file("{$folder}/pcs.json") ? file_get_contents("{$folder}/pcs.json") : false;
-        $manifest = is_string($raw) ? json_decode($raw, true) : null;
-        if (!is_array($manifest)) {
-            $this->error('pcs.json', 0, 'Falta el manifiesto pcs.json o está dañado.', 'Abre CHECK.html y pulsa «Actualizar el paquete»: lo vuelve a escribir.');
-            return;
+        $installed = $this->installedManifest();
+        $packageFile = "{$folder}/" . PublicSite::MANIFEST;
+        if (!file_exists($packageFile) && $installed !== null) {
+            $this->manifestFromInstalled = true;
+            $this->warning(PublicSite::MANIFEST, 0, "El paquete no trae pcs.json: se toma el del sitio instalado «{$this->site}» (app/view/{$this->site}/pcs.json).", 'Si el diseñador cambió el contrato del sitio, pídele el paquete entero con su pcs.json.');
+            $manifest = $installed;
+        } else {
+            $raw = is_file($packageFile) ? file_get_contents($packageFile) : false;
+            $manifest = is_string($raw) ? json_decode($raw, true) : null;
+            if (!is_array($manifest)) {
+                $this->error('pcs.json', 0, 'Falta el manifiesto pcs.json o está dañado.', 'Abre CHECK.html y pulsa «Actualizar el paquete»: lo vuelve a escribir.');
+                return;
+            }
         }
         $version = $manifest['formatVersion'] ?? null;
         if (!is_int($version) || $version > MarkRules::formatVersion()) {
             $this->error('pcs.json', 0, 'El sitio usa una versión del formato (' . json_encode($version) . ') que este proyecto no conoce (' . MarkRules::formatVersion() . ').', 'Actualiza el framework del proyecto, o exporta de nuevo el sitio desde él.');
         }
+        if ($installed !== null && !$this->manifestFromInstalled) {
+            $changed = self::contractDifferences($manifest, $installed);
+            if ($changed !== []) {
+                $this->error('pcs.json', 0, "El pcs.json del paquete no es el del sitio instalado «{$this->site}»: cambia " . implode(', ', $changed) . '. Es un cambio de contrato.', 'No se ha tocado nada. Si el paquete es de otro sitio, impórtalo con su site=; si no, exporta de nuevo el sitio y que el diseñador trabaje sobre ese paquete, o que devuelva solo site/.');
+            }
+            return;
+        }
         if (is_string($manifest['name'] ?? null) && $manifest['name'] !== '' && $manifest['name'] !== $this->site) {
             $this->warning('pcs.json', 0, "El manifiesto dice que el sitio es «{$manifest['name']}» y se importa como «{$this->site}».", 'Si no es lo que quieres, repite la orden con site=' . $manifest['name'] . '.');
         }
+    }
+
+    /**
+     * El pcs.json del sitio ya importado con este nombre, si es un archivo normal y legible; si no, null.
+     *
+     * @return array<mixed>|null
+     */
+    private function installedManifest(): ?array
+    {
+        $view = "{$this->viewRoot}/{$this->site}";
+        $file = "{$view}/" . PublicSite::MANIFEST;
+        if (is_link($view) || is_link($file) || !is_file($file)) {
+            return null;
+        }
+        $raw = file_get_contents($file);
+        $manifest = is_string($raw) ? json_decode($raw, true) : null;
+        return is_array($manifest) ? $manifest : null;
+    }
+
+    /**
+     * En qué difiere el contrato del paquete del instalado: name, formatVersion (vale también el vigente: el de exportar tras
+     * actualizar el framework) y protected, solo si el instalado lo guarda, que la importación no lo escribe.
+     *
+     * @param array<mixed> $package
+     * @param array<mixed> $installed
+     * @return string[]
+     */
+    public static function contractDifferences(array $package, array $installed): array
+    {
+        $changed = [];
+        if (($package['name'] ?? null) !== ($installed['name'] ?? null)) {
+            $changed[] = 'name';
+        }
+        $version = $package['formatVersion'] ?? null;
+        if ($version !== ($installed['formatVersion'] ?? null) && $version !== MarkRules::formatVersion()) {
+            $changed[] = 'formatVersion';
+        }
+        if (array_key_exists('protected', $installed)) {
+            $packageProtected = $package['protected'] ?? null;
+            $installedProtected = $installed['protected'];
+            if (is_array($packageProtected)) {
+                ksort($packageProtected, \SORT_STRING);
+            }
+            if (is_array($installedProtected)) {
+                ksort($installedProtected, \SORT_STRING);
+            }
+            if ($packageProtected !== $installedProtected) {
+                $changed[] = 'protected';
+            }
+        }
+        return $changed;
     }
 
     /**
@@ -635,6 +720,8 @@ final class SiteImporter
             str_contains($message, 'pide una acción que no existe') => 'Esa acción no está registrada en el proyecto: la registra el equipo del proyecto en el routes() de uno de sus módulos (FormActionRegistry). Pídesela o corrige el nombre.',
             str_contains($message, 'código de servidor') => 'Quítalo: el sitio no puede llevar código de servidor; lo dinámico va con marcas <pcs-…>.',
             str_contains($message, 'no es una marca conocida') => 'Revisa cómo se escribe la marca; las que existen están en GUIDE.html.',
+            str_contains($message, 'no es una lista (data-pcs-list)') => 'Pon el id del contenedor de la lista en data-pcs-more o data-pcs-search, y ese id en el contenedor.',
+            str_contains($message, 'necesita una <template> hija directa') => 'Pon dentro del contenedor, como hija directa, <template> con el HTML de UN elemento de la lista.',
             str_contains($message, 'le falta el atributo'), str_contains($message, 'no admite el atributo'), str_contains($message, 'vale «') => 'Corrige el atributo como indica GUIDE.html.',
             str_contains($message, 'no es un campo') => 'Usa solo los campos que trae data/ para ese recurso.',
             str_contains($message, 'página que no existe'), str_contains($message, 'que no existe') => 'Crea el archivo que falta o corrige el nombre.',

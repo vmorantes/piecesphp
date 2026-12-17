@@ -8,6 +8,7 @@ namespace PiecesPHP\UserSystem\Controllers;
 
 use EventsLog\Mappers\LogsMapper;
 use MySpace\Controllers\MyProfileController;
+use Organizations\Controllers\OrganizationsController;
 use Organizations\Mappers\OrganizationMapper;
 use Organizations\OrganizationsRoutes;
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
@@ -17,6 +18,7 @@ use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;
 use PiecesPHP\Core\Database\ActiveRecordModel;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\HavingItem;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
+use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItemGroup;
 use PiecesPHP\Core\Database\ORM\Statements\HavingSegment;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\MaintenanceMode;
@@ -55,10 +57,12 @@ use PiecesPHP\UserSystem\Controllers\UserProblemsController;
 use PiecesPHP\UserSystem\ORM\AvatarModel;
 use PiecesPHP\UserSystem\ORM\LoginAttemptsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\ORM\UserTypeArchiveMapper;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use PiecesPHP\UserSystem\UserDataPackage;
 use PiecesPHP\UserSystem\UserIdentity;
 use PiecesPHP\UserSystem\UserSystemFeaturesRoutes;
+use PiecesPHP\UserSystem\UserTypeChange;
 use PiecesPHP\UserSystem\UserTypes;
 use Slim\Exception\HttpForbiddenException;
 use SystemApprovals\SystemApprovalsRoutes;
@@ -205,6 +209,13 @@ class UsersController extends AdminPanelController
     const CAN_REVOKE_USER_SESSIONS = [
         UsersModel::TYPE_USER_ROOT,
         UsersModel::TYPE_USER_ADMIN_GRAL,
+    ];
+
+    /**
+     * Quién cambia el tipo de un usuario (H184, fase 2): solo root. La ruta lo declara y el controlador lo vuelve a comprobar.
+     */
+    const CAN_CHANGE_USER_TYPE = [
+        UsersModel::TYPE_USER_ROOT,
     ];
 
     const LANG_GROUP = UserDataPackage::LANG_GROUP;
@@ -448,6 +459,80 @@ class UsersController extends AdminPanelController
     }
 
     /**
+     * Las filas del selector de usuarios: sin borrados ni el de sistema, sin los tipos y estados dados, de la organización
+     * de quien mira si no puede con todas; como mucho 15, nada sin búsqueda o por debajo de 2 caracteres y «%» y «_»
+     * literales. Lo usan users-search-dropdown (root) y el selector de autor de Publicaciones, que fija sus tipos en el servidor.
+     *
+     * @param UsersModel $viewer
+     * @param string|null $search
+     * @param int[] $ignoreTypes
+     * @param int[] $ignoreStatuses
+     * @param bool $matchUsername Si se busca también por el usuario de inicio de sesión
+     * @param int[]|null $allowedTypes Los únicos tipos que salen (lista blanca); null, sin ese filtro
+     * @return \stdClass[]
+     */
+    public static function dropdownRows(UsersModel $viewer, ?string $search, array $ignoreTypes, array $ignoreStatuses, bool $matchUsername, ?array $allowedTypes = null): array
+    {
+        //Sin búsqueda o por debajo de 2 caracteres no se busca: lista vacía, como el cliente (minCharacters).
+        if ($search === null || mb_strlen($search) < 2 || $allowedTypes === []) {
+            return [];
+        }
+
+        $model = UsersModel::model();
+        $model->select(UsersModel::fieldsToSelect());
+        $model->orderBy('fullname ASC, username ASC, id DESC');
+
+        //UN SOLO `where()`: SUSTITUYE el segmento, no acumula (T153). Un «!=» por valor y por marcador: nunca NOT IN,
+        //que se concatena, y la lista llega de quien llama.
+        $criteriosWhere = [];
+        foreach ($ignoreTypes as $type) {
+            $criteriosWhere[] = new WhereItem('type', WhereItem::NOT_EQUAL_OPERATOR, (int) $type, WhereItem::AND_OPERATOR);
+        }
+        $criteriosWhere[] = new WhereItem('status', WhereItem::NOT_EQUAL_OPERATOR, UsersModel::STATUS_USER_DELETED, WhereItem::AND_OPERATOR);
+        foreach ($ignoreStatuses as $status) {
+            $criteriosWhere[] = new WhereItem('status', WhereItem::NOT_EQUAL_OPERATOR, (int) $status, WhereItem::AND_OPERATOR);
+        }
+        $criteriosWhere[] = UsersModel::excludeSystemUserWhereItem();
+        //Solo la organización de quien mira, si no puede con todas.
+        $ownOrganization = self::ownOrganizationWhereItem($viewer);
+        if ($ownOrganization !== null) {
+            $criteriosWhere[] = $ownOrganization;
+        }
+        $segmentoWhere = new WhereSegment($criteriosWhere);
+        //Lista blanca: un tipo sin etiqueta (50, uno retirado) no sale porque nadie lo enumeró. Un «=» por marcador, en OR.
+        if ($allowedTypes !== null) {
+            $permitidos = [];
+            foreach (array_values($allowedTypes) as $i => $type) {
+                $permitidos[] = new WhereItem('type', WhereItem::EQUAL_OPERATOR, (int) $type, $i === count($allowedTypes) - 1 ? WhereItem::AND_OPERATOR : WhereItem::OR_OPERATOR);
+            }
+            $segmentoWhere->addGroup(new WhereItemGroup($permitidos));
+        }
+        $model->where($segmentoWhere);
+
+        //`having(string)` CONCATENA: por marcador, en HAVING porque `fullname` es alias de `fieldsToSelect()`.
+        //%, _ y | se escapan con | y ESCAPE '|' (como Region), que no depende del modo SQL.
+        $patron = str_replace(['|', '%', '_'], ['||', '|%', '|_'], mb_strtolower($search)) . '%';
+        $criteriosHaving = [];
+        //El usuario de inicio de sesión solo se busca si se puede ver: si no, la búsqueda serviría para adivinarlo.
+        $columnas = $matchUsername ? ['fullname', 'username', 'firstname', 'secondname', 'secondLastname', 'firstLastname'] : ['fullname', 'firstname', 'secondname', 'secondLastname', 'firstLastname'];
+        foreach ($columnas as $columna) {
+            $criteriosHaving[] = new HavingItem(
+                "LOWER({$columna})",
+                HavingItem::LIKE_OPERATOR,
+                $patron,
+                HavingItem::OR_OPERATOR,
+                'LOWER(' . HavingItem::REPLACEMENT_VALUE_ON_RIGHT_WRAP_FUNCTION . ") ESCAPE '|'"
+            );
+        }
+
+        $model->having(new HavingSegment($criteriosHaving));
+        $model->execute(false, 1, 15);
+
+        $rows = $model->result();
+        return is_array($rows) ? $rows : [];
+    }
+
+    /**
      * El criterio «solo los de su organización» para quien no puede con todas; null si no le toca (o el módulo está
      * apagado). Lo comparten el listado, users-ajax-all y el selector de usuarios.
      *
@@ -520,65 +605,7 @@ class UsersController extends AdminPanelController
         $results = new \stdClass;
         $results->success = true;
         $results->results = [];
-
-        $model = UsersModel::model();
-        $model->select(UsersModel::fieldsToSelect());
-        $model->orderBy('fullname ASC, username ASC, id DESC');
-
-        //UN SOLO `where()`: `where()` SUSTITUYE el segmento, no acumula — y por eso el `having`
-        //de la búsqueda borraba el de `status`. Ver T153.
-        $criteriosWhere = [];
-        if (!empty($ignoreTypes)) {
-            $criteriosWhere[] = new WhereItem(
-                'type',
-                WhereItem::NOT_IN_OPERATOR,
-                '(' . implode(', ', $ignoreTypes) . ')',
-                WhereItem::AND_OPERATOR
-            );
-        }
-        $criteriosWhere[] = new WhereItem('status', WhereItem::NOT_EQUAL_OPERATOR, UsersModel::STATUS_USER_DELETED, WhereItem::AND_OPERATOR);
-        if (!empty($ignoreStatuses)) {
-            $criteriosWhere[] = new WhereItem(
-                'status',
-                WhereItem::NOT_IN_OPERATOR,
-                '(' . implode(', ', $ignoreStatuses) . ')',
-                WhereItem::AND_OPERATOR
-            );
-        }
-        $criteriosWhere[] = UsersModel::excludeSystemUserWhereItem();
-        //Sin esto el selector enumeraba los usuarios de todas las organizaciones.
-        $ownOrganization = self::ownOrganizationWhereItem(new UsersModel($this->user->id));
-        if ($ownOrganization !== null) {
-            $criteriosWhere[] = $ownOrganization;
-        }
-        $model->where(new WhereSegment($criteriosWhere));
-
-        if ($search !== null) {
-
-            //`having(string)` CONCATENA igual que `where(string)`. Por marcador. `fullname` es
-            //un alias calculado en `fieldsToSelect()`, y por eso este criterio sigue en HAVING.
-            $patron = mb_strtolower($search) . '%';
-            $criteriosHaving = [];
-            foreach (['fullname', 'username', 'firstname', 'secondname', 'secondLastname', 'firstLastname'] as $columna) {
-                $criteriosHaving[] = new HavingItem(
-                    "LOWER({$columna})",
-                    HavingItem::LIKE_OPERATOR,
-                    $patron,
-                    HavingItem::OR_OPERATOR,
-                    'LOWER(' . HavingItem::REPLACEMENT_VALUE_ON_RIGHT_WRAP_FUNCTION . ')'
-                );
-            }
-
-            $model->having(new HavingSegment($criteriosHaving));
-
-            $model->execute();
-
-        } else {
-            $model->execute(false, 1, 15);
-        }
-
-        $resultsQuery = $model->result();
-        $resultsQuery = is_array($resultsQuery) ? $resultsQuery : [];
+        $resultsQuery = self::dropdownRows(new UsersModel($this->user->id), $search, $ignoreTypes, $ignoreStatuses, true);
 
         //Fomantic pinta `name` como HTML (preserveHTML): va escapado.
         foreach ($resultsQuery as $element) {
@@ -882,6 +909,13 @@ class UsersController extends AdminPanelController
                 $data['pageTitle'] = __(self::LANG_GROUP, 'Editar usuario');
                 $data['pageDescription'] = trim("{$user->firstname} {$user->firstLastname}") . ' · ' . $data['typeName'];
                 $data['breadcrumbs'] = $this->usersBreadcrumbs($data['pageTitle']);
+                if (self::canChangeTypeOf((int) $user->id)) {
+                    $data['pageSecondaryActions'] = [[
+                        'text' => __(self::LANG_GROUP, 'Cambiar tipo'),
+                        'url' => self::routeName('change-type-form', ['id' => (int) $user->id]),
+                        'icon' => 'exchange alternate',
+                    ]];
+                }
 
                 $this->helpController->render('panel/layout/header');
                 $this->render('usuarios/form', $data);
@@ -898,6 +932,236 @@ class UsersController extends AdminPanelController
         } else {
             throw new NotFoundException($req, $res);
         }
+    }
+
+    /**
+     * Si quien mira puede abrir el cambio de tipo de este usuario: root, con la ruta, y ni él mismo ni el de sistema.
+     *
+     * @param int $userID
+     * @return bool
+     */
+    public static function canChangeTypeOf(int $userID): bool
+    {
+        $currentUser = getLoggedFrameworkUser();
+        return $currentUser !== null
+            && in_array((int) $currentUser->type, self::CAN_CHANGE_USER_TYPE, true)
+            && (int) $currentUser->id !== $userID
+            && !UsersModel::isSystemUser($userID)
+            && self::allowedRoute('change-type-form', ['id' => $userID]);
+    }
+
+    /**
+     * La pantalla de root para cambiar el tipo de un usuario (H184, fase 2). Sin ?type=, los tipos a los que puede pasar;
+     * con él, el formulario de edición del tipo destino, que manda a users-change-type-request.
+     *
+     * @param Request $req
+     * @param Response $res
+     * @return Response
+     */
+    public function changeTypeForm(Request $req, Response $res)
+    {
+        $currentUser = getLoggedFrameworkUserOrFail();
+        if (!in_array((int) $currentUser->type, self::CAN_CHANGE_USER_TYPE, true)) {
+            return throw403($req, [
+                'url' => self::routeName('list'),
+            ]);
+        }
+
+        $id = $req->getAttribute('id', null);
+        $id = Validator::isInteger($id) ? (int) $id : null;
+        if ($id === null) {
+            throw new NotFoundException($req, $res);
+        }
+
+        //A sí mismo, al de sistema o a uno que no existe: 404, como la edición de uno mismo ($is_same de formEditByType).
+        if (UserTypeChange::subjectError($id, (int) $currentUser->id) !== null) {
+            throw new NotFoundException($req, $res);
+        }
+        $user = new UsersModel($id);
+        $fromType = (int) $user->type;
+        $fromName = UsersModel::getTypeUserName($fromType) ?? (string) $fromType;
+        $fullName = trim("{$user->firstname} {$user->firstLastname}");
+        $title = __(self::LANG_GROUP, 'Cambiar tipo de usuario');
+        set_title($title);
+
+        $requestedType = $req->getQueryParam('type', null);
+        $toType = null;
+        if ($requestedType !== null) {
+            $toType = Validator::isInteger($requestedType) ? (int) $requestedType : null;
+            if ($toType === null || UserTypeChange::destinationError($fromType, $toType) !== null) {
+                throw new NotFoundException($req, $res);
+            }
+        }
+
+        //Sin la tabla del archivo, todo envío daría 503: se dice aquí, con y sin ?type=, en vez de ofrecer el formulario.
+        if (UserTypeArchiveMapper::tableState() === false) {
+            $this->helpController->render('panel/layout/header');
+            $this->render('usuarios/select-type-user', [
+                'types' => [],
+                'title' => $title,
+                'description' => $fullName,
+                'breadcrumbs' => $this->changeTypeBreadcrumbs($id, $title),
+                'unavailableMessage' => UserTypeChange::message(UserTypeChange::TABLE_MISSING),
+            ]);
+            $this->helpController->render('panel/layout/footer');
+            return $res;
+        }
+
+        if ($toType === null) {
+            $types = [];
+            foreach (array_keys(UsersModel::getTypesUser()) as $code) {
+                if (UserTypeChange::destinationError($fromType, (int) $code) !== null) {
+                    continue;
+                }
+                $display = (string) UsersModel::getTypeUserName((int) $code);
+                $types[] = [
+                    'link' => self::routeName('change-type-form', ['id' => $id]) . '?' . http_build_query(['type' => (int) $code]),
+                    'text' => $display,
+                    'description' => strReplaceTemplate(__(self::LANG_GROUP, 'Pasar a ${type}'), ['${type}' => $display]),
+                ];
+            }
+            $this->helpController->render('panel/layout/header');
+            $this->render('usuarios/select-type-user', [
+                'types' => $types,
+                'title' => $title,
+                'description' => strtr(__(self::LANG_GROUP, 'Elige el nuevo tipo de %s (hoy, %t).'), ['%s' => $fullName, '%t' => $fromName]),
+                'breadcrumbs' => $this->changeTypeBreadcrumbs($id, $title),
+                'cardIcon' => 'exchange alternate',
+            ]);
+            $this->helpController->render('panel/layout/footer');
+            return $res;
+        }
+
+        set_custom_assets([
+            UserSystemFeaturesRoutes::staticRoute('js/users-forms.js'),
+        ], 'js');
+
+        $toName = (string) UsersModel::getTypeUserName($toType);
+        $status_options = UsersModel::statuses();
+        unsetKeys(UsersModel::STATUSES_HIDDEN_ON_EDIT, $status_options);
+        $confirmation = strtr(__(self::LANG_GROUP, '%s pasará de «%f» a «%t». Se cerrarán todas sus sesiones.'), ['%s' => (string) $user->username, '%f' => $fromName, '%t' => $toName]);
+        $form = $this->render($this->formViewByType('edit', $toType), [
+            'status_options' => array_flip($status_options),
+            'edit_user' => $user,
+            'formMode' => 'edit',
+            'typeCode' => $toType,
+            'formAction' => self::routeName('change-type-request'),
+            'formConfirmation' => $confirmation,
+        ], false);
+        //Un formulario de edición reescrito por un proyecto no conoce $formAction: el envoltorio se lo pone (users-forms.js).
+        $form = '<div data-change-type-target data-action="' . escape_html(self::routeName('change-type-request')) . '" data-type="' . $toType . '" data-confirmation-title="' . escape_html($title) . '" data-confirmation-message="' . escape_html($confirmation) . '">' . $form . '</div>';
+
+        $this->helpController->render('panel/layout/header');
+        $this->render('usuarios/form', [
+            'form' => $form,
+            'typeName' => $toName,
+            'edit_user' => $user,
+            'create' => false,
+            //Sin las pestañas de foto y sesiones: aquí solo se cambia el tipo.
+            'onlyProfile' => true,
+            'pageTitle' => $title,
+            'pageDescription' => strtr(__(self::LANG_GROUP, '%s · de «%f» a «%t». Solo cambian el tipo y la organización; el resto se edita en «Editar usuario».'), ['%s' => $fullName, '%f' => $fromName, '%t' => $toName]),
+            'breadcrumbs' => $this->changeTypeBreadcrumbs($id, $title),
+        ]);
+        $this->helpController->render('panel/layout/footer');
+        return $res;
+    }
+
+    /**
+     * Root cambia el tipo de un usuario (H184, fase 2): el borde de UserTypeChange::change(). Cuerpo: id, type y, si el
+     * destino la requiere, organization.
+     *
+     * @param Request $request
+     * @param Response $response
+     * @return Response
+     */
+    public function changeTypeRequest(Request $request, Response $response)
+    {
+        $name = __(self::LANG_GROUP, 'Cambiar tipo de usuario');
+
+        $currentUser = getLoggedFrameworkUserOrFail();
+        if (!in_array((int) $currentUser->type, self::CAN_CHANGE_USER_TYPE, true)) {
+            return self::changeTypeFailure($response, 403, __(self::LANG_GROUP, 'Solo un superadministrador puede cambiar el tipo de un usuario.'));
+        }
+
+        $body = $request->getParsedBody();
+        $body = is_array($body) ? $body : [];
+        $id = $body['id'] ?? null;
+        $type = $body['type'] ?? null;
+        if (!Validator::isInteger($id)) {
+            return self::changeTypeFailure($response, 400, __(self::LANG_GROUP, 'El usuario indicado no es válido.'));
+        }
+        if (!Validator::isInteger($type)) {
+            return self::changeTypeFailure($response, 400, __(self::LANG_GROUP, 'El tipo de usuario elegido no existe.'));
+        }
+
+        $result = UserTypeChange::change((int) $id, (int) $type, $body['organization'] ?? null, (int) $currentUser->id);
+        if (!$result['success']) {
+            $message = $result['code'] === UserTypeChange::ORGANIZATION_ADMINISTRATOR ? self::administratorMessage($result['organizations']) : $result['message'];
+            return self::changeTypeFailure($response, UserTypeChange::HTTP_STATUS[$result['code']] ?? 500, $message);
+        }
+
+        return $response->withJson([
+            'success' => true,
+            'name' => $name,
+            'message' => $result['message'],
+            'values' => [
+                'redirect' => true,
+                'redirect_to' => self::routeName('form-edit', ['id' => (int) $id]),
+            ],
+        ]);
+    }
+
+    /**
+     * La respuesta de un cambio de tipo rechazado: su código y su mensaje, que genericFormHandler enseña.
+     *
+     * @param Response $response
+     * @param int $status
+     * @param string $message
+     * @return Response
+     */
+    private static function changeTypeFailure(Response $response, int $status, string $message): Response
+    {
+        return $response->withStatus($status)->withJson([
+            'success' => false,
+            'name' => __(self::LANG_GROUP, 'Cambiar tipo de usuario'),
+            'message' => $message,
+        ]);
+    }
+
+    /**
+     * El rechazo de 1a con cada organización enlazada a su edición, donde se cambia el encargado, si quien mira puede abrirla.
+     *
+     * @param array<int,array{id:int,name:string}> $organizations
+     * @return string HTML: los nombres van escapados
+     */
+    private static function administratorMessage(array $organizations): string
+    {
+        $names = array_map(function (array $organization): string {
+            $name = '«' . escape_html($organization['name']) . '»';
+            if (!OrganizationsController::allowedRoute('forms-edit', ['id' => $organization['id']])) {
+                return $name;
+            }
+            $url = OrganizationsController::routeName('forms-edit', ['id' => $organization['id']]);
+            return '<a href="' . escape_html($url) . '">' . $name . '</a>';
+        }, $organizations);
+        return strtr(__(self::LANG_GROUP, 'Es el encargado de %s. Asigna otro encargado antes de cambiarle el tipo.'), ['%s' => implode(', ', $names)]);
+    }
+
+    /**
+     * Inicio › Usuarios › Editar usuario › la pantalla.
+     *
+     * @param int $userID
+     * @param string $current Ya traducido
+     * @return array<string|int,string|array{url:string}>
+     */
+    private function changeTypeBreadcrumbs(int $userID, string $current): array
+    {
+        $items = $this->usersBreadcrumbs(__(self::LANG_GROUP, 'Editar usuario'));
+        array_pop($items);
+        $items[__(self::LANG_GROUP, 'Editar usuario')] = ['url' => self::routeName('form-edit', ['id' => $userID])];
+        $items[] = $current;
+        return $items;
     }
 
     /**
@@ -973,6 +1237,7 @@ class UsersController extends AdminPanelController
             $data['focus'] = AdminPanelController::preferenceChoiceOf($userID, AdminPanelController::FOCUS_META, AdminPanelController::FOCUSES);
             $data['textSpacing'] = AdminPanelController::preferenceChoiceOf($userID, AdminPanelController::TEXT_SPACING_META, AdminPanelController::TEXT_SPACINGS);
             $data['transparency'] = AdminPanelController::preferenceChoiceOf($userID, AdminPanelController::TRANSPARENCY_META, AdminPanelController::TRANSPARENCIES);
+            $data['font'] = AdminPanelController::preferenceChoiceOf($userID, AdminPanelController::FONT_META, AdminPanelController::FONTS);
             $data['sitePreferences'] = [
                 'themeMode' => SettingsController::accessibilityThemeMode(),
                 'textSize' => SettingsController::accessibilityTextSize(),
@@ -981,6 +1246,8 @@ class UsersController extends AdminPanelController
                 'focus' => SettingsController::accessibilityFocus(),
                 'textSpacing' => SettingsController::accessibilityTextSpacing(),
                 'transparency' => SettingsController::accessibilityTransparency(),
+                //La del sitio no va en <html>: es la de Colores › Fuente, y aquí solo se nombra.
+                'font' => SettingsController::themeFont(),
             ];
             $data['pageTitle'] = __(self::LANG_GROUP, 'Mi cuenta');
             set_title($data['pageTitle']);
@@ -1070,7 +1337,7 @@ class UsersController extends AdminPanelController
                 'overwriteSession',
                 false,
                 function ($value) {
-                    return is_bool($value) || $value === 'yes';
+                    return is_bool($value) || $value === 'yes' || $value === 'no';
                 },
                 true,
                 function ($value) {
@@ -2799,6 +3066,16 @@ class UsersController extends AdminPanelController
                 'GET',
                 true
             ),
+            //Cambio de tipo (H184): solo root
+            new Route(
+                "{$startRoute}change-type/{id}[/]",
+                $users . ':changeTypeForm',
+                'users-change-type-form',
+                'GET',
+                true,
+                null,
+                self::CAN_CHANGE_USER_TYPE
+            ),
             //Vista de perfil de usuario
             new Route(
                 "{$startRoute}profile[/]",
@@ -2819,6 +3096,7 @@ class UsersController extends AdminPanelController
                 $listadoDeUsuarios
             ),
             //Search Dropdown
+            //Solo root (la suplantación): devuelve el usuario de inicio de sesión. El autor de una publicación tiene su ruta.
             new Route(
                 "{$startRoute}search-dropdown[/]",
                 $users . ':searchDropdown',
@@ -2826,7 +3104,7 @@ class UsersController extends AdminPanelController
                 'GET',
                 true,
                 null,
-                $allRoles
+                [UsersModel::TYPE_USER_ROOT]
             ),
 
             //JSON
@@ -2934,6 +3212,15 @@ class UsersController extends AdminPanelController
                 true,
                 null,
                 self::CAN_REVOKE_USER_SESSIONS
+            ),
+            new Route(
+                "{$startRoute}change-type[/]",
+                $users . ':changeTypeRequest',
+                'users-change-type-request',
+                'POST',
+                true,
+                null,
+                self::CAN_CHANGE_USER_TYPE
             ),
         ]);
 

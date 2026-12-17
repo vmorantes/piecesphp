@@ -33,6 +33,25 @@ final class Compiler
     /** Los atributos con una URL que se reescribe. */
     const URL_ATTRIBUTES = ['src', 'href', 'poster', 'data-src', 'srcset', 'data-srcset'];
 
+    /** Un dato en el nombre de una etiqueta o de un atributo: el escapado no lo encierra, el nombre cambiaría con él. */
+    const FIELD_IN_NAME_PROBLEM = 'un dato no puede ir en el nombre de una etiqueta ni de un atributo: ponlo en el valor, atributo="{{campo}}"';
+
+    /** En un atributo de dirección, el esquema lo fija el diseñador: el dato no puede elegirlo. */
+    const URL_START_PROBLEM = 'un dato no puede decidir el esquema de una dirección: pon el campo solo (href="{{campo}}"), detrás de un comienzo fijo (./, /, #, ?, https://…) o delante de un texto sin dos puntos ({{campo}}.html)';
+
+    /** Lo que carga o redirige la página: ningún atributo suyo lleva un dato. */
+    const LOADING_ELEMENTS = ['script', 'link', 'base', 'meta', 'object', 'frame'];
+
+    /** Lo que incrusta otra página: un dato solo en src, con el origen fijo, o en EMBED_FIELD_ATTRIBUTES y aria-*. */
+    const EMBED_ELEMENTS = ['iframe', 'embed'];
+    const EMBED_FIELD_ATTRIBUTES = ['title', 'width', 'height', 'class', 'id'];
+
+    /** Donde el navegador lee el contenido distinto que la importación (texto crudo o sin scripting): ningún dato dentro. */
+    const RAW_CONTEXT_ELEMENTS = ['noscript', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext'];
+
+    /** Cada nivel de <template> se relee entero: sin tope, el coste crece con el cuadrado del anidamiento. */
+    const TEMPLATE_DEPTH_LIMIT = 16;
+
     /**
      * @var string
      */
@@ -64,9 +83,48 @@ final class Compiler
     private $problems = [];
 
     /**
-     * @var array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,title:string,description:string}
+     * @var array<int,string[]> Línea => motivos de cada <pcs-part> que, en el HTML sin convertir, está dentro de <svg>,
+     * <math> o <noscript> (misplacedParts()): convertida en <meta>, el analizador la sacaría de ahí sin decir nada
      */
-    private $meta = ['css' => [], 'js' => [], 'parts' => [], 'formActions' => [], 'usesImage' => false, 'title' => '', 'description' => ''];
+    private $misplacedParts = [];
+
+    /**
+     * @var bool Si el último molde de pcs-list no se pinta por un {{campo}} inseguro (y no solo por releerse o por el tope)
+     */
+    private $moldUnsafeField = false;
+
+    /**
+     * @var array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}
+     */
+    private $meta = ['css' => [], 'js' => [], 'parts' => [], 'formActions' => [], 'usesImage' => false, 'usesListControls' => false, 'title' => '', 'description' => ''];
+
+    /**
+     * Las listas por atributo de esta vista: id del contenedor => su recurso (las que no tienen id, sin entrada).
+     *
+     * @var array<string,string>
+     */
+    private $lists = [];
+
+    /**
+     * Cuántas listas por atributo lleva esta vista: da la clave de cada una.
+     *
+     * @var int
+     */
+    private $listCount = 0;
+
+    /**
+     * Los «Cargar más» y las búsquedas de esta vista: [atributo, id al que apuntan, línea, si es un form con su input].
+     *
+     * @var array<int,array{0:string,1:string,2:int,3:bool}>
+     */
+    private $listControls = [];
+
+    /**
+     * Lo que se avisa sin impedir nada (por ejemplo, «Cargar más» sobre un recurso sin paginador).
+     *
+     * @var array<int,array{line:int,message:string}>
+     */
+    private $notices = [];
 
     /**
      * @param string $site
@@ -84,7 +142,7 @@ final class Compiler
      * @param string $html
      * @param string $kind KIND_PAGE (un documento entero) o KIND_PART (un fragmento)
      * @param string $name El nombre de la página o de la parte
-     * @return array{php:string,problems:array<int,array{line:int,message:string}>,css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,title:string,description:string}
+     * @return array{php:string,problems:array<int,array{line:int,message:string}>,notices:array<int,array{line:int,message:string}>,css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}
      */
     public function compile(string $html, string $kind, string $name): array
     {
@@ -94,12 +152,17 @@ final class Compiler
         $this->seoMode = SiteRenderer::SEO_DEFAULT;
         $this->slots = [];
         $this->problems = [];
-        $this->meta = ['css' => [], 'js' => [], 'parts' => [], 'formActions' => [], 'usesImage' => false, 'title' => '', 'description' => ''];
+        $this->meta = ['css' => [], 'js' => [], 'parts' => [], 'formActions' => [], 'usesImage' => false, 'usesListControls' => false, 'title' => '', 'description' => ''];
+        $this->lists = [];
+        $this->listCount = 0;
+        $this->listControls = [];
+        $this->notices = [];
 
         foreach (self::phpTagLines($html) as $line) {
             $this->problem($line, 'hay código de servidor (<?, <% o <script language="php">): se sale como texto y no se ejecuta');
         }
 
+        $this->misplacedParts = self::misplacedParts($html, $kind);
         $source = self::voidMarks($html);
         if ($source === null) {
             $this->problem(0, 'el HTML es demasiado complejo para leer sus marcas sin contenido: revisa que cada etiqueta se cierre con «>»');
@@ -126,11 +189,13 @@ final class Compiler
             }
         }
         $this->removeBases($root, 0);
+        $this->removeClosingNoscripts($root);
 
         if ($kind === self::KIND_PAGE) {
             $this->preparePage($document);
         }
         $this->walk($root, $kind, $name);
+        $this->checkListControls();
         if ($kind === self::KIND_PAGE) {
             $this->finishPage($document);
         }
@@ -148,9 +213,10 @@ final class Compiler
      *
      * @param \Dom\Element $root
      * @param int $lineOffset La línea (desde 0) donde empieza $root en el HTML del diseñador
+     * @param int $depth Las <template> que rodean a $root; pasado el tope no se baja (lo avisa rewriteTemplate())
      * @return void
      */
-    private function removeBases(\Dom\Element $root, int $lineOffset): void
+    private function removeBases(\Dom\Element $root, int $lineOffset, int $depth = 0): void
     {
         foreach (iterator_to_array($root->getElementsByTagName('base')) as $base) {
             $this->problem($lineOffset + $base->getLineNo() + 1, 'tu página trae su propio <base>: se quita');
@@ -158,13 +224,47 @@ final class Compiler
         }
         foreach (iterator_to_array($root->getElementsByTagName('template')) as $template) {
             $inner = (string) $template->innerHTML;
-            if (stripos($inner, '<base') === false) {
+            if ($depth >= self::TEMPLATE_DEPTH_LIMIT || stripos($inner, '<base') === false) {
                 continue;
             }
-            $body = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body>' . $inner . '</body></html>', \LIBXML_NOERROR)->body;
+            $body = self::templateContainer($inner);
             if ($body !== null) {
-                $this->removeBases($body, $lineOffset + $template->getLineNo());
+                $this->removeBases($body, $lineOffset + $template->getLineNo(), $depth + 1);
                 $template->innerHTML = $body->innerHTML;
+            }
+        }
+    }
+
+    /**
+     * Un <noscript> que lleve «</noscript» dentro (en un atributo, un comentario o un texto crudo): la importación lo lee
+     * sin scripting y lo deja entero, pero el navegador lo cierra ahí y lee lo que sigue como HTML. Se quita. También dentro
+     * de cada <template> (una con shadowrootmode se pinta), que getElementsByTagName() no ve: se lee aparte, como removeBases().
+     *
+     * @param \Dom\Element $root
+     * @param int $lineOffset La línea (desde 0) donde empieza $root en el HTML del diseñador
+     * @param int $depth Las <template> que rodean a $root
+     * @return void
+     */
+    private function removeClosingNoscripts(\Dom\Element $root, int $lineOffset = 0, int $depth = 0): void
+    {
+        foreach (iterator_to_array($root->getElementsByTagName('noscript')) as $noscript) {
+            if ($noscript->isConnected && stripos((string) $noscript->innerHTML, '</noscript') !== false) {
+                $this->problem($lineOffset + $noscript->getLineNo() + 1, 'un <noscript> lleva «</noscript» dentro (en un atributo, un comentario o un texto): el navegador lo cierra ahí y lee lo demás distinto que la importación; se quita');
+                $noscript->remove();
+            }
+        }
+        foreach (iterator_to_array($root->getElementsByTagName('template')) as $template) {
+            $inner = (string) $template->innerHTML;
+            if ($depth >= self::TEMPLATE_DEPTH_LIMIT || stripos($inner, '<noscript') === false) {
+                continue;
+            }
+            $body = self::templateContainer($inner);
+            if ($body !== null) {
+                $before = count($this->problems);
+                $this->removeClosingNoscripts($body, $lineOffset + $template->getLineNo(), $depth + 1);
+                if (count($this->problems) > $before) {
+                    $template->innerHTML = $body->innerHTML;
+                }
             }
         }
     }
@@ -202,10 +302,73 @@ final class Compiler
         //Posesivos: con «[^>]*?» y «\s*» solapados, «<pcs-meta» y 300.000 espacios tardaban 12 s y vaciaban la página.
         $pattern = '/<(' . implode('|', array_map(fn (string $n): string => preg_quote($n, '/'), $names)) . ')((?:\s[^>]*+)?)>(?:\s*+<\/\1\s*+>)?/i';
         $result = preg_replace_callback($pattern, function (array $match): string {
-            $newLines = str_repeat("\n", substr_count($match[0], "\n"));
-            return '<meta data-pcs-mark="' . mb_strtolower($match[1]) . '"' . rtrim($match[2], " \t\n\r\f/") . $newLines . '>';
+            //Los saltos que se quedan en los atributos ya cuentan: se añaden solo los que se quitaron.
+            $attributes = rtrim($match[2], " \t\n\r\f/");
+            $newLines = str_repeat("\n", substr_count($match[0], "\n") - substr_count($attributes, "\n"));
+            return '<meta data-pcs-mark="' . mb_strtolower($match[1]) . '"' . $attributes . $newLines . '>';
         }, $html);
         return is_string($result) && preg_last_error() === \PREG_NO_ERROR ? $result : null;
+    }
+
+    /**
+     * Las <pcs-part> del HTML sin convertir que están dentro de <svg>, <math> o <noscript>, por línea, con el problema de
+     * cada una. Solo se relee si el HTML trae una parte y alguno de esos tres: si no, no cuesta nada.
+     *
+     * @param string $html
+     * @param string $kind
+     * @return array<int,string[]>
+     */
+    private static function misplacedParts(string $html, string $kind): array
+    {
+        if (!self::mayHaveMisplacedPart($html)) {
+            return [];
+        }
+        if ($kind === self::KIND_PAGE) {
+            $root = \Dom\HTMLDocument::createFromString($html, \LIBXML_NOERROR)->documentElement;
+        } else {
+            $root = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR)->body;
+            if ($root !== null) {
+                $root->innerHTML = $html;
+            }
+        }
+        $misplaced = [];
+        foreach ($root !== null ? iterator_to_array($root->getElementsByTagName('*')) : [] as $element) {
+            if (mb_strtolower($element->localName) !== 'pcs-part') {
+                continue;
+            }
+            $where = self::insideSvgOrMath($element) ? 'de <svg> ni de <math>' : (self::insideElement($element, ['noscript']) ? 'de <noscript>' : '');
+            if ($where !== '') {
+                $misplaced[$element->getLineNo() + 1][] = "<pcs-part> no puede ir dentro {$where}: sácala de ahí";
+            }
+        }
+        return $misplaced;
+    }
+
+    /**
+     * Si antes de alguna <pcs-part> queda abierto un <svg>, <math> o <noscript>, contado en el texto sin comentarios,
+     * <script> ni <style>. Solo decide si releer: si se equivoca hacia el sí, relee de más.
+     *
+     * @param string $html
+     * @return bool
+     */
+    private static function mayHaveMisplacedPart(string $html): bool
+    {
+        if (stripos($html, '<pcs-part') === false || preg_match('/<(?:svg|math|noscript)\b/i', $html) !== 1) {
+            return false;
+        }
+        $text = (string) preg_replace(['/<!--.*?(?:-->|$)/s', '/<(script|style)\b.*?(?:<\/\1\s*>|$)/is'], '', $html);
+        if (preg_match_all('/<pcs-part\b/i', $text, $parts, \PREG_OFFSET_CAPTURE) === 0) {
+            return true;
+        }
+        foreach ($parts[0] as [, $offset]) {
+            $before = substr($text, 0, (int) $offset);
+            foreach (['svg', 'math', 'noscript'] as $tag) {
+                if (preg_match_all('/<' . $tag . '\b/i', $before) > preg_match_all('/<\/' . $tag . '\s*>/i', $before)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -345,19 +508,209 @@ final class Compiler
                 }
                 continue;
             }
-            $markName = $node->localName === 'meta' && $node->hasAttribute('data-pcs-mark') ? (string) $node->getAttribute('data-pcs-mark') : $node->localName;
+            $markName = self::markName($node);
             if (str_starts_with($markName, 'pcs-')) {
                 $this->mark($node, $markName, $kind, $name);
+                continue;
+            }
+            $this->noteListControl($node);
+            if ($node->hasAttribute(MarkRules::LIST_ATTRIBUTE)) {
+                $this->attributeList($node, $kind, $name);
                 continue;
             }
             if ($this->extractAsset($node)) {
                 continue;
             }
             $this->rewriteUrls($node);
-            if ($node->localName !== 'template') {
+            if ($node->localName === 'template') {
+                $this->rewriteTemplate($node, 0, 1);
+            } else {
                 $this->walk($node, $kind, $name);
             }
         }
+    }
+
+    /**
+     * El contenido de una <template> que no es la de pcs-list: walk() no lo ve. Solo se reescriben sus URL (con el <base>
+     * del framework, una relativa daría 404); no se extrae ningún estático y una marca ahí es error, como en el kit (check.js).
+     *
+     * @param \Dom\Element $template
+     * @param int $lineOffset La línea (desde 0) donde empieza el documento de $template en el HTML del diseñador
+     * @param int $depth El nivel de anidamiento de $template (1 la de fuera)
+     * @return void
+     */
+    private function rewriteTemplate(\Dom\Element $template, int $lineOffset, int $depth): void
+    {
+        $offset = $lineOffset + $template->getLineNo();
+        if ($depth > self::TEMPLATE_DEPTH_LIMIT) {
+            $this->problem($offset + 1, 'hay más de ' . self::TEMPLATE_DEPTH_LIMIT . ' <template> anidadas: lo de dentro no se revisa ni se reescribe');
+            return;
+        }
+        $inner = (string) $template->innerHTML;
+        if (preg_match('/(?:src|href|poster|srcset)=|url\(|pcs-/i', $inner) !== 1) {
+            return;
+        }
+        $body = self::templateContainer($inner);
+        if ($body === null || !self::rereadMatches($body, $inner, true)) {
+            $this->problem($offset + 1, 'una <template> cuyo contenido no se puede releer sin cambiarlo: se deja como está y sus URL no se reescriben');
+            return;
+        }
+        foreach (iterator_to_array($body->getElementsByTagName('*')) as $element) {
+            if (!$element->isConnected) {
+                continue;
+            }
+            $markName = self::markName($element);
+            if (str_starts_with($markName, 'pcs-')) {
+                $this->problem($offset + $element->getLineNo() + 1, "Dentro de una <template> no van marcas: <{$markName}> no se resolvería en el sitio real; se quita");
+                $element->remove();
+                continue;
+            }
+            $this->rewriteUrls($element, $offset);
+            if ($element->localName === 'style') {
+                $element->textContent = $this->rewriteCssUrls((string) $element->textContent);
+            } elseif ($element->localName === 'template') {
+                $this->rewriteTemplate($element, $offset, $depth + 1);
+            }
+        }
+        $template->innerHTML = self::innerHTMLToReparse($body);
+    }
+
+    /**
+     * El nombre de marca de un elemento: el suyo, o el de la marca vacía que voidMarks() dejó como <meta data-pcs-mark>.
+     *
+     * @param \Dom\Element $element
+     * @return string
+     */
+    private static function markName(\Dom\Element $element): string
+    {
+        return $element->localName === 'meta' && $element->hasAttribute('data-pcs-mark') ? (string) $element->getAttribute('data-pcs-mark') : $element->localName;
+    }
+
+    /**
+     * El contenido de una <template> leído aparte, en el contexto que pide su primera etiqueta: en un <body>, el analizador
+     * tiraría <tr>, <td>, <thead>… Los espacios y comentarios de delante no cuentan, pero se quedan en el contenido. Sin
+     * saltos de línea añadidos, para que las líneas del contenido no se muevan.
+     *
+     * @param string $inner
+     * @return \Dom\Element|null El elemento cuyo innerHTML es el contenido releído
+     */
+    private static function templateContainer(string $inner): ?\Dom\Element
+    {
+        $first = preg_match('/^(?:\s++|<!--(?:[^-]++|-(?!->))*+-->)*+<([a-z][a-z0-9]*+)/i', $inner, $match) === 1 ? mb_strtolower($match[1]) : '';
+        $wrappers = match (true) {
+            in_array($first, ['td', 'th'], true) => ['table', 'tbody', 'tr'],
+            $first === 'tr' => ['table', 'tbody'],
+            $first === 'col' => ['table', 'colgroup'],
+            in_array($first, ['thead', 'tbody', 'tfoot', 'caption', 'colgroup'], true) => ['table'],
+            default => [],
+        };
+        $open = implode('', array_map(fn (string $tag): string => "<{$tag}>", $wrappers));
+        $close = implode('', array_map(fn (string $tag): string => "</{$tag}>", array_reverse($wrappers)));
+        $container = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body>' . $open . $inner . $close . '</body></html>', \LIBXML_NOERROR)->body;
+        foreach ($wrappers as $tag) {
+            $container = $container?->firstElementChild;
+            if ($container === null || $container->localName !== $tag) {
+                return null;
+            }
+        }
+        return $container;
+    }
+
+    /**
+     * Los <pre>, <textarea> y <listing> (HTML) de $body, sin entrar en sus <template>: a su contenido el analizador le
+     * quita un salto de línea inicial.
+     *
+     * @param \Dom\Element $body
+     * @return \Dom\Element[]
+     */
+    private static function leadingNewLineElements(\Dom\Element $body): array
+    {
+        $elements = [];
+        foreach (iterator_to_array($body->getElementsByTagName('*')) as $element) {
+            if (in_array($element->localName, ['pre', 'textarea', 'listing'], true) && $element->namespaceURI === 'http://www.w3.org/1999/xhtml') {
+                $elements[] = $element;
+            }
+        }
+        return $elements;
+    }
+
+    /**
+     * El innerHTML de $body para asignarlo a una <template>, que lo vuelve a analizar: delante del contenido de cada
+     * <pre>, <textarea> y <listing> va el salto que ese análisis quita, y lo que queda es el mismo contenido.
+     *
+     * @param \Dom\Element $body
+     * @return string
+     */
+    private static function innerHTMLToReparse(\Dom\Element $body): string
+    {
+        $added = [];
+        foreach (self::leadingNewLineElements($body) as $element) {
+            $newLine = $element->ownerDocument?->createTextNode("\n");
+            if ($newLine !== null) {
+                $element->prepend($newLine);
+                $added[] = $newLine;
+            }
+        }
+        $html = $body->innerHTML;
+        foreach ($added as $newLine) {
+            $newLine->remove();
+        }
+        return $html;
+    }
+
+    /**
+     * Si $body, releído de $inner, dice lo mismo que $inner. Solo se tolera lo que impone la norma HTML: el analizador
+     * quita UN salto de línea justo tras la etiqueta de apertura de <pre>, <textarea> y <listing> (HTML), y el serializador
+     * no lo repone. Cualquier otro byte distinto, o un salto en otro sitio, es contenido perdido. Las <template> de dentro
+     * no se miran por dentro: un <pre> ahí sigue dando la diferencia.
+     *
+     * @param \Dom\Element $body
+     * @param string $inner
+     * @param bool $restore Si se repone en $body el salto quitado, para que se serialice con los mismos bytes que $inner
+     * @return bool
+     */
+    private static function rereadMatches(\Dom\Element $body, string $inner, bool $restore): bool
+    {
+        $elements = self::leadingNewLineElements($body);
+        if ($elements === []) {
+            return $body->innerHTML === $inner;
+        }
+        //Un atributo propio, el último de cada uno, marca dónde acaba su etiqueta de apertura en lo serializado.
+        $marker = 'data-pcsnl' . bin2hex(random_bytes(6));
+        foreach ($elements as $index => $element) {
+            $element->setAttribute($marker, (string) $index);
+        }
+        $chunks = preg_split('/ ' . $marker . '="(\d++)">/', $body->innerHTML, -1, \PREG_SPLIT_DELIM_CAPTURE) ?: [];
+        foreach ($elements as $element) {
+            $element->removeAttribute($marker);
+        }
+        $position = 0;
+        $lost = [];
+        $last = count($chunks) - 1;
+        foreach ($chunks as $index => $chunk) {
+            if ($index % 2 === 1) {
+                if (substr($inner, $position, 1) === "\n") {
+                    $lost[] = $elements[(int) $chunk];
+                    $position++;
+                }
+                continue;
+            }
+            $expected = $index < $last ? $chunk . '>' : $chunk;
+            if (substr($inner, $position, strlen($expected)) !== $expected) {
+                return false;
+            }
+            $position += strlen($expected);
+        }
+        if ($chunks === [] || $position !== strlen($inner)) {
+            return false;
+        }
+        if (!$restore) {
+            return true;
+        }
+        foreach ($lost as $element) {
+            $element->prepend("\n");
+        }
+        return $body->innerHTML === $inner;
     }
 
     /**
@@ -389,6 +742,20 @@ final class Compiler
             $problems = $this->markReferenceProblems($markName, $attributes, $kind, $name);
         }
         $contentType = MarkRules::content($markName);
+        if ($problems === [] && $contentType === MarkRules::CONTENT_TEMPLATE && self::insideSvgOrMath($element)) {
+            $problems[] = "<{$markName}> no puede ir dentro de <svg> ni de <math>: sácala de ahí";
+        }
+        //Vista antes de voidMarks(): convertida en <meta>, una parte se saldría del <svg> o el <math> sin avisar.
+        if ($problems === [] && $markName === 'pcs-part' && ($this->misplacedParts[$line] ?? []) !== []) {
+            $problems[] = (string) array_shift($this->misplacedParts[$line]);
+        }
+        //Lo que pinta datos o HTML de otro archivo: el navegador lee un <noscript> como texto, la importación no.
+        if ($problems === [] && in_array($markName, ['pcs-list', 'pcs-part'], true) && self::insideElement($element, ['noscript'])) {
+            $problems[] = "<{$markName}> no puede ir dentro de <noscript>: sácala de ahí";
+        }
+        if ($problems === [] && $markName === 'pcs-part' && self::insideSvgOrMath($element)) {
+            $problems[] = "<{$markName}> no puede ir dentro de <svg> ni de <math>: sácala de ahí";
+        }
         if ($problems === [] && $contentType === MarkRules::CONTENT_TEMPLATE) {
             foreach ($element->children as $child) {
                 if ($child->localName === 'template') {
@@ -400,7 +767,11 @@ final class Compiler
                 $problems[] = "<{$markName}> necesita dentro una <template> con lo que se repite";
             } else {
                 $templatePhp = $this->templateContent($template, $attributes['resource'] ?? '', $line);
-                if ($templatePhp === null) {
+                if ($templatePhp === null && !$this->moldUnsafeField) {
+                    //Su causa ya está dicha, con «la lista no se pinta».
+                    $element->remove();
+                    return;
+                } elseif ($templatePhp === null) {
                     $problems[] = "<{$markName}> tiene un {{campo}} donde no se puede poner";
                 } else {
                     $content = $templatePhp;
@@ -488,48 +859,34 @@ final class Compiler
      * @param \Dom\Element $template
      * @param string $resource
      * @param int $line
-     * @return string|null Null si un {{campo}} está en on*, style, <script> o <style>: la marca no se pinta
+     * @return string|null Null si un {{campo}} está donde checkMold() no lo admite, también en una <template> de dentro, si se pasa el tope de anidamiento o si, releído, un {{campo}} no acaba en un texto o en un valor: la marca no se pinta
      */
     private function templateContent(\Dom\Element $template, string $resource, int $line): ?string
     {
-        $document = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR);
-        $body = $document->body;
+        //En el contexto que pide su primera etiqueta: en un <body>, una fila de tabla perdería <tr> y <td>.
+        $body = self::templateContainer((string) $template->innerHTML);
         if ($body === null) {
-            return "''";
-        }
-        $body->innerHTML = $template->innerHTML;
-        foreach (iterator_to_array($body->getElementsByTagName('*')) as $element) {
-            if (str_starts_with($element->localName, 'pcs-')) {
-                $this->problem($line, "<{$element->localName}> dentro de la <template> de pcs-list no se admite: se quita");
-                $element->remove();
-                continue;
+            $body = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR)->body;
+            if ($body === null) {
+                return "''";
             }
-            $this->rewriteUrls($element);
+            $body->innerHTML = $template->innerHTML;
         }
-        $unsafe = false;
-        foreach (iterator_to_array($body->getElementsByTagName('*')) as $element) {
-            if (in_array($element->localName, ['script', 'style'], true) && str_contains((string) $element->textContent, '{{')) {
-                $this->problem($line, "{{campo}} dentro de <{$element->localName}> no se admite: ahí el escapado no protege");
-                $unsafe = true;
-            }
-            foreach (iterator_to_array($element->attributes) as $attribute) {
-                $name = mb_strtolower($attribute->name);
-                $value = (string) $attribute->value;
-                if (!str_contains($value, '{{')) {
-                    continue;
-                }
-                if (self::isUnsafeFieldAttribute($element, $name)) {
-                    $this->problem($line, "{{campo}} en el atributo «{$attribute->name}» no se admite: ahí el escapado no protege");
-                    $unsafe = true;
-                } elseif (in_array($name, self::URL_FIELD_ATTRIBUTES, true)) {
-                    $element->setAttribute($attribute->name, (string) preg_replace('/\{\{\s*+@?/', '{{@', $value));
-                }
-            }
+        //innerHTML ya viene normalizado: cualquier diferencia es contenido perdido o movido, no forma (rereadMatches()).
+        $this->moldUnsafeField = false;
+        if (!self::rereadMatches($body, (string) $template->innerHTML, true)) {
+            $this->problem($line, 'la <template> de pcs-list no se puede releer sin cambiarla: perdería texto o etiquetas fuera de su sitio');
         }
-        if ($unsafe) {
+        if (!$this->checkMold($body, $template->getLineNo(), 0, $line, 1)) {
             return null;
         }
-        $html = $body->innerHTML;
+        //El pintor lo pega en la página y el navegador lo vuelve a analizar: sin el salto añadido, un <pre> perdería el suyo.
+        $html = self::innerHTMLToReparse($body);
+        //La red por debajo de checkMold(): un {{campo}} que, releído, no acaba en un texto ni en un valor no se pinta.
+        if (!self::fieldsLandInValues($html)) {
+            $this->problem($line, 'un {{campo}} de la <template> de pcs-list no acaba en un texto ni en el valor de un atributo: la lista no se pinta');
+            return null;
+        }
         $contract = ResourceRegistry::get($resource);
         $fields = preg_match_all('/\{\{\s*+@?([^}\s]*+)\s*+\}\}/', $html, $matches) > 0 ? array_unique($matches[1]) : [];
         foreach ($fields as $field) {
@@ -541,8 +898,566 @@ final class Compiler
     }
 
     /**
+     * Lo de dentro de un molde de pcs-list (o de una <template> dentro de él): fuera las marcas, sus URL reescritas y cada
+     * {{campo}} comprobado. getElementsByTagName() no entra en una <template>, y el pintor sí cambia sus {{campo}}: cada
+     * una se relee y se comprueba igual (moldTemplate()).
+     *
+     * @param \Dom\Element $body
+     * @param int $offset La línea (desde 0) donde empieza $body en el HTML del diseñador, para las marcas
+     * @param int $urlOffset Lo mismo, para los enlaces rotos (el molde de fuera pasa 0, como siempre)
+     * @param int $line La línea de la marca pcs-list, para los {{campo}} que no se admiten
+     * @param int $depth Las <template> que rodean a $body, contando la del molde
+     * @return bool Si no hay un {{campo}} en on*, style, <script>, <style>, en un nombre, en un comentario, dentro de RAW_CONTEXT_ELEMENTS, en lo que carga o incrusta (loadingFieldProblem()), decidiendo el esquema de una dirección ni en un sitio que no se pudo revisar
+     */
+    private function checkMold(\Dom\Element $body, int $offset, int $urlOffset, int $line, int $depth): bool
+    {
+        $safe = true;
+        foreach (iterator_to_array($body->getElementsByTagName('*')) as $element) {
+            if (!$element->isConnected) {
+                continue;
+            }
+            //Las vacías ya son <meta data-pcs-mark> (voidMarks()): sin mirarlas, saldrían en cada fila.
+            $markName = self::markName($element);
+            if (str_starts_with($markName, 'pcs-')) {
+                $this->problem($offset + $element->getLineNo() + 1, "Dentro de una <template> no van marcas: <{$markName}> no se resolvería en el sitio real; se quita");
+                $element->remove();
+            }
+        }
+        //Sobre lo que escribió el diseñador, ANTES de reescribir: una URL de assets/ pasa a marca y escondería su {{campo}}.
+        foreach (iterator_to_array($body->getElementsByTagName('*')) as $element) {
+            if (self::hasFieldDelimiter($element->localName)) {
+                $this->problem($line, self::FIELD_IN_NAME_PROBLEM);
+                $safe = false;
+                $this->moldUnsafeField = true;
+            }
+            foreach (iterator_to_array($element->attributes) as $attribute) {
+                if (self::hasFieldDelimiter($attribute->name)) {
+                    $this->problem($line, self::FIELD_IN_NAME_PROBLEM);
+                    $safe = false;
+                    $this->moldUnsafeField = true;
+                }
+                $name = mb_strtolower($attribute->name);
+                if (in_array($name, self::URL_FIELD_ATTRIBUTES, true) && !in_array($name, ['srcset', 'data-srcset'], true) && !self::urlStartIsFixed((string) $attribute->value)) {
+                    $this->problem($line, "en «{$attribute->name}», " . self::URL_START_PROBLEM);
+                    $safe = false;
+                    $this->moldUnsafeField = true;
+                }
+                $loading = self::loadingFieldProblem(mb_strtolower($element->localName), $name, (string) $attribute->value);
+                if ($loading !== null) {
+                    $this->problem($line, $loading);
+                    $safe = false;
+                    $this->moldUnsafeField = true;
+                }
+            }
+            if (mb_strtolower($element->localName) === 'noscript') {
+                $this->problem($line, 'un <noscript> no puede ir en el molde de una lista: el navegador lo lee distinto que la importación; sácalo');
+                $safe = false;
+                $this->moldUnsafeField = true;
+            }
+            if (in_array(mb_strtolower($element->localName), self::RAW_CONTEXT_ELEMENTS, true) && str_contains((string) $element->innerHTML, '{{')) {
+                $this->problem($line, "un dato no puede ir dentro de <{$element->localName}>: ahí el navegador lo lee distinto que la importación; sácalo de ahí");
+                $safe = false;
+                $this->moldUnsafeField = true;
+            }
+            if (in_array($element->localName, ['script', 'style'], true) && str_contains((string) $element->textContent, '{{')) {
+                $this->problem($line, "{{campo}} dentro de <{$element->localName}> no se admite: ahí el escapado no protege");
+                $safe = false;
+                $this->moldUnsafeField = true;
+            }
+            foreach (iterator_to_array($element->attributes) as $attribute) {
+                if (str_contains((string) $attribute->value, '{{') && self::isUnsafeFieldAttribute($element, mb_strtolower($attribute->name))) {
+                    $this->problem($line, "{{campo}} en el atributo «{$attribute->name}» no se admite: ahí el escapado no protege");
+                    $safe = false;
+                    $this->moldUnsafeField = true;
+                }
+            }
+        }
+        if (self::commentHas($body, '{{')) {
+            $this->problem($line, 'un dato no puede ir en un comentario del molde: sácalo del comentario');
+            $safe = false;
+            $this->moldUnsafeField = true;
+        }
+        foreach (iterator_to_array($body->getElementsByTagName('*')) as $element) {
+            $this->rewriteUrls($element, $urlOffset);
+            if ($element->localName === 'template' && !$this->moldTemplate($element, $offset, $line, $depth + 1)) {
+                $safe = false;
+            } elseif ($element->localName === 'style' && $depth > 1) {
+                //Como rewriteTemplate(); el molde de fuera nunca lo ha hecho.
+                $element->textContent = $this->rewriteCssUrls((string) $element->textContent);
+            }
+            foreach (iterator_to_array($element->attributes) as $attribute) {
+                $name = mb_strtolower($attribute->name);
+                $value = (string) $attribute->value;
+                if (str_contains($value, '{{') && in_array($name, self::URL_FIELD_ATTRIBUTES, true)) {
+                    $element->setAttribute($attribute->name, (string) preg_replace('/\{\{\s*+@?/', '{{@', $value));
+                }
+            }
+        }
+        return $safe;
+    }
+
+    /**
+     * Una <template> dentro del molde de pcs-list: se relee, se comprueba como el molde y se escribe lo releído, que es
+     * lo comprobado. Si releída cambia, o pasado el tope de anidamiento, no se escribe y la lista no se pinta.
+     *
+     * @param \Dom\Element $template
+     * @param int $lineOffset La línea (desde 0) donde empieza el documento de $template en el HTML del diseñador
+     * @param int $line La línea de la marca pcs-list
+     * @param int $depth El nivel de $template, contando la del molde como 1
+     * @return bool Lo mismo que checkMold()
+     */
+    private function moldTemplate(\Dom\Element $template, int $lineOffset, int $line, int $depth): bool
+    {
+        $offset = $lineOffset + $template->getLineNo();
+        if ($depth > self::TEMPLATE_DEPTH_LIMIT) {
+            $this->problem($offset + 1, 'hay más de ' . self::TEMPLATE_DEPTH_LIMIT . ' <template> anidadas en pcs-list: lo de dentro no se revisa y la lista no se pinta');
+            return false;
+        }
+        $inner = (string) $template->innerHTML;
+        $body = self::templateContainer($inner);
+        if ($body === null) {
+            $body = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR)->body;
+            if ($body === null) {
+                return false;
+            }
+            $body->innerHTML = $inner;
+        }
+        //Se relee en un <body>, no como contenido de <template>: lo que cambie no se escribe, porque no sería lo del diseñador.
+        if (!self::rereadMatches($body, $inner, true)) {
+            $this->problem($offset + 1, 'una <template> dentro de la de pcs-list no se puede releer sin cambiarla: perdería texto o etiquetas fuera de su sitio; la lista no se pinta');
+            return false;
+        }
+        $safe = $this->checkMold($body, $offset, $offset, $line, $depth);
+        $template->innerHTML = self::innerHTMLToReparse($body);
+        return $safe;
+    }
+
+    /**
+     * Si cada {{campo}} que sustituirá el pintor cae, releído el molde, solo en un texto o en el valor de un atributo, y
+     * no en un nombre, un comentario, <script>/<style> ni RAW_CONTEXT_ELEMENTS, también dentro de cada <template>: cada
+     * uno se cambia por un testigo único, y uno que falte o sobre lo rechaza.
+     *
+     * @param string $html El molde ya compilado, el que recibe el pintor
+     * @return bool
+     */
+    private static function fieldsLandInValues(string $html): bool
+    {
+        $sentinel = 'pcsfield' . bin2hex(random_bytes(6)) . 'n';
+        $put = 0;
+        $marked = (string) preg_replace_callback('/\{\{\s*+@?(?:' . trim(MarkRules::fieldPattern(), '^$') . ')\s*+\}\}/', function () use (&$put, $sentinel): string {
+            return $sentinel . ($put++) . 'z';
+        }, $html);
+        if ($put === 0) {
+            return true;
+        }
+        //El testigo (letras y dígitos) se serializa igual en texto y en valor: se cuenta en el HTML serializado.
+        $container = self::fieldsContainer($marked);
+        if ($container === null || self::fieldMisplaced($container, $sentinel, str_contains($marked, '<!--'))) {
+            return false;
+        }
+        $found = preg_match_all('/' . $sentinel . '(\d++)z/', (string) $container->innerHTML, $matches) > 0 ? array_map('intval', $matches[1]) : [];
+        sort($found);
+        return $found === range(0, $put - 1);
+    }
+
+    /**
+     * Si un testigo de fieldsLandInValues() está en un comentario, en el nombre de una etiqueta o de un atributo, en un
+     * <script>/<style> o dentro de uno de RAW_CONTEXT_ELEMENTS, en $root o en una de sus <template>, releída aparte
+     * (getElementsByTagName() no entra en ellas).
+     *
+     * @param \Dom\Element $root
+     * @param string $sentinel
+     * @param bool $comments Si el molde trae algún «<!--»: sin él no hay comentario que mirar
+     * @return bool
+     */
+    private static function fieldMisplaced(\Dom\Element $root, string $sentinel, bool $comments): bool
+    {
+        if ($comments && self::commentHas($root, $sentinel)) {
+            return true;
+        }
+        foreach ($root->getElementsByTagName('*') as $element) {
+            $name = $element->localName;
+            if (str_contains($name . ' ' . ($element->prefix ?? '') . ' ' . implode(' ', $element->getAttributeNames()), $sentinel)) {
+                return true;
+            }
+            if (in_array($name, ['script', 'style'], true) && str_contains((string) $element->textContent, $sentinel)) {
+                return true;
+            }
+            if (in_array(mb_strtolower($name), self::RAW_CONTEXT_ELEMENTS, true) && str_contains((string) $element->innerHTML, $sentinel)) {
+                return true;
+            }
+            if (mb_strtolower($name) === 'noscript') {
+                return true;
+            }
+            if ($name === 'template') {
+                $inner = self::fieldsContainer((string) $element->innerHTML);
+                if ($inner === null || self::fieldMisplaced($inner, $sentinel, $comments)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Si algún comentario de $root (sin entrar en sus <template>) contiene $text.
+     *
+     * @param \Dom\Element $root
+     * @param string $text
+     * @return bool
+     */
+    private static function commentHas(\Dom\Element $root, string $text): bool
+    {
+        if ($root->ownerDocument === null) {
+            return false;
+        }
+        foreach ((new \Dom\XPath($root->ownerDocument))->query('.//comment()', $root) as $comment) {
+            if (str_contains((string) $comment->textContent, $text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Un HTML releído en el contexto que pide su primera etiqueta (templateContainer()), o en un <body> si no pide ninguno.
+     *
+     * @param string $html
+     * @return \Dom\Element|null
+     */
+    private static function fieldsContainer(string $html): ?\Dom\Element
+    {
+        $container = self::templateContainer($html);
+        if ($container !== null) {
+            return $container;
+        }
+        $body = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR)->body;
+        if ($body !== null) {
+            $body->innerHTML = $html;
+        }
+        return $body;
+    }
+
+    /**
+     * Si el esquema de una dirección con {{campo}} no lo puede elegir un dato, limpia como en MarkRegistry::safeUrl(): lo
+     * de antes del primer campo empieza por http(s):, mailto: o tel:; o, en el texto fijo entero, el primero de «:», «/»,
+     * «?» y «#» no es «:». Cada campo pasa por safeUrl(), que solo deja un «:» detrás de un «/» o de un esquema permitido:
+     * un esquema que salga de los campos acaba en uno de esos.
+     *
+     * @param string $value El valor que escribió el diseñador
+     * @return bool
+     */
+    private static function urlStartIsFixed(string $value): bool
+    {
+        $clean = (string) preg_replace('/[\t\r\n]/', '', ltrim($value, "\x00..\x20"));
+        $field = '\{\{\s*+@?(?:' . trim(MarkRules::fieldPattern(), '^$') . ')\s*+\}\}';
+        if (preg_match('/' . $field . '/', $clean, $first, \PREG_OFFSET_CAPTURE) !== 1) {
+            return true;
+        }
+        $start = substr($clean, 0, (int) $first[0][1]);
+        if (preg_match('/^(?:https?|mailto|tel):/i', $start) === 1) {
+            return true;
+        }
+        return preg_match('#[:/?\#]#', (string) preg_replace('/' . $field . '/', '', $clean), $delimiter) !== 1 || $delimiter[0] !== ':';
+    }
+
+    /**
+     * El problema de un {{campo}} en un atributo de lo que carga o incrusta (LOADING_ELEMENTS, EMBED_ELEMENTS), o null.
+     *
+     * @param string $tag En minúsculas
+     * @param string $name El atributo, en minúsculas
+     * @param string $value
+     * @return string|null
+     */
+    private static function loadingFieldProblem(string $tag, string $name, string $value): ?string
+    {
+        if (!str_contains($value, '{{')) {
+            return null;
+        }
+        if (in_array($tag, self::LOADING_ELEMENTS, true)) {
+            return "en <{$tag}> no va ningún dato: lo que carga o redirige la página lo escribe el diseñador; sácalo del molde";
+        }
+        if (!in_array($tag, self::EMBED_ELEMENTS, true) || in_array($name, self::EMBED_FIELD_ATTRIBUTES, true) || str_starts_with($name, 'aria-')) {
+            return null;
+        }
+        if ($name === 'src') {
+            return self::originIsFixed($value) ? null : "en el src de <{$tag}>, un dato no puede decidir de dónde se carga: escribe el dominio (https://www.youtube.com/embed/{{id}}) o una ruta del sitio";
+        }
+        return "en <{$tag}>, un dato solo va en src (con el dominio escrito), title, width, height, class, id o aria-*: sácalo de «{$name}»";
+    }
+
+    /**
+     * Si el origen de una dirección lo fija el diseñador, limpia como en MarkRegistry::safeUrl(): https?://<host entero
+     * escrito>, seguido de «/», «?» o «#»; «/» seguido de texto fijo que no sea «/» ni «\»; o «./» o «../».
+     *
+     * @param string $value
+     * @return bool
+     */
+    private static function originIsFixed(string $value): bool
+    {
+        $clean = (string) preg_replace('/[\t\r\n]/', '', ltrim($value, "\x00..\x20"));
+        return preg_match('#^(?:https?://(?:(?!\{\{)[^/?\#\\\\])++[/?\#]|/(?![/\\\\]|\{\{)|\.\.?/)#i', $clean) === 1;
+    }
+
+    /**
+     * Si el elemento está dentro de un <svg> o un <math>, también donde vuelve a ser HTML (foreignObject, el texto de
+     * MathML): ahí el navegador puede leer distinto lo que se pinte.
+     *
+     * @param \Dom\Element $element
+     * @return bool
+     */
+    private static function insideSvgOrMath(\Dom\Element $element): bool
+    {
+        return self::insideElement($element, ['svg', 'math']);
+    }
+
+    /**
+     * Si el elemento está dentro de alguno de $tags (o es uno de ellos).
+     *
+     * @param \Dom\Element $element
+     * @param string[] $tags En minúsculas
+     * @return bool
+     */
+    private static function insideElement(\Dom\Element $element, array $tags): bool
+    {
+        for ($up = $element; $up !== null; $up = $up->parentElement) {
+            if (in_array(mb_strtolower($up->localName), $tags, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Si un nombre (de etiqueta o de atributo) trae «{{» o «}}»: el pintor lo sustituiría también ahí.
+     *
+     * @param string $name
+     * @return bool
+     */
+    private static function hasFieldDelimiter(string $name): bool
+    {
+        return str_contains($name, '{{') || str_contains($name, '}}');
+    }
+
+    /**
+     * Una lista por atributo (data-pcs-list): el contenedor del diseñador se queda con sus atributos, su contenido y sus
+     * <template>; justo antes de la del molde (la <template> hija directa sin data-pcs-empty) van las filas reales de la
+     * primera página, y esa <template> lleva dónde sigue la lista (data-pcs-next, data-pcs-final). Si algo falla, el
+     * contenedor se queda tal cual, sin filas, y queda el problema.
+     *
+     * @param \Dom\Element $element
+     * @param string $kind
+     * @param string $name
+     * @return void
+     */
+    private function attributeList(\Dom\Element $element, string $kind, string $name): void
+    {
+        $line = $element->getLineNo() + 1;
+        $attributes = [];
+        foreach ($element->attributes as $attribute) {
+            $attributes[$attribute->name] = (string) $attribute->value;
+        }
+        $resource = $attributes[MarkRules::LIST_ATTRIBUTE] ?? '';
+        $empty = MarkRules::listRules()['empty'];
+        $problems = MarkRules::listAttributeProblems($attributes);
+        $contract = ResourceRegistry::get($resource);
+        if ($problems === [] && $contract === null) {
+            $problems[] = "la lista data-pcs-list=\"{$resource}\" pide un recurso que no existe (" . implode(', ', array_keys(ResourceRegistry::all())) . ')';
+        }
+        $template = null;
+        $emptyTemplate = null;
+        foreach ($element->children as $child) {
+            if ($child->localName !== 'template') {
+                continue;
+            }
+            if ($child->hasAttribute($empty)) {
+                $emptyTemplate ??= $child;
+            } else {
+                $template ??= $child;
+            }
+        }
+        if ($template === null) {
+            $problems[] = 'la lista data-pcs-list="' . $resource . '" necesita una <template> hija directa con lo que se repite';
+        }
+        //Dos listas («destacada + resto») van una junto a otra, nunca una dentro del molde de la otra: no se resolvería.
+        foreach ([$template, $emptyTemplate] as $mold) {
+            if ($mold !== null && preg_match('/\s' . preg_quote(MarkRules::LIST_ATTRIBUTE, '/') . '(\s*=|[\s>\/])/i', (string) $mold->innerHTML) === 1) {
+                $problems[] = 'la lista data-pcs-list="' . $resource . '" lleva otra lista dentro de su molde';
+                break;
+            }
+        }
+        //Antes de marcarlo: un molde que no se relee igual (en el contexto de su primera etiqueta) perdería contenido sin
+        //decirlo, y la marca lo taparía.
+        foreach ([$template, $emptyTemplate] as $mold) {
+            $moldBody = $mold !== null ? self::moldBody((string) $mold->innerHTML) : null;
+            if ($mold !== null && ($moldBody === null || !self::rereadMatches($moldBody, (string) $mold->innerHTML, false))) {
+                $problems[] = 'la lista data-pcs-list="' . $resource . '" tiene un molde que no se puede releer sin cambiarlo: perdería texto o etiquetas fuera de su sitio';
+                break;
+            }
+        }
+        //data-pcs-item en los elementos de primer nivel del molde y del vacío, al compilar: con el HTML del diseñador, nunca
+        //sobre lo ya relleno con datos (volver a leer y serializar un HTML con datos puede cambiar qué es texto y qué marca).
+        foreach ([$template, $emptyTemplate] as $marked) {
+            if ($marked !== null) {
+                $marked->innerHTML = self::withItemMarks((string) $marked->innerHTML);
+            }
+        }
+        $templatePhp = $template !== null && $problems === [] ? $this->templateContent($template, $resource, $line) : null;
+        if ($template !== null && $problems === [] && $templatePhp === null) {
+            $problems[] = 'la lista data-pcs-list="' . $resource . '" tiene un {{campo}} donde no se puede poner';
+        }
+        $id = trim((string) $element->getAttribute('id'));
+        if ($id !== '') {
+            $this->lists[$id] = $resource;
+        }
+        foreach ($problems as $problem) {
+            $this->problem($line, $problem . ': se queda sin filas');
+        }
+        if ($problems !== [] || $template === null || $templatePhp === null) {
+            $this->walkListChildren($element, $kind, $name);
+            return;
+        }
+        $key = "{$kind}:{$name}:" . $this->listCount++;
+        $emptyPhp = $emptyTemplate !== null ? $this->phpStringWithSlots($this->rewrittenFragment((string) $emptyTemplate->innerHTML)) : "''";
+        $call = '<?php echo \\PiecesPHP\\PublicSite\\MarkRegistry::renderAttributeList(' . var_export($resource, true) . ', ' . var_export($attributes, true) . ', ' . $templatePhp . ', ' . $emptyPhp . ', ' . var_export($key, true) . ', $pcs); ?>';
+        $rows = $element->ownerDocument?->createComment($this->commentSlot($call));
+        if ($rows !== null) {
+            $template->before($rows);
+        }
+        //Lo que lee el JavaScript de las listas: dónde sigue, si es la última y de dónde pedir más (vacío sin paginador).
+        $template->setAttribute('data-pcs-next', $this->slot('<?php echo (int) \\PiecesPHP\\PublicSite\\MarkRegistry::listState(' . var_export($key, true) . ')[\'next\']; ?>'));
+        $template->setAttribute('data-pcs-final', $this->slot('<?php echo \\PiecesPHP\\PublicSite\\MarkRegistry::listState(' . var_export($key, true) . ')[\'final\'] ? \'1\' : \'0\'; ?>'));
+        $template->setAttribute('data-pcs-source', $this->slot('<?php echo escape_html(\\PiecesPHP\\PublicSite\\PublicSite::listDataURL(' . var_export($resource, true) . ')); ?>'));
+        //El molde que se queda en la página es el que usa el JavaScript para las filas siguientes: con sus URL reescritas y
+        //los campos de URL e imagen como {{@campo}}, que el JavaScript filtra como URL (el servidor no le manda los tipos).
+        $kept = $this->rewrittenFragment((string) $template->innerHTML);
+        $typed = array_keys(array_filter($contract !== null ? $contract->fields : [], fn (array $field): bool => in_array($field['type'], [ResourceContract::TYPE_URL, ResourceContract::TYPE_IMAGE], true)));
+        if ($typed !== []) {
+            $kept = (string) preg_replace('/\{\{\s*+@?(' . implode('|', array_map(fn (string $field): string => preg_quote($field, '/'), $typed)) . ')\s*+\}\}/', '{{@$1}}', $kept);
+        }
+        $template->innerHTML = $kept;
+        $this->walkListChildren($element, $kind, $name);
+    }
+
+    /**
+     * Un trozo de HTML del diseñador con data-pcs-item (rules.json, lists.item) en cada elemento de primer nivel.
+     *
+     * @param string $html
+     * @return string
+     */
+    private static function withItemMarks(string $html): string
+    {
+        $body = self::moldBody($html);
+        if ($body === null) {
+            return $html;
+        }
+        foreach (iterator_to_array($body->children) as $element) {
+            $element->setAttribute(MarkRules::listRules()['item'], '');
+        }
+        return $body->innerHTML;
+    }
+
+    /**
+     * Un molde (o un trozo suyo) leído en el contexto que pide su primera etiqueta, como templateContent(): en un <body>,
+     * una fila de tabla perdería <tr> y <td> sin decir nada. Lo que aun así no se relee igual lo dice templateContent().
+     *
+     * @param string $html
+     * @return \Dom\Element|null
+     */
+    private static function moldBody(string $html): ?\Dom\Element
+    {
+        $body = self::templateContainer($html);
+        if ($body === null) {
+            $body = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR)->body;
+            if ($body === null) {
+                return null;
+            }
+            $body->innerHTML = $html;
+        }
+        return $body;
+    }
+
+    /**
+     * Lo de dentro de una lista que no son sus <template>: puede llevar marcas u otra lista.
+     *
+     * @param \Dom\Element $element
+     * @param string $kind
+     * @param string $name
+     * @return void
+     */
+    private function walkListChildren(\Dom\Element $element, string $kind, string $name): void
+    {
+        $this->walk($element, $kind, $name);
+    }
+
+    /**
+     * Un trozo de HTML con sus URL reescritas (assets/ y páginas), sin tocar los {{campos}}.
+     *
+     * @param string $html
+     * @return string
+     */
+    private function rewrittenFragment(string $html): string
+    {
+        $body = self::moldBody($html);
+        if ($body === null) {
+            return $html;
+        }
+        foreach (iterator_to_array($body->getElementsByTagName('*')) as $inner) {
+            $this->rewriteUrls($inner);
+        }
+        return $body->innerHTML;
+    }
+
+    /**
+     * Apunta un «Cargar más» (data-pcs-more) o una búsqueda (data-pcs-search) para comprobar a qué lista van.
+     *
+     * @param \Dom\Element $element
+     * @return void
+     */
+    private function noteListControl(\Dom\Element $element): void
+    {
+        $rules = MarkRules::listRules();
+        foreach ([$rules['more'], $rules['search']] as $attribute) {
+            if (!$element->hasAttribute($attribute)) {
+                continue;
+            }
+            $this->meta['usesListControls'] = true;
+            $hasInput = true;
+            if ($attribute === $rules['search']) {
+                $hasInput = $element->localName === 'form' && $element->querySelector('input[name="' . $rules['searchInput'] . '"]') !== null;
+            }
+            $this->listControls[] = [$attribute, trim((string) $element->getAttribute($attribute)), $element->getLineNo() + 1, $hasInput];
+        }
+    }
+
+    /**
+     * Cada «Cargar más» y cada búsqueda apunta al id de una lista por atributo de la misma vista; una búsqueda es un
+     * <form> con su input; y si el recurso no tiene paginador, se avisa: no podrá pedir más.
+     *
+     * @return void
+     */
+    private function checkListControls(): void
+    {
+        $rules = MarkRules::listRules();
+        foreach ($this->listControls as [$attribute, $id, $line, $hasInput]) {
+            if (!array_key_exists($id, $this->lists)) {
+                $this->problem($line, "{$attribute}=\"{$id}\" apunta a un id que no es una lista (data-pcs-list) de esta página: no hará nada");
+                continue;
+            }
+            if (!$hasInput) {
+                $this->problem($line, "{$attribute}=\"{$id}\" va en un <form> con un <input name=\"{$rules['searchInput']}\">: sin él no hay qué buscar");
+            }
+            $contract = ResourceRegistry::get($this->lists[$id]);
+            if ($contract !== null && !$contract->hasPaginator()) {
+                $this->notices[] = ['line' => $line, 'message' => MarkRules::printable("{$attribute}=\"{$id}\": el recurso «{$this->lists[$id]}» no se puede paginar ni buscar, así que no hará nada")];
+            }
+        }
+    }
+
+    /**
      * Si un {{campo}} en este atributo podría ejecutar código aunque vaya escapado: on*, style, srcdoc, el data de <object>,
-     * el href de MathML, el content de <meta http-equiv=refresh> y to/from/values/by de las animaciones SVG (siempre).
+     * el href de MathML, el content de <meta http-equiv=refresh>, to/from/values/by de las animaciones SVG y cualquiera
+     * de <annotation-xml> (siempre).
      *
      * @param \Dom\Element $element
      * @param string $name En minúsculas
@@ -552,6 +1467,10 @@ final class Compiler
     {
         $tag = mb_strtolower($element->localName);
         if (str_starts_with($name, 'on') || in_array($name, ['style', 'srcdoc'], true) || ($name === 'data' && $tag === 'object')) {
+            return true;
+        }
+        //El encoding de <annotation-xml> decide si lo de dentro es HTML: un dato no puede elegirlo.
+        if ($tag === 'annotation-xml') {
             return true;
         }
         if ($name === 'content' && $tag === 'meta' && mb_strtolower(trim((string) $element->getAttribute('http-equiv'))) === 'refresh') {
@@ -611,9 +1530,10 @@ final class Compiler
      * Las URLs de un elemento: las de assets/ van a statics/<sitio>/, y los enlaces a una página .html, a su ruta.
      *
      * @param \Dom\Element $element
+     * @param int $lineOffset Para los problemas de un elemento leído aparte (el contenido de una <template>)
      * @return void
      */
-    private function rewriteUrls(\Dom\Element $element): void
+    private function rewriteUrls(\Dom\Element $element, int $lineOffset = 0): void
     {
         foreach (self::URL_ATTRIBUTES as $attribute) {
             if (!$element->hasAttribute($attribute)) {
@@ -628,7 +1548,7 @@ final class Compiler
                 $element->setAttribute($attribute, implode(', ', $candidates));
                 continue;
             }
-            $element->setAttribute($attribute, $this->rewriteUrl($value, $attribute === 'href', $element->getLineNo() + 1));
+            $element->setAttribute($attribute, $this->rewriteUrl($value, $attribute === 'href', $lineOffset + $element->getLineNo() + 1));
         }
         if ($element->hasAttribute('style')) {
             $element->setAttribute('style', $this->rewriteCssUrls((string) $element->getAttribute('style')));
@@ -651,7 +1571,8 @@ final class Compiler
         if ($mayBePage && str_starts_with(trim($url), '#')) {
             return $this->slot('<?php echo escape_html(\\PiecesPHP\\PublicSite\\PublicSite::pageURL($pcs->page) . ' . var_export(trim($url), true) . '); ?>');
         }
-        if ($mayBePage && preg_match('#^(?:\./)?(?:\.\./pages/)?([^/?\#]+)\.html(\#[^\s]*)?$#', trim($url), $match) === 1) {
+        //Con un {{campo}} no se sabe a qué página irá: no se comprueba ni se reescribe.
+        if ($mayBePage && !str_contains($url, '{{') && preg_match('#^(?:\./)?(?:\.\./pages/)?([^/?\#]+)\.html(\#[^\s]*)?$#', trim($url), $match) === 1) {
             if (!in_array($match[1], $this->pages, true)) {
                 $this->problem($line, "el enlace a «{$url}» apunta a una página que no existe");
                 return $this->rewriteUrl('#', true);
@@ -748,7 +1669,7 @@ final class Compiler
      * La vista PHP final: el HTML del diseñador, con cada `<?` y `<%` impreso como texto, y las marcas, en PHP del motor.
      *
      * @param string $serialized
-     * @return array{php:string,problems:array<int,array{line:int,message:string}>,css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,title:string,description:string}
+     * @return array{php:string,problems:array<int,array{line:int,message:string}>,notices:array<int,array{line:int,message:string}>,css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}
      */
     private function result(string $serialized): array
     {
@@ -759,7 +1680,7 @@ final class Compiler
         }
         $this->meta['parts'] = array_values(array_unique($this->meta['parts']));
         $this->meta['formActions'] = array_values(array_unique($this->meta['formActions']));
-        return ['php' => $php, 'problems' => $this->problems] + $this->meta;
+        return ['php' => $php, 'problems' => $this->problems, 'notices' => $this->notices] + $this->meta;
     }
 
     /**

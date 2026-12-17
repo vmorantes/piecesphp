@@ -1,6 +1,6 @@
 /* Generado desde pcs/rules.json por CHECK.html (o por la exportación). No se edita a mano. */
 window.PCS_RULES = {
-	"formatVersion": 1,
+	"formatVersion": 2,
 	"namePattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
 	"fieldPattern": "^[a-zA-Z][a-zA-Z0-9_]*$",
 	"fragmentPattern": "^[A-Za-z][-A-Za-z0-9_:.]*$",
@@ -11,6 +11,40 @@ window.PCS_RULES = {
 		"fonts": ["fonts.googleapis.com", "fonts.gstatic.com", "use.typekit.net"],
 		"video": ["www.youtube.com", "www.youtube-nocookie.com", "player.vimeo.com"],
 		"maps": ["maps.googleapis.com", "www.google.com", "api.mapbox.com"]
+	},
+	"forbiddenFilesPattern": "\\.(php\\d?|phtml|phar|pht|phps|cgi|pl|py|sh|bat|ps1|asp|aspx|jsp|shtml?)(\\.|$)|(^|/)(\\.htaccess|\\.user\\.ini|web\\.config)$",
+	"imageWarningBytes": 307200,
+	"lists": {
+		"attributes": {
+			"data-pcs-list": {
+				"required": true,
+				"pattern": "name"
+			},
+			"data-pcs-count": {
+				"required": false,
+				"integer": {
+					"min": 1,
+					"max": 50
+				}
+			},
+			"data-pcs-skip": {
+				"required": false,
+				"integer": {
+					"min": 0,
+					"max": 50
+				}
+			},
+			"data-pcs-exclude-current": {
+				"required": false,
+				"values": [""]
+			}
+		},
+		"item": "data-pcs-item",
+		"empty": "data-pcs-empty",
+		"more": "data-pcs-more",
+		"search": "data-pcs-search",
+		"searchInput": "q",
+		"maxLimit": 50
 	},
 	"marks": {
 		"pcs-part": {

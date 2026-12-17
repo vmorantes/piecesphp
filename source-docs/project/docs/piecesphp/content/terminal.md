@@ -24,6 +24,15 @@ cd src && php8.5 index.php cli --local <acción> [parámetro=valor ...]
 > Ojo: el `php` a secas del sistema puede ser anterior al piso del framework (`>=8.5 <8.6`) y dar resultados que no
 > valen. Usa `bin/cli`.
 
+### Un guion propio que arranca el framework
+
+Si escribes un guion que incluye el arranque por su cuenta (por ejemplo, una migración que fija
+`$_SERVER['HTTP_HOST']` y luego carga `index.php` o `bootstrap.php`), el framework no ve la bandera `--local`. En ese
+caso **decide `src/app/config/environment.php`**, igual que en la web: si devuelve `'local'`, el guion trabaja como
+local (la base de datos local, los errores en pantalla); si devuelve otra cosa o no existe, trabaja como producción.
+Así, el mismo guion se comporta bien en tu máquina y en el servidor. Si quieres forzar el modo local, no lo arranques
+por tu cuenta: hazlo una acción de terminal y llámala con `bin/cli`.
+
 ---
 
 ## ⚡ Orden de Preferencia

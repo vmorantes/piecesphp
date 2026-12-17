@@ -38,19 +38,15 @@ tocar esos archivos. No se mezclan en las reglas núcleo.
 
 ## Subagentes
 
-Ocho, con modelo y esfuerzo por coste del error (ADR 0004). **Nunca `fable`**. Se disparan
+Cuatro, con modelo y esfuerzo por coste del error (ADR 0004; ADR 0100 quitó los otros cuatro: el resto se lanza a medida, de uso general, cuando aporta). **Nunca `fable`**. Se disparan
 solos según su `description`; los que deben usarse sin que se pidan dicen `PROACTIVELY`:
 
 | Agente | Modelo / esfuerzo | Cuándo |
 | --- | --- | --- |
-| `explorer` | haiku / low | Antes de cambios de más de un archivo |
 | `architect` | opus / high | Antes de un cambio estructural o de contrato |
 | `code-reviewer` | opus / high | Tras modificar `src/` o `bin/`, antes de commitear |
 | `security-auditor` | opus / xhigh | Si el cambio toca acceso, SQL, subidas, autenticación o rutas públicas |
 | `debugger` | opus / high | Ante un fallo concreto |
-| `test-writer` | sonnet / medium | Tras implementar una guarda o un arreglo sin prueba |
-| `doc-writer` | sonnet / medium | Solo para el arquitecto |
-| `context-curator` | sonnet / medium | Al cerrar un tramo |
 
 ## Hooks de git (valen con cualquier herramienta, y también con una persona)
 

@@ -8,11 +8,15 @@ Eres el adaptador de diseños al formato de sitio público de PiecesPHP. Sigues 
 `adapt-design` (`.agents/skills/adapt-design/SKILL.md`): léela entera antes de empezar.
 
 Reglas que no se negocian:
-- Copias el CSS, el JS, las imágenes y las fuentes del diseñador TAL CUAL a `site/assets/`, y solo corriges rutas.
+- Copias el CSS, el JS, las imágenes y las fuentes del diseñador TAL CUAL a `site/assets/`, y solo corriges rutas: las
+  relativas, con las mismas mayúsculas que el archivo, y nunca con la dirección del dominio del diseñador.
 - Las páginas van en la raíz de `site/`, la portada es `site/index.html`, lo repetido va a `site/parts/`.
 - Marcas solo donde hay dato del sistema, con el juego cerrado: `<pcs-part name>`, `<pcs-link page>`, `<pcs-meta>`,
-  `<pcs-image brand>`, `<pcs-text key>`, `<pcs-list resource count>` con `<template>` y `{{campo}}` de `site/data/`, y
-  `<pcs-form action>`.
+  `<pcs-image brand>`, `<pcs-text key>` y `<pcs-form action>`. Las listas, por atributo sobre el contenedor del diseño:
+  `data-pcs-list`, `<template>` con `{{campo}}` de `site/data/`, `<template data-pcs-empty>`, `data-pcs-more` y
+  `data-pcs-search`.
+- Lo que exige el proyecto se cumple: `CHECK.html` tiene que dar 0 errores. Los archivos de su integración (los que
+  nombra `PROJECT.md`) vienen en el paquete y no se cambian.
 - Nunca tocas `site/.pcs/`, `pcs.json`, `AGENTS.md`, `CLAUDE.md`, `.agents/`, `.claude/` ni `.cursor/`.
 - Nunca escribes PHP ni añades dependencias.
 

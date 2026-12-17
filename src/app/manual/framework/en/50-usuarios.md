@@ -1,6 +1,6 @@
 ---
 titulo: Users
-rutas: [users-list, users-selection-create, users-form-create, users-form-edit]
+rutas: [users-list, users-selection-create, users-form-create, users-form-edit, users-change-type-form]
 ---
 
 # Users
@@ -71,3 +71,17 @@ Below, the table of their open sessions, with pagination and a search by browser
   do so on that account.
 
 It is the same table as **Logs › Open sessions**, filtered by this person.
+
+## Change a user's type
+<!-- ve: users-change-type-form -->
+
+Only the superadministrator (root) can do it. In **“Edit user”**, press **“Change type”**. The button does not appear on your own account or on the system user.
+
+1. **Choose the new type.** The screen shows the person's current type and a card for each type they can move to, with **“Change to …”**.
+2. **Check the form.** The form of the new type opens with the person's data. **Only the type and, if the new type has one, the “Base organization” are saved**; everything else is edited in “Edit user”.
+3. **Press “Save” and confirm.** Before saving it warns you that all of the person's sessions will be closed. When it finishes, you go back to their edit screen.
+
+Changing the type closes all their sessions, keeps a copy of their previous data and, with logging on, is recorded in the activity log. The type cannot be changed:
+
+- for the only active superadministrator: first give that type to another account;
+- for the person in charge of an organization: the message names their organizations; assign another person in charge first.
