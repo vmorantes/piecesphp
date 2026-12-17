@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="pcs-record" content="publications">
+    <title>Noticia</title>
+    <pcs-meta></pcs-meta>
+    <link rel="stylesheet" href="assets/site.css">
+    <script src=".pcs/pcs.js"></script>
+</head>
+<body>
+    <pcs-part name="menu"></pcs-part>
+    <main class="wrap">
+        <article class="record" data-pcs-record="publications">
+            <template>
+                <p class="date">{{category}} · {{date}}</p>
+                <h1>{{title}}</h1>
+                <img src="{{image}}" alt="{{title}}">
+                <p class="author">{{author}}</p>
+                <div class="content">{{content}}</div>
+            </template>
+        </article>
+        <p><pcs-link page="news" class="button"><pcs-text key="news-back">Volver a las noticias</pcs-text></pcs-link></p>
+    </main>
+    <pcs-part name="footer"></pcs-part>
+</body>
+</html>

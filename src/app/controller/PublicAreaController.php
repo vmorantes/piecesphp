@@ -19,15 +19,12 @@ use PiecesPHP\Core\Route;
 use PiecesPHP\Core\RouteGroup;
 use PiecesPHP\Core\Routing\ControllerRoutingTrait;
 use PiecesPHP\Core\Routing\Slim3Compatibility\Exception\NotFoundException;
-use PiecesPHP\Core\Utilities\Helpers\MetaTags;
 use PiecesPHP\Core\Utilities\OsTicket\OsTicketAPI;
 use PiecesPHP\GoogleReCaptchaV3\GoogleReCaptchaV3Routes;
 use PiecesPHP\MailCatalog\Definitions\ContactFormMail;
 use PiecesPHP\MailCatalog\MailCatalog;
 use PiecesPHP\PublicSite\PublicSite;
 use PiecesPHP\PublicSite\SiteLists;
-use PiecesPHP\PublicSite\SiteRenderer;
-use PiecesPHP\Settings\Controllers\SettingsController;
 use PiecesPHP\UserSystem\Controllers\UsersController;
 use PiecesPHP\UserSystem\ORM\AvatarModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
@@ -126,7 +123,7 @@ class PublicAreaController extends BaseController
 
         set_title(__(LANG_GROUP, 'Inicio'));
 
-        self::applyShareTitle();
+        PublicSite::applyShareTitle();
 
         set_custom_assets([
             'statics/css/style.css',
@@ -247,8 +244,7 @@ class PublicAreaController extends BaseController
     }
 
     /**
-     * La página del sitio activo, o null si no hay sitio o no tiene esa página. Solo carga los estáticos del diseñador:
-     * los CSS del framework no van, y su JavaScript solo con pcs-form o useShared('framework-js') (PublicSite).
+     * La página del sitio activo, o null si no hay sitio, no tiene esa página o es una ficha (PublicSite::servePage()).
      *
      * @param string $page
      * @param Response $res
@@ -256,44 +252,7 @@ class PublicAreaController extends BaseController
      */
     private function publicSitePage(string $page, Response $res): ?Response
     {
-        $site = PublicSite::activeSite();
-        if ($site === null || !in_array($page, PublicSite::pages($site), true)) {
-            return null;
-        }
-        $renderer = new SiteRenderer($site);
-        $info = $renderer->pageInfo($page);
-        if ($info === null) {
-            return null;
-        }
-        if ($info['title'] !== '') {
-            set_title(__(PublicSite::langGroup($site), $info['title']));
-        }
-        if ($info['description'] !== '') {
-            MetaTags::setDescription(__(PublicSite::langGroup($site), $info['description']));
-        }
-        if ($page === 'index') {
-            self::applyShareTitle();
-        }
-        set_global_assets([], 'css');
-        if (!PublicSite::keepsFrameworkJs($info['usesForm'])) {
-            set_global_assets([], 'js');
-        }
-        set_custom_assets($info['css'], 'css');
-        set_custom_assets($info['js'], 'js');
-        return $res->write($renderer->renderPage($page));
-    }
-
-    /**
-     * El «Título para compartir» de «Identidad y SEO» es el de la tarjeta de la portada: la del framework y la del sitio.
-     *
-     * @return void
-     */
-    private static function applyShareTitle(): void
-    {
-        $shareTitle = get_config(SettingsController::SEO_OPTION_SHARE_TITLE);
-        if (is_string($shareTitle) && trim($shareTitle) !== '') {
-            MetaTags::setShareTitle(trim($shareTitle));
-        }
+        return PublicSite::servePage($page, $res);
     }
 
     /**
@@ -586,7 +545,8 @@ class PublicAreaController extends BaseController
         //Las páginas del sitio público (ADR 0084), antes del comodín; index y contact usan las rutas de arriba.
         $siteRoutes = [];
         $site = PublicSite::activeSite();
-        $sitePages = PublicSite::registrablePages($site !== null ? PublicSite::pages($site) : [], $groupSegmentURL, $site !== null ? PublicSite::takenPaths() : []);
+        //Sin las fichas: una ficha solo la pinta su módulo, con el registro, en la dirección del módulo.
+        $sitePages = PublicSite::registrablePages($site !== null ? PublicSite::servablePages($site) : [], $groupSegmentURL, $site !== null ? PublicSite::takenPaths() : []);
         foreach ($sitePages['skipped'] as $page => $routeName) {
             PublicSite::logUnique(new \RuntimeException("Sitio público «{$site}»: la página «{$page}» no se sirve porque su dirección ya es de la ruta {$routeName}."));
         }

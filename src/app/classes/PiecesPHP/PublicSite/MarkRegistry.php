@@ -226,7 +226,8 @@ final class MarkRegistry
 
     /**
      * Un molde con los datos de una fila: cada {{campo}} escapado y, si es URL o imagen o va en un atributo de URL
-     * ({{@campo}}), pasado antes por safeUrl(). El mismo relleno que pcs-list.
+     * ({{@campo}}), pasado antes por safeUrl(). El mismo relleno que pcs-list. Un {{!campo}} también sale escapado: en
+     * una lista nunca sale HTML sin escapar.
      *
      * @param string $template
      * @param array<string,string> $row
@@ -235,9 +236,57 @@ final class MarkRegistry
      */
     public static function fillRow(string $template, array $row, ResourceContract $contract): string
     {
-        return (string) preg_replace_callback('/\{\{\s*+(@?)(' . trim(MarkRules::fieldPattern(), '^$') . ')\s*+\}\}/', function (array $match) use ($row, $contract): string {
+        return self::fill($template, $row, $contract, false);
+    }
+
+    /**
+     * La ficha de un registro (data-pcs-record): el molde con la fila que el módulo dejó en el contexto, rellena como
+     * fillRow() salvo {{!campo}}, que sale sin escapar si el campo es de tipo html. Sin registro, con el de otro recurso o
+     * con un recurso que no está registrado, vacía y una entrada en el registro de errores.
+     *
+     * @param string $resource
+     * @param string $template El molde, ya compilado ({{campo}}, {{@campo}} y {{!campo}})
+     * @param MarkContext $context
+     * @return string
+     */
+    public static function renderRecord(string $resource, string $template, MarkContext $context): string
+    {
+        $record = $context->record;
+        if ($record === null) {
+            self::report($context, "la ficha data-pcs-record=\"{$resource}\" se pinta sin registro: se queda vacía");
+            return '';
+        }
+        if ($record['resource'] !== $resource) {
+            self::report($context, "la ficha data-pcs-record=\"{$resource}\" recibe un registro de «{$record['resource']}»: se queda vacía");
+            return '';
+        }
+        $contract = ResourceRegistry::get($resource);
+        if ($contract === null) {
+            self::report($context, "la ficha data-pcs-record=\"{$resource}\" pide un recurso que no está registrado");
+            return '';
+        }
+        return self::fill($template, $record['row'], $contract, true);
+    }
+
+    /**
+     * @param string $template
+     * @param array<string,string> $row
+     * @param ResourceContract $contract
+     * @param bool $allowHtml Si {{!campo}} de tipo html sale sin escapar (solo la ficha)
+     * @return string
+     */
+    private static function fill(string $template, array $row, ResourceContract $contract, bool $allowHtml): string
+    {
+        return (string) preg_replace_callback('/\{\{\s*+([@!]?)(' . trim(MarkRules::fieldPattern(), '^$') . ')\s*+\}\}/', function (array $match) use ($row, $contract, $allowHtml): string {
             $type = $contract->fields[$match[2]]['type'] ?? null;
-            return $type !== null ? self::fieldValue($row[$match[2]] ?? '', $type, $match[1] === '@') : '';
+            if ($type === null) {
+                return '';
+            }
+            $value = (string) ($row[$match[2]] ?? '');
+            if ($allowHtml && $match[1] === '!' && $type === ResourceContract::TYPE_HTML) {
+                return $value;
+            }
+            return self::fieldValue($value, $type, $match[1] === '@');
         }, $template);
     }
 

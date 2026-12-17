@@ -201,7 +201,12 @@ final class SiteImporter
             $this->warning('site/index.html', 0, 'No hay portada (site/index.html): la portada del proyecto seguirá siendo la del framework.', 'Si el sitio tiene portada, llámala index.html.');
         }
         $this->checkPageNames($pages);
-        $compiler = new Compiler($this->site, $pages, $parts);
+        $declared = [];
+        foreach ($pages as $name) {
+            $declared[$name] = Compiler::declaredRecords((string) file_get_contents("{$siteRoot}/{$name}.html"));
+        }
+        $this->checkRecordPages($declared);
+        $compiler = new Compiler($this->site, $pages, $parts, self::recordMap($declared));
         $includes = ['' => [], 'parts/' => []];
         foreach (['' => $pages, 'parts/' => $parts] as $directory => $names) {
             foreach ($names as $name) {
@@ -209,6 +214,11 @@ final class SiteImporter
                 $result = $compiler->compile((string) file_get_contents("{$siteRoot}/{$file}"), $directory === '' ? Compiler::KIND_PAGE : Compiler::KIND_PART, $name);
                 $includes[$directory][$name] = $result['parts'];
                 foreach ($result['problems'] as $problem) {
+                    //Con su «qué hacer», el texto ya es el del diseñador (el mismo que en CHECK.html): va tal cual.
+                    if (isset($problem['fix'])) {
+                        $this->error(DesignerKit::SITE_DIRECTORY . "/{$file}", $problem['line'], $problem['message'], $problem['fix']);
+                        continue;
+                    }
                     $this->error(DesignerKit::SITE_DIRECTORY . "/{$file}", $problem['line'], ucfirst(preg_replace('/: (se pinta vacía|se sale como texto y no se ejecuta|sale vacío|se quita|se queda sin filas|no hará nada)$/', '', $problem['message']) ?? '') . '.', self::fixFor($problem['message']));
                 }
                 foreach ($result['notices'] as $notice) {
@@ -381,6 +391,8 @@ final class SiteImporter
                 $hashes[$relative] = hash('sha256', $content);
             }
             self::write("{$viewStaging}/" . PublicSite::MANIFEST, DesignerKit::manifest($this->site, $hashes));
+            //Lo lee el motor al servir (PublicSite::recordPages()): las fichas no se buscan página a página en cada petición.
+            self::write("{$viewStaging}/" . PublicSite::RECORDS_FILE, self::recordsJson(self::recordPages("{$viewStaging}/pages")));
 
             //Solo el dueño entra: el grupo de la web no puede cambiar nada dentro de un respaldo.
             self::ensurePrivateDirectory($this->backupRoot);
@@ -560,7 +572,78 @@ final class SiteImporter
         foreach (PublicSite::namesIn($partsDirectory) as $name) {
             $parts[$name] = (string) file_get_contents("{$partsDirectory}/{$name}.html");
         }
-        return [DesignerKit::PARTS_SCRIPT => DesignerKit::partsScript($parts, PublicSite::namesIn($pagesDirectory))] + DesignerKit::dataScripts();
+        return [DesignerKit::PARTS_SCRIPT => DesignerKit::partsScript($parts, PublicSite::namesIn($pagesDirectory), self::recordPages($pagesDirectory))] + DesignerKit::dataScripts();
+    }
+
+    /**
+     * Las fichas de las páginas de una carpeta: recurso => la página que lo declara con <meta name="pcs-record">.
+     *
+     * @param string $pagesDirectory
+     * @return array<string,string> Con las claves ordenadas
+     */
+    public static function recordPages(string $pagesDirectory): array
+    {
+        $declared = [];
+        foreach (PublicSite::namesIn($pagesDirectory) as $name) {
+            $declared[$name] = Compiler::declaredRecords((string) file_get_contents("{$pagesDirectory}/{$name}.html"));
+        }
+        return self::recordMap($declared);
+    }
+
+    /**
+     * Recurso => su ficha, desde lo que declara cada página: la primera meta de cada una; con dos fichas del mismo recurso,
+     * la primera por nombre (la importación ya lo da por error). La portada, contacto y una meta sin recurso no son fichas.
+     *
+     * @param array<string,string[]> $declared Página => los recursos de sus metas pcs-record
+     * @return array<string,string>
+     */
+    public static function recordMap(array $declared): array
+    {
+        ksort($declared, \SORT_STRING);
+        $records = [];
+        foreach ($declared as $page => $resources) {
+            $page = (string) $page;
+            if ($resources !== [] && $resources[0] !== '' && !array_key_exists($page, PublicSite::FRAMEWORK_PAGES)) {
+                $records[$resources[0]] ??= $page;
+            }
+        }
+        ksort($records, \SORT_STRING);
+        return $records;
+    }
+
+    /**
+     * app/view/<sitio>/records.json: un objeto con las claves ordenadas, `{}` si no hay fichas.
+     *
+     * @param array<string,string> $records
+     * @return string
+     */
+    public static function recordsJson(array $records): string
+    {
+        ksort($records, \SORT_STRING);
+        return json_encode($records === [] ? new \stdClass() : $records, \JSON_PRETTY_PRINT | DesignerKit::JSON_FLAGS) . "\n";
+    }
+
+    /**
+     * Un recurso tiene una sola ficha: dos páginas con la misma meta pcs-record son un error.
+     *
+     * @param array<string,string[]> $declared Página => los recursos de sus metas pcs-record
+     * @return void
+     */
+    private function checkRecordPages(array $declared): void
+    {
+        ksort($declared, \SORT_STRING);
+        $owners = [];
+        foreach ($declared as $page => $resources) {
+            //Sin recurso ya es error en su página (La meta pcs-record no dice de qué recurso es la ficha).
+            if ($resources !== [] && $resources[0] !== '') {
+                $owners[$resources[0]][] = (string) $page;
+            }
+        }
+        foreach ($owners as $resource => $pages) {
+            foreach (array_slice($pages, 1) as $other) {
+                $this->error(DesignerKit::SITE_DIRECTORY . "/{$other}.html", 0, "Dos páginas son la ficha de «{$resource}»: «{$pages[0]}» y «{$other}».", 'Deja la meta pcs-record en una sola.');
+            }
+        }
     }
 
     /**

@@ -8,7 +8,8 @@ namespace PiecesPHP\PublicSite;
 
 /**
  * MarkContext - Lo que recibe cada marca al pintarse: el sitio, la página, quién pinta las partes y la dirección que se
- * está sirviendo (la usa una lista con data-pcs-exclude-current para no repetir la página abierta).
+ * está sirviendo (la usa una lista con data-pcs-exclude-current para no repetir la página abierta) y, en la ficha de un
+ * registro, ese registro (MarkRegistry::renderRecord()): viaja aquí, nunca en un estático.
  *
  * @package     PiecesPHP\PublicSite
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -22,12 +23,15 @@ final class MarkContext
      * @param string $page
      * @param SiteRenderer|null $renderer Sin él, una pcs-part se pinta vacía
      * @param string|null $url La dirección que se sirve; null, la de la petición (get_current_url())
+     * @param array{resource:string,row:array<string,string>}|null $record La ficha: el recurso y su fila, ya limpia por
+     *                                                                     su contrato (ResourceContract::cleanRow())
      */
     public function __construct(
         public readonly string $site,
         public readonly string $page,
         public readonly ?SiteRenderer $renderer = null,
         private readonly ?string $url = null,
+        public readonly ?array $record = null,
     ) {
     }
 

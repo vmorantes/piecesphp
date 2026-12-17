@@ -104,13 +104,14 @@ final class DesignerKit
     }
 
     /**
-     * parts/parts.js, desde el HTML de cada parte, los nombres de las páginas y los recursos registrados.
+     * parts/parts.js, desde el HTML de cada parte, los nombres de las páginas, los recursos registrados y sus fichas.
      *
      * @param array<string,string> $parts Nombre => HTML
      * @param string[] $pages
+     * @param array<string,string> $records Recurso => la página que es su ficha
      * @return string
      */
-    public static function partsScript(array $parts, array $pages): string
+    public static function partsScript(array $parts, array $pages, array $records = []): string
     {
         ksort($parts, \SORT_STRING);
         sort($pages, \SORT_STRING);
@@ -125,6 +126,8 @@ final class DesignerKit
         $resources = array_map('strval', array_keys(ResourceRegistry::all()));
         sort($resources, \SORT_STRING);
         $lines[] = 'window.PCS_RESOURCES = ' . ($resources === [] ? '[]' : self::literal($resources));
+        ksort($records, \SORT_STRING);
+        $lines[] = 'window.PCS_RECORDS = ' . self::literal($records);
         $lines[] = 'window.PCS_PARTS_INFO = { "formatVersion": ' . json_encode(MarkRules::formatVersion()) . ' }';
         return implode("\n", $lines) . "\n";
     }

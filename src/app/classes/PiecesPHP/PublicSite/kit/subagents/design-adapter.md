@@ -14,7 +14,9 @@ Reglas que no se negocian:
 - Marcas solo donde hay dato del sistema, con el juego cerrado: `<pcs-part name>`, `<pcs-link page>`, `<pcs-meta>`,
   `<pcs-image brand>`, `<pcs-text key>` y `<pcs-form action>`. Las listas, por atributo sobre el contenedor del diseño:
   `data-pcs-list`, `<template>` con `{{campo}}` de `site/data/`, `<template data-pcs-empty>`, `data-pcs-more` y
-  `data-pcs-search`.
+  `data-pcs-search`. La ficha de un registro, en una página propia de la raíz (ni la portada, ni la de contacto):
+  `<meta name="pcs-record" content="<recurso>">` en su `<head>` y `data-pcs-record` con su `<template>`; se llega a
+  ella desde una lista con `{{url}}`, nunca con `<pcs-link>`.
 - Lo que exige el proyecto se cumple: `CHECK.html` tiene que dar 0 errores. Los archivos de su integración (los que
   nombra `PROJECT.md`) vienen en el paquete y no se cambian.
 - Nunca tocas `site/.pcs/`, `pcs.json`, `AGENTS.md`, `CLAUDE.md`, `.agents/`, `.claude/` ni `.cursor/`.

@@ -1,0 +1,182 @@
+<?php
+
+//La ficha de un registro con el diseño del sitio (data-pcs-record): la fila limpia, el HTML solo por {{!campo}}, el
+//servido desde el módulo con su SEO y la ficha sin ruta propia.
+//@areas nucleo
+
+use PiecesPHP\Core\Routing\ResponseRoute;
+use PiecesPHP\PublicSite\Compiler;
+use PiecesPHP\PublicSite\MarkContext;
+use PiecesPHP\PublicSite\MarkRegistry;
+use PiecesPHP\PublicSite\PublicSite;
+use PiecesPHP\PublicSite\ResourceContract;
+use PiecesPHP\PublicSite\ResourceRegistry;
+use PiecesPHP\PublicSite\SiteImporter;
+use PiecesPHP\PublicSite\SiteRenderer;
+use PiecesPHP\Terminal\CliActions;
+
+CliActions::make('unit-tests:public-site/record-serve', function ($args) {
+
+    echoTerminal("\e[33m[TEST:PublicSiteRecordServe] La ficha de un registro: fila limpia, HTML solo por {{!campo}}, SEO del módulo y sin ruta propia\e[39m");
+    echoTerminal('');
+
+    $passed = 0;
+    $failed = 0;
+    $check = function (bool $condition, string $name, string $detail = '') use (&$passed, &$failed): bool {
+        if ($condition) {
+            $passed++;
+            echoTerminal("   \e[32m[PASÓ]\e[39m {$name}");
+        } else {
+            $failed++;
+            echoTerminal("   \e[31m[FALLÓ]\e[39m {$name}" . ($detail !== '' ? " — {$detail}" : ''));
+        }
+        return $condition;
+    };
+
+    $resource = 'zz-ficha';
+    $fields = [
+        'title' => ['type' => ResourceContract::TYPE_TEXT, 'example' => 'Título ZZ'],
+        'body' => ['type' => ResourceContract::TYPE_HTML, 'example' => '<p>Cuerpo ZZ</p>'],
+        'note' => ['type' => ResourceContract::TYPE_TEXT, 'example' => 'Nota ZZ'],
+        'url' => ['type' => ResourceContract::TYPE_URL, 'example' => '#'],
+    ];
+    $record = fn (array $row): array => ['resource' => $resource, 'row' => $row];
+    $template = '<h1>{{title}}</h1><div class="c">{{!body}}</div><p>{{!note}}</p><span>{{body}}</span><a href="{{@url}}">ver</a>';
+
+    $site = 'zz-jtl-ficha-' . getmypid();
+    $view = PublicSite::viewDirectory($site);
+    $cache = PublicSite::cacheDirectory() . '/' . $site;
+    $savedConfig = array_combine(['public_site', 'title', 'global_assets', 'custom_assets'], array_map(fn (string $name): mixed => get_config($name), [PublicSite::CONFIG_KEY, 'title', 'global_assets', 'custom_assets']));
+    $previousResources = ResourceRegistry::swapForTesting(null);
+    try {
+        //─── 1 · El contrato: el tipo html y la fila de la ficha ─────────────────────────────────────────
+        echoTerminal('[1/4] El contrato: el tipo html y la fila limpia');
+        $contract = new ResourceContract($resource, $fields, fn (int $count): array => []);
+        ResourceRegistry::register($contract);
+        $check(in_array(ResourceContract::TYPE_HTML, ResourceContract::TYPES, true) && ResourceContract::TYPE_HTML === 'html' && ($contract->fields['body']['type'] ?? '') === 'html', 'a1 ResourceContract admite el tipo html en sus campos');
+        $clean = $contract->cleanRow(['title' => 'T', 'body' => 7, 'extra' => 'fuera', 'url' => ['no'], 'note' => null]);
+        $check($clean === ['title' => 'T', 'body' => '7', 'note' => '', 'url' => ''], 'a2 cleanRow(): solo los campos declarados, en su orden y como texto (lo que no es escalar, vacío)', (string) json_encode($clean));
+        $full = ['title' => 'T', 'body' => '<p>CUERPO</p>', 'note' => 'N', 'url' => '/u'];
+        $listed = new ResourceContract('zz-ficha-lista', $fields, fn (int $count): array => [$full], [], fn (int $offset, int $limit, string $query): array => [$full]);
+        $rows = $listed->rows(5, new MarkContext($site, 'x'));
+        $page = $listed->page(0, 5, '', new MarkContext($site, 'x'));
+        $check($rows === [['title' => 'T', 'note' => 'N', 'url' => '/u']] && $page['rows'] === $rows && $listed->cleanRow($full)['body'] === '<p>CUERPO</p>', 'a3 los campos html van solo en la fila de la ficha: rows() y page() (las listas y su ruta anónima) no los llevan', (string) json_encode([$rows, $page]));
+        echoTerminal(' ');
+
+        //─── 2 · El relleno de la ficha y el de la lista ──────────────────────────────────────────────────
+        echoTerminal('[2/4] El HTML sale crudo solo por {{!campo}} de tipo html, y solo en la ficha');
+        $rowA = $contract->cleanRow(['title' => '<b>T-A</b>', 'body' => '<em>CUERPO-A</em>', 'note' => '<i>NOTA-A</i>', 'url' => 'javascript:zz()']);
+        $painted = MarkRegistry::renderRecord($resource, $template, new MarkContext($site, 'ficha', null, null, $record($rowA)));
+        $check(str_contains($painted, '<div class="c"><em>CUERPO-A</em></div>'), 'b1 un campo html con {{!campo}} sale sin escapar', $painted);
+        $check(str_contains($painted, '<p>&lt;i&gt;NOTA-A&lt;/i&gt;</p>') && !str_contains($painted, '<i>NOTA-A'), 'b2 un campo de texto con {{!campo}} sale escapado', $painted);
+        $check(str_contains($painted, '<span>&lt;em&gt;CUERPO-A&lt;/em&gt;</span>') && str_contains($painted, '<h1>&lt;b&gt;T-A&lt;/b&gt;</h1>'), 'b3 un campo html con {{campo}} sale escapado, como el texto', $painted);
+        $check(str_contains($painted, '<a href="">ver</a>'), 'b4 {{@campo}} pasa por safeUrl(): un javascript: se queda vacío', $painted);
+        $listed = MarkRegistry::fillRow($template, $rowA, $contract);
+        $check(str_contains($listed, '<div class="c">&lt;em&gt;CUERPO-A&lt;/em&gt;</div>') && !str_contains($listed, '<em>'), 'b5 en una lista (fillRow) {{!campo}} sale escapado aunque sea html', $listed);
+        $check(MarkRegistry::renderRecord($resource, $template, new MarkContext($site, 'ficha')) === '', 'b6 sin registro en el contexto, la ficha se pinta vacía');
+        $check(MarkRegistry::renderRecord($resource, $template, new MarkContext($site, 'ficha', null, null, ['resource' => 'zz-otro', 'row' => $rowA])) === '', 'b7 con el registro de otro recurso, vacía');
+        $check(MarkRegistry::renderRecord('zz-nadie', $template, new MarkContext($site, 'ficha', null, null, ['resource' => 'zz-nadie', 'row' => $rowA])) === '', 'b8 con un recurso que no está registrado, vacía');
+        $rowB = $contract->cleanRow(['title' => 'T-B', 'body' => '<u>CUERPO-B</u>', 'note' => 'NOTA-B', 'url' => '/zz/b']);
+        $first = MarkRegistry::renderRecord($resource, $template, new MarkContext($site, 'ficha', null, null, $record($rowA)));
+        $second = MarkRegistry::renderRecord($resource, $template, new MarkContext($site, 'ficha', null, null, $record($rowB)));
+        $check($first === $painted && str_contains($second, '<u>CUERPO-B</u>') && !str_contains($second, 'A<') && !str_contains($second, '-A'), 'b9 dos pintados seguidos con registros distintos no se mezclan', $second);
+        echoTerminal(' ');
+
+        //─── 3 · Servida desde el módulo, con el sitio activo ─────────────────────────────────────────────
+        echoTerminal('[3/4] Servida desde el módulo: PublicSite::renderRecord()');
+        $head = '<meta charset="utf-8"><title>Diseño ZZ</title><meta name="description" content="Desc diseño ZZ"><script src=".pcs/pcs.js"></script>';
+        $pageOf = fn (string $extraHead, string $body): string => "<!DOCTYPE html>\n<html lang=\"es\">\n<head>{$extraHead}{$head}</head>\n<body>\n{$body}\n</body>\n</html>\n";
+        SiteImporter::write("{$view}/" . PublicSite::MANIFEST, '{"name":"' . $site . '","formatVersion":3,"files":{}}');
+        SiteImporter::write("{$view}/pages/index.html", $pageOf('', '<p>PORTADA-ZZ</p>'));
+        SiteImporter::write("{$view}/pages/ficha.html", $pageOf('<meta name="pcs-record" content="zz-ficha">', '<article class="zz-r" data-pcs-record="zz-ficha"><template><h1>{{title}}</h1><div class="c">{{body}}</div><p>{{note}}</p><a href="{{url}}">ver</a></template></article>'));
+        SiteImporter::write("{$view}/pages/rota.html", $pageOf('<meta name="pcs-record" content="zz-rota">', '<article data-pcs-record="zz-rota"><template><p>{{title}}</p></template></article>'));
+        //«mala» compila con un problema (un {{!campo}} del diseñador en un atributo): al servir no se pinta.
+        SiteImporter::write("{$view}/pages/mala.html", $pageOf('<meta name="pcs-record" content="zz-mala">', '<article data-pcs-record="zz-mala"><template><img src="assets/{{!body}}.png" alt=""><div>{{body}}</div></template></article>'));
+        SiteImporter::write("{$view}/" . PublicSite::RECORDS_FILE, '{"zz-ficha":"ficha","zz-mala":"mala","zz-rota":"rota"}');
+        ResourceRegistry::register(new ResourceContract('zz-rota', $fields, fn (int $count): array => []));
+        ResourceRegistry::register(new ResourceContract('zz-mala', $fields, fn (int $count): array => []));
+
+        $renderer = new SiteRenderer($site);
+        $fichaFile = $renderer->compiled(Compiler::KIND_PAGE, 'ficha')['file'] ?? '';
+        $fichaPhp = (string) @file_get_contents($fichaFile);
+        //La vista de «rota» se sustituye por una que lanza: así se ve qué pasa cuando la ficha falla al pintarse.
+        $rotaFile = $renderer->compiled(Compiler::KIND_PAGE, 'rota')['file'] ?? '';
+        SiteImporter::write($rotaFile, "<?php defined('BASEPATH') or die(); throw new \\RuntimeException('ZZ vista rota de la prueba'); ?>");
+        $check($fichaFile !== '' && $rotaFile !== '' && str_contains($fichaPhp, 'MarkRegistry::renderRecord(') && !str_contains($fichaPhp, '<template>'), 'c0 la vista compilada de la ficha llama a MarkRegistry::renderRecord() y no conserva el <template>');
+
+        set_config(PublicSite::CONFIG_KEY, '');
+        $check(PublicSite::renderRecord($resource, ['title' => 'x'], new ResponseRoute()) === null, 'c1 sin sitio activo, renderRecord() devuelve null');
+        set_config(PublicSite::CONFIG_KEY, $site);
+        $check(PublicSite::recordPages($site) === ['zz-ficha' => 'ficha', 'zz-mala' => 'mala', 'zz-rota' => 'rota'] && PublicSite::renderRecord('zz-sin-ficha', ['title' => 'x'], new ResponseRoute()) === null, 'c2 records.json se lee; un recurso sin ficha da null');
+        SiteImporter::write("{$view}/" . PublicSite::RECORDS_FILE, '{"zz-ficha":');
+        $broken = PublicSite::recordPages($site);
+        SiteImporter::write("{$view}/" . PublicSite::RECORDS_FILE, '{"zz-ficha":"ficha","zz-mala":"mala","zz-rota":"rota"}');
+        $check($broken === [] && PublicSite::recordPages('zz-jtl-no-existe') === [], 'c3 records.json roto o ausente: ninguna ficha');
+
+        $controller = (string) file_get_contents(basepath('app/controller/PublicAreaController.php'));
+        $registrable = PublicSite::registrablePages(PublicSite::servablePages($site), '', []);
+        $check(PublicSite::servablePages($site) === ['index'] && PublicSite::servePage('mala', new ResponseRoute()) === null && $registrable['pages'] === [] && PublicSite::servePage('ficha', new ResponseRoute()) === null && PublicSite::servePage('rota', new ResponseRoute()) === null, 'c4 la ficha no se sirve suelta: fuera de las páginas servibles y servePage() da null', (string) json_encode([PublicSite::servablePages($site), $registrable]));
+        $check(str_contains($controller, 'PublicSite::registrablePages($site !== null ? PublicSite::servablePages($site)') && str_contains($controller, 'return PublicSite::servePage($page, $res);'), 'c5 las rutas del sitio salen de servablePages() y publicSitePage() es servePage(): la ficha no recibe ruta');
+
+        PublicSite::resetGlobals();
+        set_title('ZZ título del módulo');
+        $responseA = PublicSite::renderRecord($resource, ['title' => '<b>T-A</b>', 'body' => '<em>CUERPO-A</em>', 'note' => 'NOTA-A', 'url' => '/zz/a', 'extra' => 'FUERA-ZZ'], new ResponseRoute());
+        $htmlA = $responseA !== null ? (string) $responseA->getBody() : '';
+        $check(str_contains($htmlA, '<article class="zz-r" data-pcs-record="zz-ficha"><h1>&lt;b&gt;T-A&lt;/b&gt;</h1><div class="c"><em>CUERPO-A</em></div><p>NOTA-A</p><a href="/zz/a">ver</a></article>') && !str_contains($htmlA, 'FUERA-ZZ'), 'c6 la ficha servida: el contenedor con la fila limpia, el html sin escapar y el texto escapado', substr($htmlA, (int) strpos($htmlA, '<article'), 300));
+        $check(str_contains($htmlA, 'ZZ título del módulo') && !str_contains($htmlA, 'Diseño ZZ') && !str_contains($htmlA, 'Desc diseño ZZ') && get_config('title') === 'ZZ título del módulo', 'c7 el título y las metas son los del módulo: los del diseñador no se pintan', (string) strstr($htmlA, '</head>', true));
+        PublicSite::excludeGlobals('seo');
+        $responseSeo = PublicSite::renderRecord($resource, ['title' => 'T-S'], new ResponseRoute());
+        $htmlSeo = $responseSeo !== null ? (string) $responseSeo->getBody() : '';
+        $check(str_contains($htmlSeo, 'ZZ título del módulo') && !str_contains($htmlSeo, 'Diseño ZZ') && !str_contains($htmlSeo, 'Desc diseño ZZ') && PublicSite::isGlobalExcluded('seo'), 'c8 también con excludeGlobals(\'seo\'), y la exclusión sigue puesta después', (string) strstr($htmlSeo, '</head>', true));
+        PublicSite::resetGlobals();
+        $responseB = PublicSite::renderRecord($resource, ['title' => 'T-B', 'body' => '<u>CUERPO-B</u>'], new ResponseRoute());
+        $htmlB = $responseB !== null ? (string) $responseB->getBody() : '';
+        $check(str_contains($htmlB, '<u>CUERPO-B</u>') && !str_contains($htmlB, 'CUERPO-A') && !str_contains($htmlB, 'T-A') && !str_contains($htmlB, 'NOTA-A'), 'c9 dos fichas servidas seguidas no se mezclan');
+        $assetsBefore = [get_config('global_assets'), get_config('custom_assets')];
+        $broken = PublicSite::renderRecord('zz-rota', ['title' => 'x'], new ResponseRoute());
+        $check($broken === null && [get_config('global_assets'), get_config('custom_assets')] === $assetsBefore, 'c10 si la vista de la ficha falla al pintarse: null y los estáticos como estaban (el módulo pinta lo suyo)');
+        $malaMeta = $renderer->compiled(Compiler::KIND_PAGE, 'mala')['meta'] ?? [];
+        $logDirectory = rtrim(defined('LOG_ERRORS_PATH') ? (string) LOG_ERRORS_PATH : basepath('app/logs'), '/');
+        $malaNotice = "Sitio público «{$site}»: la ficha «mala» tiene";
+        $noticeCount = fn (string $file): int => substr_count((string) @file_get_contents("{$logDirectory}/{$file}"), $malaNotice);
+        //Dos visitas desde la misma línea, como el controlador: la firma del registro único lleva la traza.
+        $visits = [];
+        foreach ([1, 2] as $visit) {
+            $visits[] = PublicSite::renderRecord('zz-mala', ['title' => 'x', 'body' => '<p>" onerror="zz()</p>'], new ResponseRoute());
+        }
+        $mala = $visits[0];
+        $check($visits[1] === null && $noticeCount('error.unique.message.log') === 1 && $noticeCount('error.plain.log') === 0, 'c11b la ficha con problemas avisa UNA vez en el registro de errores (el único), no en cada visita', (string) json_encode([$noticeCount('error.unique.message.log'), $noticeCount('error.plain.log'), $logDirectory]));
+        $check(($malaMeta['problems'] ?? 0) > 0 && $mala === null && [get_config('global_assets'), get_config('custom_assets')] === $assetsBefore, 'c11 una ficha que compila con problemas no se pinta al servir (falla cerrado, como la importación): null y los estáticos como estaban', (string) json_encode($malaMeta));
+        $check(PublicSite::hasRecordPage($resource) && !PublicSite::hasRecordPage('zz-sin-ficha'), 'c12 hasRecordPage(): el sitio activo trae la ficha del recurso, o no');
+        set_config(PublicSite::CONFIG_KEY, '');
+        $check(!PublicSite::hasRecordPage($resource), 'c13 sin sitio activo, hasRecordPage() es false (el módulo no monta la fila)');
+        set_config(PublicSite::CONFIG_KEY, $site);
+        echoTerminal(' ');
+
+        //─── 4 · Lo que no cambia para una página que no es ficha ─────────────────────────────────────────
+        echoTerminal('[4/4] Una página que no es ficha se sirve como antes');
+        set_title('ZZ título previo');
+        $index = PublicSite::servePage('index', new ResponseRoute());
+        $indexHtml = $index !== null ? (string) $index->getBody() : '';
+        $check(str_contains($indexHtml, 'PORTADA-ZZ') && get_config('title') === __(PublicSite::langGroup($site), 'Diseño ZZ'), 'd1 servePage() de una página normal pinta y pone el título del diseñador, como hacía publicSitePage()', (string) json_encode(get_config('title')));
+        echoTerminal(' ');
+    } catch (\Throwable $e) {
+        $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+    } finally {
+        foreach ($savedConfig as $name => $value) {
+            set_config($name, $value);
+        }
+        PublicSite::resetGlobals();
+        ResourceRegistry::swapForTesting($previousResources);
+        $left = SiteImporter::removeTree($view) + SiteImporter::removeTree($cache);
+        $check($left === 0 && !file_exists($view) && !file_exists($cache) && get_config(PublicSite::CONFIG_KEY) === $savedConfig['public_site'], 'z1 la vista, la caché y la configuración de la prueba quedan como estaban', "{$left} sin borrar");
+    }
+
+    $total = $passed + $failed;
+    echoTerminal($failed === 0
+        ? "\e[32m BALANCE FINAL: {$passed}/{$total} PASADAS \e[39m"
+        : "\e[31m BALANCE FINAL: {$passed}/{$total} PASADAS, {$failed} FALLIDAS \e[39m");
+
+    return ['success' => $failed === 0 && $total > 0, 'message' => "{$passed}/{$total}"];
+
+})->setDescription('La ficha de un registro (data-pcs-record): fila limpia, HTML solo por {{!campo}}, SEO del módulo y sin ruta propia.')->setEffects([CliActions::EFFECT_NONE])->register();

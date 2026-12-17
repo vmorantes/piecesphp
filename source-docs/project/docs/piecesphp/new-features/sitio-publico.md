@@ -271,7 +271,7 @@ para que un dato no cambie lo que hace la página:
 | en un atributo de dirección, **si un dato puede decidir el esquema** (un texto fijo con dos puntos que un dato complete, como `{{x}}:…`) | El campo solo (`{{url}}`), detrás de un comienzo fijo (`./{{slug}}`, `/noticias/{{slug}}`, `#{{id}}`, `https://ejemplo.org/{{slug}}`, `mailto:{{email}}`) o delante de un texto sin dos puntos (`{{url}}?w=300`, `{{slug}}.html`) |
 | en un atributo de `<script>`, `<link>`, `<base>`, `<meta>`, `<object>` o `<frame>` | Sácalo del molde |
 | en el `src` de un `<iframe>` o un `<embed>` sin el dominio escrito, o en otro atributo suyo que no sea `title`, `width`, `height`, `class`, `id` o `aria-*` | Escribe el dominio (`https://www.youtube.com/embed/{{id}}`) o una ruta del sitio con algo fijo tras la `/` (`/videos/{{id}}`, `./{{id}}`) |
-| dentro de `<noscript>`, `<xmp>`, `<iframe>`, `<noembed>`, `<noframes>` o `<plaintext>`; y una lista o una parte dentro de `<noscript>`, `<svg>` o `<math>` (también en su `foreignObject`), o un `{{campo}}` en un atributo de `<annotation-xml>` | Sácalo de ahí. Para la carga diferida de imágenes, sin `<noscript>` en el molde |
+| dentro de `<noscript>`, `<xmp>`, `<iframe>`, `<noembed>`, `<noframes>` o `<plaintext>`; y una lista (`<pcs-list>` o `data-pcs-list`), una ficha (`data-pcs-record`) o una parte dentro de `<noscript>`, `<svg>` o `<math>` (también en su `foreignObject`), o un `{{campo}}` en un atributo de `<annotation-xml>` | Sácalo de ahí. Para la carga diferida de imágenes, sin `<noscript>` en el molde |
 
 En `srcset` y `data-srcset` cada campo pasa por el filtro de direcciones, como siempre.
 
@@ -471,8 +471,8 @@ regla.
 `new ResourceContract($name, $fields, $provider, $examples = [])`:
 
 - `$name`: con forma de nombre (minúsculas, números, guiones).
-- `$fields`: `campo => ['type' => …, 'example' => …]`. Los tipos son `text`, `url`, `image`, `date` y `number`
-  (`ResourceContract::TYPE_*`). Los de tipo `url` e `image` pasan por el filtro de direcciones; todos se escapan. **Un campo
+- `$fields`: `campo => ['type' => …, 'example' => …]`. Los tipos son `text`, `url`, `image`, `date`, `number` y `html`
+  (`ResourceContract::TYPE_*`; `html`, solo para la ficha: ver «La ficha de un recurso»). Los de tipo `url` e `image` pasan por el filtro de direcciones; todos se escapan. **Un campo
   que no declaras no existe** para la plantilla.
 - `$provider`: `function (int $count, MarkContext $context): array`. Devuelve hasta `$count` filas
   (`campo => valor`). **Filtra ella por permisos y visibilidad**, porque la marca pinta lo que reciba. Se descartan las filas
@@ -530,6 +530,72 @@ Las listas por atributo (`data-pcs-list`, ver «Las siete marcas» y `GUIDE.html
 rutas públicas de solo lectura, que solo existen con un sitio activo: `<prefijo>-pcs-lists`
 (`GET <inicio>/site-lists/<recurso>/?offset=&limit=&q=&exclude=`, `limit` hasta 50) y `<prefijo>-pcs-lists-script`
 (`GET <inicio>/site-lists/script.js`, el JavaScript de las listas). Un recurso que no existe o sin paginador da 404.
+
+### La ficha de un recurso: la página del detalle
+
+Una lista enlaza cada elemento con su `{{url}}`; la **ficha** es la página a la que llega: una noticia, un servicio, una
+resolución. **El diseño pone la página; el módulo pone la dirección y sus reglas.**
+
+**Lo que hace el diseñador.** Una página de la raíz del paquete (no la portada ni la de contacto) se declara ficha de un
+recurso con una meta, y marca dónde van los datos con el mismo molde que una lista por atributo:
+
+```html
+<head>
+  <meta name="pcs-record" content="publications">
+  …
+</head>
+<body>
+  <pcs-part name="menu"></pcs-part>
+  <article class="noticia" data-pcs-record="publications">
+    <template>
+      <h1>{{title}}</h1>
+      <p class="fecha">{{category}} · {{date}}</p>
+      <img src="{{mainImage}}" alt="{{title}}">
+      <div class="cuerpo">{{content}}</div>
+    </template>
+  </article>
+</body>
+```
+
+- Puede haber varios elementos `data-pcs-record` en la página; todos nombran el recurso de la meta. Sus `{{campos}}`
+  siguen las reglas de los moldes de las listas (ver «Dentro de una `<template>`»), y dentro del molde no van ni
+  marcas ni listas.
+- Un campo de tipo `html` (en `publications`, `content`) solo puede ser **el único contenido de un elemento**
+  (`<div class="cuerpo">{{content}}</div>`, o la `<template>` entera); en un atributo o en el molde de una lista es un
+  error.
+- Esa página **no se sirve suelta** y no se enlaza con `<pcs-link>`: se llega a ella desde una lista, con `{{url}}`.
+- Un recurso tiene como mucho una ficha.
+
+En la vista previa, el clic en un elemento de una lista abre la ficha con ese ejemplo (`<página>.html?pcs-item=<n>`;
+sin parámetro, el primero), y `CHECK.html` comprueba la ficha con los mismos textos que la importación.
+
+**Lo que hace el proyecto.** El módulo conserva su ruta de detalle y todas sus reglas (no encontrado, redirección al slug
+verdadero, visibilidad, visitas, título, descripción y datos estructurados) y, justo antes de pintar su vista, pide al
+sitio la ficha:
+
+```php
+use PiecesPHP\PublicSite\PublicSite;
+
+if (PublicSite::hasRecordPage('mi-recurso')) {
+    $site = PublicSite::renderRecord('mi-recurso', $fila, $response);
+    if ($site !== null) {
+        return $site;
+    }
+}
+// …la vista de siempre del módulo
+```
+
+- `$fila` es una fila del recurso (`campo => valor`), construida **igual que las de su lista**: la misma función para
+  las dos, sin consultas de más por fila.
+- `renderRecord()` devuelve `null` si no hay sitio activo, si el sitio no tiene ficha de ese recurso o si la ficha no
+  compila: entonces el módulo pinta su vista de siempre.
+- En la ficha, el título, la descripción y los datos estructurados son **los del módulo**, aunque el diseñador escriba
+  los suyos.
+- Publicaciones lo trae hecho (`PublicationsPublicController::singleView()`); un módulo clonado de Publicaciones lo
+  hereda (`.agents/context/15-plantilla-clonar-publications.md`, paso 7).
+
+**La dirección es la del módulo** (`/publications/<slug>/` en Publicaciones, con la palabra de su `$URLDirectory`): el
+diseño no la cambia. Un proyecto que la quiera en su idioma cambia el `$URLDirectory` de su módulo.
 
 ### Lo que el proyecto exige al diseño: `SiteContract`
 
@@ -614,6 +680,8 @@ Lo que hay que saber, en general:
   un error.
 - **Una `<pcs-list>` no puede pintar filas de tabla.** Dentro de una `<table>`, el analizador la saca delante de la tabla.
   Para filas, una lista por atributo sobre el `<tbody>` (`<tbody id="filas" data-pcs-list="…"><template><tr>…`).
+- **La ficha usa la dirección del módulo** (`/publications/<slug>/`), no una que elija el diseño; y **no hay todavía
+  listado filtrado con la página del diseño** (`/<página>/<categoría>/`).
 - **Una lista no se filtra por categoría ni por un parámetro de la dirección**: para tres listas de un mismo módulo
   (por ejemplo, tres categorías de Publicaciones), el proyecto registra un recurso por cada una, con su lector y su
   paginador.
@@ -629,4 +697,6 @@ Lo que hay que saber, en general:
 Las suites: `unit-tests:core/public-site` (importar, compilar, pintar y exportar sobre un paquete sintético en un
 temporal), `unit-tests:public-site/kit` (el kit del diseñador), `unit-tests:public-site/contract` (el contrato del
 proyecto: el mismo veredicto en el servidor y en `check.js`), `unit-tests:public-site/lists` (las listas por atributo y
-sus rutas), `unit-tests:public-site/lint` y `unit-tests:public-site/trace-scanner`.
+sus rutas), `unit-tests:public-site/lint`, `unit-tests:public-site/trace-scanner`, `unit-tests:public-site/record-compile`
+(la ficha al importar y compilar), `unit-tests:public-site/record-serve` (la ficha al servir) y
+`unit-tests:core/publications-record` (la ficha de Publicaciones).

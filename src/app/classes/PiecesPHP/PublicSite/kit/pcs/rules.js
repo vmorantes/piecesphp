@@ -1,6 +1,6 @@
 /* Generado desde pcs/rules.json por CHECK.html (o por la exportación). No se edita a mano. */
 window.PCS_RULES = {
-	"formatVersion": 2,
+	"formatVersion": 3,
 	"namePattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
 	"fieldPattern": "^[a-zA-Z][a-zA-Z0-9_]*$",
 	"fragmentPattern": "^[A-Za-z][-A-Za-z0-9_:.]*$",

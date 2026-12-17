@@ -1,16 +1,17 @@
 {
     "name": "example",
-    "formatVersion": 2,
+    "formatVersion": 3,
     "files": {
         "site/assets/sample.svg": "8a8c965d4e57461d5b4626a577e638d63fe4d15e26c979131f771325a4053f52",
         "site/assets/site.css": "a4a1497a00ecf4b8e929d935d6ec4bfa6bb8667e16801e986cf0b61aa809b05c",
         "site/contact.html": "3a8be3e1cfd334e87aad2d040c9b8086cc1f1fc4e535ca371ce4378b4bd8a159",
-        "site/data/publications.js": "da8755854781fffa8aef31b0e7e8780da731c2afff18b9065d6b9d91de1479d3",
+        "site/data/publications.js": "f8124c8e9c26015c78c901e3c8b387ca3ce48fb80c538b6e91e84cb999804516",
         "site/index.html": "4ba3e292828869162d9399a34aab68d796af44f947e118acc9b1e29734cf79e2",
+        "site/news-item.html": "34ca832ba04a2a2f17ef4a804f25547a826b3a2553d69b9295828953caa0ed51",
         "site/news.html": "9c7144f1b256f4048ad319b2d93df6b43d4f299f46ef26902090b43e2ea59dbc",
         "site/parts/footer.html": "3e98ab96c4ee58c153f7016a27d7264c841197757cfc866306d36b7251c4b473",
         "site/parts/menu.html": "da16f8d919e8f846d4295519e855ebd7476cf2c51a94ddb860ef5ad6fee5f607",
-        "site/parts/parts.js": "948b47bfef00405ab88137044cf5a80729c3b3cd715ff929a1f346e095e65146"
+        "site/parts/parts.js": "ccbbbadeb4d59099e9ba9505c471c7f4e42d94ee3d284cde9917992d360dec17"
     },
     "protected": {}
 }

@@ -200,7 +200,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $pcsJs = (string) @file_get_contents(basepath('app/classes/PiecesPHP/PublicSite/kit/pcs/pcs.js'));
         $previewSearch = function (string $source, array $data, array $cases): ?array {
             $functions = '';
-            foreach (['emptyRequested', 'exampleItems', 'valueOf', 'normalized', 'searchField', 'listRows'] as $name) {
+            foreach (['emptyRequested', 'exampleItems', 'valueOf', 'normalized', 'searchField', 'recordPageOf', 'withRecordUrls', 'listRows'] as $name) {
                 $functions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $source, $match) === 1 ? $match[0] : '';
             }
             $script = 'const a=JSON.parse(process.argv[1]);process.stdout.write(JSON.stringify(a.cases.map(([resource,query])=>{'
@@ -228,7 +228,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $check($withoutControls !== $checkJs && $verdict($jsProblems($folder('mas-a-id-que-no-existe'), $withoutControls)) === 'bien', 'd1 CANARIO: check.js sin checkListControls() no ve el «Cargar más» a un id que no existe, y a-mas-a-id-que-no-existe caería');
         $withoutTemplate = str_replace("if (templates.length === 0) {", 'if (false) {', $checkJs);
         $check($withoutTemplate !== $checkJs && $verdict($jsProblems($folder('sin-molde'), $withoutTemplate)) !== 'error', 'd2 CANARIO: check.js sin la comprobación del molde no ve la lista sin <template>, y a-sin-molde caería');
-        $withoutNested = str_replace('if (inTemplate && Object.prototype.hasOwnProperty.call(node.attrs, lists.attribute)) {', 'if (false) {', $checkJs);
+        $withoutNested = str_replace('} else if (inTemplate && isList) {', '} else if (false) {', $checkJs);
         $allFields = str_replace("return !wanted || field === null || normalized(valueOf(item, source.fields, field)).indexOf(wanted) !== -1", "return !wanted || Object.keys(source.fields).some(function (f) { return normalized(valueOf(item, source.fields, f)).indexOf(wanted) !== -1 })", $pcsJs);
         $check($allFields !== $pcsJs && ($previewSearch($allFields, $searchData, [['zz-con-titulo', 'trimestre']]) ?? [[]])[0] !== [], 'd4 CANARIO: una vista previa que busque en todos los campos encuentra «trimestre» en el resumen, y b6 caería');
         $check($withoutNested !== $checkJs && array_filter($jsProblems($folder('anidada'), $withoutNested) ?? [], fn (array $p): bool => str_contains($p['message'], 'dentro del molde')) === [], 'd3 CANARIO: check.js sin la comprobación de la lista anidada no la ve, y a-anidada perdería su error en CHECK.html');

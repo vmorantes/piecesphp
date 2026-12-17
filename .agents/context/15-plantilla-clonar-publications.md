@@ -313,6 +313,12 @@ El renombrado no basta: el módulo no existe hasta que se registra.
 5. Generar la tabla: `bin/cli scheme-create module=MiModulo`, revisar el `CREATE TABLE`
    que emite, ejecutarlo, y añadir el SQL a `databases/piecesphp_structure.sql`.
 6. Compilar estáticos: `cd src && gulp sass-modules`.
+7. **Si el módulo sale en el sitio público por marcas**: su recurso (`ResourceRegistry::register(new
+   ResourceContract(…))`, con su paginador si el diseño lo pide) y su ficha, como Publicaciones
+   (`ResourceRegistry::publications()`, `publicationRow()` y `publicationItem()`; `PublicationsPublicController::
+   singleView()`, la línea de `PublicSite::renderRecord()` DENTRO de lo que ya comprueba la visibilidad). La fila de la
+   lista y la de la ficha salen de la misma función, sin una consulta por fila. Manual: `sitio-publico.md`, «Un recurso
+   de lista» y «La ficha de un recurso».
 
 ---
 

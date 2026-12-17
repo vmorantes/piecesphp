@@ -58,6 +58,33 @@ rejilla); el sistema pone las filas dentro:
   vista previa, sobre los datos de ejemplo; sin título, sobre su primer campo de texto).
 - Funcionan igual en la vista previa (con los datos de ejemplo) y en el sitio real: no los programes. Tras cada tanda, la
   lista recibe el evento `pcs:items`: ahí tu JavaScript puede animar lo nuevo.
+
+### La ficha de un registro
+
+La página que se ve al pulsar una noticia de la lista. Es una página tuya de `site/` (no la portada, ni la de contacto,
+ni una parte), con una meta en su `<head>` y el molde de sus datos donde quieras:
+
+```html
+<head>
+  <meta name="pcs-record" content="publications">
+  …
+</head>
+…
+<article class="noticia" data-pcs-record="publications">
+  <template><h1>{{title}}</h1><img src="{{image}}" alt="{{title}}"><div class="texto">{{content}}</div></template>
+</article>
+```
+
+- Una ficha por recurso. El molde es como el de una lista: `{{campo}}` de `site/data/`, sin marcas ni listas dentro, y
+  la ficha no va dentro del molde de una lista. Un elemento no es lista y ficha a la vez.
+- La meta va mejor en el `<head>`; en el `<body>` también vale. En una parte, no.
+- No se enlaza con `<pcs-link>` ni con `<a href="ficha.html">`: se llega desde una lista, con `href="{{url}}"`. Su
+  dirección, su título y sus metadatos los pone el sistema.
+- Un campo que lleva HTML (el texto con formato) va solo dentro de un elemento, `<div>{{content}}</div>`, o solo en la
+  `<template>` de la ficha, `<template>{{content}}</template>`, y entonces llena su elemento; nunca en una lista ni en
+  un atributo.
+- En la vista previa se ve el primer ejemplo; `?pcs-item=1` al final de la dirección pinta el segundo (se cuenta desde
+  0), y al pulsar en una lista llegas al que pulsaste.
 - Si la lista es de un recurso que no se puede paginar, `CHECK.html` avisa de que «Cargar más» y la búsqueda no harán
   nada.
 - `<pcs-list resource="…">` es la forma anterior: sigue valiendo, pero sin «Cargar más» ni búsqueda.

@@ -78,9 +78,24 @@ final class Compiler
     private $slots = [];
 
     /**
-     * @var array<int,array{line:int,message:string}>
+     * @var array<int,array{line:int,message:string,fix?:string}> Con fix, el texto ya es el que ve el diseñador
      */
     private $problems = [];
+
+    /**
+     * @var string El recurso del que esta página es la ficha (<meta name="pcs-record">); vacío si no lo es
+     */
+    private $record = '';
+
+    /**
+     * @var int La línea de esa meta
+     */
+    private $recordLine = 0;
+
+    /**
+     * @var int Cuántos elementos con data-pcs-record lleva esta vista
+     */
+    private $recordElements = 0;
 
     /**
      * @var array<int,string[]> Línea => motivos de cada <pcs-part> que, en el HTML sin convertir, está dentro de <svg>,
@@ -92,6 +107,11 @@ final class Compiler
      * @var bool Si el último molde de pcs-list no se pinta por un {{campo}} inseguro (y no solo por releerse o por el tope)
      */
     private $moldUnsafeField = false;
+
+    /**
+     * @var bool Si el molde que se revisa es el de una ficha (data-pcs-record): cambia sus textos y lo que no admite
+     */
+    private $moldIsRecord = false;
 
     /**
      * @var array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}
@@ -130,11 +150,13 @@ final class Compiler
      * @param string $site
      * @param string[] $pages Las páginas que existen
      * @param string[] $parts Las partes que existen
+     * @param array<string,string> $records Recurso => la página que es su ficha: un enlace a ella no lleva a ningún registro
      */
     public function __construct(
         private readonly string $site,
         private readonly array $pages,
         private readonly array $parts,
+        private readonly array $records = [],
     ) {
     }
 
@@ -142,7 +164,7 @@ final class Compiler
      * @param string $html
      * @param string $kind KIND_PAGE (un documento entero) o KIND_PART (un fragmento)
      * @param string $name El nombre de la página o de la parte
-     * @return array{php:string,problems:array<int,array{line:int,message:string}>,notices:array<int,array{line:int,message:string}>,css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}
+     * @return array{php:string,problems:array<int,array{line:int,message:string,fix?:string}>,notices:array<int,array{line:int,message:string}>,css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}
      */
     public function compile(string $html, string $kind, string $name): array
     {
@@ -157,6 +179,9 @@ final class Compiler
         $this->listCount = 0;
         $this->listControls = [];
         $this->notices = [];
+        $this->record = '';
+        $this->recordLine = 0;
+        $this->recordElements = 0;
 
         foreach (self::phpTagLines($html) as $line) {
             $this->problem($line, 'hay código de servidor (<?, <% o <script language="php">): se sale como texto y no se ejecuta');
@@ -192,10 +217,18 @@ final class Compiler
         $this->removeClosingNoscripts($root);
 
         if ($kind === self::KIND_PAGE) {
-            $this->preparePage($document);
+            $this->preparePage($document, $name);
+        } else {
+            foreach (self::recordMetas($root) as $meta) {
+                $this->problemWithFix($meta->getLineNo() + 1, 'La meta pcs-record no puede ir en una parte.', 'Llévala a la página de la ficha.');
+                $meta->remove();
+            }
         }
         $this->walk($root, $kind, $name);
         $this->checkListControls();
+        if ($this->record !== '' && $this->recordElements === 0 && !($kind === self::KIND_PAGE && array_key_exists($name, PublicSite::FRAMEWORK_PAGES))) {
+            $this->problemWithFix($this->recordLine, "Esta página es la ficha de «{$this->record}», pero no tiene ningún elemento con data-pcs-record.", "Marca dónde van los datos: <article data-pcs-record=\"{$this->record}\"><template>…</template></article>.");
+        }
         if ($kind === self::KIND_PAGE) {
             $this->finishPage($document);
         }
@@ -375,11 +408,35 @@ final class Compiler
      * Título y descripción del diseñador, y si la página trae pcs-meta (con o sin sus datos estructurados).
      *
      * @param \Dom\HTMLDocument $document
+     * @param string $name
      * @return void
      */
-    private function preparePage(\Dom\HTMLDocument $document): void
+    private function preparePage(\Dom\HTMLDocument $document, string $name): void
     {
         $this->seoMode = SiteRenderer::SEO_DEFAULT;
+        $metas = self::recordMetas($document);
+        if ($metas !== []) {
+            //Con trim(), como check.js: « publications» es publications.
+            $this->record = trim((string) $metas[0]->getAttribute('content'));
+            $this->recordLine = $metas[0]->getLineNo() + 1;
+            if (count($metas) > 1) {
+                $this->problemWithFix($metas[1]->getLineNo() + 1, 'Esta página declara dos veces de qué recurso es la ficha.', 'Deja una sola <meta name="pcs-record">.');
+            }
+            $frameworkPage = array_key_exists($name, PublicSite::FRAMEWORK_PAGES);
+            if ($frameworkPage) {
+                $this->problemWithFix($this->recordLine, 'La portada y la página de contacto no pueden ser la ficha de un recurso.', 'Pon la meta pcs-record en una página propia.');
+            }
+            if ($this->record === '') {
+                $this->recordEmptyProblem($this->recordLine);
+            } elseif (!$frameworkPage && ResourceRegistry::get($this->record) === null) {
+                //En la portada o en contacto basta con el problema de arriba, como en check.js.
+                $this->problem($this->recordLine, "la ficha pcs-record=\"{$this->record}\" pide un recurso que no existe (" . implode(', ', array_keys(ResourceRegistry::all())) . ')');
+            }
+            //Es una orden para la importación, no del documento: no se sirve.
+            foreach ($metas as $meta) {
+                $meta->remove();
+            }
+        }
         $head = $document->head;
         if ($head === null) {
             return;
@@ -394,6 +451,47 @@ final class Compiler
                 $this->meta['description'] = trim((string) $meta->getAttribute('content'));
             }
         }
+    }
+
+    /**
+     * Las <meta name="pcs-record"> de una página o de una parte, también fuera del <head> (se aceptan como si estuvieran
+     * en él); las del contenido de una <template> no, que getElementsByTagName() no entra.
+     *
+     * @param \Dom\HTMLDocument|\Dom\Element $root Leído tras voidMarks(): una marca vacía en el <head> lo cerraría antes de tiempo
+     * @return \Dom\Element[]
+     */
+    private static function recordMetas(\Dom\HTMLDocument|\Dom\Element $root): array
+    {
+        $metas = [];
+        foreach (iterator_to_array($root->getElementsByTagName('meta')) as $meta) {
+            if (mb_strtolower(trim((string) $meta->getAttribute('name'))) === MarkRules::RECORD_META) {
+                $metas[] = $meta;
+            }
+        }
+        return $metas;
+    }
+
+    /**
+     * Una meta pcs-record sin recurso.
+     *
+     * @param int $line
+     * @return void
+     */
+    private function recordEmptyProblem(int $line): void
+    {
+        $this->problemWithFix($line, 'La meta pcs-record no dice de qué recurso es la ficha.', 'Escribe el recurso: <meta name="pcs-record" content="publications">.');
+    }
+
+    /**
+     * De qué recurso dice ser la ficha una página: el content de cada <meta name="pcs-record">, en orden (vacío si no lo dice).
+     *
+     * @param string $html La página entera
+     * @return string[] Vacío si no es una ficha
+     */
+    public static function declaredRecords(string $html): array
+    {
+        $document = \Dom\HTMLDocument::createFromString(self::voidMarks($html) ?? $html, \LIBXML_NOERROR);
+        return array_map(fn (\Dom\Element $meta): string => trim((string) $meta->getAttribute('content')), self::recordMetas($document));
     }
 
     /**
@@ -514,6 +612,26 @@ final class Compiler
                 continue;
             }
             $this->noteListControl($node);
+            //Como las marcas: el navegador lee <svg>, <math> y <noscript> distinto que la importación (T17).
+            foreach ([MarkRules::RECORD_ATTRIBUTE, MarkRules::LIST_ATTRIBUTE] as $attribute) {
+                $where = $node->hasAttribute($attribute) ? (self::enclosingTag($node, ['svg', 'math']) ?? self::enclosingTag($node, ['noscript'])) : null;
+                if ($where !== null) {
+                    $this->problemWithFix($node->getLineNo() + 1, "{$attribute} está dentro de <{$where}>: el navegador lo lee distinto que la importación.", 'Sácalo de ahí.');
+                }
+            }
+            if ($node->hasAttribute(MarkRules::RECORD_ATTRIBUTE) && $node->hasAttribute(MarkRules::LIST_ATTRIBUTE)) {
+                //Ni lista ni ficha: el contenedor se queda como está, con su <template> sin pintar.
+                $this->problemWithFix($node->getLineNo() + 1, 'Un elemento no puede ser lista y ficha a la vez.', 'Usa data-pcs-list o data-pcs-record, no los dos.');
+                //Cuenta como elemento de la ficha, como en check.js: el problema es este, no que falte.
+                $this->recordElements++;
+                $this->rewriteUrls($node);
+                $this->walk($node, $kind, $name);
+                continue;
+            }
+            if ($node->hasAttribute(MarkRules::RECORD_ATTRIBUTE)) {
+                $this->attributeRecord($node, $kind, $name);
+                continue;
+            }
             if ($node->hasAttribute(MarkRules::LIST_ATTRIBUTE)) {
                 $this->attributeList($node, $kind, $name);
                 continue;
@@ -741,6 +859,11 @@ final class Compiler
         if ($problems === []) {
             $problems = $this->markReferenceProblems($markName, $attributes, $kind, $name);
         }
+        if ($problems === [] && $markName === 'pcs-link' && in_array($attributes['page'] ?? '', $this->records, true)) {
+            $this->recordLinkProblem($line);
+            $element->remove();
+            return;
+        }
         $contentType = MarkRules::content($markName);
         if ($problems === [] && $contentType === MarkRules::CONTENT_TEMPLATE && self::insideSvgOrMath($element)) {
             $problems[] = "<{$markName}> no puede ir dentro de <svg> ni de <math>: sácala de ahí";
@@ -859,9 +982,10 @@ final class Compiler
      * @param \Dom\Element $template
      * @param string $resource
      * @param int $line
+     * @param bool $record Si es el molde de una ficha (data-pcs-record): solo ahí un campo html sale sin escapar ({{!campo}})
      * @return string|null Null si un {{campo}} está donde checkMold() no lo admite, también en una <template> de dentro, si se pasa el tope de anidamiento o si, releído, un {{campo}} no acaba en un texto o en un valor: la marca no se pinta
      */
-    private function templateContent(\Dom\Element $template, string $resource, int $line): ?string
+    private function templateContent(\Dom\Element $template, string $resource, int $line, bool $record = false): ?string
     {
         //En el contexto que pide su primera etiqueta: en un <body>, una fila de tabla perdería <tr> y <td>.
         $body = self::templateContainer((string) $template->innerHTML);
@@ -874,8 +998,9 @@ final class Compiler
         }
         //innerHTML ya viene normalizado: cualquier diferencia es contenido perdido o movido, no forma (rereadMatches()).
         $this->moldUnsafeField = false;
+        $this->moldIsRecord = $record;
         if (!self::rereadMatches($body, (string) $template->innerHTML, true)) {
-            $this->problem($line, 'la <template> de pcs-list no se puede releer sin cambiarla: perdería texto o etiquetas fuera de su sitio');
+            $this->problem($line, 'la <template> de ' . ($record ? MarkRules::RECORD_ATTRIBUTE : 'pcs-list') . ' no se puede releer sin cambiarla: perdería texto o etiquetas fuera de su sitio');
         }
         if (!$this->checkMold($body, $template->getLineNo(), 0, $line, 1)) {
             return null;
@@ -888,13 +1013,148 @@ final class Compiler
             return null;
         }
         $contract = ResourceRegistry::get($resource);
-        $fields = preg_match_all('/\{\{\s*+@?([^}\s]*+)\s*+\}\}/', $html, $matches) > 0 ? array_unique($matches[1]) : [];
+        //Con lo que rewriteUrl() guardó en sus marcas («assets/{{x}}», «#{{x}}»): un {{!x}} o un campo html escondido ahí
+        //también se ve.
+        $fields = preg_match_all('/\{\{\s*+@?([^}\s]*+)\s*+\}\}/', $this->withSlotSources($html), $matches) > 0 ? array_unique($matches[1]) : [];
         foreach ($fields as $field) {
             if ($contract === null || !array_key_exists($field, $contract->fields)) {
                 $this->problem($line, "{{{$field}}} no es un campo del recurso «{$resource}» (" . implode(', ', $contract !== null ? array_keys($contract->fields) : []) . '): sale vacío');
             }
         }
+        $htmlFields = $contract !== null ? array_map('strval', array_keys(array_filter($contract->fields, fn (array $field): bool => $field['type'] === ResourceContract::TYPE_HTML))) : [];
+        if ($htmlFields !== []) {
+            if ($record) {
+                self::rawHtmlFields($body, $htmlFields);
+                $html = self::innerHTMLToReparse($body);
+            }
+            //Lo que queda como {{campo}} o {{@campo}} de un campo html no es el único contenido de un elemento de una ficha.
+            foreach ($htmlFields as $field) {
+                if (preg_match('/\{\{\s*+@?' . preg_quote($field, '/') . '\s*+\}\}/', $this->withSlotSources($html)) !== 1) {
+                    continue;
+                }
+                if ($record) {
+                    $this->problemWithFix($line, "El campo «{{{$field}}}» lleva HTML: solo puede ser el único contenido de un elemento.", "Ponlo solo dentro de un elemento: <div>{{{$field}}}</div>.");
+                } else {
+                    $this->problemWithFix($line, "El campo «{{{$field}}}» lleva HTML y no se pinta en una lista.", 'Úsalo en la ficha, no en el molde de la lista.');
+                }
+            }
+        }
         return $this->phpStringWithSlots($html);
+    }
+
+    /**
+     * Cada campo html que es el único contenido de texto de un elemento del molde pasa a {{!campo}}, el único que el pintor
+     * deja sin escapar. Ni en un texto crudo (<textarea>, <title>, RAW_CONTEXT_ELEMENTS) ni dentro de <svg> o <math>.
+     *
+     * @param \Dom\Element $body
+     * @param string[] $fields
+     * @return void
+     */
+    private static function rawHtmlFields(\Dom\Element $body, array $fields): void
+    {
+        $pattern = '/^(\s*+)\{\{\s*+(' . implode('|', array_map(fn (string $field): string => preg_quote($field, '/'), $fields)) . ')\s*+\}\}(\s*+)$/D';
+        $raw = array_merge(['script', 'style', 'textarea', 'title'], self::RAW_CONTEXT_ELEMENTS);
+        //<template>{{content}}</template>: el contenedor data-pcs-record es entonces el elemento del que es el único contenido.
+        $alone = $body->firstChild;
+        if ($body->childNodes->length === 1 && $alone instanceof \Dom\Text && preg_match($pattern, $alone->data, $match) === 1) {
+            $alone->data = $match[1] . '{{!' . $match[2] . '}}' . $match[3];
+            return;
+        }
+        foreach (iterator_to_array($body->getElementsByTagName('*')) as $element) {
+            $text = $element->firstChild;
+            if ($element->childNodes->length !== 1 || !$text instanceof \Dom\Text || in_array(mb_strtolower($element->localName), $raw, true) || self::insideSvgOrMath($element)) {
+                continue;
+            }
+            if (preg_match($pattern, $text->data, $match) === 1) {
+                $text->data = $match[1] . '{{!' . $match[2] . '}}' . $match[3];
+            }
+        }
+    }
+
+    /**
+     * Una ficha por atributo (data-pcs-record): el contenedor del diseñador se queda con sus atributos y su contenido, y
+     * su <template> hija directa, con las mismas comprobaciones que el molde de data-pcs-list, se cambia por el registro
+     * relleno. Solo en la página que es la ficha de ese recurso; si algo falla, el contenedor se queda tal cual.
+     *
+     * @param \Dom\Element $element
+     * @param string $kind
+     * @param string $name
+     * @return void
+     */
+    private function attributeRecord(\Dom\Element $element, string $kind, string $name): void
+    {
+        $line = $element->getLineNo() + 1;
+        $resource = (string) $element->getAttribute(MarkRules::RECORD_ATTRIBUTE);
+        $this->recordElements++;
+        $this->rewriteUrls($element);
+        $template = null;
+        //La primera <template> que no es la del vacío (data-pcs-empty), como en check.js y pcs.js.
+        $empty = MarkRules::listRules()['empty'];
+        foreach ($element->children as $child) {
+            if ($child->localName === 'template' && !$child->hasAttribute($empty)) {
+                $template = $child;
+                break;
+            }
+        }
+        $checked = null;
+        if ($kind === self::KIND_PART) {
+            $this->problemWithFix($line, 'data-pcs-record no puede ir en una parte: una parte se pinta en todas las páginas.', 'Llévalo a la página de la ficha.');
+        } elseif ($resource !== $this->record) {
+            $this->problemWithFix($line, "data-pcs-record=\"{$resource}\" solo puede ir en la página que es la ficha de «{$resource}».", "Añade <meta name=\"pcs-record\" content=\"{$resource}\"> en su <head>, o quita el atributo.");
+        } elseif ($template === null) {
+            $this->problemWithFix($line, "El elemento data-pcs-record=\"{$resource}\" no tiene una <template> dentro: es el molde con el que se pinta la ficha.", 'Pon dentro una <template> con los {{campos}}.');
+        } elseif (ResourceRegistry::get($resource) !== null) {
+            //Un recurso que no existe ya lo dice la meta (preparePage()).
+            $templatePhp = $this->templateContent($template, $resource, $line, true);
+            $this->moldIsRecord = false;
+            $call = $templatePhp !== null ? $element->ownerDocument?->createComment($this->commentSlot('<?php echo \\PiecesPHP\\PublicSite\\MarkRegistry::renderRecord(' . var_export($resource, true) . ', ' . $templatePhp . ', $pcs); ?>')) : null;
+            if ($call !== null) {
+                $template->replaceWith($call);
+            } else {
+                //Ya revisado como molde: walk() lo volvería a revisar como <template> suelta y repetiría cada problema.
+                $checked = $element->ownerDocument?->createComment('');
+            }
+        }
+        if ($checked !== null && $template !== null) {
+            $template->replaceWith($checked);
+            $this->walk($element, $kind, $name);
+            $checked->replaceWith($template);
+            return;
+        }
+        $this->walk($element, $kind, $name);
+    }
+
+    /**
+     * Una lista (data-pcs-list o <pcs-list>) dentro del molde de una ficha.
+     *
+     * @param int $line
+     * @return void
+     */
+    private function recordListProblem(int $line): void
+    {
+        $this->problemWithFix($line, 'Hay una lista dentro del molde de una ficha: el molde pinta un solo registro.', 'Saca la lista del molde.');
+    }
+
+    /**
+     * Un data-pcs-record dentro del molde de una lista o de otra ficha.
+     *
+     * @param int $line
+     * @return void
+     */
+    private function recordInMoldProblem(int $line): void
+    {
+        $this->problemWithFix($line, 'data-pcs-record no puede ir dentro del molde de una lista ni de otra ficha.', 'Sácalo del molde.');
+    }
+
+    /**
+     * Un enlace a la página que es la ficha de un recurso: sin el registro, no tiene qué pintar.
+     *
+     * @param int $line
+     * @return void
+     */
+    private function recordLinkProblem(int $line): void
+    {
+        $this->problemWithFix($line, 'Un enlace a la ficha de un recurso no lleva a ningún registro.', 'Enlaza la ficha desde una lista, con {{url}}.');
     }
 
     /**
@@ -918,9 +1178,18 @@ final class Compiler
             }
             //Las vacías ya son <meta data-pcs-mark> (voidMarks()): sin mirarlas, saldrían en cada fila.
             $markName = self::markName($element);
-            if (str_starts_with($markName, 'pcs-')) {
+            if ($markName === 'pcs-list' && $this->moldIsRecord) {
+                $this->recordListProblem($offset + $element->getLineNo() + 1);
+                $element->remove();
+            } elseif (str_starts_with($markName, 'pcs-')) {
                 $this->problem($offset + $element->getLineNo() + 1, "Dentro de una <template> no van marcas: <{$markName}> no se resolvería en el sitio real; se quita");
                 $element->remove();
+            } elseif ($element->hasAttribute(MarkRules::RECORD_ATTRIBUTE)) {
+                $this->recordInMoldProblem($offset + $element->getLineNo() + 1);
+                $safe = false;
+            } elseif ($this->moldIsRecord && $element->hasAttribute(MarkRules::LIST_ATTRIBUTE)) {
+                $this->recordListProblem($offset + $element->getLineNo() + 1);
+                $safe = false;
             }
         }
         //Sobre lo que escribió el diseñador, ANTES de reescribir: una URL de assets/ pasa a marca y escondería su {{campo}}.
@@ -950,7 +1219,7 @@ final class Compiler
                 }
             }
             if (mb_strtolower($element->localName) === 'noscript') {
-                $this->problem($line, 'un <noscript> no puede ir en el molde de una lista: el navegador lo lee distinto que la importación; sácalo');
+                $this->problem($line, 'un <noscript> no puede ir en el molde de ' . ($this->moldIsRecord ? 'una ficha' : 'una lista') . ': el navegador lo lee distinto que la importación; sácalo');
                 $safe = false;
                 $this->moldUnsafeField = true;
             }
@@ -1212,6 +1481,23 @@ final class Compiler
     }
 
     /**
+     * El antepasado más cercano (sin contar el propio elemento) que es uno de $tags, o null.
+     *
+     * @param \Dom\Element $element
+     * @param string[] $tags En minúsculas
+     * @return string|null
+     */
+    private static function enclosingTag(\Dom\Element $element, array $tags): ?string
+    {
+        for ($up = $element->parentElement; $up !== null; $up = $up->parentElement) {
+            if (in_array(mb_strtolower($up->localName), $tags, true)) {
+                return mb_strtolower($up->localName);
+            }
+        }
+        return null;
+    }
+
+    /**
      * Si el elemento está dentro de alguno de $tags (o es uno de ellos).
      *
      * @param \Dom\Element $element
@@ -1286,6 +1572,14 @@ final class Compiler
                 break;
             }
         }
+        $blocked = false;
+        foreach ([$template, $emptyTemplate] as $mold) {
+            if ($mold !== null && preg_match('/\s' . preg_quote(MarkRules::RECORD_ATTRIBUTE, '/') . '(\s*=|[\s>\/])/i', (string) $mold->innerHTML) === 1) {
+                $this->recordInMoldProblem($line);
+                $blocked = true;
+                break;
+            }
+        }
         //Antes de marcarlo: un molde que no se relee igual (en el contexto de su primera etiqueta) perdería contenido sin
         //decirlo, y la marca lo taparía.
         foreach ([$template, $emptyTemplate] as $mold) {
@@ -1302,8 +1596,8 @@ final class Compiler
                 $marked->innerHTML = self::withItemMarks((string) $marked->innerHTML);
             }
         }
-        $templatePhp = $template !== null && $problems === [] ? $this->templateContent($template, $resource, $line) : null;
-        if ($template !== null && $problems === [] && $templatePhp === null) {
+        $templatePhp = $template !== null && $problems === [] && !$blocked ? $this->templateContent($template, $resource, $line) : null;
+        if ($template !== null && $problems === [] && !$blocked && $templatePhp === null) {
             $problems[] = 'la lista data-pcs-list="' . $resource . '" tiene un {{campo}} donde no se puede poner';
         }
         $id = trim((string) $element->getAttribute('id'));
@@ -1577,6 +1871,10 @@ final class Compiler
                 $this->problem($line, "el enlace a «{$url}» apunta a una página que no existe");
                 return $this->rewriteUrl('#', true);
             }
+            if (in_array($match[1], $this->records, true)) {
+                $this->recordLinkProblem($line);
+                return $this->rewriteUrl('#', true);
+            }
             return $this->slot('<?php echo escape_html(\\PiecesPHP\\PublicSite\\PublicSite::pageURL(' . var_export($match[1], true) . ') . ' . var_export($match[2] ?? '', true) . '); ?>');
         }
         return $url;
@@ -1608,6 +1906,17 @@ final class Compiler
             return null;
         }
         return $match[1];
+    }
+
+    /**
+     * El HTML con cada marca de sustitución cambiada por el código que guarda: para buscar en él los {{campos}}.
+     *
+     * @param string $html
+     * @return string
+     */
+    private function withSlotSources(string $html): string
+    {
+        return (string) preg_replace_callback('/PCSSLOT' . preg_quote($this->nonce, '/') . 'x(\d+)x/', fn (array $match): string => $this->slots[(int) $match[1]] ?? '', $html);
     }
 
     /**
@@ -1666,10 +1975,23 @@ final class Compiler
     }
 
     /**
+     * Un problema con su texto entero y su «qué hacer»: la importación los enseña tal cual, sin retocarlos.
+     *
+     * @param int $line
+     * @param string $message
+     * @param string $fix
+     * @return void
+     */
+    private function problemWithFix(int $line, string $message, string $fix): void
+    {
+        $this->problems[] = ['line' => $line, 'message' => MarkRules::printable($message), 'fix' => MarkRules::printable($fix)];
+    }
+
+    /**
      * La vista PHP final: el HTML del diseñador, con cada `<?` y `<%` impreso como texto, y las marcas, en PHP del motor.
      *
      * @param string $serialized
-     * @return array{php:string,problems:array<int,array{line:int,message:string}>,notices:array<int,array{line:int,message:string}>,css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}
+     * @return array{php:string,problems:array<int,array{line:int,message:string,fix?:string}>,notices:array<int,array{line:int,message:string}>,css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}
      */
     private function result(string $serialized): array
     {

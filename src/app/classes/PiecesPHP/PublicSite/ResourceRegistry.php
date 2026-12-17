@@ -7,6 +7,9 @@
 namespace PiecesPHP\PublicSite;
 
 use Publications\Controllers\PublicationsController;
+use Publications\Controllers\PublicationsPublicController;
+use Publications\Mappers\PublicationCategoryMapper;
+use Publications\Mappers\PublicationMapper;
 use Publications\PublicationsRoutes;
 
 /**
@@ -140,8 +143,11 @@ final class ResourceRegistry
                 'excerpt' => ['type' => ResourceContract::TYPE_TEXT, 'example' => 'Un resumen corto de la publicación, de unas dos líneas.'],
                 'url' => ['type' => ResourceContract::TYPE_URL, 'example' => 'index.html'],
                 'image' => ['type' => ResourceContract::TYPE_IMAGE, 'example' => '.pcs/example.svg'],
+                'mainImage' => ['type' => ResourceContract::TYPE_IMAGE, 'example' => '.pcs/example.svg'],
                 'date' => ['type' => ResourceContract::TYPE_DATE, 'example' => '20/11/2026'],
                 'category' => ['type' => ResourceContract::TYPE_TEXT, 'example' => 'Noticias'],
+                'content' => ['type' => ResourceContract::TYPE_HTML, 'example' => '<p>El texto de la publicación, con <strong>negritas</strong> y <a href="index.html">enlaces</a>.</p>'],
+                'author' => ['type' => ResourceContract::TYPE_TEXT, 'example' => 'Ana Pérez'],
             ],
             fn (int $count): array => self::publicationsPage(1, max(1, $count), null),
             [],
@@ -161,7 +167,8 @@ final class ResourceRegistry
     }
 
     /**
-     * Una página del listado público de publicaciones como filas del recurso; $title null, sin buscar.
+     * Una página del listado público de publicaciones como filas del recurso; $title null, sin buscar. Cada fila sale del
+     * elemento que ya devuelve _all(): ni una consulta por fila (las listas son una ruta pública anónima).
      *
      * @param int $page Desde 1
      * @param int $perPage
@@ -172,19 +179,73 @@ final class ResourceRegistry
     {
         $rows = [];
         foreach (PublicationsController::_all($page, $perPage, null, null, null, $title)->elements() as $element) {
-            if (!$element instanceof \stdClass) {
-                continue;
+            if ($element instanceof \stdClass) {
+                $rows[] = self::publicationRow($element);
             }
-            $image = (string) ($element->thumbImage ?? $element->mainImage ?? '');
-            $rows[] = [
-                'title' => (string) ($element->title ?? ''),
-                'excerpt' => (string) ($element->excerptAlt ?? ''),
-                'url' => (string) ($element->link ?? ''),
-                'image' => $image !== '' && !str_contains($image, '://') ? baseurl(ltrim($image, '/')) : $image,
-                'date' => (string) ($element->publicDateFormat ?? ''),
-                'category' => (string) ($element->categoryName ?? ''),
-            ];
         }
         return $rows;
+    }
+
+    /**
+     * La fila del recurso `publications`, la de las listas y la de la ficha (publications-single): lee la forma de un
+     * elemento de _all() (o publicationItem()), así que el {{url}} de una fila es la dirección de su ficha.
+     *
+     * @param \stdClass $element
+     * @return array<string,string>
+     */
+    public static function publicationRow(\stdClass $element): array
+    {
+        $mainImage = self::publicationImage($element->mainImage ?? '');
+        $thumbImage = self::publicationImage($element->thumbImage ?? '');
+        return [
+            'title' => (string) ($element->title ?? ''),
+            'excerpt' => (string) ($element->excerptAlt ?? ''),
+            'url' => (string) ($element->link ?? ''),
+            'image' => $thumbImage !== '' ? $thumbImage : $mainImage,
+            'mainImage' => $mainImage,
+            'date' => (string) ($element->publicDateFormat ?? ''),
+            'category' => (string) ($element->categoryName ?? ''),
+            //Sin escapar al pintarse solo en la ficha, con la misma confianza que public/single.
+            'content' => (string) ($element->content ?? ''),
+            'author' => (string) ($element->authorName ?? ''),
+        ];
+    }
+
+    /**
+     * La publicación de la ficha con la forma de un elemento de _all() (las propiedades que lee publicationRow()), sin
+     * consultar: el autor ya lo cargó la ficha para sus datos estructurados. No comprueba visibilidad.
+     *
+     * @param PublicationMapper $element
+     * @return \stdClass
+     */
+    public static function publicationItem(PublicationMapper $element): \stdClass
+    {
+        $excerptAlt = $element->excerpt(102);
+        $category = $element->category;
+        if (!$category instanceof PublicationCategoryMapper && is_numeric($category)) {
+            $category = new PublicationCategoryMapper((int) $category);
+        }
+        return (object) [
+            'title' => (string) $element->currentLangData('title'),
+            'content' => (string) $element->currentLangData('content'),
+            'mainImage' => (string) $element->currentLangData('mainImage'),
+            'thumbImage' => (string) $element->currentLangData('thumbImage'),
+            //Como el $each de _all(): sin páginas públicas (public_area 'headless' o false) el enlace es vacío (P399).
+            'link' => PublicationsPublicController::routeName('single', ['slug' => $element->getSlug()], true),
+            'excerptAlt' => mb_strpos($excerptAlt, '...') ? $excerptAlt : $excerptAlt . '...',
+            'publicDateFormat' => $element->publicDateFormat(),
+            'categoryName' => $category instanceof PublicationCategoryMapper && $category->id !== null ? (string) $category->currentLangData('name') : '',
+            'authorName' => $element->authorFullName(),
+        ];
+    }
+
+    /**
+     * @param mixed $image
+     * @return string
+     */
+    private static function publicationImage(mixed $image): string
+    {
+        $image = is_string($image) ? $image : '';
+        return $image !== '' && !str_contains($image, '://') ? baseurl(ltrim($image, '/')) : $image;
     }
 }
