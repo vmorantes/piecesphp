@@ -50,9 +50,12 @@ toca solo lo imprescindible: las marcas y lo que finge.
 
 1. Los contratos reales (el módulo registra su lector y sustituye al estimado).
 2. `bin/cli public-site-import folder=files/design/adaptado site=<nombre>` y activar el sitio (`$config['public_site']`).
-3. El comportamiento que el diseño pide y la marca no da (paginación servida, búsqueda, «cargar más» más allá de `count`)
+3. **Las fichas de detalle**: una página del diseño por recurso con `<meta name="pcs-record">` y `data-pcs-record`
+   (`sitio-publico.md`, «La ficha de un recurso»); el módulo llama a `PublicSite::renderRecord()` en su vista de
+   detalle. La dirección es la del módulo, no la elige el diseño.
+4. El comportamiento que el diseño pide y la marca no da (paginación servida, búsqueda, «cargar más» más allá de `count`)
    lo construye el proyecto en su integración: «es del framework» no es respuesta.
-4. **Antes de «listo para producción»**: el censo funcional repetido sobre el sitio SERVIDO, por un agente que no lo
+5. **Antes de «listo para producción»**: el censo funcional repetido sobre el sitio SERVIDO, por un agente que no lo
    integró, con cero «falso» sin decisión del PO. «Todas las páginas responden 200» no es una verificación.
 
 ## 3. Cuando el diseñador devuelve una entrega

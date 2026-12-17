@@ -24,8 +24,10 @@ final class ResourceContract
     const TYPE_IMAGE = 'image';
     const TYPE_DATE = 'date';
     const TYPE_NUMBER = 'number';
+    /** HTML del módulo: solo sale sin escapar como {{!campo}} en la ficha de un registro (MarkRegistry::renderRecord()). */
+    const TYPE_HTML = 'html';
 
-    const TYPES = [self::TYPE_TEXT, self::TYPE_URL, self::TYPE_IMAGE, self::TYPE_DATE, self::TYPE_NUMBER];
+    const TYPES = [self::TYPE_TEXT, self::TYPE_URL, self::TYPE_IMAGE, self::TYPE_DATE, self::TYPE_NUMBER, self::TYPE_HTML];
 
     /**
      * @var callable(int,MarkContext):array<int,array<string,scalar|null>>
@@ -108,7 +110,7 @@ final class ResourceContract
             log_exception($e);
             return ['rows' => [], 'isFinal' => true];
         }
-        $clean = $this->clean(is_array($rows) ? $rows : [], $limit + 1);
+        $clean = $this->clean(is_array($rows) ? $rows : [], $limit + 1, false);
         return ['rows' => array_slice($clean, 0, $limit), 'isFinal' => count($clean) <= $limit];
     }
 
@@ -151,17 +153,30 @@ final class ResourceContract
             log_exception($e);
             return [];
         }
-        return $this->clean(is_array($rows) ? $rows : [], $count);
+        return $this->clean(is_array($rows) ? $rows : [], $count, false);
     }
 
     /**
-     * Las primeras $count filas, solo con los campos declarados y como texto.
+     * Una fila, la de la ficha de un registro, solo con los campos declarados y como texto (lo que falta, vacío).
+     *
+     * @param array<mixed> $row
+     * @return array<string,string>
+     */
+    public function cleanRow(array $row): array
+    {
+        return $this->clean([$row], 1, true)[0] ?? array_fill_keys(array_keys($this->fields), '');
+    }
+
+    /**
+     * Las primeras $count filas, solo con los campos declarados y como texto. Los campos html, solo en la ficha: una
+     * lista no puede pintarlos y la ruta anónima de las listas serviría el HTML entero de cada fila.
      *
      * @param array<mixed> $rows
      * @param int $count
+     * @param bool $withHtml
      * @return array<int,array<string,string>>
      */
-    private function clean(array $rows, int $count): array
+    private function clean(array $rows, int $count, bool $withHtml): array
     {
         $clean = [];
         foreach (array_slice(array_values($rows), 0, $count) as $row) {
@@ -170,6 +185,9 @@ final class ResourceContract
             }
             $item = [];
             foreach ($this->fields as $field => $definition) {
+                if (!$withHtml && $definition['type'] === self::TYPE_HTML) {
+                    continue;
+                }
                 $value = $row[$field] ?? '';
                 $item[$field] = is_scalar($value) ? (string) $value : '';
             }

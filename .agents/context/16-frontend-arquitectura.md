@@ -558,3 +558,15 @@ panel implementado**, y el tema se compara contra él:
   vigente; `SiteImporter::contractDifferences`); (2) el paginador es un closure: su llamada `($this->paginator)(...)`
   cuenta como dinámica en el mapa del código (no se puede anotar), igual que la del proveedor; (3) la lista no se filtra
   por categoría: un recurso por categoría; (4) `pcs-lists.js` no entra todavía en la paridad m1/m6 de `pcs.js`.
+- **La ficha de un recurso** (H643 lote 4a, JTL, 2026-12-16, `d7db5c097`…`506d46fcb`; ADR 0099 §6 y §11): la meta
+  `pcs-record` + `data-pcs-record` con el molde de las listas; el índice derivado `app/view/<sitio>/records.json`
+  (`PublicSite::recordPagesIn()`, entra en la huella); `PublicSite::hasRecordPage()` y `renderRecord()` (null = la vista
+  del módulo); el registro en `MarkContext::$record = ['resource' => …, 'row' => fila limpia]`, nunca en un estático;
+  `TYPE_HTML` sale crudo SOLO por `{{!campo}}`, que el compilador pone únicamente como único contenido de un elemento
+  (T9) y nunca en las filas de lista (M1: la ruta anónima de listas no lleva el HTML). Formato 3, motor 11. Trampas: (1) la
+  URL de la ficha es la del módulo (P518: que la ponga el diseño toca las rutas, núcleo); (2) la fila de la lista y la de
+  la ficha salen de la misma función (`ResourceRegistry::publicationRow()`; la ficha, con `publicationItem()`, sin
+  consultar): una consulta por fila en la ruta anónima no entra; (3) `renderRecord()` va DENTRO de lo que comprueba la
+  visibilidad (`$allowShow` de `singleView`); (4) los textos T1-T17 son idénticos en PHP y `check.js` (paridad en
+  `public-site/kit`); (5) una ficha con problemas de compilación se sirve con la vista del módulo y escribe en el registro
+  en cada visita (H697 (12) r8).

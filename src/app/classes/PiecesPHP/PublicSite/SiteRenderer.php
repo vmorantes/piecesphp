@@ -67,7 +67,7 @@ final class SiteRenderer
 
     /**
      * Las vistas ya resueltas por este objeto (uno por petición): una parte repetida no relee disco ni rehace su huella.
-     * @var array<string,array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}}|null>
+     * @var array<string,array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}}|null>
      */
     private $resolved = [];
 
@@ -183,13 +183,32 @@ final class SiteRenderer
      * La página pintada; vacía si no existe.
      *
      * @param string $page
+     * @param array{resource:string,row:array<string,string>}|null $record En la ficha de un registro, ese registro
      * @return string
      */
-    public function renderPage(string $page): string
+    public function renderPage(string $page, ?array $record = null): string
+    {
+        return $this->paintPage($page, $record) ?? '';
+    }
+
+    /**
+     * Como renderPage(), pero null si la página no existe, no compila o su vista lanza al pintarse.
+     *
+     * @param string $page
+     * @param array{resource:string,row:array<string,string>}|null $record
+     * @return string|null
+     */
+    public function paintPage(string $page, ?array $record = null): ?string
     {
         $compiled = $this->compiled(Compiler::KIND_PAGE, $page);
         $this->partRenders = 0;
-        return $compiled !== null ? $this->includeView($compiled['file'], new MarkContext($this->site, $page, $this)) : '';
+        //Una ficha con problemas no se pinta (falla cerrado, como la importación): el módulo sirve su vista de siempre. Se
+        //avisa una vez, no en cada visita.
+        if ($compiled !== null && $record !== null && $compiled['meta']['problems'] > 0) {
+            PublicSite::logUnique(new \RuntimeException(MarkRules::printable("Sitio público «{$this->site}»: la ficha «{$page}» tiene {$compiled['meta']['problems']} problema(s) al compilarse: se sirve la vista del módulo.")));
+            return null;
+        }
+        return $compiled !== null ? $this->includeView($compiled['file'], new MarkContext($this->site, $page, $this, null, $record)) : null;
     }
 
     /**
@@ -213,7 +232,7 @@ final class SiteRenderer
         }
         $this->depth++;
         try {
-            return $this->includeView($compiled['file'], $context);
+            return $this->includeView($compiled['file'], $context) ?? '';
         } finally {
             $this->depth--;
         }
@@ -225,7 +244,7 @@ final class SiteRenderer
      *
      * @param string $kind
      * @param string $name
-     * @return array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}}|null
+     * @return array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}}|null
      */
     public function compiled(string $kind, string $name): ?array
     {
@@ -250,9 +269,10 @@ final class SiteRenderer
      * @param string $html
      * @param string[] $pages
      * @param string[] $parts
+     * @param array<string,string> $records Recurso => página de su ficha
      * @return string
      */
-    private function fingerprint(string $engine, string $kind, string $name, string $html, array $pages, array $parts): string
+    private function fingerprint(string $engine, string $kind, string $name, string $html, array $pages, array $parts, array $records = []): string
     {
         return substr(hash('sha256', implode("\0", [
             $engine,
@@ -264,6 +284,7 @@ final class SiteRenderer
             $this->site,
             implode(',', $pages),
             implode(',', $parts),
+            json_encode($records) ?: '',
             $kind,
             $name,
             hash('sha256', $html),
@@ -273,7 +294,7 @@ final class SiteRenderer
     /**
      * @param string $kind
      * @param string $name
-     * @return array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}}|null
+     * @return array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}}|null
      */
     private function compileOrLoad(string $kind, string $name): ?array
     {
@@ -285,7 +306,8 @@ final class SiteRenderer
         $html = (string) file_get_contents($source);
         $pages = $this->pages();
         $parts = $this->parts();
-        $fingerprint = $this->fingerprint(PublicSite::ENGINE_VERSION, $kind, $name, $html, $pages, $parts);
+        $records = PublicSite::recordPagesIn($this->siteDirectory);
+        $fingerprint = $this->fingerprint(PublicSite::ENGINE_VERSION, $kind, $name, $html, $pages, $parts, $records);
         $base = "{$this->cacheDirectory}/{$kind}-{$name}-{$fingerprint}";
         $metaRaw = is_file("{$base}.php") && is_file("{$base}.json") ? file_get_contents("{$base}.json") : false;
         $meta = is_string($metaRaw) ? json_decode($metaRaw, true) : null;
@@ -294,7 +316,8 @@ final class SiteRenderer
         }
 
         self::$compilations++;
-        $result = (new Compiler($this->site, $pages, $parts))->compile($html, $kind, $name);
+        //Con las fichas: un enlace a una ficha no lleva a ningún registro (T8) y no se reescribe a una página sin ruta.
+        $result = (new Compiler($this->site, $pages, $parts, $records))->compile($html, $kind, $name);
         $context = new MarkContext($this->site, $name);
         foreach ($result['problems'] as $problem) {
             MarkRegistry::report($context, "{$directory}/{$name}.html, línea {$problem['line']}: {$problem['message']}");
@@ -524,9 +547,9 @@ final class SiteRenderer
     /**
      * @param string $file Una vista que escribió compiled()
      * @param MarkContext $context
-     * @return string
+     * @return string|null Null si la vista lanza (queda en el registro de errores)
      */
-    private function includeView(string $file, MarkContext $context): string
+    private function includeView(string $file, MarkContext $context): ?string
     {
         $level = ob_get_level();
         ob_start();
@@ -539,14 +562,14 @@ final class SiteRenderer
                 ob_end_clean();
             }
             log_exception($e);
-            return '';
+            return null;
         }
         return (string) ob_get_clean();
     }
 
     /**
      * @param array<string,mixed> $meta
-     * @return array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}
+     * @return array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}
      */
     private static function normalizeMeta(array $meta): array
     {
@@ -560,6 +583,8 @@ final class SiteRenderer
             'usesListControls' => ($meta['usesListControls'] ?? false) === true,
             'title' => is_string($meta['title'] ?? null) ? $meta['title'] : '',
             'description' => is_string($meta['description'] ?? null) ? $meta['description'] : '',
+            //Al compilar llegan los problemas; guardados, su cuenta.
+            'problems' => is_array($meta['problems'] ?? null) ? count($meta['problems']) : (is_int($meta['problems'] ?? null) ? $meta['problems'] : 0),
         ];
     }
 

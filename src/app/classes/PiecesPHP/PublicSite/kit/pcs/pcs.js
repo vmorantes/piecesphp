@@ -497,34 +497,36 @@
 		return false
 	}
 
-	//El texto del recuadro según lo que devolvió unsafePlaceholder(); el mismo sentido que los errores del servidor.
-	function unsafeMessage(resource, unsafe) {
+	//El texto del recuadro según lo que devolvió unsafePlaceholder(); el mismo sentido que los errores del servidor. En una
+	//ficha (record), «La lista «R»» pasa a «La ficha «R»» y el resto queda igual.
+	function unsafeMessage(resource, unsafe, record) {
+		var owner = (record ? 'La ficha «' : 'La lista «') + resource + '»'
 		if (unsafe === 'nombre') {
-			return 'La lista «' + resource + '» pone un dato en el nombre de una etiqueta o de un atributo: un dato no puede ir ahí; ponlo en el valor, atributo="{{campo}}".'
+			return owner + ' pone un dato en el nombre de una etiqueta o de un atributo: un dato no puede ir ahí; ponlo en el valor, atributo="{{campo}}".'
 		}
 		if (unsafe.indexOf('dirección:') === 0) {
-			return 'La lista «' + resource + '» deja que un dato pueda decidir el esquema de la dirección en ' + unsafe.slice(10) + ': pon el campo solo (href="{{campo}}"), detrás de un comienzo fijo (./, /, #, ?, https://…) o delante de un texto sin dos puntos ({{campo}}.html).'
+			return owner + ' deja que un dato pueda decidir el esquema de la dirección en ' + unsafe.slice(10) + ': pon el campo solo (href="{{campo}}"), detrás de un comienzo fijo (./, /, #, ?, https://…) o delante de un texto sin dos puntos ({{campo}}.html).'
 		}
 		var part = unsafe.split(':')
 		if (part[0] === 'carga') {
-			return 'La lista «' + resource + '» pone un dato en <' + part[1] + '>: lo que carga o redirige la página lo escribe el diseñador; sácalo del molde.'
+			return owner + ' pone un dato en <' + part[1] + '>: lo que carga o redirige la página lo escribe el diseñador; sácalo del molde.'
 		}
 		if (part[0] === 'origen') {
-			return 'La lista «' + resource + '» deja que un dato decida de dónde se carga <' + part[1] + '>: escribe el dominio (https://www.youtube.com/embed/{{id}}) o una ruta del sitio.'
+			return owner + ' deja que un dato decida de dónde se carga <' + part[1] + '>: escribe el dominio (https://www.youtube.com/embed/{{id}}) o una ruta del sitio.'
 		}
 		if (part[0] === 'atributo') {
-			return 'La lista «' + resource + '» pone un dato en ' + part[2] + ' de <' + part[1] + '>: ahí solo va en src (con el dominio escrito), title, width, height, class, id o aria-*.'
+			return owner + ' pone un dato en ' + part[2] + ' de <' + part[1] + '>: ahí solo va en src (con el dominio escrito), title, width, height, class, id o aria-*.'
 		}
 		if (part[0] === 'contexto') {
-			return 'La lista «' + resource + '» pone un dato dentro de <' + part[1] + '>: ahí el navegador lo lee distinto que la importación; sácalo de ahí.'
+			return owner + ' pone un dato dentro de <' + part[1] + '>: ahí el navegador lo lee distinto que la importación; sácalo de ahí.'
 		}
 		if (unsafe === 'noscript') {
-			return 'La lista «' + resource + '» lleva un <noscript> en su molde: el navegador lo lee distinto que la importación; sácalo.'
+			return owner + ' lleva un <noscript> en su molde: el navegador lo lee distinto que la importación; sácalo.'
 		}
 		if (unsafe === 'comentario') {
-			return 'La lista «' + resource + '» pone un dato en un comentario: sácalo del comentario.'
+			return owner + ' pone un dato en un comentario: sácalo del comentario.'
 		}
-		return 'La lista «' + resource + '» pone un dato en ' + unsafe + ': un dato no puede ir dentro de un evento, un estilo o un script; ponlo en el texto o en un atributo normal.'
+		return owner + ' pone un dato en ' + unsafe + ': un dato no puede ir dentro de un evento, un estilo o un script; ponlo en el texto o en un atributo normal.'
 	}
 
 	//Sustituye {{campo}} SIEMPRE como texto: nodeValue y setAttribute, nunca innerHTML. Un dato con <script> sale escrito.
@@ -606,11 +608,12 @@
 			problemBox(element, 'No hay datos de ejemplo para «' + resource + '»: falta data/' + resource + '.js.')
 			return
 		}
+		var rows = withRecordUrls(resource, data.items)
 		var fragment = document.createDocumentFragment()
-		for (var k = 0; k < data.items.length; k++) {
+		for (var k = 0; k < rows.length; k++) {
 			var copy = document.importNode(template.content, true)
 			markInTemplate(copy)
-			fillNode(copy, data.items[k], data.fields, resource)
+			fillNode(copy, rows[k], data.fields, resource)
 			fragment.appendChild(copy)
 		}
 		var nodes = Array.prototype.slice.call(fragment.childNodes)
@@ -644,6 +647,34 @@
 		return String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 	}
 
+	//La página de la ficha de un recurso (PCS_RECORDS de parts.js), o ''.
+	function recordPageOf(resource) {
+		var records = window.PCS_RECORDS && typeof window.PCS_RECORDS === 'object' ? window.PCS_RECORDS : {}
+		var page = Object.prototype.hasOwnProperty.call(records, resource) ? String(records[resource]) : ''
+		return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(page) ? page : ''
+	}
+
+	//Con ficha, el {{url}} de cada fila lleva a <página>.html?pcs-item=<i>, con i su índice en data/<recurso>.js: las filas
+	//repetidas son los mismos objetos, así que el índice sobrevive al «Cargar más» y a la búsqueda de pcs-lists.js.
+	function withRecordUrls(resource, rows) {
+		var page = recordPageOf(resource)
+		var data = (window.PCS_DATA || {})[resource]
+		if (!page || !data) {
+			return rows
+		}
+		var items = Array.isArray(data.items) ? data.items : []
+		return rows.map(function (row) {
+			var copy = {}
+			for (var key in row) {
+				if (Object.prototype.hasOwnProperty.call(row, key)) {
+					copy[key] = row[key]
+				}
+			}
+			copy.url = page + '.html?pcs-item=' + Math.max(0, items.indexOf(row))
+			return copy
+		})
+	}
+
 	function listRows(resource, offset, limit, query) {
 		var data = (window.PCS_DATA || {})[resource]
 		if (!data) {
@@ -655,7 +686,7 @@
 		var matching = source.items.filter(function (item) {
 			return !wanted || field === null || normalized(valueOf(item, source.fields, field)).indexOf(wanted) !== -1
 		})
-		return { items: matching.slice(offset, offset + limit), isFinal: offset + limit >= matching.length, fields: source.fields }
+		return { items: withRecordUrls(resource, matching.slice(offset, offset + limit)), isFinal: offset + limit >= matching.length, fields: source.fields }
 	}
 
 	function childTemplate(container, empty) {
@@ -743,6 +774,136 @@
 		for (var i = 0; i < containers.length; i++) {
 			if (document.readyState !== 'loading' || !containers[i].contains(lastNode())) {
 				paintList(containers[i])
+			}
+		}
+	}
+
+	//──── La ficha (data-pcs-record): la página con <meta name="pcs-record"> pinta un registro de ejemplo ────
+
+	//?pcs-item=<n> elige el registro de data/<recurso>.js; 0 si falta o no vale.
+	function recordIndex(search, length) {
+		var pairs = String(search || '').replace(/^\?/, '').split('&')
+		for (var i = 0; i < pairs.length; i++) {
+			var equals = pairs[i].indexOf('=')
+			if (equals !== -1 && pairs[i].slice(0, equals) === 'pcs-item') {
+				var value = pairs[i].slice(equals + 1)
+				return /^\d+$/.test(value) && Number(value) < length ? Number(value) : 0
+			}
+		}
+		return 0
+	}
+
+	//Un campo html, por DOMParser (inerte), sin lo que carga o redirige, sin on*, srcdoc, data-pcs-*, marcas, <template> ni
+	//animaciones de SVG y sin las URL que safeUrl() rechaza; un <iframe>, solo con un src que safeUrl() admite.
+	var HTML_REMOVED_ELEMENTS = ['script', 'object', 'embed', 'base', 'meta', 'link']
+	var HTML_REMOVED_NAMES = ['template', 'set', 'animate', 'animatemotion', 'animatetransform']
+
+	function cleanHtml(text) {
+		var parsed = new DOMParser().parseFromString('<body>' + String(text), 'text/html')
+		var removed = parsed.querySelectorAll(HTML_REMOVED_ELEMENTS.join(', '))
+		for (var i = 0; i < removed.length; i++) {
+			removed[i].remove()
+		}
+		var frames = parsed.querySelectorAll('iframe')
+		for (var f = 0; f < frames.length; f++) {
+			var source = frames[f].getAttribute('src')
+			if (source === null || source.trim() === '' || safeUrl(source) === '') {
+				frames[f].remove()
+			}
+		}
+		var all = parsed.body.querySelectorAll('*')
+		for (var a = 0; a < all.length; a++) {
+			var tag = all[a].localName.toLowerCase()
+			if (HTML_REMOVED_NAMES.indexOf(tag) !== -1 || tag.indexOf('pcs-') === 0) {
+				all[a].remove()
+			}
+		}
+		var elements = parsed.body.querySelectorAll('*')
+		for (var k = 0; k < elements.length; k++) {
+			var names = Array.prototype.map.call(elements[k].attributes, function (attribute) {
+				return attribute.name
+			})
+			for (var n = 0; n < names.length; n++) {
+				var name = names[n].toLowerCase()
+				if (name.indexOf('on') === 0 || name === 'srcdoc' || name.indexOf('data-pcs') === 0 || (URL_ATTRIBUTES.indexOf(name) !== -1 && safeUrl(elements[k].getAttribute(names[n])) === '')) {
+					elements[k].removeAttribute(names[n])
+				}
+			}
+		}
+		var fragment = document.createDocumentFragment()
+		Array.prototype.slice.call(parsed.body.childNodes).forEach(function (child) {
+			fragment.appendChild(document.importNode(child, true))
+		})
+		return fragment
+	}
+
+	//Los {{campo}} html únicos en un elemento o en la <template> entera (S6): se vacían antes de fillNode(), que no los
+	//sustituya, y se llenan después con su HTML limpio. Cualquier otro sale como texto, como en el servidor.
+	function fillRecord(root, item, fields, resource) {
+		var targets = []
+		var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+		for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+			var match = /^[\t\n\v\f\r ]*\{\{[\t\n\v\f\r ]*([a-zA-Z][a-zA-Z0-9_]*)[\t\n\v\f\r ]*\}\}[\t\n\v\f\r ]*$/.exec(node.nodeValue)
+			var parent = node.parentNode
+			if (match && fields[match[1]] && fields[match[1]].type === 'html' && parent && (parent.nodeType === 1 || parent === root) && parent.childNodes.length === 1) {
+				targets.push({ node: node, field: match[1] })
+				node.nodeValue = ''
+			}
+		}
+		fillNode(root, item, fields, resource)
+		targets.forEach(function (target) {
+			target.node.replaceWith(cleanHtml(valueOf(item, fields, target.field)))
+		})
+	}
+
+	var paintedRecords = typeof WeakSet === 'function' ? new WeakSet() : null
+
+	function paintRecord(container) {
+		if (!paintedRecords || paintedRecords.has(container)) {
+			return
+		}
+		paintedRecords.add(container)
+		var resource = container.getAttribute('data-pcs-record') || ''
+		var meta = document.querySelector('meta[name="pcs-record"]')
+		var place = function (text) {
+			var box = document.createElement('span')
+			container.insertBefore(box, container.firstChild)
+			problemBox(box, text)
+		}
+		if (!meta || (meta.getAttribute('content') || '').trim() !== resource) {
+			place('data-pcs-record="' + resource + '" solo puede ir en la página que es la ficha de «' + resource + '».')
+			return
+		}
+		var template = childTemplate(container, false)
+		if (!template) {
+			place('El elemento data-pcs-record="' + resource + '" no tiene una <template> dentro: es el molde con el que se pinta la ficha. Pon dentro una <template> con los {{campos}}.')
+			return
+		}
+		var unsafe = unsafePlaceholder(template.content)
+		if (unsafe) {
+			place(unsafeMessage(resource, unsafe, true))
+			return
+		}
+		var data = (window.PCS_DATA || {})[resource]
+		if (!data) {
+			place('No hay datos de ejemplo para «' + resource + '»: falta data/' + resource + '.js.')
+			return
+		}
+		var items = Array.isArray(data.items) ? data.items : []
+		var item = items.length ? items[recordIndex(window.location ? window.location.search : '', items.length)] : {}
+		var record = document.importNode(template.content, true)
+		markInTemplate(record)
+		fillRecord(record, item, data.fields || {}, resource)
+		var nodes = Array.prototype.slice.call(record.childNodes)
+		template.replaceWith(record)
+		renderSync(nodes, 1)
+	}
+
+	function paintRecords() {
+		var containers = document.querySelectorAll('[data-pcs-record]')
+		for (var i = 0; i < containers.length; i++) {
+			if (document.readyState !== 'loading' || !containers[i].contains(lastNode())) {
+				paintRecord(containers[i])
 			}
 		}
 	}
@@ -893,6 +1054,7 @@
 		})
 		pending = open.concat(pending)
 		paintLists()
+		paintRecords()
 	}
 
 	//Hasta que no quede nada por cargar, también lo que se pidió mientras se esperaba.
@@ -1062,6 +1224,7 @@
 		brokenNoscripts(document)
 		flush()
 		paintLists()
+		paintRecords()
 		renderNodes([document.documentElement], 0)
 		//«Cargar más» y la búsqueda de las listas: el mismo JavaScript que en el sitio, con los ejemplos (listRows).
 		if (document.querySelector('[data-pcs-more], [data-pcs-search]')) {

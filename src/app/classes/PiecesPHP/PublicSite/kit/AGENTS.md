@@ -23,6 +23,13 @@ en `.claude/skills/designer/`) y la guía (`GUIDE.html`). En Cursor, las reglas 
   lista solo usa los `{{campo}}` de `site/data/`. En un `<pcs-form>`, los `name` de los campos no cambian.
 - Las listas van por atributo sobre el contenedor del diseño (`data-pcs-list`, `<template>`, `<template data-pcs-empty>`,
   `data-pcs-more`, `data-pcs-search`): «Cargar más» y la búsqueda no se programan. `<pcs-list>` es la forma anterior.
+- La ficha de un registro es una página de la raíz de `site/` (ni la portada, ni la de contacto, ni una parte) con
+  `<meta name="pcs-record" content="<recurso>">` en su `<head>` (en el `<body>` también vale; en una parte, no) y,
+  donde van los datos, un elemento con `data-pcs-record="<recurso>"` y su `<template>` con `{{campo}}`, el mismo molde
+  que una lista, sin listas dentro y nunca dentro del molde de una lista. Una por recurso. No se enlaza con
+  `<pcs-link>` ni con `<a href>`: se llega desde una lista, con `{{url}}`. Un campo de tipo html va solo dentro de un
+  elemento (`<div>{{content}}</div>`) o solo en la `<template>` de la ficha (`<template>{{content}}</template>`), nunca
+  en una lista ni en un atributo. En la vista previa, `?pcs-item=<n>` elige el ejemplo.
 - Las marcas del proyecto (las que nombra `PROJECT.md`) traen su vista previa en `site/.pcs/project/`: se usan como las
   del kit y no se tocan.
 - El contenido del sistema (listas, textos traducibles, metadatos) va siempre por marca, nunca escrito a mano.

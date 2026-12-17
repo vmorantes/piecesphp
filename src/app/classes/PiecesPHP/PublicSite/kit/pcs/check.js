@@ -11,6 +11,11 @@
 	var READER = 'site/.pcs/'
 	var RULES_FILE = READER + 'rules.json'
 	var PARTS_FILE = SITE + 'parts/parts.js'
+	//La ficha de un recurso (D2/D3): la meta en el <head> de una página de la raíz y el elemento que lleva sus datos.
+	var RECORD_META = 'pcs-record'
+	var RECORD_ATTRIBUTE = 'data-pcs-record'
+	//Las páginas que no pueden ser una ficha: PublicSite::FRAMEWORK_PAGES (la portada y el contacto).
+	var FRAMEWORK_PAGES = ['index', 'contact']
 	//Lo que se añade a cada problema del contrato del proyecto: el mismo texto que SiteContract::FIX_SUFFIX.
 	var CONTRACT_FIX = 'Lo pide el proyecto, no el kit: si crees que sobra, habla con su equipo.'
 	var UNSAFE_FIX = 'Un dato no puede ir dentro de un evento, un estilo o un script; ponlo en el texto o en un atributo normal (class, href, src, alt…).'
@@ -756,7 +761,8 @@
 	}
 
 	//PCS_RESOURCES, los recursos con data/<r>.js: la vista previa los carga en <head>, antes que los scripts del diseñador.
-	function buildPartsJs(parts, pages, formatVersion, resources) {
+	//PCS_RECORDS, { recurso: página } de las fichas, con las claves ordenadas: los mismos bytes que DesignerKit::partsScript().
+	function buildPartsJs(parts, pages, formatVersion, resources, records) {
 		var names = Object.keys(parts).sort()
 		var lines = ['/* Generado por CHECK.html desde la carpeta parts/. No se edita a mano: se cambia parts/<nombre>.html y se vuelve a comprobar. */']
 		lines.push('window.PCS_PARTS = {')
@@ -766,6 +772,11 @@
 		lines.push('}')
 		lines.push('window.PCS_PAGES = ' + literal(pages.slice().sort(), 0))
 		lines.push('window.PCS_RESOURCES = ' + literal((resources || []).slice().sort(), 0))
+		var sortedRecords = {}
+		Object.keys(records || {}).sort().forEach(function (resource) {
+			sortedRecords[resource] = records[resource]
+		})
+		lines.push('window.PCS_RECORDS = ' + literal(sortedRecords, 0))
 		lines.push('window.PCS_PARTS_INFO = { "formatVersion": ' + quote(formatVersion) + ' }')
 		return lines.join('\n') + '\n'
 	}
@@ -846,6 +857,10 @@
 		}
 
 		var data = {}
+		//Un recurso con datos de ejemplo: «constructor» o «__proto__» no lo son aunque data los herede.
+		function hasData(resource) {
+			return Object.prototype.hasOwnProperty.call(data, resource)
+		}
 		var examples = {}
 		var paginated = {}
 		function examplesOf(resource, field) {
@@ -890,6 +905,64 @@
 			examples[resource] = (Array.isArray(set.items) ? set.items : []).concat([{}])
 		})
 
+		//Las fichas: recordOf { página: recurso } y recordPage { recurso: página }, antes de mirar las páginas, porque un
+		//enlace a la ficha (T8) puede estar en cualquier página o parte. La meta cuenta en una página, aunque no esté en <head>.
+		var recordOf = {}
+		var recordPage = {}
+		var recordLine = {}
+		Object.keys(files)
+			.sort()
+			.forEach(function (path) {
+				var match = /^site\/([^/]+)\.html$/i.exec(path)
+				if (!match) {
+					return
+				}
+				var page = match[1]
+				var metas = []
+				walk(parseHtml(files[path].text || ''), function (node, inTemplate) {
+					if (isRecordMeta(node, inTemplate)) {
+						metas.push(node)
+					}
+				})
+				if (metas.length === 0) {
+					return
+				}
+				if (metas.length > 1) {
+					report('error', path, metas[1].line, 'Esta página declara dos veces de qué recurso es la ficha.', 'Deja una sola <meta name="pcs-record">.')
+				}
+				var resource = (metas[0].attrs.content || '').trim()
+				recordOf[page] = resource
+				recordLine[page] = metas[0].line
+				if (resource === '') {
+					report('error', path, metas[0].line, 'La meta pcs-record no dice de qué recurso es la ficha.', 'Escribe el recurso: <meta name="pcs-record" content="publications">.')
+				}
+				if (FRAMEWORK_PAGES.indexOf(page) !== -1) {
+					report('error', path, metas[0].line, 'La portada y la página de contacto no pueden ser la ficha de un recurso.', 'Pon la meta pcs-record en una página propia.')
+					return
+				}
+				//Un nombre no válido tampoco tiene datos de ejemplo: la importación tampoco lo acepta.
+				if (resource !== '' && !hasData(resource)) {
+					var known = Object.keys(data)
+					report('error', path, metas[0].line, 'No hay datos de ejemplo para «' + resource + '».', known.length ? 'Los recursos que hay son: ' + known.join(', ') + '.' : 'Falta site/data/' + resource + '.js: pídeselo al equipo del proyecto.')
+				}
+				if (!namePattern.test(resource)) {
+					return
+				}
+				if (Object.prototype.hasOwnProperty.call(recordPage, resource)) {
+					report('error', path, metas[0].line, 'Dos páginas son la ficha de «' + resource + '»: «' + recordPage[resource] + '» y «' + page + '».', 'Deja la meta pcs-record en una sola.')
+					return
+				}
+				recordPage[resource] = page
+			})
+		var recordPages = Object.keys(recordPage).map(function (resource) {
+			return recordPage[resource]
+		})
+		function isRecordMeta(node, inTemplate) {
+			return node.tag === 'meta' && !inTemplate && (node.attrs.name || '').trim().toLowerCase() === RECORD_META
+		}
+		var LIST_IN_RECORD = ['Hay una lista dentro del molde de una ficha: el molde pinta un solo registro.', 'Saca la lista del molde.']
+		var LINK_TO_RECORD = ['Un enlace a la ficha de un recurso no lleva a ningún registro.', 'Enlaza la ficha desde una lista, con {{url}}.']
+
 		var partUses = {}
 
 		function checkLocalReference(path, element, attribute, fromPart) {
@@ -908,7 +981,9 @@
 				return
 			}
 			//Si el archivo existe o no lo mira lintSite(), igual que la importación (SiteLint::references()).
-			if (/\.html?$/i.test(clean) && element.tag === 'a' && /^site\/[^/]+\.html?$/i.test(target)) {
+			if (/\.html?$/i.test(clean) && element.tag === 'a' && /^site\/[^/]+\.html?$/i.test(target) && recordPages.indexOf(target.replace(/^site\//, '').replace(/\.html?$/i, '')) !== -1) {
+				report('error', path, element.line, LINK_TO_RECORD[0], LINK_TO_RECORD[1])
+			} else if (/\.html?$/i.test(clean) && element.tag === 'a' && /^site\/[^/]+\.html?$/i.test(target)) {
 				report('error', path, element.line, 'El enlace <a href="' + value + '"> va a otra página con un enlace normal, que no funcionará en el sitio real.', 'Cámbialo por <pcs-link page="' + target.replace(/^site\//, '').replace(/\.html?$/i, '') + '">…</pcs-link>.')
 			}
 		}
@@ -922,6 +997,7 @@
 			var hasMeta = false
 			var listIds = {}
 			var controls = []
+			var recordElements = 0
 			walk(tree, function (node, inTemplate) {
 				//El molde de una <pcs-list> o el de una lista por atributo, también desde una <template> anidada: las mismas reglas.
 				var isMold = moldOf(node) !== null
@@ -937,8 +1013,9 @@
 				if (node.tag === 'noscript' && closesNoscript(node)) {
 					report('error', path, node.line, 'Un <noscript> lleva «</noscript» dentro (en un atributo, un comentario o un texto).', 'El navegador lo cierra ahí y lee lo demás distinto que la importación: quítalo de dentro del <noscript>.')
 				}
+				var inRecordMold = inMold && isRecordMold(moldOf(node))
 				if (inMold && node.tag === 'noscript') {
-					report('error', path, node.line, 'Hay un <noscript> en el molde de una lista.', 'Sácalo: el navegador lo lee distinto que la importación.')
+					report('error', path, node.line, 'Hay un <noscript> en el molde de una ' + (inRecordMold ? 'ficha' : 'lista') + '.', 'Sácalo: el navegador lo lee distinto que la importación.')
 				}
 				if (node.tag === '#field-in-name') {
 					if (inMold) {
@@ -953,7 +1030,7 @@
 					if (!node.raw) {
 						checkPlaceholders(path, node.line, node.text, node, inTemplate, null)
 					} else if (inTemplate && node.parent && (node.parent.tag === 'script' || node.parent.tag === 'style') && node.text.indexOf('{{') !== -1) {
-						report('error', path, node.line, 'Hay un {{campo}} dentro de <' + node.parent.tag + '> en el molde de una lista.', UNSAFE_FIX)
+						report('error', path, node.line, 'Hay un {{campo}} dentro de <' + node.parent.tag + '> en el molde de una ' + (isRecordMold(moldOf(node)) ? 'ficha' : 'lista') + '.', UNSAFE_FIX)
 					}
 					return
 				}
@@ -1001,10 +1078,37 @@
 				if (node.tag === 'base') {
 					report('error', path, node.line, 'Tu página trae su propio <base>.', 'Quita tu <base>; el sitio pone el suyo.')
 				}
-				if (!inTemplate && Object.prototype.hasOwnProperty.call(node.attrs, lists.attribute)) {
+				if (isPart && isRecordMeta(node, inTemplate)) {
+					report('error', path, node.line, 'La meta pcs-record no puede ir en una parte.', 'Llévala a la página de la ficha.')
+				}
+				var isList = Object.prototype.hasOwnProperty.call(node.attrs, lists.attribute)
+				var isRecord = Object.prototype.hasOwnProperty.call(node.attrs, RECORD_ATTRIBUTE)
+				if (isList && isRecord) {
+					report('error', path, node.line, 'Un elemento no puede ser lista y ficha a la vez.', 'Usa data-pcs-list o data-pcs-record, no los dos.')
+				}
+				//T17, como las marcas: el navegador lee <svg>, <math> y <noscript> distinto que la importación.
+				;[RECORD_ATTRIBUTE, lists.attribute].forEach(function (attribute) {
+					var where = !inTemplate && Object.prototype.hasOwnProperty.call(node.attrs, attribute) ? foreignOf(node) || (closest(node, 'noscript') ? 'noscript' : '') : ''
+					if (where) {
+						report('error', path, node.line, attribute + ' está dentro de <' + where + '>: el navegador lo lee distinto que la importación.', 'Sácalo de ahí.')
+					}
+				})
+				if (!inTemplate && isList) {
 					checkAttributeList(path, node, listIds)
 				}
-				if (inTemplate && Object.prototype.hasOwnProperty.call(node.attrs, lists.attribute)) {
+				if (!inTemplate && isRecord) {
+					recordElements++
+					if (!isList) {
+						checkRecordElement(path, node, isPart)
+					}
+				}
+				if (inTemplate && isRecord) {
+					report('error', path, node.line, 'data-pcs-record no puede ir dentro del molde de una lista ni de otra ficha.', 'Sácalo del molde.')
+				}
+				var inRecordMoldHere = inTemplate && isRecordMold(moldOf(node))
+				if (inRecordMoldHere && isList) {
+					report('error', path, node.line, LIST_IN_RECORD[0], LIST_IN_RECORD[1])
+				} else if (inTemplate && isList) {
 					report('error', path, node.line, 'Hay una lista (' + lists.attribute + ') dentro del molde de otra lista: no se resolvería en el sitio real.', 'Ponlas una junto a otra, cada una con su <template> (por ejemplo, la destacada con ' + lists.attribute + ' y data-pcs-count="1", y el resto con data-pcs-skip="1").')
 				}
 				if (!inTemplate && (Object.prototype.hasOwnProperty.call(node.attrs, lists.more) || Object.prototype.hasOwnProperty.call(node.attrs, lists.search))) {
@@ -1013,7 +1117,9 @@
 				if (node.tag.indexOf('pcs-') !== 0) {
 					return
 				}
-				if (inTemplate) {
+				if (inRecordMoldHere && node.tag === 'pcs-list') {
+					report('error', path, node.line, LIST_IN_RECORD[0], LIST_IN_RECORD[1])
+				} else if (inTemplate) {
 					report('error', path, node.line, 'Dentro de una <template> no van marcas: <' + node.tag + '> no se resolvería en el sitio real.', 'Sácala de la <template>; dentro solo van HTML y {{campos}}.')
 				}
 				if (node.tag === 'pcs-meta') {
@@ -1029,6 +1135,10 @@
 				checkMark(path, node, isPart)
 			})
 			checkListControls(path, controls, listIds)
+			var page = isPart ? '' : path.replace(/^site\//, '').replace(/\.html$/i, '')
+			if (page && recordOf[page] && FRAMEWORK_PAGES.indexOf(page) === -1 && recordElements === 0) {
+				report('error', path, recordLine[page], 'Esta página es la ficha de «' + recordOf[page] + '», pero no tiene ningún elemento con data-pcs-record.', 'Marca dónde van los datos: <article data-pcs-record="' + recordOf[page] + '"><template>…</template></article>.')
+			}
 			if (!isPart) {
 				if (!hasScript) {
 					report('aviso', path, 1, 'La página no carga la vista previa.', 'Pon <script src=".pcs/pcs.js"></script> dentro de <head>: sin eso las marcas no se ven al abrirla.')
@@ -1058,9 +1168,13 @@
 					continue
 				}
 				var resource = list.attrs.resource
-				if (data[resource] && !Object.prototype.hasOwnProperty.call(data[resource], field)) {
+				if (hasData(resource) && !Object.prototype.hasOwnProperty.call(data[resource], field)) {
 					report('error', path, line, 'El campo {{' + field + '}} no existe en «' + resource + '».', 'Los campos que hay son: ' + (Object.keys(data[resource]).join(', ') || 'ninguno') + '. Pedir uno nuevo es trabajo de programación.')
-				} else if (data[resource] && attribute && URL_ATTRIBUTES.indexOf(attribute) !== -1) {
+				} else if (hasData(resource) && (data[resource][field] || {}).type === 'html' && !list.record) {
+					report('error', path, line, 'El campo «{{' + field + '}}» lleva HTML y no se pinta en una lista.', 'Úsalo en la ficha, no en el molde de la lista.')
+				} else if (hasData(resource) && (data[resource][field] || {}).type === 'html' && !soleContent(node, text, match[0], attribute)) {
+					report('error', path, line, 'El campo «{{' + field + '}}» lleva HTML: solo puede ser el único contenido de un elemento.', 'Ponlo solo dentro de un elemento: <div>{{' + field + '}}</div>.')
+				} else if (hasData(resource) && attribute && URL_ATTRIBUTES.indexOf(attribute) !== -1) {
 					var refused = examplesOf(resource, field).filter(function (value) {
 						return value !== '' && safeUrl(value) === ''
 					})
@@ -1071,6 +1185,14 @@
 			}
 		}
 
+		//Un campo html (D4) va solo como ÚNICO contenido de texto de un elemento: ni en un atributo ni junto a otro texto. Solo
+		//en la <template> de una ficha (S6) cuenta como el único contenido de su contenedor.
+		function soleContent(node, text, placeholder, attribute) {
+			var parent = node.parent
+			var inElement = !!parent && (parent.tag !== 'template' || isRecordMold(parent)) && parent.tag.charAt(0) !== '#'
+			return !attribute && node.tag === '#text' && text.trim() === placeholder && inElement && parent.children.length === 1
+		}
+
 		//La lista de un {{campo}}: la del molde de una lista por atributo (la <template> hija directa, sin data-pcs-empty, de
 		//un elemento con data-pcs-list) o la <pcs-list> que lo contiene. Con la forma de una <pcs-list> (attrs.resource).
 		function listOf(node) {
@@ -1078,6 +1200,9 @@
 			var owner = template && template.parent
 			if (owner && owner.attrs && Object.prototype.hasOwnProperty.call(owner.attrs, lists.attribute)) {
 				return { attrs: { resource: owner.attrs[lists.attribute] } }
+			}
+			if (owner && owner.attrs && Object.prototype.hasOwnProperty.call(owner.attrs, RECORD_ATTRIBUTE)) {
+				return { attrs: { resource: owner.attrs[RECORD_ATTRIBUTE] }, record: true }
 			}
 			return template ? closest(template, 'pcs-list') : null
 		}
@@ -1090,7 +1215,7 @@
 					return template
 				}
 				var owner = template.parent
-				if (owner && owner.attrs && Object.prototype.hasOwnProperty.call(owner.attrs, lists.attribute) && !Object.prototype.hasOwnProperty.call(template.attrs || {}, lists.empty)) {
+				if (owner && owner.attrs && (Object.prototype.hasOwnProperty.call(owner.attrs, lists.attribute) || Object.prototype.hasOwnProperty.call(owner.attrs, RECORD_ATTRIBUTE)) && !Object.prototype.hasOwnProperty.call(template.attrs || {}, lists.empty)) {
 					return template
 				}
 			}
@@ -1129,13 +1254,39 @@
 			if (templates.length === 0) {
 				report('error', path, node.line, 'La lista data-pcs-list="' + resource + '" no tiene una <template> hija directa con lo que se repite.', 'Pon dentro del contenedor, como hija directa, <template> con el HTML de UN elemento de la lista; se repite solo.')
 			}
-			if (resource && namePattern.test(resource) && !data[resource]) {
+			if (resource && namePattern.test(resource) && !hasData(resource)) {
 				var known = Object.keys(data)
 				report('error', path, node.line, 'No hay datos de ejemplo para «' + resource + '».', known.length ? 'Los recursos que hay son: ' + known.join(', ') + '.' : 'Falta site/data/' + resource + '.js: pídeselo al equipo del proyecto.')
 			}
 			if (node.attrs.id) {
 				listIds[node.attrs.id] = resource
 			}
+		}
+
+		//El elemento de una ficha (data-pcs-record): solo en una página, y en la que es la ficha de su recurso. Su molde, sus
+		//{{campos}} y lo que no puede ir dentro los miran moldOf() y listOf(), igual que en una lista por atributo.
+		function checkRecordElement(path, node, isPart) {
+			var resource = node.attrs[RECORD_ATTRIBUTE]
+			if (isPart) {
+				report('error', path, node.line, 'data-pcs-record no puede ir en una parte: una parte se pinta en todas las páginas.', 'Llévalo a la página de la ficha.')
+				return
+			}
+			var page = path.replace(/^site\//, '').replace(/\.html$/i, '')
+			if (recordOf[page] !== resource) {
+				report('error', path, node.line, 'data-pcs-record="' + resource + '" solo puede ir en la página que es la ficha de «' + resource + '».', 'Añade <meta name="pcs-record" content="' + resource + '"> en su <head>, o quita el atributo.')
+			}
+			var molds = node.children.filter(function (child) {
+				return child.tag === 'template' && !Object.prototype.hasOwnProperty.call(child.attrs, lists.empty)
+			})
+			if (molds.length === 0) {
+				report('error', path, node.line, 'El elemento data-pcs-record="' + resource + '" no tiene una <template> dentro: es el molde con el que se pinta la ficha.', 'Pon dentro una <template> con los {{campos}}.')
+			}
+		}
+
+		//Si template es el molde de una ficha: la <template> hija directa de un elemento con data-pcs-record.
+		function isRecordMold(template) {
+			var owner = template && template.parent
+			return !!owner && !!owner.attrs && Object.prototype.hasOwnProperty.call(owner.attrs, RECORD_ATTRIBUTE) && !Object.prototype.hasOwnProperty.call(owner.attrs, lists.attribute) && !closest(template, 'pcs-list')
 		}
 
 		//Cada «Cargar más» y cada búsqueda apunta al id de una lista por atributo de la misma página; la búsqueda es un
@@ -1162,7 +1313,7 @@
 							report('error', path, node.line, attribute + '="' + id + '" va en un <form> con un <input name="' + lists.searchInput + '">.', 'Escríbelo así: <form ' + attribute + '="' + id + '"><input type="search" name="' + lists.searchInput + '"></form>.')
 						}
 					}
-					if (data[listIds[id]] && !paginated[listIds[id]]) {
+					if (hasData(listIds[id]) && !paginated[listIds[id]]) {
 						report('aviso', path, node.line, attribute + '="' + id + '": el recurso «' + listIds[id] + '» no se puede paginar ni buscar, así que no hará nada.', 'Pídeselo al equipo del proyecto o quita ' + attribute + '.')
 					}
 				})
@@ -1247,10 +1398,13 @@
 						; (partUses[from] = partUses[from] || []).push({ name: node.attrs.name, line: node.line })
 				}
 			}
+			if (node.tag === 'pcs-link' && recordPages.indexOf(node.attrs.page || '') !== -1) {
+				report('error', path, node.line, LINK_TO_RECORD[0], LINK_TO_RECORD[1])
+			}
 			if (node.tag === 'pcs-link' && node.attrs.page && namePattern.test(node.attrs.page) && !files[SITE + node.attrs.page + '.html']) {
 				report('error', path, node.line, 'El enlace va a la página «' + node.attrs.page + '», que no existe.', 'Crea site/' + node.attrs.page + '.html o corrige el nombre.')
 			}
-			if (node.tag === 'pcs-list' && node.attrs.resource && namePattern.test(node.attrs.resource) && !data[node.attrs.resource]) {
+			if (node.tag === 'pcs-list' && node.attrs.resource && namePattern.test(node.attrs.resource) && !hasData(node.attrs.resource)) {
 				var known = Object.keys(data)
 				report('error', path, node.line, 'No hay datos de ejemplo para «' + node.attrs.resource + '».', known.length ? 'Los recursos que hay son: ' + known.join(', ') + '. Si necesitas otro, pídeselo al equipo del proyecto: lo registra en el sistema y te manda su site/data/<recurso>.js.' : 'Falta site/data/' + node.attrs.resource + '.js: pídeselo al equipo del proyecto, que registra el recurso en el sistema y te manda ese archivo.')
 			}
@@ -1495,7 +1649,7 @@
 				return match && namePattern.test(match[1]) ? match[1] : ''
 			})
 			.filter(Boolean)
-		generated[PARTS_FILE] = buildPartsJs(parts, pages, formatVersion, resources)
+		generated[PARTS_FILE] = buildPartsJs(parts, pages, formatVersion, resources, recordPage)
 
 		var previousParts = null
 		if (files[PARTS_FILE]) {

@@ -118,6 +118,7 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
    | una imagen de la marca **que el proyecto haya decidido** (regla 7) | `<pcs-image brand="logo" width="…" height="…"></pcs-image>`, con las dimensiones y el `loading` del original (en el sitio real solo pasan `class`, `alt`, `width`, `height`, `loading`, `decoding` y `sizes`) |
    | un texto que se traduce (solo si el sitio tiene más de un idioma; cuáles, lo dice `PROJECT.md`) | `<pcs-text key="Texto en español">Texto en español</pcs-text>` |
    | una lista de cosas del sistema | sobre el contenedor del original, sin cajas nuevas: `data-pcs-list="publications"` (con un `id`, y `data-pcs-count="3"` si se ve un número fijo), una `<template>` hija directa con UNA unidad del original y `{{campo}}` donde va cada dato, y `<template data-pcs-empty>` con lo que se ve si no hay ninguno |
+   | la página de un registro (el detalle de una noticia, de una publicación…) | en el `<head>` de esa página, `<meta name="pcs-record" content="publications">`; sobre el contenedor del original donde van sus datos, `data-pcs-record="publications"` con una `<template>` hija directa y `{{campo}}` donde va cada dato (el mismo molde que una lista); el texto con formato (un campo html), solo dentro de su elemento: `<div class="…">{{content}}</div>`, o solo en la `<template>` si llena el contenedor: `<template>{{content}}</template>` |
    | un «cargar más» o una búsqueda de esa lista | en el botón del original, `data-pcs-more="<id de la lista>"`; en su formulario, `data-pcs-search="<id de la lista>"` y el campo con `name="q"` |
    | un formulario que el sistema recibe | `<pcs-form action="contact">…</pcs-form>`, conservando los `name` del original (los campos que la acción no espera llegan igual al correo) |
 
@@ -126,6 +127,13 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
    `data-pcs-skip`). Los campos disponibles de cada recurso están en `site/data/` (los genera el proyecto desde su
    contrato): no inventes campos. `<pcs-list resource="…">` es la forma anterior: sigue valiendo, pero mete una caja que
    el CSS del original no espera y no tiene «cargar más» ni búsqueda; no la uses en una adaptación nueva.
+   **La ficha** es una página propia de la raíz de `site/`: nunca la portada, ni la de contacto, ni una parte; una por
+   recurso. Su dirección, su título y sus metadatos los pone el proyecto, así que no se le da `<pcs-link>` ni se enlaza
+   con `<a href="ficha.html">`: los enlaces del original a ella se cambian por `href="{{url}}"` en la lista desde la que
+   se llega. Un campo de tipo html no va en una lista ni en un atributo. El molde de la ficha no lleva listas, la ficha
+   no va dentro del molde de una lista y un contenedor no es lista y ficha a la vez. La meta, en el `<head>` del original
+   (en el `<body>` también vale; en una parte, no). En la vista previa la ficha pinta el primer
+   ejemplo; `?pcs-item=<n>` elige otro, y los `{{url}}` de las listas ya llevan el suyo.
    **Las marcas del proyecto** (las que nombre `PROJECT.md`, con su vista previa en `site/.pcs/project/`) se ponen igual
    que las del kit, donde el proyecto lo pida.
 7. **Las listas funcionan en la vista previa**, sin marcas nuevas:

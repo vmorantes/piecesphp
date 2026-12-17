@@ -9,7 +9,10 @@ namespace PiecesPHP\PublicSite;
 use App\Controller\PublicAreaController;
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Route;
+use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Core\Routing\RouteGroupAdapter;
+use PiecesPHP\Core\Utilities\Helpers\MetaTags;
+use PiecesPHP\Settings\Controllers\SettingsController;
 
 /**
  * PublicSite - El sitio público hecho con marcas (ADR 0084): qué sitio sirve el proyecto, dónde vive cada cosa y cómo se
@@ -26,9 +29,12 @@ final class PublicSite
     const CONFIG_KEY = 'public_site';
 
     /** Sube cuando cambia lo que escribe el compilador: invalida todas las vistas compiladas. */
-    const ENGINE_VERSION = '10';
+    const ENGINE_VERSION = '11';
 
     const MANIFEST = 'pcs.json';
+
+    /** Qué página es la ficha de cada recurso ({"recurso": "página"}); lo escribe la importación. */
+    const RECORDS_FILE = 'records.json';
 
     const PAGES_DIRECTORY = 'pages';
     const PARTS_DIRECTORY = 'parts';
@@ -320,6 +326,172 @@ final class PublicSite
     public static function pages(string $site): array
     {
         return self::namesIn(self::viewDirectory($site) . '/' . self::PAGES_DIRECTORY);
+    }
+
+    /**
+     * Las fichas del sitio: qué página pinta el registro de cada recurso (app/view/<sitio>/records.json). Ausente o roto,
+     * ninguna; una entrada sin forma de nombre se salta.
+     *
+     * @param string $site
+     * @return array<string,string> Recurso => página
+     */
+    public static function recordPages(string $site): array
+    {
+        return self::recordPagesIn(self::viewDirectory($site));
+    }
+
+    /**
+     * Las fichas de la vista de una carpeta (la del sitio o la de una prueba): su records.json.
+     *
+     * @param string $directory
+     * @return array<string,string> Recurso => página
+     */
+    public static function recordPagesIn(string $directory): array
+    {
+        $file = rtrim($directory, '/') . '/' . self::RECORDS_FILE;
+        $raw = is_file($file) ? file_get_contents($file) : false;
+        $decoded = is_string($raw) ? json_decode($raw, true) : null;
+        $records = [];
+        foreach (is_array($decoded) ? $decoded : [] as $resource => $page) {
+            if (is_string($resource) && is_string($page) && self::isValidName($resource) && self::isValidName($page)) {
+                $records[$resource] = $page;
+            }
+        }
+        ksort($records, \SORT_STRING);
+        return $records;
+    }
+
+    /**
+     * Las páginas que se sirven sueltas: todas menos las fichas, que solo pinta el módulo con su registro.
+     *
+     * @param string $site
+     * @return string[] Los nombres, ordenados
+     */
+    public static function servablePages(string $site): array
+    {
+        return array_values(array_diff(self::pages($site), self::recordPages($site)));
+    }
+
+    /**
+     * Una página del sitio activo, o null si no hay sitio, no tiene esa página o es una ficha. Solo carga los estáticos
+     * del diseñador: los CSS del framework no van, y su JavaScript solo con pcs-form o useShared('framework-js').
+     *
+     * @param string $page
+     * @param ResponseRoute $res
+     * @return ResponseRoute|null
+     */
+    public static function servePage(string $page, ResponseRoute $res): ?ResponseRoute
+    {
+        $site = self::activeSite();
+        if ($site === null || !in_array($page, self::servablePages($site), true)) {
+            return null;
+        }
+        return self::respond($site, $page, $res, null);
+    }
+
+    /**
+     * Si el sitio activo trae la ficha del recurso: el módulo se ahorra montar la fila cuando no la hay.
+     *
+     * @param string $resource
+     * @return bool
+     */
+    public static function hasRecordPage(string $resource): bool
+    {
+        $site = self::activeSite();
+        return $site !== null && isset(self::recordPages($site)[$resource]);
+    }
+
+    /**
+     * La ficha de un registro con el diseño del sitio activo: la página que records.json da para el recurso, con la fila
+     * limpia por su contrato. El título y las metas son los que ya puso el módulo; los del diseñador no se pintan. Null
+     * (y el módulo pinta su vista de siempre) sin sitio activo, sin ficha para el recurso, sin contrato o si falla.
+     *
+     * @param string $resource
+     * @param array<mixed> $row
+     * @param ResponseRoute $res
+     * @return ResponseRoute|null
+     */
+    public static function renderRecord(string $resource, array $row, ResponseRoute $res): ?ResponseRoute
+    {
+        $site = self::activeSite();
+        $page = $site !== null ? (self::recordPages($site)[$resource] ?? null) : null;
+        if ($site === null || $page === null || !in_array($page, self::pages($site), true)) {
+            return null;
+        }
+        $contract = ResourceRegistry::get($resource);
+        if ($contract === null) {
+            self::logUnique(new \RuntimeException("Sitio público «{$site}»: la ficha «{$page}» es de «{$resource}», un recurso que no está registrado: se sirve la vista del módulo."));
+            return null;
+        }
+        return self::respond($site, $page, $res, ['resource' => $resource, 'row' => $contract->cleanRow($row)]);
+    }
+
+    /**
+     * El «Título para compartir» de «Identidad y SEO» es el de la tarjeta de la portada: la del framework y la del sitio.
+     *
+     * @return void
+     */
+    public static function applyShareTitle(): void
+    {
+        $shareTitle = get_config(SettingsController::SEO_OPTION_SHARE_TITLE);
+        if (is_string($shareTitle) && trim($shareTitle) !== '') {
+            MetaTags::setShareTitle(trim($shareTitle));
+        }
+    }
+
+    /**
+     * Lo común de servePage() y renderRecord(). Con registro, el SEO es el del módulo aunque se excluyera con
+     * excludeGlobals('seo') (solo mientras se pinta), y si falla deja los estáticos como estaban.
+     *
+     * @param string $site
+     * @param string $page
+     * @param ResponseRoute $res
+     * @param array{resource:string,row:array<string,string>}|null $record
+     * @return ResponseRoute|null
+     */
+    private static function respond(string $site, string $page, ResponseRoute $res, ?array $record): ?ResponseRoute
+    {
+        $renderer = new SiteRenderer($site);
+        $info = $renderer->pageInfo($page);
+        if ($info === null) {
+            return null;
+        }
+        if ($record === null) {
+            if ($info['title'] !== '') {
+                set_title(__(self::langGroup($site), $info['title']));
+            }
+            if ($info['description'] !== '') {
+                MetaTags::setDescription(__(self::langGroup($site), $info['description']));
+            }
+            if ($page === 'index') {
+                self::applyShareTitle();
+            }
+        }
+        $globalAssets = get_config('global_assets');
+        $customAssets = get_config('custom_assets');
+        set_global_assets([], 'css');
+        if (!self::keepsFrameworkJs($info['usesForm'])) {
+            set_global_assets([], 'js');
+        }
+        set_custom_assets($info['css'], 'css');
+        set_custom_assets($info['js'], 'js');
+        $seoExcluded = $record !== null && self::isGlobalExcluded('seo');
+        if ($seoExcluded) {
+            unset(self::$excludedGlobals['seo']);
+        }
+        try {
+            $html = $renderer->paintPage($page, $record);
+        } finally {
+            if ($seoExcluded) {
+                self::$excludedGlobals['seo'] = true;
+            }
+        }
+        if ($html === null && $record !== null) {
+            set_config('global_assets', $globalAssets);
+            set_config('custom_assets', $customAssets);
+            return null;
+        }
+        return $res->write($html ?? '');
     }
 
     /**

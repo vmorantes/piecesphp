@@ -20,6 +20,8 @@ use PiecesPHP\Core\Sitemap\SitemapItem;
 use PiecesPHP\Core\Utilities\Helpers\MetaTags;
 use PiecesPHP\Core\Utilities\Helpers\StructuredData;
 use PiecesPHP\Core\Utilities\OsTicket\OsTicketAPI;
+use PiecesPHP\PublicSite\PublicSite;
+use PiecesPHP\PublicSite\ResourceRegistry;
 use PiecesPHP\UserSystem\ORM\AvatarModel;
 use PiecesPHP\UserSystem\UserTypes;
 use Publications\Mappers\PublicationCategoryMapper;
@@ -254,6 +256,13 @@ class PublicationsPublicController extends BaseController
 
             //URL alternativas según el idioma
             Config::set_config('alternatives_url', $element->getURLAlternatives());
+
+            //Con un sitio por marcas que tenga la ficha de publicaciones, la pinta su página; el título y las metas ya están.
+            $sitePage = PublicSite::hasRecordPage('publications') ? PublicSite::renderRecord('publications', ResourceRegistry::publicationRow(ResourceRegistry::publicationItem($element)), $response) : null;
+            if ($sitePage !== null) {
+                return $sitePage;
+            }
+
             $ajaxURL = self::routeName('ajax-all');
 
             $data = [];

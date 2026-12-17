@@ -1,3 +1,38 @@
+# 10.85.0 (16-12-2026)
+
+## ⚠ CAMBIOS INCOMPATIBLES — importar un diseño: el formato 3 del paquete del diseñador y comprobaciones nuevas
+
+- **El paquete del diseñador pasa al formato 3** (`formatVersion` de `site/.pcs/rules.json`), por la ficha de un recurso.
+  Un paquete de formato 2 se sigue importando; uno de formato 3 importado en una versión anterior del framework falla
+  diciendo por qué, en vez de salir con la ficha vacía. Como en la 10.84.0, **un paquete de formato 2 que llega con su
+  `pcs.json` sobre un sitio ya importado en formato 3 falla** («cambia formatVersion»). **Qué hacer**: tras actualizar,
+  exporta el paquete de nuevo y dáselo al diseñador; o importa solo su `site/`, sin `pcs.json`.
+- **Comprobaciones nuevas al importar, también en `CHECK.html`**, que un diseño ya importado puede no pasar:
+  - una lista por atributo (`data-pcs-list`) dentro de un `<svg>`, un `<math>` o un `<noscript>` es un error, como ya lo
+    era una `<pcs-list>`;
+  - un `{{campo}}` dentro de una dirección que la importación reescribe (las que empiezan por `assets/` o por `#`) se
+    comprueba como cualquier otro: un nombre mal escrito es un error.
+
+  **Qué hacer**: antes de reimportar, pasa el paquete por `CHECK.html` o por
+  `bin/cli public-site-import folder=<paquete> site=<sitio> check=yes`, y corrige lo que liste.
+
+## El sitio público por marcas
+
+- **La ficha de un recurso con la página del diseño.** El diseñador hace UNA página para el detalle (una noticia, un
+  servicio) y la declara con `<meta name="pcs-record" content="<recurso>">`; dentro, marca dónde van los datos con
+  `data-pcs-record="<recurso>"` y una `<template>` con `{{campos}}`, como en una lista. La dirección, las reglas (no
+  encontrado, redirección al slug verdadero, visibilidad, visitas) y el SEO los sigue poniendo el módulo; la página del
+  diseño solo pone el aspecto. Esa página no se sirve suelta. Ver `sitio-publico.md`, «La ficha de un recurso».
+- **Publicaciones la trae**: con un sitio activo que tenga la ficha de `publications`, `/publications/<slug>/` se pinta
+  con la página del diseño (menú, pie y estilo del sitio); sin ella, con la vista de siempre. El recurso gana los campos
+  `content` (el texto de la publicación, con su HTML), `author` y `mainImage` (la imagen principal; `image` sigue siendo
+  la miniatura, o la principal si no hay miniatura).
+- **Un campo de tipo `html`** (`ResourceContract::TYPE_HTML`): se pinta con su HTML, y solo puede ser el único contenido
+  de un elemento de la ficha; en un atributo o en una lista es un error de importación.
+- **En la vista previa, la ficha funciona**: en una lista, el clic en un elemento abre la ficha con ese ejemplo
+  (`<página>.html?pcs-item=<n>`), y `CHECK.html` comprueba la ficha con los mismos textos que la importación.
+- **Al actualizar**: nada; las vistas compiladas se rehacen solas (sube `PublicSite::ENGINE_VERSION`).
+
 # 10.84.0 (16-12-2026)
 
 ## ⚠ CAMBIOS INCOMPATIBLES — importar un diseño: el formato 2 del paquete del diseñador, la importación comprueba lo mismo que `CHECK.html`, otro nombre sobre un sitio instalado, el molde de las listas, el buscador de usuarios solo para root, y el modo local de los guiones propios

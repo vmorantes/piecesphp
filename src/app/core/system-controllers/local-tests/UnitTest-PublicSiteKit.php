@@ -606,7 +606,8 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     echoTerminal('[5/6] El sitio de ejemplo');
     $partsJs = $read('example/site/parts/parts.js');
     $packaged = [];
-    foreach (preg_split('/\R/', $partsJs) ?: [] as $line) {
+    $partsBlock = preg_match('/^window\.PCS_PARTS = \{\n(.*?)^\}$/ms', $partsJs, $block) === 1 ? $block[1] : '';
+    foreach (preg_split('/\R/', $partsBlock) ?: [] as $line) {
         if (preg_match('/^\t"([a-z0-9-]+)": (".*"),?$/', $line, $match) === 1) {
             $packaged[$match[1]] = json_decode($match[2]);
         }
@@ -801,6 +802,271 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
         }
         return $hosts;
     })() && in_array('fonts.googleapis.com', \PiecesPHP\PublicSite\MarkRules::knownHosts(), true), 'l12 la lista de servicios sale de rules.json (knownHosts), la misma en PHP y en CHECK');
+    echoTerminal(' ');
+
+    echoTerminal('[8/8] La ficha de un recurso: <meta name="pcs-record">, data-pcs-record y ?pcs-item');
+    //T1-T10 del contrato de JTL, tal cual: check.js tiene que dar estos textos, y ninguno más, sobre estas páginas.
+    $recordHead = fn (string $metas): string => '<!DOCTYPE html><html><head><title>t</title>' . $metas . '<script src=".pcs/pcs.js"></script></head><body>';
+    $recordMeta = fn (string $resource): string => '<meta name="pcs-record" content="' . $resource . '">';
+    $recordData = 'window.PCS_DATA = window.PCS_DATA || {}; window.PCS_DATA["zz-r"] = {"fields": {"title": {"type": "text", "example": "x"}, "url": {"type": "url", "example": "a.html"}, "content": {"type": "html", "example": "<p>x</p>"}}, "items": [{"title": "a"}]}';
+    $recordFiles = array_map(fn (string $text): array => ['text' => $text], [
+        'site/data/zz-r.js' => $recordData,
+        'site/f.html' => $recordHead($recordMeta('zz-r') . $recordMeta('zz-r')) . "\n" . '<article data-pcs-record="zz-r"><template><h1>{{title}}</h1><div>{{content}}</div><p>a {{content}}</p><a title="{{content}}" href="#x">x</a></template></article></body></html>',
+        'site/g.html' => $recordHead($recordMeta('zz-r')) . "\n" . '<div>sin elemento</div></body></html>',
+        'site/h.html' => $recordHead($recordMeta('zz-nada')) . "\n" . '<article data-pcs-record="zz-nada"><template>x</template></article></body></html>',
+        'site/index.html' => $recordHead($recordMeta('zz-r')) . "\n" . '<div data-pcs-record="zz-r"><template>{{title}}</template></div><pcs-link page="f">f</pcs-link><a href="f.html?x=1">f</a><ul data-pcs-list="zz-r"><template><li><a href="{{url}}">{{title}}</a><div>{{content}}</div></li></template></ul></body></html>',
+        'site/k.html' => $recordHead('') . "\n" . '<div data-pcs-record="zz-r"><template>{{title}}</template></div></body></html>',
+        'site/parts/p.html' => '<div data-pcs-record="zz-r"><template>{{title}}</template></div>',
+    ]);
+    $recordTexts = [
+        'T1' => ['Esta página declara dos veces de qué recurso es la ficha.', 'Deja una sola <meta name="pcs-record">.'],
+        'T2' => ['Dos páginas son la ficha de «zz-r»: «f» y «g».', 'Deja la meta pcs-record en una sola.'],
+        'T3' => ['No hay datos de ejemplo para «zz-nada».', 'Los recursos que hay son: zz-r.'],
+        'T4' => ['La portada y la página de contacto no pueden ser la ficha de un recurso.', 'Pon la meta pcs-record en una página propia.'],
+        'T5' => ['Esta página es la ficha de «zz-r», pero no tiene ningún elemento con data-pcs-record.', 'Marca dónde van los datos: <article data-pcs-record="zz-r"><template>…</template></article>.'],
+        'T6' => ['data-pcs-record="zz-r" solo puede ir en la página que es la ficha de «zz-r».', 'Añade <meta name="pcs-record" content="zz-r"> en su <head>, o quita el atributo.'],
+        'T7' => ['data-pcs-record no puede ir en una parte: una parte se pinta en todas las páginas.', 'Llévalo a la página de la ficha.'],
+        'T8' => ['Un enlace a la ficha de un recurso no lleva a ningún registro.', 'Enlaza la ficha desde una lista, con {{url}}.'],
+        'T9' => ['El campo «{{content}}» lleva HTML: solo puede ser el único contenido de un elemento.', 'Ponlo solo dentro de un elemento: <div>{{content}}</div>.'],
+        'T10' => ['El campo «{{content}}» lleva HTML y no se pinta en una lista.', 'Úsalo en la ficha, no en el molde de la lista.'],
+    ];
+    //Dónde y cuántas veces: T8 por la <pcs-link> y por el <a href>; T9 por el texto con más cosas y por el atributo.
+    $recordWant = [];
+    foreach ([['T1', 'site/f.html'], ['T2', 'site/g.html'], ['T3', 'site/h.html'], ['T4', 'site/index.html'], ['T5', 'site/g.html'], ['T6', 'site/k.html'], ['T7', 'site/parts/p.html'], ['T8', 'site/index.html'], ['T8', 'site/index.html'], ['T9', 'site/f.html'], ['T9', 'site/f.html'], ['T10', 'site/index.html']] as [$text, $file]) {
+        $recordWant[] = "error {$file}: {$recordTexts[$text][0]} | {$recordTexts[$text][1]}";
+    }
+    sort($recordWant);
+    $recordGot = function (string $checkSource) use ($runCheck, $recordFiles): array {
+        $got = [];
+        foreach ($runCheck($checkSource, $recordFiles)['problems'] ?? [] as $problem) {
+            if (!in_array($problem['file'], ['site/parts/parts.js', 'pcs.json'], true)) {
+                $got[] = "{$problem['level']} {$problem['file']}: {$problem['message']} | {$problem['fix']}";
+            }
+        }
+        sort($got);
+        return $got;
+    };
+    $recordProblems = $recordGot($checkJs);
+    $check($recordProblems === $recordWant, 'f1 DISCRIMINANTE: check.js da T1-T10 con los textos del contrato, donde tocan y solo esos (la ficha sin cerrar en su <div> única, el campo html en una lista, el enlace a la ficha)', (string) json_encode(array_values(array_diff($recordProblems, $recordWant)) + ['falta' => array_values(array_diff($recordWant, $recordProblems))], JSON_UNESCAPED_UNICODE));
+    $recordCanaries = [
+        'T5' => str_replace('&& recordElements === 0) {', '&& false) {', $checkJs),
+        'T9' => str_replace("return !attribute && node.tag === '#text'", "return true || node.tag === '#text'", $checkJs),
+        'T8' => str_replace("if (node.tag === 'pcs-link' && recordPages.indexOf(node.attrs.page || '') !== -1) {", 'if (false) {', $checkJs),
+    ];
+    $recordCaught = [];
+    foreach ($recordCanaries as $name => $mutated) {
+        if ($mutated !== $checkJs && $recordGot($mutated) !== $recordWant) {
+            $recordCaught[] = $name;
+        }
+    }
+    $check($recordCaught === array_keys($recordCanaries), 'f2 CANARIO: sin la comprobación de T5, de T9 o de T8 en check.js, f1 cae', 'cazados: ' . implode(', ', $recordCaught));
+    //PCS_RECORDS: los mismos bytes en check.js y en DesignerKit::partsScript(), vacío y con dos fichas desordenadas.
+    $recordsSample = ['zz-b' => 'b-page', 'zz-a' => 'a-page'];
+    $recordsScript = 'const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",a.check)(m);'
+        . 'process.stdout.write(JSON.stringify([m.exports.buildPartsJs(a.parts,a.pages,a.fv,a.resources),m.exports.buildPartsJs(a.parts,a.pages,a.fv,a.resources,a.records)]))';
+    $recordsJs = json_decode((string) shell_exec('node -e ' . escapeshellarg($recordsScript) . ' ' . escapeshellarg((string) json_encode(['check' => $checkJs, 'parts' => $sampleParts, 'pages' => ['index', 'about-zz'], 'fv' => \PiecesPHP\PublicSite\MarkRules::formatVersion(), 'resources' => $registered, 'records' => $recordsSample], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+    $recordsLine = "\nwindow.PCS_RECORDS = {\n\t\"zz-a\": \"a-page\",\n\t\"zz-b\": \"b-page\"\n}\nwindow.PCS_PARTS_INFO";
+    $phpRecordsEmpty = \PiecesPHP\PublicSite\DesignerKit::partsScript($sampleParts, ['index', 'about-zz']);
+    $phpRecords = \PiecesPHP\PublicSite\DesignerKit::partsScript($sampleParts, ['index', 'about-zz'], $recordsSample);
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m f3: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el registro no tiene el recurso publications.");
+    } else {
+        $check(is_array($recordsJs) && $recordsJs[0] === $phpRecordsEmpty && $recordsJs[1] === $phpRecords && str_contains($phpRecordsEmpty, "]\nwindow.PCS_RECORDS = {}\nwindow.PCS_PARTS_INFO") && str_contains($phpRecords, "]{$recordsLine}"), 'f3 parts.js trae window.PCS_RECORDS justo tras PCS_RESOURCES ({} sin fichas; si no, las claves ordenadas) y sale igual byte a byte de check.js y de DesignerKit::partsScript()', (string) json_encode(['js' => $recordsJs, 'php' => [$phpRecordsEmpty, $phpRecords]], JSON_UNESCAPED_UNICODE));
+    }
+    $check(str_contains($partsJs, "\nwindow.PCS_RECORDS = {\n\t\"publications\": \"news-item\"\n}\n") && str_contains($read('example/site/news-item.html'), '<meta name="pcs-record" content="publications">') && str_contains($read('example/site/news-item.html'), '<article class="record" data-pcs-record="publications">') && str_contains($read('example/site/news.html'), '<a href="{{url}}">'), 'f4 el ejemplo trae una ficha (news-item.html) que su lista de noticias enlaza con {{url}}, y su parts.js la anuncia en PCS_RECORDS (e5b: sin un aviso)');
+    //La vista previa, con node: ?pcs-item elige el registro, y el {{url}} de una fila lleva a la ficha con su índice en los
+    //ejemplos, también tras «Cargar más» (que repite) y con búsqueda.
+    $previewRecords = function (string $pcsSource): ?array {
+        $functions = "var PREVIEW_LIST_ROWS = 20\n";
+        foreach (['recordIndex', 'recordPageOf', 'withRecordUrls', 'emptyRequested', 'exampleItems', 'valueOf', 'searchField', 'normalized', 'listRows'] as $name) {
+            $functions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $pcsSource, $match) === 1 ? $match[0] : '';
+        }
+        $data = ['zz-r' => ['fields' => ['title' => ['type' => 'text', 'example' => 'x'], 'url' => ['type' => 'url', 'example' => 'a.html']], 'items' => [['title' => 'Uno'], ['title' => 'Dos'], ['title' => 'Tres']]]];
+        $script = 'const a=JSON.parse(process.argv[1]);const make=records=>new Function("window",a.functions+";return {recordIndex,listRows}")({PCS_DATA:a.data,PCS_RECORDS:records,location:{search:""}});'
+            . 'const w=make({"zz-r":"zz-ficha"}),n=make({});const urls=p=>p.items.map(i=>i.url===undefined?null:i.url);'
+            . 'process.stdout.write(JSON.stringify({index:["?pcs-item=2","","?pcs-item=7","?pcs-item=x","?a=1&pcs-item=1"].map(s=>w.recordIndex(s,3)),'
+            . 'first:urls(w.listRows("zz-r",0,3,"")),more:urls(w.listRows("zz-r",3,2,"")),search:urls(w.listRows("zz-r",0,1,"dos")),none:urls(n.listRows("zz-r",0,1,""))}))';
+        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['functions' => $functions, 'data' => $data], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+        return is_array($decoded) ? $decoded : null;
+    };
+    $recordUrl = fn (int $index): string => "zz-ficha.html?pcs-item={$index}";
+    $previewWant = ['index' => [2, 0, 0, 0, 1], 'first' => [$recordUrl(0), $recordUrl(1), $recordUrl(2)], 'more' => [$recordUrl(0), $recordUrl(1)], 'search' => [$recordUrl(1)], 'none' => [null]];
+    $previewGot = $previewRecords($pcs);
+    $check($previewGot === $previewWant, 'f5 DISCRIMINANTE: la vista previa elige el registro por ?pcs-item (0 si falta o no vale) y el {{url}} de cada fila lleva a <ficha>.html?pcs-item=<su índice en data/>, también tras «Cargar más» y con búsqueda; sin ficha, el url no cambia', (string) json_encode($previewGot));
+    $previewMutated = $previewRecords(str_replace('Math.max(0, items.indexOf(row))', '0', $pcs));
+    $check($previewMutated !== null && $previewMutated !== $previewWant, 'f6 CANARIO: con el índice fijo a 0, f5 cae');
+    //El campo html: DOMParser y, sobre un DOM falso, cleanHtml() quita lo que carga (C2), on*, srcdoc, las URL malas y el
+    //<iframe> sin un src bueno; <style> se queda. Que DOMParser no ejecuta ni carga es del estándar; no se mide aquí.
+    $cleanHtml = function (string $pcsSource): ?array {
+        $functions = preg_match('/\tvar URL_ATTRIBUTES = \[[^\]]*\]\n/', $pcsSource, $match) === 1 ? $match[0] : '';
+        $functions .= preg_match('/\tvar HTML_REMOVED_ELEMENTS = \[[^\]]*\]\n/', $pcsSource, $match) === 1 ? $match[0] : '';
+        $functions .= preg_match('/\tvar HTML_REMOVED_NAMES = \[[^\]]*\]\n/', $pcsSource, $match) === 1 ? $match[0] : '';
+        foreach (['safeUrl', 'cleanHtml'] as $name) {
+            $functions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $pcsSource, $match) === 1 ? $match[0] : '';
+        }
+        $script = 'const a=JSON.parse(process.argv[1]);'
+            . 'const el=(tag,attrs)=>({nodeType:1,tag,get localName(){return this.tag},attributes:Object.entries(attrs).map(([name,value])=>({name,value})),getAttribute(n){const x=this.attributes.find(x=>x.name===n);return x?x.value:null},removeAttribute(n){this.attributes=this.attributes.filter(x=>x.name!==n)},remove(){this.removed=true}});'
+            . 'const nodes=[el("p",{class:"c"}),el("script",{}),el("img",{src:"x.png",onerror:"al' . 'ert(1)"}),el("a",{href:"javascript:al' . 'ert(1)",OnClick:"x"}),el("a",{href:"https://ok.example/"}),el("iframe",{src:" java\tscript:x"}),'
+            . 'el("object",{data:"x.swf"}),el("embed",{src:"x.swf"}),el("base",{href:"/"}),el("meta",{"http-equiv":"refresh"}),el("link",{rel:"stylesheet",href:"a.css"}),'
+            . 'el("iframe",{src:"https://ok.example/v",srcdoc:"<b>x</b>"}),el("iframe",{}),el("div",{srcdoc:"x"}),el("style",{}),'
+            . 'el("template",{}),el("pcs-list",{resource:"x"}),el("set",{attributeName:"href",to:"javascript:x"}),el("animateMotion",{}),el("div",{"data-pcs-list":"x",class:"d"})];'
+            . 'const live=()=>nodes.filter(n=>!n.removed);const doc={querySelectorAll:s=>{const t=s.split(/,\s*/);return live().filter(n=>t.includes(n.tag))},body:{querySelectorAll:()=>live(),get childNodes(){return live()}}};'
+            . 'let mime="";const DOMParser=function(){};DOMParser.prototype.parseFromString=(t,m)=>{mime=m;return doc};'
+            . 'const document={importNode:n=>n,createDocumentFragment:()=>({kids:[],appendChild(c){this.kids.push(c)}})};'
+            . 'const out=new Function("DOMParser","document",a.functions+";return cleanHtml")(DOMParser,document)("<p>x</p>");'
+            . 'process.stdout.write(JSON.stringify({mime,kept:out.kids.map(n=>n.tag+JSON.stringify(Object.fromEntries(n.attributes.map(x=>[x.name,x.value]))))}))';
+        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['functions' => $functions], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+        return is_array($decoded) ? $decoded : null;
+    };
+    $cleanWant = ['mime' => 'text/html', 'kept' => ['p{"class":"c"}', 'img{"src":"x.png"}', 'a{}', 'a{"href":"https://ok.example/"}', 'iframe{"src":"https://ok.example/v"}', 'div{}', 'style{}', 'div{"class":"d"}']];
+    $cleanGot = $cleanHtml($pcs);
+    $paintRecord = (string) substr($pcs, (int) strpos($pcs, 'function fillRecord('), 3000);
+    $check($cleanGot === $cleanWant && str_contains($paintRecord, 'fillNode(root, item, fields, resource)') && str_contains($paintRecord, 'replaceWith(cleanHtml(valueOf(item, fields, target.field)))') && str_contains($paintRecord, "fields[match[1]].type === 'html' && parent && (parent.nodeType === 1 || parent === root) && parent.childNodes.length === 1"), 'f7 DISCRIMINANTE: un campo html se pinta por DOMParser sin <script>, <object>, <embed>, <base>, <meta> ni <link>, sin on* (en cualquier caja), sin srcdoc, sin las URL que safeUrl() rechaza y sin el <iframe> cuyo src no pasa safeUrl(); <style> se queda; solo si es el único contenido de un elemento (o de la <template> de la ficha), y lo demás, como texto', (string) json_encode($cleanGot, JSON_UNESCAPED_UNICODE));
+    $cleanMutated = $cleanHtml(str_replace("name.indexOf('on') === 0 || ", '', $pcs));
+    $check($cleanMutated !== null && $cleanMutated !== $cleanWant, 'f8 CANARIO: sin quitar los on*, el onerror sobrevive y f7 cae', (string) json_encode($cleanMutated, JSON_UNESCAPED_UNICODE));
+    $cleanCanaries = [
+        'elementos' => str_replace("var HTML_REMOVED_ELEMENTS = ['script', 'object', 'embed', 'base', 'meta', 'link']", "var HTML_REMOVED_ELEMENTS = ['script']", $pcs),
+        'srcdoc' => str_replace("|| name === 'srcdoc' ", '', $pcs),
+        'iframe' => str_replace("if (source === null || source.trim() === '' || safeUrl(source) === '') {", 'if (false) {', $pcs),
+        'template-y-animaciones' => str_replace("var HTML_REMOVED_NAMES = ['template', 'set', 'animate', 'animatemotion', 'animatetransform']", 'var HTML_REMOVED_NAMES = []', $pcs),
+        'marcas' => str_replace("|| tag.indexOf('pcs-') === 0", '', $pcs),
+        'data-pcs' => str_replace("|| name.indexOf('data-pcs') === 0 ", '', $pcs),
+    ];
+    $cleanCaught = [];
+    foreach ($cleanCanaries as $name => $mutated) {
+        $result = $mutated !== $pcs ? $cleanHtml($mutated) : null;
+        if ($result !== null && $result !== $cleanWant) {
+            $cleanCaught[] = $name;
+        }
+    }
+    $check($cleanCaught === array_keys($cleanCanaries), 'f8b CANARIO: sin quitar <object>/<embed>/<base>/<meta>/<link>, sin quitar srcdoc, dejando el <iframe> de src malo, o sin quitar <template>, las animaciones de SVG, las marcas o los data-pcs-* (H3 de JTL), f7 cae', 'cazados: ' . implode(', ', $cleanCaught));
+    //Anexo #3948: T11-T16, la meta fuera del <head> (se acepta), S5 en los textos del molde de una ficha y S6 (el campo html
+    //único en la <template> de una ficha). Mismo método que f1: estos textos, donde tocan, y ninguno más.
+    $annexFiles = array_map(fn (string $text): array => ['text' => $text], [
+        'site/data/zz-r.js' => $recordData,
+        'site/m.html' => $recordHead('') . "\n" . $recordMeta('zz-r') . "\n"
+            . '<article data-pcs-record="zz-r"></article>' . "\n"
+            . '<section data-pcs-record="zz-r"><template> {{content}} </template></section>' . "\n"
+            . '<div data-pcs-record="zz-r"><template><h1>{{title}}</h1><ul data-pcs-list="zz-r"><template><li>{{title}}</li></template></ul><pcs-list resource="zz-r"><template><p>{{title}}</p></template></pcs-list><noscript>x</noscript><style>{{title}}</style></template></div>' . "\n"
+            . '<div data-pcs-list="zz-r" data-pcs-record="zz-r"><template><p>{{title}}</p></template></div>' . "\n"
+            . '<ul data-pcs-list="zz-r"><template><li data-pcs-record="zz-r"><template>{{title}}</template></li></template></ul></body></html>',
+        'site/n.html' => $recordHead('<meta name="pcs-record" content=" ">') . "\n" . '<p>n</p></body></html>',
+        'site/parts/q.html' => '<meta name="pcs-record" content="zz-r"><p>q</p>',
+    ]);
+    $annexTexts = [
+        'T11' => ['El elemento data-pcs-record="zz-r" no tiene una <template> dentro: es el molde con el que se pinta la ficha.', 'Pon dentro una <template> con los {{campos}}.'],
+        'T12' => ['Hay una lista dentro del molde de una ficha: el molde pinta un solo registro.', 'Saca la lista del molde.'],
+        'T13' => ['data-pcs-record no puede ir dentro del molde de una lista ni de otra ficha.', 'Sácalo del molde.'],
+        'T14' => ['Un elemento no puede ser lista y ficha a la vez.', 'Usa data-pcs-list o data-pcs-record, no los dos.'],
+        'T15' => ['La meta pcs-record no dice de qué recurso es la ficha.', 'Escribe el recurso: <meta name="pcs-record" content="publications">.'],
+        'T16' => ['La meta pcs-record no puede ir en una parte.', 'Llévala a la página de la ficha.'],
+        'S5-noscript' => ['Hay un <noscript> en el molde de una ficha.', 'Sácalo: el navegador lo lee distinto que la importación.'],
+        'S5-style' => ['Hay un {{campo}} dentro de <style> en el molde de una ficha.', 'Un dato no puede ir dentro de un evento, un estilo o un script; ponlo en el texto o en un atributo normal (class, href, src, alt…).'],
+    ];
+    $annexWant = [];
+    foreach ([['T11', 'site/m.html'], ['T12', 'site/m.html'], ['T12', 'site/m.html'], ['T13', 'site/m.html'], ['T14', 'site/m.html'], ['T15', 'site/n.html'], ['T16', 'site/parts/q.html'], ['S5-noscript', 'site/m.html'], ['S5-style', 'site/m.html']] as [$text, $file]) {
+        $annexWant[] = "error {$file}: {$annexTexts[$text][0]} | {$annexTexts[$text][1]}";
+    }
+    sort($annexWant);
+    $annexGot = function (string $checkSource) use ($runCheck, $annexFiles): array {
+        $got = [];
+        foreach ($runCheck($checkSource, $annexFiles)['problems'] ?? [] as $problem) {
+            if (!in_array($problem['file'], ['site/parts/parts.js', 'pcs.json'], true)) {
+                $got[] = "{$problem['level']} {$problem['file']}: {$problem['message']} | {$problem['fix']}";
+            }
+        }
+        sort($got);
+        return $got;
+    };
+    $annexProblems = $annexGot($checkJs);
+    $check($annexProblems === $annexWant, 'f9 DISCRIMINANTE: check.js da T11-T16 y los textos del molde con S5 (ficha en lugar de lista), acepta la meta fuera del <head> y el campo html solo en la <template> de una ficha (S6), y nada más', (string) json_encode(array_values(array_diff($annexProblems, $annexWant)) + ['falta' => array_values(array_diff($annexWant, $annexProblems))], JSON_UNESCAPED_UNICODE));
+    $annexCanaries = [
+        'T11' => str_replace('if (molds.length === 0) {', 'if (false) {', $checkJs),
+        'T12-atributo' => str_replace('if (inRecordMoldHere && isList) {', 'if (false) {', $checkJs),
+        'T12-pcs-list' => str_replace("if (inRecordMoldHere && node.tag === 'pcs-list') {", 'if (false) {', $checkJs),
+        'T13' => str_replace('if (inTemplate && isRecord) {', 'if (false) {', $checkJs),
+        'T14' => str_replace('if (isList && isRecord) {', 'if (false) {', $checkJs),
+        'T15' => str_replace("if (resource === '') {", 'if (false) {', $checkJs),
+        'T16' => str_replace('if (isPart && isRecordMeta(node, inTemplate)) {', 'if (false) {', $checkJs),
+        'head' => str_replace("return node.tag === 'meta' && !inTemplate &&", "return node.tag === 'meta' && !inTemplate && !!closest(node, 'head') &&", $checkJs),
+        'S5' => str_replace("(inRecordMold ? 'ficha' : 'lista')", "'lista'", $checkJs),
+        'S6' => str_replace("(parent.tag !== 'template' || isRecordMold(parent))", "parent.tag !== 'template'", $checkJs),
+    ];
+    $annexCaught = [];
+    foreach ($annexCanaries as $name => $mutated) {
+        if ($mutated !== $checkJs && $annexGot($mutated) !== $annexWant) {
+            $annexCaught[] = $name;
+        }
+    }
+    $check($annexCaught === array_keys($annexCanaries), 'f10 CANARIO: sin cada comprobación de T11-T16, con la meta exigida en <head>, sin S5 o sin S6 en check.js, f9 cae', 'cazados: ' . implode(', ', $annexCaught));
+    //S5 en la vista previa: cada recuadro de un molde inseguro de una ficha es el de la lista con «La ficha «R»»; T11 en el
+    //recuadro de una ficha sin <template>, y S6 en fillRecord(): la <template> entera cuenta como el elemento.
+    $previewS5 = function (string $pcsSource): ?array {
+        $functions = '';
+        foreach (['unsafeMessage'] as $name) {
+            $functions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $pcsSource, $match) === 1 ? $match[0] : '';
+        }
+        $kinds = ['nombre', 'dirección:href', 'carga:meta:content', 'origen:iframe:src', 'atributo:iframe:srcdoc', 'contexto:xmp', 'noscript', 'comentario', 'onclick'];
+        $script = 'const a=JSON.parse(process.argv[1]);const f=new Function(a.functions+";return unsafeMessage")();'
+            . 'process.stdout.write(JSON.stringify(a.kinds.map(k=>[f("zz-r",k),f("zz-r",k,true)])))';
+        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['functions' => $functions, 'kinds' => $kinds], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+        return is_array($decoded) && count($decoded) === count($kinds) ? $decoded : null;
+    };
+    $s5Holds = fn (?array $pairs): bool => $pairs !== null && array_filter($pairs, fn (array $pair): bool => !str_starts_with($pair[0], 'La lista «zz-r»') || $pair[1] !== 'La ficha «zz-r»' . substr($pair[0], strlen('La lista «zz-r»')) || str_contains($pair[1], 'lista')) === [];
+    $s5Pairs = $previewS5($pcs);
+    $fillRecord = $jsFunction($pcs, 'fillRecord');
+    $paintRecordBody = $jsFunction($pcs, 'paintRecord');
+    $check($s5Holds($s5Pairs) && str_contains($paintRecordBody, 'place(unsafeMessage(resource, unsafe, true))') && str_contains($paintRecordBody, "place('El elemento data-pcs-record=\"' + resource + '\" no tiene una <template> dentro: es el molde con el que se pinta la ficha. Pon dentro una <template> con los {{campos}}.')") && !str_contains($pcs, 'es el molde que se pinta.') && str_contains($fillRecord, "(parent.nodeType === 1 || parent === root) && parent.childNodes.length === 1"), 'f11 la vista previa: S5 en los nueve recuadros de un molde inseguro de una ficha, T11 en el de una ficha sin <template> y S6 en fillRecord()', (string) json_encode($s5Pairs, JSON_UNESCAPED_UNICODE));
+    $check(!$s5Holds($previewS5(str_replace("(record ? 'La ficha «' : 'La lista «')", "'La lista «'", $pcs))), 'f12 CANARIO: sin la sustitución de S5, f11 cae');
+    //La revisión de JTL: T17 (data-pcs-record o data-pcs-list dentro de <svg>, <math> o <noscript>), la <template> del vacío
+    //no es el molde de una ficha (M2), la meta con espacios (B1) y un recurso con un nombre no válido (B2).
+    $reviewFiles = array_map(fn (string $text): array => ['text' => $text], [
+        'site/data/zz-r.js' => $recordData,
+        'site/r.html' => $recordHead($recordMeta('zz-r')) . "\n"
+            . '<article data-pcs-record="zz-r"><template data-pcs-empty>v</template><template><h1>{{title}}</h1></template></article>' . "\n"
+            . '<svg><g data-pcs-record="zz-r"><template><text>{{title}}</text></template></g></svg>' . "\n"
+            . '<noscript><ul data-pcs-list="zz-r"><template><li>x</li></template></ul></noscript>' . "\n"
+            . '<math><mrow data-pcs-list="zz-r"><template><mi>{{title}}</mi></template></mrow></math></body></html>',
+        'site/s.html' => $recordHead('<meta name="pcs-record" content="A B">') . "\n" . '<p>s</p></body></html>',
+        'site/u.html' => $recordHead('<meta name="pcs-record" content="constructor">') . "\n" . '<ul data-pcs-list="constructor"><template><li>{{title}}</li></template></ul></body></html>',
+        'site/t.html' => $recordHead('<meta name="pcs-record" content=" zz-x ">') . "\n" . '<article data-pcs-record="zz-x"><template><h1>{{title}}</h1></template></article></body></html>',
+        'site/data/zz-x.js' => str_replace('"zz-r"', '"zz-x"', $recordData),
+    ]);
+    $reviewWant = [
+        'error site/r.html: data-pcs-record está dentro de <svg>: el navegador lo lee distinto que la importación. | Sácalo de ahí.',
+        'error site/r.html: data-pcs-list está dentro de <noscript>: el navegador lo lee distinto que la importación. | Sácalo de ahí.',
+        'error site/r.html: data-pcs-list está dentro de <math>: el navegador lo lee distinto que la importación. | Sácalo de ahí.',
+        'error site/s.html: No hay datos de ejemplo para «A B». | Los recursos que hay son: zz-r, zz-x.',
+        'error site/s.html: Esta página es la ficha de «A B», pero no tiene ningún elemento con data-pcs-record. | Marca dónde van los datos: <article data-pcs-record="A B"><template>…</template></article>.',
+        'error site/u.html: No hay datos de ejemplo para «constructor». | Los recursos que hay son: zz-r, zz-x.',
+        'error site/u.html: No hay datos de ejemplo para «constructor». | Los recursos que hay son: zz-r, zz-x.',
+        'error site/u.html: Esta página es la ficha de «constructor», pero no tiene ningún elemento con data-pcs-record. | Marca dónde van los datos: <article data-pcs-record="constructor"><template>…</template></article>.',
+    ];
+    sort($reviewWant);
+    $reviewGot = function (string $checkSource) use ($runCheck, $reviewFiles): array {
+        $got = [];
+        foreach ($runCheck($checkSource, $reviewFiles)['problems'] ?? [] as $problem) {
+            if ($problem['level'] === 'error' && !in_array($problem['file'], ['site/parts/parts.js', 'pcs.json'], true)) {
+                $got[] = "{$problem['level']} {$problem['file']}: {$problem['message']} | {$problem['fix']}";
+            }
+        }
+        sort($got);
+        return $got;
+    };
+    $reviewProblems = $reviewGot($checkJs);
+    $check($reviewProblems === $reviewWant, 'f13 DISCRIMINANTE: check.js da T17 en <svg>, <math> y <noscript>, salta la <template> del vacío en una ficha, quita los espacios de la meta, no calla un recurso con un nombre no válido ni toma «constructor» por un recurso; y nada más', (string) json_encode(array_values(array_diff($reviewProblems, $reviewWant)) + ['falta' => array_values(array_diff($reviewWant, $reviewProblems))], JSON_UNESCAPED_UNICODE));
+    $reviewCanaries = [
+        'T17' => str_replace('if (where) {', 'if (false) {', $checkJs),
+        'B2' => str_replace("if (resource !== '' && !hasData(resource)) {", 'if (namePattern.test(resource) && !hasData(resource)) {', $checkJs),
+        'r5' => str_replace('return Object.prototype.hasOwnProperty.call(data, resource)', 'return !!data[resource]', $checkJs),
+    ];
+    $reviewCaught = [];
+    foreach ($reviewCanaries as $name => $mutated) {
+        if ($mutated !== $checkJs && $reviewGot($mutated) !== $reviewWant) {
+            $reviewCaught[] = $name;
+        }
+    }
+    $check($reviewCaught === array_keys($reviewCanaries), 'f14 CANARIO: sin T17, callando el nombre no válido o tomando por recurso lo que data hereda («constructor») en check.js, f13 cae', 'cazados: ' . implode(', ', $reviewCaught));
     echoTerminal(' ');
 
     $total = $passed + $failed;

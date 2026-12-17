@@ -23,6 +23,12 @@ final class MarkRules
     /** El atributo de una lista por atributo (rules.json, lists.attributes): data-pcs-list="<recurso>". */
     const LIST_ATTRIBUTE = 'data-pcs-list';
 
+    /** La ficha de un recurso: la página lo declara con <meta name="pcs-record" content="<recurso>"> en su <head>. */
+    const RECORD_META = 'pcs-record';
+
+    /** Dónde pinta esa página el registro: data-pcs-record="<recurso>", con su <template> hija directa. */
+    const RECORD_ATTRIBUTE = 'data-pcs-record';
+
     /** Dónde van, dentro de site/.pcs/, los scripts de vista previa de las marcas del proyecto. */
     const PREVIEW_DIRECTORY = 'project';
 
