@@ -1,5 +1,14 @@
 window.addEventListener('load', function () {
 
+	//elFinder no usa el mismo código de idioma que la aplicación (como file-manager.js): sin esto, en portugués pediría
+	//un elfinder.pt.js que no existe.
+	const replaceLangs = function (lang) {
+		const replaceList = {
+			'pt': 'pt_BR',
+		}
+		return typeof replaceList[lang] !== 'undefined' ? replaceList[lang] : lang
+	}
+
 	let fileManagerSelector = '.filemanager-component'
 	let fileManagerComponent = $(fileManagerSelector)
 	const parentWindow = window !== window.parent ? window.parent : window.opener
@@ -34,7 +43,7 @@ window.addEventListener('load', function () {
 		handlers: { i18load: applyOwnMessages },
 		url: fileManagerComponent.data('route'),
 		baseUrl: fileManagerComponent.data('base-url') + '/',
-		lang: pcsphpGlobals.lang,
+		lang: replaceLangs(pcsphpGlobals.lang),
 		height: window.innerHeight,
 		commandsOptions: commandsOptions,
 		getFileCallback: function (file) {

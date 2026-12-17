@@ -8,6 +8,7 @@ return [
     'Reportes' => 'Reports',
     'Informe general' => 'General report',
     'Las cifras de la plataforma: publicaciones, organizaciones y usuarios.' => 'The figures of the platform: publications, organizations and users.',
+    'Las cifras de la plataforma: publicaciones y usuarios.' => 'The figures of the platform: publications and users.',
     'Ver el informe' => 'View the report',
     'Inicio' => 'Home',
     'Ver las aprobaciones' => 'See the approvals',

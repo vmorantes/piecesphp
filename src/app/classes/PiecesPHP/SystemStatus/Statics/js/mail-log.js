@@ -8,7 +8,8 @@ window.addEventListener('load', function () {
 
 	const baseURL = table.attr('url')
 	const form = document.querySelector('[data-mail-log-filters]')
-	$(form).find('select.ui.dropdown').dropdown()
+	//Montado, Fomantic le quita la clase al <select>: «Limpiar» usa esta referencia, no vuelve a buscarlos por clase.
+	const filterDropdowns = $(form).find('select.ui.dropdown').dropdown()
 
 	//Los filtros van en la dirección de los datos: el servidor los aplica con marcadores.
 	const urlWithFilters = function () {
@@ -35,7 +36,7 @@ window.addEventListener('load', function () {
 	})
 	form.addEventListener('reset', function () {
 		setTimeout(function () {
-			$(form).find('select.ui.dropdown').dropdown('clear')
+			filterDropdowns.dropdown('clear')
 			dataTable.ajax.url(baseURL).load()
 		}, 0)
 	})
@@ -46,10 +47,7 @@ window.addEventListener('load', function () {
 		return
 	}
 	const frame = viewer.querySelector('[data-mail-log-body-frame]')
-	//Delante del cuerpo: sin red. Una imagen remota avisaría al remitente de que root abrió ese correo, y
-	//desde dónde; el sandbox no lo impide. Solo imágenes incrustadas (data:, cid:) y estilos en línea.
-	const isolation = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: cid:; style-src \'unsafe-inline\'">'
-		+ '<meta name="referrer" content="no-referrer">'
+	const isolation = mailLogIsolation(String(viewer.getAttribute('data-mail-log-own-statics') || ''))
 	const message = viewer.querySelector('[data-mail-log-body-message]')
 	const closeButton = viewer.querySelector('[data-mail-log-body-close]')
 	//Esc y el fondo la cierran (closable, de Fomantic); al cerrarse por donde sea, el cuerpo sale del iframe.
@@ -106,3 +104,18 @@ window.addEventListener('load', function () {
 	})
 
 })
+
+/**
+ * Lo que va delante del cuerpo de un correo en el visor: sin red, salvo las imágenes de los estáticos del propio sitio
+ * (el logo de los correos vive ahí). Una imagen de un tercero avisaría al remitente de que root abrió ese correo, y desde
+ * dónde; el sandbox no lo impide. Solo la ruta de los estáticos, no el origen entero: otra ruta del mismo origen no se
+ * pide. La da el servidor; lo que no tenga forma de dirección de estáticos no entra.
+ *
+ * @param {string} ownStatics Por ejemplo https://host/base/statics/
+ * @returns {string}
+ */
+function mailLogIsolation(ownStatics) {
+	const own = /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?\/[A-Za-z0-9._~\/-]*\/$/.test(ownStatics) ? ' ' + ownStatics : ''
+	return '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: cid:' + own + '; style-src \'unsafe-inline\'">'
+		+ '<meta name="referrer" content="no-referrer">'
+}

@@ -37,6 +37,7 @@ labels that change at once with what you choose:
     name, under **“Color mode”**, to change it quickly.
   - **Text size**: **“Normal”**, **“Large”** or **“Larger”**.
   - **Text spacing**: **“Normal”** or **“Wide”**, with more space between lines, paragraphs, words and letters.
+  - **Font**: **“Atkinson Hyperlegible Next”**, **“Red Hat Text”**, **“IBM Plex Sans”** or **“Onest”**, the typeface you read the panel in. With **“Like the site”** you get the one chosen by whoever manages the site.
 - **Reading and motion**:
   - **Contrast**: **“Automatic”** (it follows your device) or **“More contrast”**, with stronger text and colors.
   - **Motion**: **“Automatic”** (it follows your device) or **“Reduce motion”**, with fewer animations.

@@ -102,3 +102,17 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 </ul>
 <p>It is the same table as <strong>Logs › Open sessions</strong>, filtered by this person.</p>
 <?php endif; ?>
+<?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['users-change-type-form'])): ?>
+<h2 class="ui header" id="change-a-user-s-type">Change a user's type</h2>
+<p>Only the superadministrator (root) can do it. In <strong>“Edit user”</strong>, press <strong>“Change type”</strong>. The button does not appear on your own account or on the system user.</p>
+<ol>
+<li><strong>Choose the new type.</strong> The screen shows the person's current type and a card for each type they can move to, with <strong>“Change to …”</strong>.</li>
+<li><strong>Check the form.</strong> The form of the new type opens with the person's data. <strong>Only the type and, if the new type has one, the “Base organization” are saved</strong>; everything else is edited in “Edit user”.</li>
+<li><strong>Press “Save” and confirm.</strong> Before saving it warns you that all of the person's sessions will be closed. When it finishes, you go back to their edit screen.</li>
+</ol>
+<p>Changing the type closes all their sessions, keeps a copy of their previous data and, with logging on, is recorded in the activity log. The type cannot be changed:</p>
+<ul>
+<li>for the only active superadministrator: first give that type to another account;</li>
+<li>for the person in charge of an organization: the message names their organizations; assign another person in charge first.</li>
+</ul>
+<?php endif; ?>

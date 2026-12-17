@@ -183,6 +183,9 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
     $sesionPropia = false;
     $maxLogD = $database !== null ? (int) $database->query('SELECT COALESCE(MAX(id), 0) FROM `' . LogsMapper::TABLE . '`')->fetchColumn() : 0;
     $textosRegistro = array_values(array_intersect_key(LogsMapper::messages(), array_flip([Assistant::LOG_WRITE_DONE, Assistant::LOG_WRITE_FAILED, Assistant::LOG_CONFIRMATION_REJECTED, Assistant::LOG_WRITE_DECLINED])));
+    //Con el registro de acciones apagado no se anota: lo que cuenta sus filas no se exige y el resto se mide (H381).
+    $conRegistro = \EventsLog\LogsRoutes::enabled();
+    $deRegistro = fn(bool $condicion): bool => !$conRegistro || $condicion;
 
     try {
         Assistant::setAdapterFactoryForTesting(fn(): object => $falso);
@@ -458,9 +461,9 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
                 return $this->chatHttpClient();
             }
         };
-        $guzzle = $exponerOpenAI->zzCliente();
-        //Por reflexión: getConfig() está marcado obsoleto en Guzzle.
-        $configuracion = $guzzle instanceof \GuzzleHttp\Client ? (new \ReflectionProperty(\GuzzleHttp\Client::class, 'config'))->getValue($guzzle) : [];
+        $guardado = $exponerOpenAI->zzCliente();
+        //El cliente real lo crea la guarda de red al enviar (GuardedHttpClient): aquí se leen las opciones que le pasará.
+        $configuracion = $guardado instanceof \PiecesPHP\AI\Providers\GuardedHttpClient ? $guardado->options() : [];
         $check(is_array($configuracion) && ($configuracion['timeout'] ?? null) === 30 && ($configuracion['connect_timeout'] ?? null) === 10 && $exponerMistral->zzCliente()->timeout(null) === 30, 'C1a el cliente de chatWithTools: OpenAI con timeout 30 y connect_timeout 10; Mistral con timeout 30');
         $reloj = 0.0;
         Assistant::setClockForTesting(function () use (&$reloj): float {
@@ -480,7 +483,10 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         //RETORNO-IGNORADO: devuelve el valor anterior, que ya se guardó en $rutaSesionesPrevia.
         ini_set('session.save_path', $rutaSesiones);
         $sesionPropia = session_status() !== PHP_SESSION_ACTIVE && @session_start();
-        $check(session_status() === PHP_SESSION_ACTIVE && $textosRegistro !== [] && count($textosRegistro) === 4, 'D0 CANARIO: hay sesión PHP para el almacén y los cuatro tipos del registro están declarados', 'estado ' . session_status() . ' · tipos ' . count($textosRegistro));
+        $check(session_status() === PHP_SESSION_ACTIVE && $deRegistro($textosRegistro !== [] && count($textosRegistro) === 4), 'D0 CANARIO: hay sesión PHP para el almacén y los cuatro tipos del registro están declarados', 'estado ' . session_status() . ' · tipos ' . count($textosRegistro));
+        if (!$conRegistro) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m las filas del registro en D0, Db, Dh, Dr, Dr2, Dp, Dd, Df, Dg, Dn y G8b: el registro de acciones está apagado; se mide el resto de cada caso.");
+        }
         $escritas = 0;
         McpToolRegistry::register(new McpTool('zz_prueba_escribe', 'Zz escribe', 'Zz de prueba que escribe', [
             'type' => 'object',
@@ -499,7 +505,10 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
             ]);
             return Assistant::reply($root, 'zz escribe');
         };
-        $filasD = function () use ($database, &$maxLogD, $textosRegistro): array {
+        $filasD = function () use ($database, &$maxLogD, $textosRegistro, $conRegistro): array {
+            if (!$conRegistro) {
+                return [];
+            }
             $marcas = implode(',', array_fill(0, count($textosRegistro), '?'));
             $consulta = $database->prepare('SELECT id, textMessage, textMessageVariables, createdBy FROM `' . LogsMapper::TABLE . "` WHERE id > ? AND textMessage IN ({$marcas}) ORDER BY id");
             $consulta->execute(array_merge([$maxLogD], $textosRegistro));
@@ -526,9 +535,13 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         $filas = $filasD();
         $hecha = array_values(array_filter($filas, fn(array $f): bool => $f['textMessage'] === $textoDe(Assistant::LOG_WRITE_DONE)));
         $variablesHecha = json_decode((string) ($hecha[0]['textMessageVariables'] ?? ''), true);
-        $check(count($hecha) === 1 && (int) $hecha[0]['createdBy'] === $idRoot && ($variablesHecha['%tool%'] ?? null) === 'zz_prueba_escribe' && ($variablesHecha['%username%'] ?? null) === $root->username && !str_contains((string) json_encode($filas), $testigo), 'Db queda UNA entrada «ejecutó» con el usuario y la herramienta, y sin el testigo', (string) json_encode($filas, \JSON_UNESCAPED_UNICODE));
+        if ($conRegistro) {
+            $check((count($hecha) === 1 && (int) $hecha[0]['createdBy'] === $idRoot && ($variablesHecha['%tool%'] ?? null) === 'zz_prueba_escribe' && ($variablesHecha['%username%'] ?? null) === $root->username && !str_contains((string) json_encode($filas), $testigo)), 'Db queda UNA entrada «ejecutó» con el usuario y la herramienta, y sin el testigo', (string) json_encode($filas, \JSON_UNESCAPED_UNICODE));
+        }
         //(h) El registro no guarda una clave que parece secreta.
-        $check(is_string($variablesHecha['%arguments%'] ?? null) && str_contains($variablesHecha['%arguments%'], 'zz-agente-jrl uno') && !str_contains((string) json_encode($filas), 'zz-secreto-jrl') && !str_contains($variablesHecha['%arguments%'], 'password'), 'Dh DISCRIMINANTE: los argumentos del registro llevan title y NO la clave «password» ni su valor', (string) ($variablesHecha['%arguments%'] ?? ''));
+        if ($conRegistro) {
+            $check((is_string($variablesHecha['%arguments%'] ?? null) && str_contains($variablesHecha['%arguments%'], 'zz-agente-jrl uno') && !str_contains((string) json_encode($filas), 'zz-secreto-jrl') && !str_contains($variablesHecha['%arguments%'], 'password')), 'Dh DISCRIMINANTE: los argumentos del registro llevan title y NO la clave «password» ni su valor', (string) ($variablesHecha['%arguments%'] ?? ''));
+        }
 
         //(r) JRR (S-3): el esquema cambia entre pedir y confirmar; la fila nombra el argumento rechazado y no su valor.
         $esquemaJrr = fn(array $autor): array => ['type' => 'object', 'properties' => ['title' => ['type' => 'string']] + $autor, 'required' => ['title'], 'additionalProperties' => false];
@@ -551,8 +564,8 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         $escritasAntesR = $escritas;
         [$okFuera, $filasFuera, $textoFuera] = $filaRechazo([]);
         [$okTipo, $filasTipo, $textoTipo] = $filaRechazo(['authorId' => ['type' => 'integer']]);
-        $check($okFuera === false && $filasFuera === 1 && str_contains($textoFuera, 'rechazado: «authorId»') && str_contains($textoFuera, 'zz-agente-jrr-titulo') && !str_contains($textoFuera, 'zz-agente-jrr-valor-oculto') && $escritas === $escritasAntesR, 'Dr DISCRIMINANTE (JRR S-3): un argumento fuera del esquema al confirmar → la fila de fallo lo NOMBRA y no guarda su valor', $textoFuera);
-        $check($okTipo === false && $filasTipo === 2 && str_contains($textoTipo, 'rechazado: «authorId»') && !str_contains($textoTipo, 'zz-agente-jrr-valor-oculto') && $escritas === $escritasAntesR, 'Dr2 DISCRIMINANTE: un argumento que no vale (texto donde va un entero) → la fila lo nombra, sin su valor', $textoTipo);
+        $check($okFuera === false && $deRegistro($filasFuera === 1 && str_contains($textoFuera, 'rechazado: «authorId»') && str_contains($textoFuera, 'zz-agente-jrr-titulo') && !str_contains($textoFuera, 'zz-agente-jrr-valor-oculto')) && $escritas === $escritasAntesR, 'Dr DISCRIMINANTE (JRR S-3): un argumento fuera del esquema al confirmar → la fila de fallo lo NOMBRA y no guarda su valor', $textoFuera);
+        $check($okTipo === false && $deRegistro($filasTipo === 2 && str_contains($textoTipo, 'rechazado: «authorId»') && !str_contains($textoTipo, 'zz-agente-jrr-valor-oculto')) && $escritas === $escritasAntesR, 'Dr2 DISCRIMINANTE: un argumento que no vale (texto donde va un entero) → la fila lo nombra, sin su valor', $textoTipo);
 
         //(p) Una puerta (ADR 0097) confirmada por el camino real: su resultado lo anota SOLO su despachador.
         if (!\Publications\PublicationsRoutes::ENABLE) {
@@ -568,7 +581,7 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
             $resultadoPuerta->execute([$maxLogD, $textoDe(\PiecesPHP\Core\Mcp\McpRouteDispatcher::LOG_DONE), '%' . $nombrePuerta . '%']);
             $delAsistente = array_filter($filasD(), fn(array $f): bool => str_contains((string) $f['textMessageVariables'], 'zz_prueba_puerta') && in_array($f['textMessage'], [$textoDe(Assistant::LOG_WRITE_DONE), $textoDe(Assistant::LOG_WRITE_FAILED)], true));
             $creada = (int) $database->query('SELECT COUNT(*) FROM `' . \Publications\Mappers\PublicationCategoryMapper::TABLE . '` WHERE name = ' . $database->quote($nombrePuerta))->fetchColumn();
-            $check($puerta['ok'] === true && $creada === 1 && (int) $resultadoPuerta->fetchColumn() === 1 && $delAsistente === [], 'Dp DISCRIMINANTE: una puerta confirmada con «sí» crea la categoría y deja UNA fila de resultado, la del despachador, y ninguna MCP_ASSISTANT_WRITE_*', "creada {$creada} · del asistente " . count($delAsistente) . ' · ' . json_encode($puerta, \JSON_UNESCAPED_UNICODE));
+            $check($puerta['ok'] === true && $creada === 1 && $deRegistro((int) $resultadoPuerta->fetchColumn() === 1) && $delAsistente === [], 'Dp DISCRIMINANTE: una puerta confirmada con «sí» crea la categoría y deja UNA fila de resultado, la del despachador, y ninguna MCP_ASSISTANT_WRITE_*', "creada {$creada} · del asistente " . count($delAsistente) . ' · ' . json_encode($puerta, \JSON_UNESCAPED_UNICODE));
         }
 
         //(c) El mismo testigo otra vez: rechazo sin ejecutar.
@@ -586,7 +599,7 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         });
         $dr = Assistant::confirmPending($root, (string) ($d['pending']['token'] ?? ''), Assistant::DECISION_YES, 'zz_prueba_escribe', $argumentosD);
         Assistant::setClockForTesting(null);
-        $check($dr['ok'] === false && $dr['error'] === $rechazo && $escritas === 1 && $rechazadas() === $rechazosAntesD + 1, 'Dd DISCRIMINANTE: pasados 5 minutos (reloj de prueba) el testigo se rechaza sin ejecutar, y la entrada que existía deja su fila de rechazo', "contador {$escritas} · rechazos " . ($rechazadas() - $rechazosAntesD));
+        $check($dr['ok'] === false && $dr['error'] === $rechazo && $escritas === 1 && $deRegistro($rechazadas() === $rechazosAntesD + 1), 'Dd DISCRIMINANTE: pasados 5 minutos (reloj de prueba) el testigo se rechaza sin ejecutar, y la entrada que existía deja su fila de rechazo', "contador {$escritas} · rechazos " . ($rechazadas() - $rechazosAntesD));
 
         //(e) Un argumento cambiado: rechazo sin ejecutar.
         $e1 = $pedir($argumentosD);
@@ -601,14 +614,14 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
         $como($idGeneral, UsersModel::TYPE_USER_GENERAL);
         $fr = Assistant::confirmPending($general, (string) ($f1['pending']['token'] ?? ''), Assistant::DECISION_YES, 'zz_prueba_escribe', $argumentosD);
         $como($idRoot, UsersModel::TYPE_USER_ROOT);
-        $check($fr['ok'] === false && $fr['error'] === $rechazo && $escritas === 1 && $rechazadas() === $rechazosAntesF + 1, 'Df DISCRIMINANTE: el testigo de otro usuario se rechaza sin ejecutar, y deja su fila de rechazo', "contador {$escritas} · rechazos " . ($rechazadas() - $rechazosAntesF));
+        $check($fr['ok'] === false && $fr['error'] === $rechazo && $escritas === 1 && $deRegistro($rechazadas() === $rechazosAntesF + 1), 'Df DISCRIMINANTE: el testigo de otro usuario se rechaza sin ejecutar, y deja su fila de rechazo', "contador {$escritas} · rechazos " . ($rechazadas() - $rechazosAntesF));
 
         //(g) «No»: no corre y el testigo queda consumido.
         $g1 = $pedir($argumentosD);
         $testigoG = (string) ($g1['pending']['token'] ?? '');
         $gr = Assistant::confirmPending($root, $testigoG, Assistant::DECISION_NO, 'zz_prueba_escribe', $argumentosD);
         $declinadas = array_values(array_filter($filasD(), fn(array $f): bool => $f['textMessage'] === $textoDe(Assistant::LOG_WRITE_DECLINED)));
-        $check($gr['ok'] === true && $gr['answer'] === __(\PiecesPHP\Core\Mcp\McpProtocol::LANG_GROUP, 'De acuerdo: no lo hago.') && $escritas === 1 && count($declinadas) === 1 && !str_contains((string) json_encode($declinadas), 'zz-secreto-jrl'), 'Dg «no»: no corre, responde «no lo hago» y queda la entrada «no confirmó», sin la contraseña', "contador {$escritas} · " . $gr['answer']);
+        $check($gr['ok'] === true && $gr['answer'] === __(\PiecesPHP\Core\Mcp\McpProtocol::LANG_GROUP, 'De acuerdo: no lo hago.') && $escritas === 1 && $deRegistro(count($declinadas) === 1) && !str_contains((string) json_encode($declinadas), 'zz-secreto-jrl'), 'Dg «no»: no corre, responde «no lo hago» y queda la entrada «no confirmó», sin la contraseña', "contador {$escritas} · " . $gr['answer']);
         $gy = Assistant::confirmPending($root, $testigoG, Assistant::DECISION_YES, 'zz_prueba_escribe', $argumentosD);
         $check($gy['ok'] === false && $gy['error'] === $rechazo && $escritas === 1, 'Dg DISCRIMINANTE: tras el «no», un «sí» con el mismo testigo se rechaza', "contador {$escritas}");
 
@@ -679,7 +692,7 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
                 && ($variablesN['%arguments%'] ?? null) === 'hash ' . Assistant::argumentsHash($argumentosN);
         }
         $textoN = (string) json_encode($nuevasN, \JSON_UNESCAPED_UNICODE);
-        $check($nOtro['error'] === $rechazo && $nCaducado['error'] === $rechazo && $escritas === 1 && $bienN && !str_contains($textoN, 'zz_herramienta_falsa_jrn') && !str_contains($textoN, 'jrn-argumento-falso') && !str_contains($textoN, 'jrn-valor-falso') && !str_contains($textoN, 'zz-agente-jrn guardado'), 'Dn DISCRIMINANTE: otro usuario y caducado dejan su fila con la herramienta GUARDADA y solo el hash de los argumentos guardados; ni la herramienta ni los argumentos de la petición', $textoN);
+        $check($nOtro['error'] === $rechazo && $nCaducado['error'] === $rechazo && $escritas === 1 && $deRegistro($bienN) && !str_contains($textoN, 'zz_herramienta_falsa_jrn') && !str_contains($textoN, 'jrn-argumento-falso') && !str_contains($textoN, 'jrn-valor-falso') && !str_contains($textoN, 'zz-agente-jrn guardado'), 'Dn DISCRIMINANTE: otro usuario y caducado dejan su fila con la herramienta GUARDADA y solo el hash de los argumentos guardados; ni la herramienta ni los argumentos de la petición', $textoN);
         //(r) JRP: la pendiente trae efecto, resumen y archivos; la confirmación con archivos (ADR 0097 §5); «no sé si se hizo».
         $pedirHerramienta = function (string $clave, array $argumentos) use ($falso, $llamada, $root): array {
             $falso->guion([['content' => '', 'toolCalls' => [$llamada('r1', $clave, (string) json_encode($argumentos))], 'usage' => 1], ['content' => 'zz-no-debería', 'toolCalls' => [], 'usage' => 1]]);
@@ -812,7 +825,7 @@ CliActions::make('unit-tests:core/assistant', function ($args) {
             $g8b = Assistant::confirmPending($root, (string) ($df2['pending']['token'] ?? ''), Assistant::DECISION_YES, 'zz_jrp_documento', $argumentosJrp, $archivosJrp);
             $filaG8b = $database->prepare('SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE id > ? AND textMessage = ? AND textMessageVariables LIKE ? AND textMessageVariables LIKE ?');
             $filaG8b->execute([$maxLogD, (string) (LogsMapper::messages()[McpRouteDispatcher::LOG_REJECTED] ?? ''), '%zz_jrp_documento%', '%no es una subida real%']);
-            $check($g8b['ok'] === false && $g8b['error'] === $rechazoUniforme && (int) $filaG8b->fetchColumn() === 1, 'G8b DISCRIMINANTE: los mismos argumentos con archivos pasan el hash (los archivos no entran en él) y llegan al despachador, que rechaza un archivo de disco: no es una subida real', (string) json_encode($g8b, \JSON_UNESCAPED_UNICODE));
+            $check($g8b['ok'] === false && $g8b['error'] === $rechazoUniforme && $deRegistro((int) $filaG8b->fetchColumn() === 1), 'G8b DISCRIMINANTE: los mismos argumentos con archivos pasan el hash (los archivos no entran en él) y llegan al despachador, que rechaza un archivo de disco: no es una subida real', (string) json_encode($g8b, \JSON_UNESCAPED_UNICODE));
             //JRQ (H7): un archivo que no vale no gasta la pendiente: se rechaza con su mensaje y el mismo testigo sigue valiendo.
             //RETORNO-IGNORADO: archivo temporal de la prueba; si falla, la limpieza del finally lo cubre.
             file_put_contents("{$temporalJrp}/zz.php", '<?php echo 1;');

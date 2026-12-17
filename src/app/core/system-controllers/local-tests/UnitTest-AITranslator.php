@@ -190,6 +190,9 @@ CliActions::make('unit-tests:core/ai-translator', function ($args) {
         $json = is_array($json) ? $json : [];
         $despues = AIGateway::usage(AIGateway::TRANSLATION_CAPABILITY, 'zz-prov-tr');
         $check(($json['success'] ?? null) === true && ($json['result']['translation'] ?? null) === ['title' => 'Hello'] && ($json['AI']['provider'] ?? null) === 'zz-prov-tr' && ($json['AI']['lastUsage'] ?? null) === [['prompt_tokens' => 7, 'completion_tokens' => 3, 'total_tokens' => 10]] && ($json['AI']['tokensUsed'] ?? null) === 10 && $despues - $antes === 10, '8a la respuesta de siempre (translation, AI.provider, AI.lastUsage, AI.tokensUsed) y 10 tokens anotados con el registro', (string) json_encode(['success' => $json['success'] ?? null, 'message' => $json['message'] ?? null, 'provider' => $json['AI']['provider'] ?? null, 'tokens' => $despues - $antes]));
+        //P495: AI.model es el del registro que respondió; los dos heredados conservan su valor (en desuso hasta la 11).
+        $modelos = ['model' => $json['AI']['model'] ?? '(sin)', 'modelOpenAI' => $json['AI']['modelOpenAI'] ?? '(sin)', 'modelMistral' => $json['AI']['modelMistral'] ?? '(sin)'];
+        $check($modelos === ['model' => 'zz-modelo-tr', 'modelOpenAI' => 'zz-modelo-openai', 'modelMistral' => 'zz-modelo-mistral'], '8b AI.model es el modelo del proveedor que respondió (zz-modelo-tr, distinto de los dos heredados); modelOpenAI y modelMistral, los de sus opciones', (string) json_encode($modelos));
         echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getLine());
@@ -215,4 +218,4 @@ CliActions::make('unit-tests:core/ai-translator', function ($args) {
         : "\e[31m BALANCE FINAL: {$passed}/{$total} PASADAS, {$failed} FALLIDAS \e[39m");
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('La traducción con IA por el centro (ADR 0077), sin red: el prompt de siempre (tres casos guardados), lo que se manda por los heredados de OpenAI y de Mistral, lo que recibe la función de análisis, el consumo, la capacidad con su registro, los tiempos (120 s y 30 s) y la acción «translate» de la API en proceso. Anota consumo zz-prov-tr y lo borra.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('La traducción con IA por el centro (ADR 0077), sin red: el prompt de siempre (tres casos guardados), lo que se manda por los heredados de OpenAI y de Mistral, lo que recibe la función de análisis, el consumo, la capacidad con su registro, los tiempos (120 s y 30 s) y la acción «translate» de la API en proceso, con AI.model. Anota consumo zz-prov-tr y lo borra.')->setEffects([CliActions::EFFECT_DATABASE])->register();

@@ -358,8 +358,26 @@ CliActions::make('unit-tests:core/mail-log-screen', function ($args) {
             'e4b DISCRIMINANTE: el cuerpo se abre en una ventana modal con el iframe dentro y «Cerrar» en sus acciones');
         //Sin red dentro del visor: una imagen remota del cuerpo avisaría al remitente de que root lo abrió.
         $js = (string) @file_get_contents($raizSrc . 'Statics/js/mail-log.js');
-        $politica = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src \\'none\\'; img-src data: cid:; style-src \\'unsafe-inline\\'\">";
-        $check(str_contains($js, $politica) && str_contains($js, '<meta name="referrer" content="no-referrer">'), 'e5 el visor lleva su CSP sin red (solo data: y cid:) y su referrer vacío');
+        //Sin red salvo los estáticos del propio sitio (el logo de los correos vive ahí; #3909): la política se ejecuta con
+        //node; otra ruta del mismo origen, uno ajeno o algo con forma rara no entra.
+        $baseParts = parse_url(baseurl('statics/'));
+        $estaticos = (string) ($baseParts['scheme'] ?? '') . '://' . (string) ($baseParts['host'] ?? '') . (isset($baseParts['port']) ? ':' . (int) $baseParts['port'] : '') . (string) ($baseParts['path'] ?? '');
+        $origenSolo = (string) ($baseParts['scheme'] ?? '') . '://' . (string) ($baseParts['host'] ?? '');
+        $politica = fn(string $imagenes): string => "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src {$imagenes}; style-src 'unsafe-inline'\"><meta name=\"referrer\" content=\"no-referrer\">";
+        if (trim((string) shell_exec('command -v node 2>/dev/null')) === '') {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m e5 y e5b: esta máquina no tiene node para ejecutar la política del visor.");
+        } else {
+            $guion = 'const fs = require("fs"); const window = { addEventListener: () => {} }; eval(fs.readFileSync(process.argv[1], "utf8") + "\\n;globalThis.mailLogIsolation = mailLogIsolation;"); const o = JSON.parse(process.argv[2]); process.stdout.write(JSON.stringify(o.map((x) => globalThis.mailLogIsolation(x))));';
+            $entradas = [$estaticos, $origenSolo, 'https://zz-ajeno.example/statics/; img-src *', '*', ''];
+            $salida = shell_exec('node -e ' . escapeshellarg($guion) . ' ' . escapeshellarg($raizSrc . 'Statics/js/mail-log.js') . ' ' . escapeshellarg((string) json_encode($entradas)) . ' 2>&1');
+            $politicas = json_decode((string) $salida, true);
+            $check(is_array($politicas) && ($politicas[0] ?? null) === $politica("data: cid: {$estaticos}"), 'e5 DISCRIMINANTE: el visor deja ver las imágenes de los estáticos del propio sitio (' . $estaticos . '): solo data:, cid: y esa ruta, sin red para lo demás, y su referrer vacío', mb_substr((string) $salida, 0, 300));
+            $check(is_array($politicas) && ($politicas[1] ?? null) === $politica('data: cid:') && ($politicas[2] ?? null) === $politica('data: cid:') && ($politicas[3] ?? null) === $politica('data: cid:') && ($politicas[4] ?? null) === $politica('data: cid:'), 'e5b DISCRIMINANTE: el origen entero (otra ruta del sitio), uno ajeno o mal formado («;», «*» o vacío) no entra: solo data: y cid:', mb_substr((string) $salida, 0, 300));
+        }
+        //La pantalla servida lleva los estáticos de su propia instalación: los de la dirección por la que se la pidió.
+        $servida = parse_url($base . '/statics/');
+        $estaticosServidos = (string) ($servida['scheme'] ?? '') . '://' . (string) ($servida['host'] ?? '') . (isset($servida['port']) ? ':' . (int) $servida['port'] : '') . (string) ($servida['path'] ?? '');
+        $check($xv->query('//*[@data-mail-log-body-viewer][@data-mail-log-own-statics="' . $estaticosServidos . '"]')?->length === 1, 'e5c la ruta de los estáticos la da el servidor, de baseurl(): ' . $estaticosServidos);
         $asignaciones = preg_match_all('/frame\.srcdoc\s*=\s*([^\n]+)/', $js, $todas) > 0 ? $todas[1] : [];
         $conCuerpo = array_values(array_filter($asignaciones, fn ($a): bool => str_contains($a, 'data.body')));
         $check(count($conCuerpo) === 1 && preg_match('/^isolation\s*\+\s*data\.body\b/', trim($conCuerpo[0])) === 1, 'e6 y el cuerpo entra SIEMPRE detrás de ella, nunca solo', implode(' | ', $conCuerpo));

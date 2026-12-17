@@ -18,7 +18,6 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
  * @var list<string> $savedProviderIds Los ids de los registros GUARDADOS: solo ellos llevan precios
  */
 use PiecesPHP\AI\AICapability;
-use PiecesPHP\AI\AICapabilityRegistry;
 use PiecesPHP\AI\AIGateway;
 use PiecesPHP\AI\Providers\AIProviderCatalog;
 use PiecesPHP\AI\Providers\AIProviderRecord;
@@ -45,29 +44,34 @@ $testModel = is_array($entry['models'] ?? null) && $entry['models'] !== [] ? (st
 $isSaved = $id !== '' && in_array($id, $savedProviderIds ?? [], true);
 $prices = $isSaved && is_array($entry['prices'] ?? null) ? $entry['prices'] : [];
 $priceModels = array_keys($prices);
+//Por modelo, las funciones que lo usan: su fila no se puede quitar y dice dónde está en uso (H660).
+$modelUses = [];
 if ($isSaved) {
     foreach (is_array($entry['models'] ?? null) ? $entry['models'] : [] as $rememberedModel) {
         $priceModels[] = (string) $rememberedModel;
     }
-    foreach (array_keys(AICapabilityRegistry::all()) as $capabilityKey) {
-        $selection = AIGateway::effectiveSelectionFor($capabilityKey);
-        if (($selection['provider'] ?? null) === $id && is_string($selection['model'] ?? null) && $selection['model'] !== '') {
-            $priceModels[] = $selection['model'];
-        }
+    $modelUses = SettingsController::aiModelUses($id);
+    foreach (array_keys($modelUses) as $usedModel) {
+        $priceModels[] = (string) $usedModel;
     }
 }
 $priceModels = array_values(array_unique(array_filter($priceModels, fn(string $model): bool => $model !== '')));
 $priceBase = $base . '[prices]';
-$priceRow = function (string $priceIndex, ?string $model, ?array $price) use ($priceBase, $domId, $langGroup, $id): string {
+$priceRow = function (string $priceIndex, ?string $model, ?array $price) use ($priceBase, $domId, $langGroup, $id, $modelUses): string {
     $name = escape_html("{$priceBase}[{$priceIndex}]");
     $rowId = escape_html("{$domId}-price-{$priceIndex}");
     $amount = fn(?float $value): string => $value === null ? '' : rtrim(rtrim(number_format($value, 4, '.', ''), '0'), '.');
     $label = fn(string $text): string => escape_html($model !== null ? "{$text} ({$model})" : $text);
     $html = '<div class="three fields" data-ai-price>';
     if ($model !== null) {
-        $html .= '<div class="field"><label for="' . $rowId . '-model">' . escape_html(__($langGroup, 'Modelo')) . '</label><input type="text" id="' . $rowId . '-model" name="' . $name . '[model]" value="' . escape_html($model) . '" readonly></div>';
+        //Quitar la fila olvida el modelo al guardar (aiProvidersFromInput()); el que usa una función se queda y dice dónde.
+        $uses = $modelUses[$model] ?? [];
+        $after = $uses !== []
+            ? '<div class="description" data-ai-price-uses>' . escape_html(strReplaceTemplate(__(SettingsController::LANG_GROUP, 'En uso en: %funciones%.'), ['%funciones%' => implode(__(SettingsController::LANG_GROUP, ', '), $uses)])) . '</div>'
+            : '<button type="button" class="ui basic button" data-ai-price-remove aria-label="' . escape_html(strReplaceTemplate(__(SettingsController::LANG_GROUP, 'Quitar el modelo %modelo%'), ['%modelo%' => $model])) . '"><i class="trash alternate outline icon" aria-hidden="true"></i>' . escape_html(__(SettingsController::LANG_GROUP, 'Quitar')) . '</button>';
+        $html .= '<div class="field"><label for="' . $rowId . '-model">' . escape_html(__($langGroup, 'Modelo')) . '</label><input type="text" id="' . $rowId . '-model" name="' . $name . '[model]" value="' . escape_html($model) . '" readonly>' . $after . '</div>';
     } else {
-        $html .= '<div class="field"><label for="' . $rowId . '-model">' . escape_html(__($langGroup, 'Modelo')) . '</label><select id="' . $rowId . '-model" name="' . $name . '[model]" class="ui fluid search selection dropdown" data-ai-model-select data-ai-model-capability="' . escape_html(AIProviderCatalog::CAPABILITY_CHAT) . '" data-ai-model-provider="' . escape_html($id) . '" data-current=""></select><input type="text" value="" autocomplete="off" spellcheck="false" aria-label="' . escape_html(__($langGroup, 'Otro modelo')) . '" placeholder="' . escape_html(__($langGroup, 'Escribe el modelo')) . '" data-ai-model-other hidden></div>';
+        $html .= '<div class="field"><label for="' . $rowId . '-model">' . escape_html(__($langGroup, 'Modelo')) . '</label><select id="' . $rowId . '-model" name="' . $name . '[model]" class="ui fluid search selection dropdown" data-ai-model-select data-ai-model-capability="' . escape_html(AIProviderCatalog::CAPABILITY_CHAT) . '" data-ai-model-provider="' . escape_html($id) . '" data-current=""></select><input type="text" value="" autocomplete="off" spellcheck="false" aria-label="' . escape_html(__($langGroup, 'Otro modelo')) . '" placeholder="' . escape_html(__($langGroup, 'Escribe el modelo')) . '" data-ai-model-other hidden><button type="button" class="ui basic button" data-ai-price-remove aria-label="' . escape_html(__(SettingsController::LANG_GROUP, 'Quitar este precio')) . '"><i class="trash alternate outline icon" aria-hidden="true"></i>' . escape_html(__(SettingsController::LANG_GROUP, 'Quitar')) . '</button></div>';
     }
     foreach (['input' => 'Entrada', 'output' => 'Salida'] as $field => $text) {
         $html .= '<div class="field"><label for="' . $rowId . '-' . $field . '">' . escape_html(__($langGroup, $text)) . '</label><input type="number" id="' . $rowId . '-' . $field . '" name="' . $name . '[' . $field . ']" min="0" max="' . SettingsController::MAX_AI_PRICE . '" step="0.0001" inputmode="decimal" value="' . $amount(isset($price[$field]) ? (float) $price[$field] : null) . '" aria-label="' . $label(__($langGroup, $text)) . '"></div>';
@@ -75,7 +79,7 @@ $priceRow = function (string $priceIndex, ?string $model, ?array $price) use ($p
     return $html . '</div>';
 };
 ?>
-<div class="ui segment" data-ai-provider data-ai-provider-id="<?= escape_html($id); ?>">
+<div class="ui segment" data-ai-provider data-ai-provider-id="<?= escape_html($id); ?>" data-ai-key-saved="<?= $savedKey !== '' && !$fromFile ? '1' : ''; ?>">
     <input type="hidden" name="<?= escape_html($base); ?>[id]" value="<?= escape_html($id); ?>">
     <div class="two fields">
         <div class="field">
@@ -99,10 +103,14 @@ $priceRow = function (string $priceIndex, ?string $model, ?array $price) use ($p
         <div class="field" data-ai-key-stored<?= $fromFile ? ' hidden' : ''; ?>>
             <label for="<?= escape_html($domId); ?>-key"><?= __($langGroup, 'Clave'); ?></label>
             <?php //La clave no viaja al HTML: el campo va vacío y, vacío, al guardar la conserva. ?>
-            <input type="text" id="<?= escape_html($domId); ?>-key" name="<?= escape_html($base); ?>[key]" value="" autocomplete="off" spellcheck="false" placeholder="<?= escape_html($savedKey !== '' ? strReplaceTemplate(__($langGroup, 'Guardada (…%last%)'), ['%last%' => mb_substr($savedKey, -4)]) : __($langGroup, 'Pega aquí la API key del proveedor')); ?>">
-            <?php if ($savedKey !== ''): ?>
-            <div class="field"><div class="ui checkbox"><input type="checkbox" id="<?= escape_html($domId); ?>-clear" name="<?= escape_html($base); ?>[clear_key]" value="1" data-clear-saved><label for="<?= escape_html($domId); ?>-clear"><?= __($langGroup, 'Quitar la guardada'); ?></label></div></div>
+            <?php //Tras un guardado bueno, sin recargar, ai.js vacía el campo y pone estos marcadores, como al recargar (H685). ?>
+            <input type="text" id="<?= escape_html($domId); ?>-key" name="<?= escape_html($base); ?>[key]" value="" autocomplete="off" spellcheck="false" placeholder="<?= escape_html($savedKey !== '' ? strReplaceTemplate(__($langGroup, 'Guardada (…%last%)'), ['%last%' => mb_substr($savedKey, -4)]) : __($langGroup, 'Pega aquí la API key del proveedor')); ?>" data-placeholder-saved="<?= escape_html(__(SettingsController::LANG_GROUP, 'Guardada (…%last%)')); ?>" data-placeholder-empty="<?= escape_html(__(SettingsController::LANG_GROUP, 'Pega aquí la API key del proveedor')); ?>">
+            <?php //Sin clave guardada va oculta: ai.js la enseña cuando un guardado deja una. La del archivo no se quita desde aquí: sin casilla. ?>
+            <?php if (!$fromFile): ?>
+            <div class="field" data-ai-clear-wrap<?= $savedKey !== '' ? '' : ' hidden'; ?>><div class="ui checkbox"><input type="checkbox" id="<?= escape_html($domId); ?>-clear" name="<?= escape_html($base); ?>[clear_key]" value="1" data-clear-saved><label for="<?= escape_html($domId); ?>-clear"><?= __($langGroup, 'Quitar la guardada'); ?></label></div></div>
             <?php endif; ?>
+            <?php //Lo enseña ai.js si la fila tiene clave guardada (data-ai-key-saved, al día tras guardar) y cambia el tipo, la dirección o la cabecera sin pegar otra: el guardado la pide (H651). ?>
+            <p role="status" data-ai-key-moved hidden><span class="ui warning text"><?= __(SettingsController::LANG_GROUP, 'Cambiaste el tipo, la dirección o la cabecera: tendrás que volver a pegar la clave.'); ?></span></p>
         </div>
         <div class="field" data-ai-key-file<?= $fromFile ? '' : ' hidden'; ?>>
             <label for="<?= escape_html($domId); ?>-key-file"><?= __($langGroup, 'Nombre en el archivo'); ?></label>

@@ -7,7 +7,8 @@
 namespace PiecesPHP\PublicSite;
 
 /**
- * MarkContext - Lo que recibe cada marca al pintarse: el sitio, la página y quién pinta las partes.
+ * MarkContext - Lo que recibe cada marca al pintarse: el sitio, la página, quién pinta las partes y la dirección que se
+ * está sirviendo (la usa una lista con data-pcs-exclude-current para no repetir la página abierta).
  *
  * @package     PiecesPHP\PublicSite
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -20,12 +21,38 @@ final class MarkContext
      * @param string $site
      * @param string $page
      * @param SiteRenderer|null $renderer Sin él, una pcs-part se pinta vacía
+     * @param string|null $url La dirección que se sirve; null, la de la petición (get_current_url())
      */
     public function __construct(
         public readonly string $site,
         public readonly string $page,
         public readonly ?SiteRenderer $renderer = null,
+        private readonly ?string $url = null,
     ) {
+    }
+
+    /**
+     * El camino de la dirección que se sirve, sin barra final («/mi-sitio/noticias/una-noticia»); vacío si no hay
+     * petición (la terminal).
+     *
+     * @return string
+     */
+    public function currentPath(): string
+    {
+        $url = $this->url ?? (function_exists('get_current_url') && isset($_SERVER['HTTP_HOST']) ? (string) get_current_url() : '');
+        return self::pathOf($url);
+    }
+
+    /**
+     * El camino de una URL, sin barra final; vacío si no tiene.
+     *
+     * @param string $url
+     * @return string
+     */
+    public static function pathOf(string $url): string
+    {
+        $path = parse_url($url, \PHP_URL_PATH);
+        return is_string($path) ? rtrim($path, '/') : '';
     }
 
     /**

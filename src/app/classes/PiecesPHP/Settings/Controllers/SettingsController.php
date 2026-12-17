@@ -288,11 +288,33 @@ class SettingsController extends AdminPanelController
     private static array $factoryBrandImageCache = [];
 
     /**
+     * Lo que ya resolvió appleTouchIcon() en esta petición, por tipo y prefijo. Lo vacía clearBrandImageCache().
+     *
+     * @var array<string,string|null>
+     */
+    private static array $appleTouchIconCache = [];
+
+    /**
+     * Los prefijos cuyo fallo ya se registró en este proceso (logAppleTouchIconOnce()).
+     *
+     * @var array<string,bool>
+     */
+    private static array $appleTouchIconLogged = [];
+
+    /**
      * Las hojas de la página para las muestras (themePreviewDocument()), leídas una vez por petición.
      *
      * @var string|null
      */
     private static ?string $themePreviewHead = null;
+
+    /**
+     * Solo para las pruebas: el paso del guardado de Configuración › IA que falla sin escribir: 'keys' (ai_provider_keys)
+     * o 'prune' (la caché de modelos, después de las claves). Null: ninguno.
+     *
+     * @var string|null
+     */
+    private static ?string $aiWriteFailsForTesting = null;
 
     const LANG_GROUP = 'appConfig';
 
@@ -332,6 +354,14 @@ class SettingsController extends AdminPanelController
      * están versionadas: la aplicación no las escribe ni borra; una opción vieja que apunte allí se lee tal cual.
      */
     const SETTINGS_UPLOADS_FOLDER = 'statics/uploads/settings';
+
+    /** El apple-touch-icon (H673): nombre en SETTINGS_UPLOADS_FOLDER/brand/, lado y margen en px. */
+    const APPLE_TOUCH_ICON_NAME = 'apple-touch-icon';
+    const APPLE_TOUCH_ICON_SIZE = 180;
+    const APPLE_TOUCH_ICON_MARGIN = 20;
+    /** Topes del favicon que se decodifica (antes de decodificar): la memoria de GD no cuenta en memory_limit. */
+    const APPLE_TOUCH_ICON_MAX_PIXELS = 2048 * 2048;
+    const APPLE_TOUCH_ICON_MAX_BYTES = 5 * 1024 * 1024;
 
     const ROLES_BACKGROUND = [
         UsersModel::TYPE_USER_ROOT,
@@ -1021,6 +1051,195 @@ class SettingsController extends AdminPanelController
     }
 
     /**
+     * El apple-touch-icon de las vistas públicas (H673), derivado del favicon PÚBLICO (la opción `favicon`): ruta relativa,
+     * o null si no hay (sin favicon, un SVG, uno que GD no lee o una carpeta sin escritura). Vive en
+     * SETTINGS_UPLOADS_FOLDER/<tipo>/ como apple-touch-icon-<favicon>-<huella>.png: <favicon> es la huella de la ruta, el
+     * tamaño y la fecha del favicon, así que encontrarlo cuesta un stat() y un scandir(), sin leer imágenes ni escribir. Solo
+     * se genera si falta o es de otro favicon, y se memoriza en la petición.
+     *
+     * @param string $type La carpeta dentro de SETTINGS_UPLOADS_FOLDER; otra que brand solo en las pruebas
+     * @return string|null
+     */
+    public static function appleTouchIcon(string $type = 'brand'): ?string
+    {
+        $favicon = get_config('favicon');
+        if (!is_string($favicon) || trim($favicon) === '' || !self::isAppleTouchIconType($type)) {
+            return null;
+        }
+        $prefix = self::appleTouchIconPrefix(trim($favicon));
+        $key = "{$type}\0{$prefix}";
+        if (array_key_exists($key, self::$appleTouchIconCache)) {
+            return self::$appleTouchIconCache[$key];
+        }
+        $folder = basepath(self::SETTINGS_UPLOADS_FOLDER . "/{$type}");
+        $found = array_filter(self::appleTouchIconFiles($folder), fn (string $name): bool => str_starts_with($name, "{$prefix}-") && str_ends_with($name, '.png'));
+        if ($found !== []) {
+            return self::$appleTouchIconCache[$key] = self::SETTINGS_UPLOADS_FOLDER . "/{$type}/" . reset($found);
+        }
+        //Ya se intentó con este favicon y no sirve: se registró una vez y no se repite en cada petición.
+        if (is_file("{$folder}/{$prefix}.failed")) {
+            return self::$appleTouchIconCache[$key] = null;
+        }
+        return self::$appleTouchIconCache[$key] = self::makeAppleTouchIcon(trim($favicon), $type);
+    }
+
+    /**
+     * Genera el apple-touch-icon de un favicon y, solo si lo consigue, retira los iconos y marcas MÁS VIEJOS que ese
+     * favicon en disco: una petición con la configuración rancia no puede borrar el icono de un favicon más nuevo. Lo
+     * llama la cabecera de las páginas públicas, así que sus avisos de PHP se silencian (también los de
+     * makeGroupWritableFolder() y settleSettingsImage(), compartidas, en una carrera entre dos peticiones): un fallo da null.
+     * - Favicon inservible (SVG, ilegible o por encima de APPLE_TOUCH_ICON_MAX_PIXELS o APPLE_TOUCH_ICON_MAX_BYTES):
+     *   registra y deja la marca <prefijo>.failed, una vez por favicon.
+     * - Carpeta sin escritura (no cabe la marca): registra una vez por proceso y prefijo; la memoria de
+     *   appleTouchIcon() evita repetirlo en la petición.
+     *
+     * @param string|null $favicon La ruta relativa del favicon; null, la de la opción `favicon`. La subida pasa la NUEVA:
+     *                             la configuración en memoria aún tiene la anterior
+     * @param string $type La carpeta dentro de SETTINGS_UPLOADS_FOLDER; otra que brand solo en las pruebas
+     * @return string|null La ruta relativa, o null si no se pudo
+     */
+    public static function makeAppleTouchIcon(?string $favicon = null, string $type = 'brand'): ?string
+    {
+        $favicon = trim((string) ($favicon ?? get_config('favicon')));
+        if ($favicon === '' || !self::isAppleTouchIconType($type)) {
+            return null;
+        }
+        $prefix = self::appleTouchIconPrefix($favicon);
+        $folder = basepath(self::SETTINGS_UPLOADS_FOLDER . "/{$type}");
+        $existing = $folder;
+        while (!is_dir($existing) && $existing !== dirname($existing)) {
+            $existing = dirname($existing);
+        }
+        if (!is_writable($existing) || (!is_dir($folder) && !@self::makeGroupWritableFolder($folder) && !is_dir($folder))) {
+            self::logAppleTouchIconOnce($prefix, "La carpeta del apple-touch-icon no se puede escribir: {$folder}");
+            return null;
+        }
+        $source = self::brandImageFile($favicon);
+        $image = $source !== null && mb_strtolower(pathinfo($source, \PATHINFO_EXTENSION)) !== 'svg' ? self::appleTouchIconImage($source) : null;
+        if ($image === null) {
+            //RETORNO-IGNORADO: sin la marca, logAppleTouchIconOnce() sigue limitando el registro a una vez por proceso.
+            @file_put_contents("{$folder}/{$prefix}.failed", '');
+            self::logAppleTouchIconOnce($prefix, "El favicon no sirve para el apple-touch-icon (SVG, ilegible o demasiado grande): {$favicon}");
+            return null;
+        }
+        //Con «.» y no «-»: appleTouchIcon() busca <prefijo>-*.png y no puede dar el temporal a medio escribir.
+        $temporary = "{$folder}/{$prefix}.upload-" . bin2hex(random_bytes(6)) . '.png';
+        if (!@imagepng($image, $temporary, 9)) {
+            //RETORNO-IGNORADO: el temporal puede no haberse creado; el fallo ya lo dice el null.
+            @unlink($temporary);
+            self::logAppleTouchIconOnce($prefix, "No se pudo escribir el apple-touch-icon en {$folder}");
+            return null;
+        }
+        $settled = @self::settleSettingsImage($temporary, $type, $prefix);
+        $sourceTime = $source !== null ? @filemtime($source) : false;
+        if ($settled !== null && $sourceTime !== false) {
+            foreach (self::appleTouchIconFiles($folder) as $name) {
+                $previous = "{$folder}/{$name}";
+                $previousTime = @filemtime($previous);
+                $relative = self::SETTINGS_UPLOADS_FOLDER . "/{$type}/{$name}";
+                if (!str_starts_with($name, $prefix) && $previousTime !== false && $previousTime <= $sourceTime && self::isSettingsUploadPath($relative)) {
+                    //RETORNO-IGNORADO: otra petición pudo retirarlo ya; uno que se queda solo ocupa sitio.
+                    @unlink($previous);
+                }
+            }
+        }
+        return $settled;
+    }
+
+    /**
+     * Si el tipo es un nombre de carpeta sin «/» ni «.»: con «../x» la escritura saldría de SETTINGS_UPLOADS_FOLDER.
+     *
+     * @param string $type
+     * @return bool
+     */
+    private static function isAppleTouchIconType(string $type): bool
+    {
+        return preg_match('/^[a-z0-9\[\]-]+$/', $type) === 1;
+    }
+
+    /**
+     * Los nombres de la carpeta que empiezan por APPLE_TOUCH_ICON_NAME-, por scandir() y no por glob(): la ruta de la
+     * instalación puede llevar «[», «*» o «?», y glob() los leería como patrón.
+     *
+     * @param string $folder Ruta absoluta
+     * @return array<int,string>
+     */
+    private static function appleTouchIconFiles(string $folder): array
+    {
+        $names = is_dir($folder) ? @scandir($folder) : false;
+        return array_values(array_filter($names !== false ? $names : [], fn (string $name): bool => str_starts_with($name, self::APPLE_TOUCH_ICON_NAME . '-')));
+    }
+
+    /**
+     * Registra un fallo del apple-touch-icon una sola vez por proceso y prefijo.
+     *
+     * @param string $prefix
+     * @param string $message
+     * @return void
+     */
+    private static function logAppleTouchIconOnce(string $prefix, string $message): void
+    {
+        if (!isset(self::$appleTouchIconLogged[$prefix])) {
+            self::$appleTouchIconLogged[$prefix] = true;
+            log_exception(new \RuntimeException($message));
+        }
+    }
+
+    /**
+     * apple-touch-icon-<huella de diez>, de la ruta, el tamaño y la fecha del favicon. Un favicon que no está en disco
+     * también tiene prefijo, para que su marca .failed lo anote una vez.
+     *
+     * @param string $favicon Ruta relativa, ya recortada
+     * @return string
+     */
+    private static function appleTouchIconPrefix(string $favicon): string
+    {
+        $file = self::brandImageFile($favicon);
+        $stat = $file !== null ? @stat($file) : false;
+        $key = $favicon . "\0" . ($stat !== false ? "{$stat['size']}\0{$stat['mtime']}" : '');
+        return self::APPLE_TOUCH_ICON_NAME . '-' . substr(sha1($key), 0, 10);
+    }
+
+    /**
+     * El lienzo de APPLE_TOUCH_ICON_SIZE px, blanco y OPACO (iOS pinta de negro lo transparente y redondea las esquinas),
+     * con la imagen centrada dentro de APPLE_TOUCH_ICON_MARGIN px de margen y sin deformar. Lo transparente de la imagen
+     * se mezcla con el blanco. null si GD no la lee o si pasa de los topes, que se miran ANTES de decodificar.
+     *
+     * @param string $source Ruta absoluta
+     * @return \GdImage|null
+     */
+    private static function appleTouchIconImage(string $source): ?\GdImage
+    {
+        $info = @getimagesize($source);
+        $bytes = @filesize($source);
+        if (!is_array($info) || $bytes === false || $bytes > self::APPLE_TOUCH_ICON_MAX_BYTES || $info[0] < 1 || $info[1] < 1 || $info[0] * $info[1] > self::APPLE_TOUCH_ICON_MAX_PIXELS) {
+            return null;
+        }
+        $original = match ($info['mime']) {
+            'image/png' => @imagecreatefrompng($source),
+            'image/jpeg' => @imagecreatefromjpeg($source),
+            'image/gif' => @imagecreatefromgif($source),
+            'image/webp' => @imagecreatefromwebp($source),
+            default => false,
+        };
+        $size = self::APPLE_TOUCH_ICON_SIZE;
+        $canvas = $original !== false ? imagecreatetruecolor($size, $size) : false;
+        if ($original === false || $canvas === false) {
+            return null;
+        }
+        imagefill($canvas, 0, 0, (int) imagecolorallocate($canvas, 255, 255, 255));
+        imagealphablending($canvas, true);
+        $width = imagesx($original);
+        $height = imagesy($original);
+        $inner = $size - 2 * self::APPLE_TOUCH_ICON_MARGIN;
+        $scale = min($inner / $width, $inner / $height);
+        $newWidth = max(1, (int) round($width * $scale));
+        $newHeight = max(1, (int) round($height * $scale));
+        imagecopyresampled($canvas, $original, intdiv($size - $newWidth, 2), intdiv($size - $newHeight, 2), 0, 0, $newWidth, $newHeight, $width, $height);
+        return $canvas;
+    }
+
+    /**
      * Si una ruta relativa cae DENTRO de SETTINGS_UPLOADS_FOLDER (por realpath de su carpeta: un «..» no la saca). El
      * archivo puede no existir todavía.
      *
@@ -1344,6 +1563,12 @@ class SettingsController extends AdminPanelController
                         //Solo se borra una subida anterior: la imagen de fábrica no está en la carpeta de subidas.
                         if ($updated && is_string($oldImage) && $oldImage !== '' && $oldImage !== $relativePath) {
                             self::deleteSettingsImage($oldImage);
+                        }
+
+                        //El apple-touch-icon sale del favicon público: se rehace ya, y no en la primera visita.
+                        if ($updated && $nameCurrentAllowedImage === 'favicon') {
+                            //RETORNO-IGNORADO: si no se puede, appleTouchIcon() lo intenta al pedirlo y el favicon ya está guardado.
+                            self::makeAppleTouchIcon($relativePath);
                         }
 
                         if ($updated) {
@@ -2891,6 +3116,36 @@ class SettingsController extends AdminPanelController
                     $convertedKeys = array_filter(array_map(fn(array $converted): string => $converted['key'], AIProviderRegistry::convertedPending()), fn(string $key): bool => $key !== '');
                     $previousEntries = self::aiProviderEntriesBeforeSave();
 
+                    //Cambiar el tipo, la dirección o la cabecera de un registro con clave guardada sin pegarla de nuevo: no se guarda
+                    //nada y se dice por qué, en vez de descartar la clave en silencio (H651).
+                    $centerToSave = $configurationsToSave[AIGateway::CONFIG_NAME] ?? null;
+                    $keyRefusal = in_array(AIGateway::CONFIG_NAME, $keys, true)
+                        ? self::aiProviderKeyRefusal($inputData, is_array($centerToSave) && is_array($centerToSave['providers'] ?? null) ? $centerToSave['providers'] : [], AIProviderRegistry::keys() + $convertedKeys, $previousEntries)
+                        : null;
+                    if ($keyRefusal !== null) {
+                        $configurationsToSave = [];
+                        $success = false;
+                        $unknowErrorMessage = $keyRefusal;
+                    }
+
+                    //ai_center y las claves se escriben juntos (H685): si falla la segunda escritura, el destino nuevo no se queda
+                    //con la clave vieja. Lo que se puso en memoria antes de deshacer vuelve a su valor.
+                    $aiDatabase = null;
+                    $aiOpened = false;
+                    $aiMemoryBefore = [];
+                    $aiNewIds = null;
+                    if ($keyRefusal === null && in_array(AIGateway::CONFIG_NAME, $keys, true)) {
+                        $aiDatabase = SettingsModel::model()->getDatabase();
+                        if ($aiDatabase === null) {
+                            throw new \Exception('Sin conexión a la base de datos al guardar la configuración de IA.');
+                        }
+                        foreach (array_merge([AIProviderRegistry::KEYS_CONFIG_NAME, AIGateway::MODELS_CONFIG_NAME], array_column(AIProviderRegistry::CONVERTED, 'keyOption')) as $option) {
+                            $aiMemoryBefore[$option] = get_config($option); //@pcsphp-opcion ai_provider_keys, ai_provider_models, OpenAIApiKey, MistralAIApiKey, GroqAPIKey
+                        }
+                        $aiDatabase->beginTransaction();
+                        $aiOpened = true;
+                    }
+
                     foreach ($configurationsToSave as $configName => $configValue) {
 
                         if ($configValue !== null) {
@@ -2925,14 +3180,16 @@ class SettingsController extends AdminPanelController
                     }
 
                     //Las claves de los registros de proveedor, selladas en su opción (nunca en ai_center).
-                    if ($success && in_array(AIGateway::CONFIG_NAME, $keys, true)) {
+                    if ($success && $keyRefusal === null && in_array(AIGateway::CONFIG_NAME, $keys, true)) {
                         $savedCenter = $expectedParameters->getValue(AIGateway::CONFIG_NAME);
                         $savedKeys = AIProviderRegistry::keys();
                         $providerKeys = self::aiProviderKeysFromInput($inputData, is_array($savedCenter) && is_array($savedCenter['providers'] ?? null) ? $savedCenter['providers'] : [], $savedKeys + $convertedKeys, $previousEntries);
                         if ($providerKeys !== $savedKeys) {
                             $keysOption = new SettingsModel(AIProviderRegistry::KEYS_CONFIG_NAME);
                             $keysOption->value = AIProviderRegistry::sealKeys($providerKeys);
-                            if ($keysOption->id !== null) {
+                            if (self::$aiWriteFailsForTesting === 'keys') {
+                                $keysSaved = false;
+                            } elseif ($keysOption->id !== null) {
                                 $keysSaved = $keysOption->update();
                             } else {
                                 $keysOption->name = AIProviderRegistry::KEYS_CONFIG_NAME;
@@ -2962,13 +3219,14 @@ class SettingsController extends AdminPanelController
                                 $remaining[] = $entry['id'];
                             }
                         }
-                        if ($providersSent && !AIGateway::pruneModelsCache($remaining)) {
+                        if ($providersSent && (self::$aiWriteFailsForTesting === 'prune' || !AIGateway::pruneModelsCache($remaining))) {
                             $success = false;
                             $unknowErrorMessage = $errorSomesOptions;
                         }
                         //Los ids que el servidor dio a las filas nuevas, por su índice: ai.js se los pone, y el guardado siguiente no las da por nuevas.
+                        //Solo viajan si el guardado se confirma: deshecho, esos ids no existen.
                         if ($providersSent) {
-                            $resultOperation->setValue('aiNewProviderIds', self::aiNewProviderIds($inputData));
+                            $aiNewIds = self::aiNewProviderIds($inputData);
                         }
                         //Quitar un convertido, o «Quitar la guardada» en él, vacía también su opción de antes, que siguen leyendo
                         //los caminos en desuso. Solo con la conversión escrita, y nunca la que fija el archivo.
@@ -3004,6 +3262,22 @@ class SettingsController extends AdminPanelController
                         }
                     }
 
+                    if ($aiOpened && $aiDatabase !== null && $aiDatabase->inTransaction()) {
+                        if ($success) {
+                            $aiDatabase->commit();
+                            $aiOpened = false;
+                        } else {
+                            $aiOpened = false;
+                            self::aiRollBack($aiDatabase, $aiMemoryBefore);
+                            $changesMessages = [];
+                            //Deshecho, no queda nada a medias: el mensaje de «algunas opciones» ya no es verdad.
+                            $unknowErrorMessage = __(self::LANG_GROUP, 'No se guardó nada: hubo un error al guardar. Inténtalo de nuevo.');
+                        }
+                    }
+                    if ($success && $aiNewIds !== null) {
+                        $resultOperation->setValue('aiNewProviderIds', $aiNewIds);
+                    }
+
                     if (count($changesMessages) > 0) {
                         $successMessage = implode('<br>', $changesMessages);
                     }
@@ -3018,6 +3292,11 @@ class SettingsController extends AdminPanelController
                 } catch (\Exception $e) {
                     $reference = log_exception($e);
                     $resultOperation->setMessage(CustomSlimErrorHandler::genericMessage($reference));
+                } finally {
+                    //Solo la transacción que abrió este guardado, y también ante un \Error que no captura el catch.
+                    if (isset($aiOpened, $aiDatabase) && $aiOpened && $aiDatabase->inTransaction()) {
+                        self::aiRollBack($aiDatabase, $aiMemoryBefore ?? []);
+                    }
                 }
 
             } catch (MissingRequiredParameterException $e) {
@@ -4259,6 +4538,7 @@ class SettingsController extends AdminPanelController
     public static function clearBrandImageCache(): void
     {
         self::$factoryBrandImageCache = [];
+        self::$appleTouchIconCache = [];
     }
 
     /**
@@ -5294,13 +5574,25 @@ class SettingsController extends AdminPanelController
                 }
             }
             $previous = $savedById[$id] ?? $converted[$id] ?? [];
+            $models = is_array($previous['models'] ?? null) ? array_values(array_filter($previous['models'], 'is_string')) : [];
+            //Con los precios enviados, un modelo recordado cuya fila se quitó se olvida (H660); el que usa una función lo vuelve
+            //a recordar aiCenterFromInput().
+            if (isset($savedById[$id]) && ($row['prices_sent'] ?? null) === '1') {
+                $kept = [];
+                foreach (is_array($row['prices'] ?? null) ? $row['prices'] : [] as $priceRow) {
+                    if (is_array($priceRow) && is_string($priceRow['model'] ?? null)) {
+                        $kept[] = trim($priceRow['model']);
+                    }
+                }
+                $models = array_values(array_filter($models, fn(string $model): bool => in_array($model, $kept, true)));
+            }
             $entry = [
                 'id' => $id,
                 'type' => $type,
                 'alias' => $alias,
                 'baseUrl' => $baseUrl,
                 'keyHeader' => $keyHeader,
-                'models' => is_array($previous['models'] ?? null) ? array_values(array_filter($previous['models'], 'is_string')) : [],
+                'models' => $models,
                 'quota' => (int) $quota,
                 'period' => $period,
                 'periodLength' => (int) $length,
@@ -5433,9 +5725,112 @@ class SettingsController extends AdminPanelController
     }
 
     /**
+     * Por modelo de un registro, las funciones que lo usan (su fila de precio no se quita y dice dónde): las registradas,
+     * por su selección efectiva, y las guardadas de un módulo apagado, por su clave (aiCenterFromInput() las conserva y
+     * vuelve a recordar su modelo).
+     *
+     * @param string $providerId
+     * @return array<string,list<string>>
+     */
+    public static function aiModelUses(string $providerId): array
+    {
+        $uses = [];
+        $registered = AICapabilityRegistry::all();
+        foreach ($registered as $key => $capability) {
+            $selection = AIGateway::effectiveSelectionFor((string) $key);
+            if (($selection['provider'] ?? null) === $providerId && is_string($selection['model'] ?? null) && $selection['model'] !== '') {
+                $uses[$selection['model']][] = $capability->name();
+            }
+        }
+        $center = AIGateway::normalizeCenter(get_config(AIGateway::CONFIG_NAME));
+        foreach (is_array($center) && is_array($center['capabilities'] ?? null) ? $center['capabilities'] : [] as $key => $entry) {
+            if (isset($registered[$key]) || !is_array($entry) || !is_string($entry['provider'] ?? null) || !is_string($entry['model'] ?? null) || $entry['model'] === '') {
+                continue;
+            }
+            if (AIProviderRegistry::resolveId($entry['provider']) === $providerId) {
+                $uses[$entry['model']][] = strReplaceTemplate(__(self::LANG_GROUP, '%funcion% (módulo apagado)'), ['%funcion%' => (string) $key]);
+            }
+        }
+        return $uses;
+    }
+
+    /**
+     * Deshace el guardado de Configuración › IA: la transacción, la caché de opciones y lo que se puso en memoria.
+     *
+     * @param \PDO $database
+     * @param array<string,mixed> $memoryBefore Por opción, su valor en memoria antes del guardado
+     * @return void
+     */
+    private static function aiRollBack(\PDO $database, array $memoryBefore): void
+    {
+        $database->rollBack();
+        SettingsModel::forgetCache();
+        foreach ($memoryBefore as $option => $value) {
+            set_config($option, $value);
+        }
+    }
+
+    /**
+     * Solo para las pruebas: el paso del guardado de Configuración › IA que falla ('keys' o 'prune'; null, ninguno).
+     *
+     * @param string|null $step
+     * @return string|null El que había
+     */
+    public static function failAiWriteForTesting(?string $step): ?string
+    {
+        $previous = self::$aiWriteFailsForTesting;
+        self::$aiWriteFailsForTesting = in_array($step, ['keys', 'prune'], true) ? $step : null;
+        return $previous;
+    }
+
+    /**
+     * El motivo por el que se rechaza ENTERO un guardado de Configuración › IA (H651), o null: un registro con clave
+     * guardada que cambia de tipo, dirección o cabecera (aiProviderDestinationChanged()) sin que llegue clave nueva ni
+     * «Quitar la guardada». El mensaje lleva los sobrenombres de TODOS los que fallan, escapados (el aviso del panel pinta
+     * HTML), nunca la clave.
+     *
+     * @param mixed $input El cuerpo de la petición, ya con los _newId
+     * @param array<mixed> $providers Los registros que se van a guardar en ai_center
+     * @param array<string,string> $savedKeys
+     * @param array<string,array<string,mixed>> $previous Las entradas de antes de este guardado, por id
+     * @return string|null
+     */
+    public static function aiProviderKeyRefusal($input, array $providers, #[\SensitiveParameter] array $savedKeys, array $previous): ?string
+    {
+        $rows = is_array($input) && is_array($input[AIGateway::CONFIG_NAME]['providers'] ?? null) ? $input[AIGateway::CONFIG_NAME]['providers'] : [];
+        $sent = [];
+        foreach ($rows as $row) {
+            if (is_array($row) && is_string($row['id'] ?? null) && trim($row['id']) !== '') {
+                $sent[trim($row['id'])] = $row;
+            }
+        }
+        $aliases = [];
+        foreach ($providers as $entry) {
+            if (!is_array($entry) || !is_string($entry['id'] ?? null) || ($entry['keySource'] ?? AIProviderRecord::KEY_SOURCE_STORED) === AIProviderRecord::KEY_SOURCE_FILE) {
+                continue;
+            }
+            $id = $entry['id'];
+            $row = $sent[$id] ?? [];
+            $written = is_string($row['key'] ?? null) ? trim($row['key']) : '';
+            $clear = in_array($row['clear_key'] ?? null, [true, 1, '1', 'on'], true);
+            $hasSaved = is_string($savedKeys[$id] ?? null) && trim($savedKeys[$id]) !== '';
+            if ($written === '' && !$clear && $hasSaved && isset($previous[$id]) && self::aiProviderDestinationChanged($previous[$id], $entry)) {
+                $aliases[] = strReplaceTemplate(__(self::LANG_GROUP, '«%alias%»'), ['%alias%' => escape_html(is_string($entry['alias'] ?? null) && trim($entry['alias']) !== '' ? trim($entry['alias']) : $id)]);
+            }
+        }
+        if ($aliases === []) {
+            return null;
+        }
+        return count($aliases) === 1
+            ? strReplaceTemplate(__(self::LANG_GROUP, 'Cambiaste el tipo, la dirección o la cabecera de %alias%: vuelve a pegar su clave para guardar (no se envía a otro sitio sin que la escribas).'), ['%alias%' => $aliases[0]])
+            : strReplaceTemplate(__(self::LANG_GROUP, 'Cambiaste el tipo, la dirección o la cabecera de %aliases%: vuelve a pegar sus claves para guardar (no se envían a otro sitio sin que las escribas).'), ['%aliases%' => implode(__(self::LANG_GROUP, ', '), $aliases)]);
+    }
+
+    /**
      * Las claves de los registros tras el guardado: la escrita, o la guardada si llega vacía; «Quitar la guardada» la
      * borra; la de un registro que ya no está, o cuya clave sale del archivo, fuera. Y la guardada de un registro que cambia
-     * de destino (aiProviderDestinationChanged()) también sale, salvo que llegue una nueva.
+     * de destino (aiProviderDestinationChanged()) también sale, salvo que llegue una nueva; el guardado de la pantalla
+     * rechaza antes ese caso (aiProviderKeyRefusal()).
      *
      * @param mixed $input El cuerpo de la petición, ya con los _newId
      * @param array<mixed> $providers Los registros guardados en ai_center

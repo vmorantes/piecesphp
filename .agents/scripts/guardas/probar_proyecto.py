@@ -169,7 +169,7 @@ class PruebasProyecto(unittest.TestCase):
             self.assertIn("vacío", r.stderr)
 
     def test_r7_sibling_ruta_invalida(self):
-        for valor in ("/abs", "otro", "../otro/../x"):
+        for valor in ("/abs", "otro", "../otro/../x", "../../../x", "../../", "../../a/../b"):
             with self.subTest(valor=valor):
                 with tempfile.TemporaryDirectory() as tmp:
                     datos = copy.deepcopy(config_base())
@@ -183,6 +183,14 @@ class PruebasProyecto(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             datos = copy.deepcopy(config_base())
             datos["guard"]["sibling_repositories"][0]["path"] = "../vecino"
+            escribir_config(tmp, datos)
+            r = ejecutar(tmp)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_r7_sibling_dos_niveles_valida(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            datos = copy.deepcopy(config_base())
+            datos["guard"]["sibling_repositories"][0]["path"] = "../../vecino"
             escribir_config(tmp, datos)
             r = ejecutar(tmp)
             self.assertEqual(r.returncode, 0, r.stderr)

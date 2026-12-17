@@ -669,6 +669,95 @@ CliActions::make('unit-tests:core/ai-providers', function ($args) {
         $soloNombre = $clavesTras($filaDestino(['alias' => 'Zz destino renombrado']));
         $conNueva = $clavesTras($filaDestino(['baseUrl' => 'https://zz-b.example/v1', 'key' => 'zz-clave-nueva']));
         $check($otraDireccion === [] && $otraCabecera === [] && $otroTipo === [] && ($soloNombre['zz-prov-d'] ?? null) === 'zz-clave-destino' && ($conNueva['zz-prov-d'] ?? null) === 'zz-clave-nueva' && SettingsController::aiProviderDestinationChanged($antesDestino['zz-prov-d'], ['type' => AIProviderCatalog::TYPE_CUSTOM, 'baseUrl' => 'https://zz-a.example/v1/', 'keyHeader' => '']) === false, '13g cambiar la dirección, la cabecera o el tipo de un registro guardado descarta su clave escrita; cambiar solo el sobrenombre la conserva; con una clave nueva en la misma petición, esa', (string) json_encode([$otraDireccion, $soloNombre, $conNueva]));
+        //H651: el guardado de la pantalla, entero. Escribe ai_center y ai_provider_keys en la base: sus filas se reponen tal cual.
+        $leerOpcion = function (string $nombre) use (&$database): ?array {
+            $consulta = $database?->prepare('SELECT * FROM `pcsphp_app_config` WHERE BINARY `name` = ?');
+            $consulta?->execute([$nombre]);
+            $leida = $consulta !== null && $consulta !== false ? $consulta->fetch(\PDO::FETCH_ASSOC) : false;
+            return $leida === false ? null : $leida;
+        };
+        $opcionesGuardado = [AIGateway::CONFIG_NAME, AIProviderRegistry::KEYS_CONFIG_NAME];
+        $filasGuardado = array_combine($opcionesGuardado, array_map($leerOpcion, $opcionesGuardado));
+        $memoriaGuardado = array_combine($opcionesGuardado, array_map(fn(string $opcion) => get_config($opcion), $opcionesGuardado));
+        try {
+            $guardarPantalla = function (array $filaEnviada) use ($formulario, $peticion, $antesDestino, $claveDestino, $leerOpcion): array {
+                set_config(AIGateway::CONFIG_NAME, ['enabled' => true, AIProviderRegistry::CONVERTED_FLAG => true, 'providers' => array_values($antesDestino), 'capabilities' => []]);
+                set_config(AIProviderRegistry::KEYS_CONFIG_NAME, AIProviderRegistry::sealKeys($claveDestino));
+                $centroAntes = $leerOpcion(AIGateway::CONFIG_NAME);
+                $respuesta = (new SettingsController())->ai($peticion($formulario([$filaEnviada])), new ResponseRoute());
+                $json = json_decode((string) $respuesta->getBody(), true);
+                return ['json' => is_array($json) ? $json : [], 'claves' => AIProviderRegistry::keys(), 'centroIgual' => $leerOpcion(AIGateway::CONFIG_NAME) === $centroAntes];
+            };
+            $rechazado = $guardarPantalla($filaDestino(['keyHeader' => 'X-Zz-Otra']));
+            $mensajeRechazo = (string) ($rechazado['json']['message'] ?? '');
+            $check(($rechazado['json']['success'] ?? null) === false && mb_strpos($mensajeRechazo, '«Zz destino»') !== false && mb_strpos($mensajeRechazo, 'zz-clave-destino') === false && ($rechazado['claves']['zz-prov-d'] ?? null) === 'zz-clave-destino' && $rechazado['centroIgual'], '13h DISCRIMINANTE (H651): el guardado de la pantalla con la cabecera de un registro con clave guardada cambiada y SIN clave nueva se rechaza entero, con su sobrenombre y sin la clave en el mensaje; la clave y ai_center, como estaban', (string) json_encode([$rechazado['json']['success'] ?? null, $mensajeRechazo, isset($rechazado['claves']['zz-prov-d']), $rechazado['centroIgual']], \JSON_UNESCAPED_UNICODE));
+            $sinCambio = $guardarPantalla($filaDestino(['alias' => 'Zz destino renombrado']));
+            $check(($sinCambio['json']['success'] ?? null) === true && ($sinCambio['claves']['zz-prov-d'] ?? null) === 'zz-clave-destino', '13i el guardado de la pantalla sin cambiar el destino (solo el sobrenombre) se guarda y conserva la clave', (string) json_encode([$sinCambio['json']['success'] ?? null, $sinCambio['json']['message'] ?? null], \JSON_UNESCAPED_UNICODE));
+            $conClaveNueva = $guardarPantalla($filaDestino(['keyHeader' => 'X-Zz-Otra', 'key' => 'zz-clave-nueva']));
+            $rechazoTras = function (array $filaEnviada, array $guardadas) use ($formulario, $antesDestino): ?string {
+                $entrada = $formulario([$filaEnviada]);
+                $centro = SettingsController::aiCenterFromInput($entrada[AIGateway::CONFIG_NAME], ['providers' => array_values($antesDestino)]);
+                return SettingsController::aiProviderKeyRefusal($entrada, $centro['providers'], $guardadas, $antesDestino);
+            };
+            $check($rechazoTras($filaDestino(['baseUrl' => 'https://zz-b.example/v1']), $claveDestino) !== null && $rechazoTras($filaDestino(['type' => 'openai', 'baseUrl' => '']), $claveDestino) !== null && $rechazoTras($filaDestino(['baseUrl' => 'https://zz-a.example/v1/']), $claveDestino) === null && $rechazoTras($filaDestino(['keyHeader' => 'X-Zz-Otra']), []) === null && $rechazoTras($filaDestino(['keyHeader' => 'X-Zz-Otra', 'clear_key' => '1']), $claveDestino) === null && $rechazoTras($filaDestino(['baseUrl' => 'https://zz-b.example/v1', 'keySource' => 'file', 'keyFile' => 'ai-custom-zz']), $claveDestino) === null, '13k aiProviderKeyRefusal(): rechaza también la dirección y el tipo cambiados; no rechaza la misma dirección con «/» final, sin clave guardada, con «Quitar la guardada» ni con el origen «archivo» (su clave no es la guardada)');
+            //H685 (4): con dos registros cambiados, el rechazo los nombra a los dos.
+            $antesDos = $antesDestino + ['zz-prov-d2' => ['id' => 'zz-prov-d2', 'type' => AIProviderCatalog::TYPE_CUSTOM, 'alias' => 'Zz destino dos', 'baseUrl' => 'https://zz-c.example/v1', 'keyHeader' => null]];
+            $entradaDos = $formulario([$filaDestino(['keyHeader' => 'X-Zz-Otra']), $fila(['id' => 'zz-prov-d2', 'type' => AIProviderCatalog::TYPE_CUSTOM, 'alias' => 'Zz destino dos', 'baseUrl' => 'https://zz-d.example/v1', 'keyHeader' => ''])]);
+            $centroDos = SettingsController::aiCenterFromInput($entradaDos[AIGateway::CONFIG_NAME], ['providers' => array_values($antesDos)]);
+            $rechazoDos = (string) SettingsController::aiProviderKeyRefusal($entradaDos, $centroDos['providers'], $claveDestino + ['zz-prov-d2' => 'zz-clave-dos'], $antesDos);
+            $check(mb_strpos($rechazoDos, '«Zz destino»') !== false && mb_strpos($rechazoDos, '«Zz destino dos»') !== false && mb_strpos($rechazoDos, 'zz-clave') === false, '13n DISCRIMINANTE (H685 4): con dos registros con clave y destino cambiados, el rechazo nombra a los dos', $rechazoDos);
+            //H685 (6): si la escritura de las claves falla tras la de ai_center, no queda nada a medias.
+            $escrituraPrevia = SettingsController::failAiWriteForTesting('keys');
+            try {
+                //Otra cabecera que la que 13j ya dejó en la base: si ai_center se escribiera, la fila cambiaría.
+                $aMedias = $guardarPantalla($filaDestino(['keyHeader' => 'X-Zz-Tercera', 'key' => 'zz-clave-nueva']));
+            } finally {
+                SettingsController::failAiWriteForTesting($escrituraPrevia);
+            }
+            $noSeGuardo = __('appConfig', 'No se guardó nada: hubo un error al guardar. Inténtalo de nuevo.');
+            //H685 R7: las claves se escriben (y se ponen en memoria) y falla la poda de la caché de modelos, que va después:
+            //al deshacer, la memoria vuelve a la clave de antes.
+            $escrituraPrevia = SettingsController::failAiWriteForTesting('prune');
+            try {
+                $tardio = $guardarPantalla($filaDestino(['keyHeader' => 'X-Zz-Cuarta', 'key' => 'zz-clave-tardia']));
+            } finally {
+                SettingsController::failAiWriteForTesting($escrituraPrevia);
+            }
+            $check(($tardio['json']['success'] ?? null) === false && ($tardio['json']['message'] ?? null) === $noSeGuardo && ($tardio['claves']['zz-prov-d'] ?? null) === 'zz-clave-destino' && $tardio['centroIgual'], '13q DISCRIMINANTE (H685 R7 y R5): si falla la poda, que va tras escribir las claves, todo se deshace, la clave vuelve en memoria a la de antes y el mensaje dice que no se guardó nada', (string) json_encode([$tardio['json']['success'] ?? null, $tardio['json']['message'] ?? null, $tardio['claves']['zz-prov-d'] ?? null, $tardio['centroIgual']], \JSON_UNESCAPED_UNICODE));
+            $check(($aMedias['json']['success'] ?? null) === false && ($aMedias['claves']['zz-prov-d'] ?? null) === 'zz-clave-destino' && $aMedias['centroIgual'], '13o DISCRIMINANTE (H685 6): con el destino cambiado y la clave nueva, si la escritura de las claves falla, ai_center tampoco cambia: la clave vieja no queda apuntando al destino nuevo', (string) json_encode([$aMedias['json']['success'] ?? null, $aMedias['json']['message'] ?? null, isset($aMedias['claves']['zz-prov-d']), $aMedias['centroIgual']], \JSON_UNESCAPED_UNICODE));
+            $check(($conClaveNueva['json']['success'] ?? null) === true && ($conClaveNueva['claves']['zz-prov-d'] ?? null) === 'zz-clave-nueva', '13j el guardado de la pantalla con el destino cambiado Y la clave nueva pegada se guarda con la nueva', (string) json_encode([$conClaveNueva['json']['success'] ?? null, $conClaveNueva['json']['message'] ?? null], \JSON_UNESCAPED_UNICODE));
+            //H660 (1): quitar la fila de precio de un modelo recordado lo olvida; el que usa una función se queda.
+            $guardadoR = ['providers' => [['id' => 'zz-prov-r', 'type' => 'openai', 'alias' => 'Zz recordados', 'models' => ['zz-viejo', 'zz-sigue', 'zz-usado']]]];
+            $filaR = fn(array $campos): array => $fila(array_merge(['id' => 'zz-prov-r', 'alias' => 'Zz recordados', 'prices_sent' => '1', 'prices' => [['model' => 'zz-sigue', 'input' => '', 'output' => '']]], $campos));
+            $modelosR = fn(array $entrada): array => SettingsController::aiCenterFromInput($entrada[AIGateway::CONFIG_NAME], $guardadoR)['providers'][0]['models'] ?? ['sin registro'];
+            $quitado = $modelosR($formulario([$filaR([])]));
+            $sinPrecios = $modelosR($formulario([$filaR(['prices_sent' => null, 'prices' => null])]));
+            $sinFilas = $modelosR($formulario([$filaR(['prices' => null])]));
+            $check($quitado === ['zz-sigue'] && $sinPrecios === ['zz-viejo', 'zz-sigue', 'zz-usado'] && $sinFilas === [], '13l DISCRIMINANTE (H660 1): con los precios enviados, el modelo recordado cuya fila se quitó se olvida (sin ninguna fila, todos); sin la lista de precios, los recordados no cambian', (string) json_encode([$quitado, $sinPrecios, $sinFilas]));
+            if (!McpRoutes::ENABLE) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m 13m: esta instalación tiene MCP apagado y la capacidad del asistente no está registrada.");
+            } else {
+                $enUso = $modelosR($formulario([$filaR([])], ['provider' => 'zz-prov-r', 'model' => 'zz-usado']));
+                $check($enUso === ['zz-sigue', 'zz-usado'], '13m el modelo que usa una función se recuerda aunque su fila no llegue', (string) json_encode($enUso));
+            }
+            //H685 (1): una función guardada cuyo módulo está apagado (no registrada) sigue usando el modelo: «En uso en» la
+            //nombra por su clave y el servidor lo sigue recordando aunque su fila no llegue (sin depender de MCP).
+            set_config(AIGateway::CONFIG_NAME, ['enabled' => true, AIProviderRegistry::CONVERTED_FLAG => true, 'providers' => $guardadoR['providers'], 'capabilities' => ['zz-apagada' => ['enabled' => true, 'provider' => 'zz-prov-r', 'model' => 'zz-viejo']]]);
+            $usosApagada = SettingsController::aiModelUses('zz-prov-r');
+            $guardadoApagada = $guardadoR + ['capabilities' => ['zz-apagada' => ['enabled' => true, 'provider' => 'zz-prov-r', 'model' => 'zz-viejo']]];
+            $modelosApagada = SettingsController::aiCenterFromInput($formulario([$filaR([])])[AIGateway::CONFIG_NAME], $guardadoApagada)['providers'][0]['models'] ?? ['sin registro'];
+            $check(($usosApagada['zz-viejo'] ?? null) === [strReplaceTemplate(__('appConfig', '%funcion% (módulo apagado)'), ['%funcion%' => 'zz-apagada'])] && in_array('zz-viejo', $modelosApagada, true), '13p DISCRIMINANTE (H685 1): el modelo de una función guardada de un módulo apagado sale «En uso en: zz-apagada (módulo apagado)» y el servidor lo sigue recordando aunque su fila de precio no llegue', (string) json_encode([$usosApagada, $modelosApagada], \JSON_UNESCAPED_UNICODE));
+        } finally {
+            foreach ($filasGuardado as $nombre => $filaGuardada) {
+                $database?->prepare('DELETE FROM `pcsphp_app_config` WHERE BINARY `name` = ?')->execute([$nombre]);
+                if ($filaGuardada !== null) {
+                    $columnas = implode('`, `', array_keys($filaGuardada));
+                    $marcas = implode(', ', array_fill(0, count($filaGuardada), '?'));
+                    $database?->prepare("INSERT INTO `pcsphp_app_config` (`{$columnas}`) VALUES ({$marcas})")->execute(array_values($filaGuardada));
+                }
+                set_config($nombre, $memoriaGuardado[$nombre]);
+            }
+        }
         echoTerminal(' ');
 
         //─── 14 · «Actualizar modelos» ───────────────────────────────────────────────────────────

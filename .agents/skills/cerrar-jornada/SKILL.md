@@ -87,7 +87,9 @@ mediocre»). Si el commit del estado va DENTRO de la última ronda con contenido
 último commit y ningún disco lo recoge: un `/clear` lo borra, con el veredicto de la verificación entera que avala la
 etiqueta. Por eso:
 
-1. **La ronda con contenido** (documentación, versión, verificación ENTERA, etiqueta, `master` y `last-stable`) **NO
+1. **La ronda con contenido** (documentación; si se etiqueta, versión, verificación ENTERA, etiqueta, `master` y
+   `last-stable`; si no, la PARCIAL de la última ronda de producto, si no corrió ya después de su último commit, y
+   `verificar.sh`: ADR 0101) **NO
    commitea el estado.** Su reporte se anota en el tramo al recibirlo, con el veredicto en una línea.
 2. **La ronda del estado** solo commitea `.agents/estado/`. Todo lo que diría su reporte se lee en git (el hash y el
    árbol vacío): perderlo no pierde nada. La siguiente apertura la anota como heredada midiendo, sin pedir nada.
@@ -149,7 +151,7 @@ Y lo demás, por su sitio (regla 60):
 - **Las «correcciones al registro»**: una fila que lleva días diciendo «pendiente» **miente sobre sí
   misma**. En el cierre se resuelve o se convierte en línea de `abierto.md`, y la fila se va.
 
-El subagente `context-curator` propone; el arquitecto decide y ejecuta.
+El arquitecto decide y ejecuta; si le sirve, lanza un agente de uso general a medida para la auditoría (ADR 0100).
 
 ### 2.4. El archivo del tramo
 

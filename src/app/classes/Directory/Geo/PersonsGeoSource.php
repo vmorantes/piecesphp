@@ -24,12 +24,14 @@ use PiecesPHP\Geo\GeoThumbnail;
 use PiecesPHP\UserSystem\ORM\AvatarModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
+use PiecesPHP\UserSystem\UserTypes;
 use SystemApprovals\Mappers\SystemApprovalsMapper;
 use SystemApprovals\SystemApprovalsRoutes;
 
 /**
- * PersonsGeoSource - Las personas en el geovisor: un perfil público visible, de un usuario ni inactivo ni eliminado y
- * aprobado si hay aprobaciones (P136). El id de cada punto es el del usuario, que es el de su perfil público.
+ * PersonsGeoSource - Las personas en el geovisor: un perfil público visible, de un usuario ni inactivo ni eliminado, de
+ * un tipo con perfil y aprobado si hay aprobaciones (P136). El id de cada punto es el del usuario, que es el de su
+ * perfil público.
  *
  * @package     Directory\Geo
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -261,6 +263,13 @@ class PersonsGeoSource implements GeoSource
         if (SystemApprovalsRoutes::enabled()) {
             $criteria[] = new HavingItem('systemApprovalStatus', HavingItem::EQUAL_OPERATOR, SystemApprovalsMapper::STATUS_APPROVED, HavingItem::AND_OPERATOR);
         }
-        return new HavingSegment($criteria);
+        //El perfil sobrevive al cambio a un tipo sin perfil (H184): sin esto la persona seguiría en el mapa.
+        //`type` es el alias del tipo del usuario; users.type es NOT NULL, así que IS NULL no casa a nadie.
+        $profileTypes = UserTypes::profileTypes();
+        if ($profileTypes === []) {
+            $criteria[] = new HavingItem('type', HavingItem::IS_NULL_OPERATOR, '', HavingItem::AND_OPERATOR);
+            return new HavingSegment($criteria);
+        }
+        return GeoSourceSql::addIds(new HavingSegment($criteria), 'type', $profileTypes);
     }
 }

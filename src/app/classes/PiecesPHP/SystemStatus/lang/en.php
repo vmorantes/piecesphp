@@ -151,6 +151,7 @@ return [
     'Cada día a las %s' => 'Every day at %s',
     'Cada semana, el %s a las %s' => 'Every week, on %s at %s',
     'Falta la tabla del libro de tareas programadas: las tareas se ejecutan, pero no se anota cuándo ni si fallaron. Aplique «%s» en la base de datos de esta instalación.' => 'The scheduled tasks log table is missing: tasks run, but neither when nor whether they failed is recorded. Apply “%s” to the database of this installation.',
+    'Falta la tabla del archivo de cambios de tipo: no se puede cambiar el tipo de un usuario. Aplique «%s» en la base de datos de esta instalación.' => 'The user type change archive table is missing: the type of a user cannot be changed. Apply “%s” to the database of this installation.',
     'Las tareas que el sistema ejecuta solo, y cada vez que de verdad se ejecutaron.' => 'The tasks the system runs on its own, and every time they actually ran.',
     'Estado actual' => 'Current state',
     'Tarea' => 'Task',

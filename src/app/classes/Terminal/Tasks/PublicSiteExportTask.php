@@ -49,6 +49,7 @@ class PublicSiteExportTask extends TerminalTaskAbstract
             "\tOpciones:\r\n",
             "\t  project-file=<ruta>  Las reglas del proyecto para el paquete (por omisión files/design/PROJECT.md), dentro del\r\n",
             "\t                       repositorio. Fuera del proyecto ese archivo tiene que existir, con la línea «## Pendientes conocidos»\r\n",
+            "\t                       (puede ir numerada: «## 3. Pendientes conocidos»)\r\n",
             "\t  zip=yes              Además, <sitio>-<AAAA-MM-DD>.zip junto al destino (solo fuera del proyecto)\r\n",
         ]);
         $this->route = "{$startRoute}/public-site-export[/]";

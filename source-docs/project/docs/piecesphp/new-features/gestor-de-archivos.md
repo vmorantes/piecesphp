@@ -81,7 +81,7 @@ conector. Lo ignora git.
 - **La carpeta `documents` es común**: un usuario ve lo que subieron los demás en esa carpeta. Por eso, desde el editor, solo
   root crea carpetas, borra, renombra, mueve, duplica, redimensiona, copia o restaura; los demás suben y eligen
   (`EDITOR_CONTRIBUTOR_COMMANDS`; no se configura por tipo). Nadie reemplaza desde el editor, tampoco root: subir, pegar
-  o restaurar con un nombre que ya existe lo guarda con otro (`foto 1.jpg`), y una carpeta restaurada no se fusiona con
+  o restaurar con un nombre que ya existe lo guarda con otro (`foto-1.jpg` al subir, `foto 1.jpg` al pegar o restaurar), y una carpeta restaurada no se fusiona con
   otra del mismo nombre (sale `carpeta 1`).
 - **El usuario principal no tiene lista cerrada de tipos**: su gestor ve las mismas carpetas y sube cualquier tipo, salvo
   los nombres de `NOT_ACCEPTED_EXTENSIONS`.

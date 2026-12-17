@@ -234,6 +234,7 @@ CliActions::make('unit-tests:core/accessibility-preferences', function ($args) {
             'foco' => $cuenta($xpath, "//*[@accessibility-preference-selector][@data-preference='focus'][@role='radiogroup']//*[@data-value]"),
             'espaciado' => $cuenta($xpath, "//*[@accessibility-preference-selector][@data-preference='text-spacing'][@role='radiogroup']//*[@data-value]"),
             'transparencias' => $cuenta($xpath, "//*[@accessibility-preference-selector][@data-preference='transparency'][@role='radiogroup']//*[@data-value]"),
+            'fuente' => $cuenta($xpath, "//*[@accessibility-preference-selector][@data-preference='font'][@role='radiogroup']//*[@data-value]"),
             'espaciado activo wide' => $cuenta($xpath, "//*[@data-preference='text-spacing']//*[@data-value='wide'][contains(@class,'active')][@aria-checked='true']"),
             'contraste activo more' => $cuenta($xpath, "//*[@data-preference='contrast']//*[@data-value='more'][contains(@class,'active')][@aria-checked='true']"),
             //La elegida, con primary (a 3:1 de las demás, H326): una por grupo, y solo la elegida.
@@ -241,7 +242,7 @@ CliActions::make('unit-tests:core/accessibility-preferences', function ($args) {
             'primary sin elegir' => $cuenta($xpath, "//*[@data-tab='preferences']//*[@role='radiogroup']//button[contains(concat(' ', normalize-space(@class), ' '), ' primary ')][@aria-checked='false']"),
             'título repetido' => $cuenta($xpath, "//*[@id='user-preferences-title']"),
         ];
-        $check($r['status'] === 200 && $preferencias === ['apariencia' => 1, 'lectura y movimiento' => 1, 'modo' => 4, 'tamaño' => 4, 'contraste' => 3, 'movimiento' => 3, 'foco' => 3, 'espaciado' => 3, 'transparencias' => 3, 'espaciado activo wide' => 1, 'contraste activo more' => 1, 'elegidas con primary' => 7, 'primary sin elegir' => 0, 'título repetido' => 0], 'v1 «Preferencias»: Apariencia (modo y tamaño, 4 con «Como el sitio»; espaciado del texto 3) y Lectura y movimiento (contraste, movimiento, transparencias y foco, 3 cada uno), con lo guardado marcado; la elegida de cada uno de los siete grupos con primary, y sin el título repetido', "HTTP {$r['status']}, " . json_encode($preferencias, \JSON_UNESCAPED_UNICODE));
+        $check($r['status'] === 200 && $preferencias === ['apariencia' => 1, 'lectura y movimiento' => 1, 'modo' => 4, 'tamaño' => 4, 'contraste' => 3, 'movimiento' => 3, 'foco' => 3, 'espaciado' => 3, 'transparencias' => 3, 'fuente' => 5, 'espaciado activo wide' => 1, 'contraste activo more' => 1, 'elegidas con primary' => 8, 'primary sin elegir' => 0, 'título repetido' => 0], 'v1 «Preferencias»: Apariencia (modo y tamaño, 4 con «Como el sitio»; espaciado del texto 3; fuente 5) y Lectura y movimiento (contraste, movimiento, transparencias y foco, 3 cada uno), con lo guardado marcado; la elegida de cada uno de los ocho grupos con primary, y sin el título repetido', "HTTP {$r['status']}, " . json_encode($preferencias, \JSON_UNESCAPED_UNICODE));
         //Las dos tarjetas del tema (H354), cada una con sus grupos en este orden, y la vista previa debajo, inerte.
         $gruposDe = function (string $titulo) use ($xpath): array {
             $nodos = $xpath->query("//section[@aria-labelledby='{$titulo}']//*[@role='radiogroup']");
@@ -259,7 +260,7 @@ CliActions::make('unit-tests:core/accessibility-preferences', function ($args) {
             'vista previa inerte' => $cuenta($xpath, "//section[@user-preferences-preview]//*[@inert]"),
             'grupos en la vista previa' => $cuenta($xpath, "//section[@user-preferences-preview]//*[@role='radiogroup']"),
         ];
-        $check($tarjetas === ['apariencia' => ['theme-mode', 'text-size', 'text-spacing'], 'lectura y movimiento' => ['contrast', 'motion', 'transparency', 'focus'], 'vista previa inerte' => 1, 'grupos en la vista previa' => 0], 'v3 las dos tarjetas con sus grupos en orden (Apariencia: modo, tamaño, espaciado; Lectura y movimiento: contraste, movimiento, transparencias, foco) y la vista previa inerte, sin grupos', (string) json_encode($tarjetas));
+        $check($tarjetas === ['apariencia' => ['theme-mode', 'text-size', 'text-spacing', 'font'], 'lectura y movimiento' => ['contrast', 'motion', 'transparency', 'focus'], 'vista previa inerte' => 1, 'grupos en la vista previa' => 0], 'v3 las dos tarjetas con sus grupos en orden (Apariencia: modo, tamaño, espaciado, fuente; Lectura y movimiento: contraste, movimiento, transparencias, foco) y la vista previa inerte, sin grupos', (string) json_encode($tarjetas));
         //«Como el sitio» primero en cada grupo, con su recordatorio debajo (P313).
         $grupos = $xpath->query("//*[@data-tab='preferences']//*[@role='radiogroup']");
         $sinSitio = [];
@@ -279,7 +280,7 @@ CliActions::make('unit-tests:core/accessibility-preferences', function ($args) {
                 $sinSitio[] = $id;
             }
         }
-        $check(($grupos === false ? 0 : $grupos->length) === 7 && $sinSitio === [], 'v4 «Como el sitio» es la primera opción de los siete grupos y cada uno lleva debajo «Como el sitio: …»', 'sin él: ' . implode(', ', $sinSitio));
+        $check(($grupos === false ? 0 : $grupos->length) === 8 && $sinSitio === [], 'v4 «Como el sitio» es la primera opción de los ocho grupos y cada uno lleva debajo «Como el sitio: …»', 'sin él: ' . implode(', ', $sinSitio));
         $r = $peticion($relativa(SettingsController::routeName('appearance-colors', [], true)), $jwtRoot, null);
         $xpath = $dom($r['body']);
         $sitio = [
@@ -345,7 +346,45 @@ CliActions::make('unit-tests:core/accessibility-preferences', function ($args) {
         $nodosNota = $xpath->query("//*[@id='user-preferences-contrast-site']");
         $nodoNota = $nodosNota !== false ? $nodosNota->item(0) : null;
         $notaContraste = $nodoNota instanceof \DOMElement ? trim($nodoNota->textContent) : '';
-        $check($marcadas === 7 && $notaContraste === strReplaceTemplate(__(AdminPanelController::ADMIN_LANG_GROUP, 'Como el sitio: %s'), ['%s' => __(AdminPanelController::ADMIN_LANG_GROUP, 'Más contraste')]), 's4 sin meta, «Como el sitio» marcada en los siete grupos, y debajo el valor del sitio («Como el sitio: Más contraste»)', (string) json_encode(['marcadas' => $marcadas, 'nota' => $notaContraste], \JSON_UNESCAPED_UNICODE));
+        $check($marcadas === 8 && $notaContraste === strReplaceTemplate(__(AdminPanelController::ADMIN_LANG_GROUP, 'Como el sitio: %s'), ['%s' => __(AdminPanelController::ADMIN_LANG_GROUP, 'Más contraste')]), 's4 sin meta, «Como el sitio» marcada en los ocho grupos, y debajo el valor del sitio («Como el sitio: Más contraste»)', (string) json_encode(['marcadas' => $marcadas, 'nota' => $notaContraste], \JSON_UNESCAPED_UNICODE));
+        echoTerminal(' ');
+
+        //──── [f] La fuente (H348) ───────────────────────────────────────────────────────────
+        echoTerminal('[f] La fuente: data-font solo con una de la lista elegida; «Como el sitio», sin atributo');
+        $fuenteDe = fn (string $etiqueta): ?string => preg_match('/\sdata-font="([^"]*)"/', $etiqueta, $m) === 1 ? $m[1] : null;
+        //Sin elegir (s2 borró todas las metas de root): ni data-font en <html>, ni meta.
+        $etiqueta = $html($peticion($inicio, $jwtRoot, null)['body']);
+        $check($etiqueta !== '' && $fuenteDe($etiqueta) === null && AdminPanelController::fontOf($idRoot) === '', 'f1 sin elegir: <html> no lleva data-font (manda la del sitio)', $etiqueta);
+        $r = $peticion($ruta, $jwtRoot, ['preference' => 'font', 'value' => 'red-hat-text']);
+        $etiqueta = $html($peticion($inicio, $jwtRoot, null)['body']);
+        $check($exito($r) && (json_decode($r['body'], true)['value'] ?? null) === 'red-hat-text' && UsersModel::metaValue($idRoot, AdminPanelController::FONT_META) === 'red-hat-text' && $fuenteDe($etiqueta) === 'red-hat-text', 'f2 con red-hat-text elegida: 200, la meta y data-font="red-hat-text" en <html>', "HTTP {$r['status']}, {$etiqueta}");
+        //DISCRIMINANTE: un valor que no está en FONTS (también el de la lista del sitio que el tema no publica, y uno con comillas).
+        $inventadas = [];
+        foreach (['zz-comic-sans', 'inter', 'onest" onload="x', 'RED-HAT-TEXT', ''] as $inventada) {
+            $r = $peticion($ruta, $jwtRoot, ['preference' => 'font', 'value' => $inventada]);
+            if ($r['status'] !== 400) {
+                $inventadas[] = "{$inventada}: HTTP {$r['status']}";
+            }
+        }
+        $etiqueta = $html($peticion($inicio, $jwtRoot, null)['body']);
+        $check($inventadas === [] && UsersModel::metaValue($idRoot, AdminPanelController::FONT_META) === 'red-hat-text' && $fuenteDe($etiqueta) === 'red-hat-text', 'f3 DISCRIMINANTE: una fuente fuera de la lista da 400, no se guarda y <html> sigue con la elegida', implode(' · ', $inventadas) . " · {$etiqueta}");
+        //Una meta guardada a mano fuera de la lista (una fuente retirada) tampoco sale.
+        UsersModel::setMetaValue($idRoot, AdminPanelController::FONT_META, 'zz-retirada');
+        $etiqueta = $html($peticion($inicio, $jwtRoot, null)['body']);
+        $check($fuenteDe($etiqueta) === null && AdminPanelController::fontOf($idRoot) === '', 'f4 DISCRIMINANTE: una meta guardada fuera de la lista no sale en <html>', $etiqueta);
+        $r = $peticion($ruta, $jwtRoot, ['preference' => 'font', 'value' => 'site']);
+        $datos = json_decode($r['body'], true);
+        $etiqueta = $html($peticion($inicio, $jwtRoot, null)['body']);
+        $check($exito($r) && ($datos['value'] ?? null) === '' && ($datos['choice'] ?? null) === 'site' && UsersModel::metaValue($idRoot, AdminPanelController::FONT_META) === null && $fuenteDe($etiqueta) === null, 'f5 «Como el sitio»: 200, value vacío (el JS quita el atributo), borra la meta y <html> no lleva data-font', "HTTP {$r['status']}, {$etiqueta}");
+        $xpath = $dom($peticion($relativa(UsersController::routeName('form-profile', [], true)) . '?' . UsersController::PROFILE_TAB_PARAM . '=' . UsersController::PROFILE_PREFERENCES_TAB, $jwtRoot, null)['body']);
+        $valores = [];
+        $botones = $xpath->query("//*[@data-preference='font']//button[@data-value]");
+        foreach ($botones === false ? [] : $botones as $boton) {
+            if ($boton instanceof \DOMElement) {
+                $valores[] = $boton->getAttribute('data-value');
+            }
+        }
+        $check($valores === array_merge([AdminPanelController::PREFERENCE_SITE], AdminPanelController::FONTS), 'f6 los botones de «Fuente» son «Como el sitio» y las de FONTS, en ese orden', (string) json_encode($valores));
         echoTerminal(' ');
 
         //──── [p] Las páginas del panel con <html> propio (H325) ─────────────────────────────
@@ -408,4 +447,4 @@ CliActions::make('unit-tests:core/accessibility-preferences', function ($args) {
 
     return $balance();
 
-})->setDescription('La accesibilidad, fase 2 (H252): la ruta admin-accessibility-preference (400 fuera de lista, 200 guarda la meta y el <html> la lleva), la herencia del sitio, Configuración › Accesibilidad con contraste, movimiento, foco, espaciado del texto y transparencias (todo o nada; 403 al general) y las dos secciones de «Preferencias» y de la pantalla del sitio. Por HTTP; crea usuarios zz-agente- y los retira, y repone las opciones en crudo.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('La accesibilidad, fase 2 (H252): la ruta admin-accessibility-preference (400 fuera de lista, 200 guarda la meta y el <html> la lleva), la herencia del sitio, Configuración › Accesibilidad con contraste, movimiento, foco, espaciado del texto y transparencias (todo o nada; 403 al general) y las dos secciones de «Preferencias» y de la pantalla del sitio; la fuente de cada persona (H348: data-font solo con una de la lista). Por HTTP; crea usuarios zz-agente- y los retira, y repone las opciones en crudo.')->setEffects([CliActions::EFFECT_DATABASE])->register();

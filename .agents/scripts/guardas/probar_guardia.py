@@ -23,8 +23,8 @@ HTML = os.path.join(PADRE, "html")
 AJENO = os.path.join(PADRE, "otro-proyecto")
 GUIA = os.path.join(PADRE, "guia-piecesphp-para-po")
 GEOJSON = os.path.join(PADRE, "geojson")
-CAPTURAS_PO = os.path.join(os.path.expanduser("~"), "Documentos", "PiecesPHP")
-un proyecto = os.path.join(os.path.expanduser("~"), "Documentos", "MigracionUnProyecto")
+CAPTURAS_PO = os.path.join(os.path.expanduser("~"), "Documentos", "Desarrollo", "PiecesPHP")
+un proyecto = os.path.join(os.path.expanduser("~"), "Documentos", "Desarrollo", "MigracionUnProyecto")
 
 # En un clon de la distribución (ADR 0049) no están la historia de este repositorio ni la guía del PO: los casos que
 # las usan no prueban nada ahí, y se dicen uno a uno en vez de fallar o de callarse.
@@ -186,6 +186,17 @@ BASH_BLOQUEA = [
     "git add .",
     "git add -A",
     "git branch -D vieja",
+    # git init / clone: sin ruta, con ruta relativa o dentro de un repositorio del proyecto (15-12, 16:05).
+    "git init",
+    "git init -q",
+    "cd /tmp/claude-1000/x && git init -q",
+    "git init -q copia",
+    f"git -C {RAIZ} init -q",
+    f"git -C {RAIZ}/src init",
+    f"git init -q {RAIZ}/tmp-copia",
+    f"git clone /tmp/claude-1000/x/origen {RAIZ}/tmp-copia",
+    "git clone /tmp/claude-1000/x/origen",
+    "git -C $D init -q",
     "git branch -m dev otra",
     # Crear ramas: solo con permiso del PO (2026-09-14).
     "git branch nueva",
@@ -426,6 +437,10 @@ BASH_PERMITE = [
     "cat <<'EOF' > /tmp/x.txt\nsudo no es una orden aquí\nEOF",
     "git status --short",
     "git --no-optional-locks status --porcelain",
+    "git -C /tmp/claude-1000/x/copia init -q",
+    "git init -q /tmp/claude-1000/x/copia",
+    "git init -q -b main /tmp/claude-1000/x/copia",
+    "git clone /tmp/claude-1000/x/origen /tmp/claude-1000/x/copia",
     "git log --oneline -5",
     "git diff --staged",
     "git merge-base --is-ancestor 0c1af05a HEAD",

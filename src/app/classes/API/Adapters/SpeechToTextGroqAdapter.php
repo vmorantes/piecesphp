@@ -10,6 +10,11 @@ use API\APILang;
 use Exception;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Promise\PromiseInterface;
+use PiecesPHP\AI\Providers\AIProviderCatalog;
+use Psr\Http\Message\RequestInterface;
 
 /**
  * SpeechToTextGroqAdapter.
@@ -53,9 +58,13 @@ class SpeechToTextGroqAdapter
         $this->apiKey = $apiKey ?? self::$BASE_API_KEY;
         $this->language = $language;
         $this->model = $model;
+        //El último eslabón es el cliente de la guarda de red (AIProviderCatalog::defaultHttpClient()): en una prueba falla
+        //cerrado al enviar. Los middlewares de Guzzle (http_errors, redirecciones) siguen delante, como antes.
+        $handler = HandlerStack::create(fn(RequestInterface $request, array $options): PromiseInterface => Create::promiseFor(AIProviderCatalog::defaultHttpClient(['timeout' => 30.0])->sendRequest($request)));
         $this->httpClient = new Client([
             'base_uri' => "https://api.groq.com/openai/v1/",
             'timeout' => 30.0,
+            'handler' => $handler,
         ]);
     }
 

@@ -68,12 +68,6 @@ AGENTES = {
         "claude": {"model": "opus", "effort": "high"},
         "antigravity": {"model": "pro"},
     },
-    "explorer": {
-        "description": "Búsqueda y navegación de código, solo lectura. Use PROACTIVELY antes de cambios que toquen más de un archivo, para ubicar el código relevante sin inflar el contexto principal.",
-        "herramientas": SOLO_LECTURA,
-        "claude": {"model": "haiku", "effort": "low"},
-        "antigravity": {"model": "flash"},
-    },
     "code-reviewer": {
         "description": "Revisa diffs buscando bugs, seguridad y desviaciones de las convenciones de PiecesPHP. Use PROACTIVELY después de modificar código en src/ o bin/ y antes de commitear. Solo reporta.",
         "herramientas": LECTURA_SHELL,
@@ -91,24 +85,6 @@ AGENTES = {
         "herramientas": LECTURA_SHELL,
         "claude": {"model": "opus", "effort": "high"},
         "antigravity": {"model": "pro"},
-    },
-    "test-writer": {
-        "description": "Escribe pruebas en las suites del framework para código ya implementado y las corre con datos sintéticos. Use PROACTIVELY después de implementar una guarda o un arreglo sin prueba de rechazo.",
-        "herramientas": ESCRITURA_SHELL,
-        "claude": {"model": "sonnet", "effort": "medium"},
-        "antigravity": {"model": "flash"},
-    },
-    "doc-writer": {
-        "description": "Redacta documentación por encargo del arquitecto (el coder no escribe documentación). Use cuando un cambio deje desactualizado CHANGELOG.md, .agents/context/ o source-docs/ (incluida la API, en source-docs/api/).",
-        "herramientas": ESCRITURA_DOCS,
-        "claude": {"model": "sonnet", "effort": "medium"},
-        "antigravity": {"model": "flash"},
-    },
-    "context-curator": {
-        "description": "Audita la documentación contra el código: detecta lo falso, lo muerto, lo podable y las cifras sin método (context, roadmap, abierto, decisiones, estado/tramos). Use PROACTIVELY al cerrar un tramo o cuando un cambio haya movido rutas, funciones o cifras. Solo propone.",
-        "herramientas": LECTURA_SHELL,
-        "claude": {"model": "sonnet", "effort": "medium"},
-        "antigravity": {"model": "flash"},
     },
 }
 

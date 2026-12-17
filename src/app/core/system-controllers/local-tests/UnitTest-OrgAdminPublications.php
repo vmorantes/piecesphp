@@ -340,16 +340,13 @@ CliActions::make('unit-tests:core/org-admin-publications', function ($args) {
         $r = $pedir($camino('actions-add'), $jwt['autorX'], ['lang' => $lang, 'baseLang' => $lang, 'author' => $ids['autorY'], 'title' => "{$prefijo}-alta-autor-y", 'content' => 'zz-', 'category' => $categoria, 'publicDate' => date('d-m-Y'), 'draft' => 'yes']);
         $despuesAlta = (int) $database->query('SELECT COUNT(*) FROM `' . PublicationMapper::TABLE . '` WHERE title LIKE ' . $database->quote("{$prefijo}-alta%"))->fetchColumn();
         $check($rechazado($r) && $despuesAlta === $antesAlta, '4m el ALTA por HTTP: quien crea en X con un autor de Y → rechazo, y no se crea nada', $resumen($r));
-        //El selector de autor ofrece lo mismo que acepta el guardado (salvo la organización, que acota solo).
-        $selector = \PiecesPHP\UserSystem\Controllers\UsersController::routeName('search-dropdown', [], true);
-        $ignorados = implode(',', array_filter(\PiecesPHP\UserSystem\UserTypes::codes(), fn ($t): bool => !in_array($t, PublicationsController::AUTHOR_TYPES, true)));
-        $rutaSelector = '/' . ltrim(str_contains($selector, '://') ? (string) parse_url($selector, \PHP_URL_PATH) : $selector, '/');
-        $rutaSelector = $prefijoBase !== '' && str_starts_with($rutaSelector, $prefijoBase) ? substr($rutaSelector, strlen($prefijoBase)) : $rutaSelector;
-        //Los filtros, los que monta de verdad el formulario (urlForSearchUsers), no los de esta prueba.
+        //El selector de autor es su ruta propia: los tipos y los estados los fija el servidor, no la URL.
+        $rutaSelector = $camino('author-search');
+        //La URL real que monta el formulario (urlForSearchUsers), no la de esta prueba.
         $urlReal = (string) (new \ReflectionProperty(PublicationsController::class, 'urlForSearchUsers'))->getValue(new PublicationsController());
         parse_str((string) parse_url($urlReal, \PHP_URL_QUERY), $filtros);
-        $check(($filtros['ignoreTypes'] ?? null) === $ignorados && ($filtros['ignoreStatuses'] ?? null) === implode(',', PublicationsController::AUTHOR_EXCLUDED_STATUSES), '4n.0 el selector del formulario pide los tipos y los estados de autor', $urlReal);
-        $r = $pedir($rutaSelector . '?search=' . rawurlencode('zz') . '&ignoreTypes=' . rawurlencode(is_string($filtros['ignoreTypes'] ?? null) ? $filtros['ignoreTypes'] : '') . '&ignoreStatuses=' . rawurlencode(is_string($filtros['ignoreStatuses'] ?? null) ? $filtros['ignoreStatuses'] : ''), $jwt['encargado'], null);
+        $check(str_contains((string) parse_url($urlReal, \PHP_URL_PATH), 'author-search') && !isset($filtros['ignoreTypes']) && !isset($filtros['ignoreStatuses']), '4n.0 el selector del formulario usa author-search y no manda tipos ni estados', $urlReal);
+        $r = $pedir($rutaSelector . '?search=' . rawurlencode('zz'), $jwt['encargado'], null);
         $ofrecidos = array_map(fn ($e): int => (int) ($e['value'] ?? 0), (array) (($r['datos']['results'] ?? []) ?: []));
         $check($r['status'] === 200 && in_array($ids['autorX'], $ofrecidos, true) && !in_array($ids['autorXInactivo'], $ofrecidos, true) && !in_array($ids['otroAdmin'], $ofrecidos, true) && !in_array($ids['autorY'], $ofrecidos, true),
             '4n el selector de autor ofrece al de X activo, y no al inactivo, ni al 12, ni al de Y', "HTTP {$r['status']}: " . json_encode($ofrecidos));

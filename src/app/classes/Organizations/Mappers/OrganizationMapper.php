@@ -1400,7 +1400,44 @@ class OrganizationMapper extends EntityMapperExtensible
         }
         $administrator = $organization->administrator;
         $administratorID = $administrator instanceof UsersModel ? $administrator->id : $administrator;
-        return $administratorID == $userID && UsersModel::existsAndNotDeleted($userID);
+        //Y de un tipo que puede ser encargado: un cambio de tipo no debe dejarle los permisos (H184, red de 1a).
+        return $administratorID == $userID && UsersModel::existsAndNotDeleted($userID) && self::canBeAdministratorByType($userID);
+    }
+
+    /**
+     * Si el tipo guardado del usuario puede ser encargado de una organización (PROFILE_EDITOR).
+     *
+     * @param int $userID
+     * @return bool
+     */
+    private static function canBeAdministratorByType(int $userID): bool
+    {
+        $statement = UsersModel::model()->prepare('SELECT type FROM `' . UsersModel::TABLE . '` WHERE id = ?');
+        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o lee o lanza.
+        $statement->execute([$userID]);
+        $type = $statement->fetchColumn();
+        return $type !== false && in_array((int) $type, self::PROFILE_EDITOR, true);
+    }
+
+    /**
+     * Las organizaciones no eliminadas de las que el usuario es el encargado, por id y nombre. Con el módulo apagado, ninguna (H381).
+     *
+     * @param int $userID
+     * @return array<int,array{id:int,name:string}>
+     */
+    public static function administeredBy(int $userID): array
+    {
+        if (!OrganizationsRoutes::enabled()) {
+            return [];
+        }
+        $statement = self::model()->prepare('SELECT id, name FROM `' . self::TABLE . "` WHERE JSON_UNQUOTE(JSON_EXTRACT(meta, '$.administrator')) = ? AND status <> ? ORDER BY id");
+        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o lee o lanza.
+        $statement->execute([(string) $userID, self::DELETED]);
+        $organizations = [];
+        foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $organizations[] = ['id' => (int) $row['id'], 'name' => (string) $row['name']];
+        }
+        return $organizations;
     }
 
     /**

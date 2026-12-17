@@ -14,6 +14,7 @@ Sigue el procedimiento completo de `.agents/skills/adapt-design/SKILL.md`. En re
    ni `defer`. Lo repetido a `site/parts/<nombre>.html` y `<pcs-part name="<nombre>">` en su lugar.
 4. Marcas solo donde hay dato del sistema: `<pcs-link page>` (con `anchor` y `current-class`), `<pcs-meta>` (con
    `structured-data="off"` si trae su JSON-LD), `<pcs-image brand>` (con `width` y `height`; el logo se queda como `<img>` salvo que `PROJECT.md` diga otra cosa), `<pcs-text key>`,
-   `<pcs-list resource count>` con `<template>` y `{{campo}}` de `data/`, y `<pcs-form action>`.
-5. `CHECK.html` sin avisos (salvo los anotados como pendientes) y `site/index.html` comparado página a página con el
+   y `<pcs-form action>`. Las listas, por atributo sobre el contenedor del diseño: `data-pcs-list`, `<template>` con
+   `{{campo}}` de `site/data/`, `<template data-pcs-empty>`, `data-pcs-more` y `data-pcs-search`.
+5. `CHECK.html` con 0 errores (también los que exige el proyecto) y sin avisos (salvo los anotados como pendientes) y `site/index.html` comparado página a página con el
    original.

@@ -247,8 +247,11 @@ Cada registro dice de dónde sale su clave (`keySource`):
 Para que un registro use una clave del archivo, guárdala en la carpeta de llaves con un nombre de esos y elige «Del
 archivo de claves» en su fila.
 
-**Cambiar el tipo, la dirección base o la cabecera de un proveedor guardado borra su clave escrita**: hay que volver a
-escribirla. Así una clave no puede acabar en otro servicio sin que alguien la escriba de nuevo.
+**Cambiar el tipo, la dirección base o la cabecera de un proveedor con clave guardada pide volver a pegarla**: la fila
+lo avisa antes de guardar y, si no llega una clave nueva, el guardado se rechaza entero, con el nombre del proveedor, y
+no cambia nada. Con la clave nueva, se guarda y la vieja sale con su lista de modelos. Así una clave no puede acabar en
+otro servicio sin que alguien la escriba de nuevo, y tampoco se pierde sin aviso. Para quitarla sin poner otra, «Quitar
+la guardada». La comprobación es `SettingsController::aiProviderKeyRefusal()`, pura, antes de guardar.
 
 ### La lista de modelos
 
@@ -336,7 +339,9 @@ un `bin/cli db-backup` antes; ver [Terminal](terminal.md#10-db-update)), y la co
 
 - **Los precios** son opcionales y van en cada registro guardado: `ai_center.providers[].prices`, un mapa modelo →
   `{input, output}` en dólares por millón de tokens. Los escribe quien administra en Configuración › IA › Proveedores. No
-  hay tabla de precios en el código: se pudriría.
+  hay tabla de precios en el código: se pudriría. La fila de un modelo que ninguna función usa tiene «Quitar», y al
+  guardar el modelo se olvida; la de un modelo en uso dice «En uso en: …» y no se quita (solo mira las funciones
+  registradas: la de un módulo apagado no cuenta).
 - **El coste de una fila**: su `reportedCostUsd` si es mayor que cero; si no, `inputTokens × entrada + outputTokens × salida`,
   entre un millón, con el precio de ese modelo en ese registro; sin precio, o en una fila antigua sin entrada ni salida,
   no hay coste.

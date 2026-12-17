@@ -638,6 +638,7 @@ class APIController extends AdminPanelController
                     $modelMistral = is_string($modelMistral) && trim($modelMistral) !== '' ? $modelMistral : AIGateway::LEGACY_DEFAULT_MODEL_MISTRAL;
                     $aiUnavailable = null;
                     try {
+                        /** @var AITranslator $aiHandler */
                         $aiHandler = AIGateway::translator();
                         //El que se anota y se devuelve: el registro (con el heredado, OpenAI o Mistral, como siempre).
                         $translationAI = AIGateway::usageProviderName($aiHandler->provider());
@@ -660,6 +661,8 @@ class APIController extends AdminPanelController
                         'error' => null,
                         'AI' => [
                             'provider' => $translationAI,
+                            //El que pide el proveedor elegido (el mismo que se anota); modelOpenAI y modelMistral, en desuso hasta la 11 (P495).
+                            'model' => $aiHandler?->provider()->model(),
                             'modelOpenAI' => $modelOpenAI,
                             'modelMistral' => $modelMistral,
                             'lastUsage' => [],

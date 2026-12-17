@@ -128,6 +128,12 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
         $fila = $database->query("SELECT * FROM `{$tabla}` WHERE id = " . $id)->fetch(\PDO::FETCH_ASSOC);
         return is_array($fila) ? sha1((string) json_encode($fila)) : 'sin-fila';
     };
+    //Con el registro de acciones apagado no se anota: lo que cuenta sus filas no se exige y el resto se mide (H381).
+    $conRegistro = \EventsLog\LogsRoutes::enabled();
+    $deRegistro = fn(bool $condicion): bool => !$conRegistro || $condicion;
+    if (!$conRegistro) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m las filas del registro en V1c, V3b, Q3a, OK3, OK5, G10b, G3, G7a, G7c, G7e, G7f, Q8a y Q8b: el registro de acciones está apagado; se mide el resto de cada caso.");
+    }
     $filasRegistro = function (string $tipo, string $contiene) use ($database, &$maxLog): array {
         $texto = LogsMapper::messages()[$tipo] ?? null;
         if ($texto === null) {
@@ -309,7 +315,7 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
         $como($ids['root'], UsersModel::TYPE_USER_ROOT);
         $r = $despachar($vetadaAplazada, $root, []);
         $filasVetada = $filasRegistro(McpRouteDispatcher::LOG_REJECTED, 'zz_jrp_vetada');
-        $check(array_key_exists($rutaVetada, $vetadas) && $esRechazo($r) && count($filasVetada) === 1 && str_contains((string) json_encode($filasVetada, \JSON_UNESCAPED_UNICODE), 'la ruta no vale') && str_contains((string) $vetadaAplazada->routeDoorProblem(), 'vetada'), 'V1c DISCRIMINANTE: despachada igualmente, rechazo sin ejecutar, anotado como «la ruta no vale», y routeDoorProblem() dice que está vetada', (string) json_encode([$r, $vetadaAplazada->routeDoorProblem()], \JSON_UNESCAPED_UNICODE));
+        $check(array_key_exists($rutaVetada, $vetadas) && $esRechazo($r) && $deRegistro(count($filasVetada) === 1 && str_contains((string) json_encode($filasVetada, \JSON_UNESCAPED_UNICODE), 'la ruta no vale')) && str_contains((string) $vetadaAplazada->routeDoorProblem(), 'vetada'), 'V1c DISCRIMINANTE: despachada igualmente, rechazo sin ejecutar, anotado como «la ruta no vale», y routeDoorProblem() dice que está vetada', (string) json_encode([$r, $vetadaAplazada->routeDoorProblem()], \JSON_UNESCAPED_UNICODE));
         echoTerminal(' ');
 
         //─── V3 · Una acción que no devuelve su JSON: «no sé si se hizo» ───────────────────────────
@@ -346,7 +352,7 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
         $check($corridas === ['html', 'redirige', 'lanza', '500'] && $noDesconocidas === [], 'V3a DISCRIMINANTE: las cuatro corren y las cuatro dan ok false, status unknown y «No sé si se hizo: revísalo antes de repetir.» (ni error ni failed)', 'corridas ' . implode(',', $corridas) . ' · ' . (string) json_encode($desconocidas, \JSON_UNESCAPED_UNICODE));
         $filasDesconocidas = $filasRegistro(McpRouteDispatcher::LOG_UNKNOWN, 'zz-jrp-');
         $textoDesconocidas = (string) json_encode($filasDesconocidas, \JSON_UNESCAPED_UNICODE);
-        $check(count($filasDesconocidas) === 4 && str_contains($textoDesconocidas, 'con redirecci') && str_contains($textoDesconocidas, 'HTTP 500 sin') && str_contains($textoDesconocidas, 'RuntimeException') && count($filasRegistro(McpRouteDispatcher::LOG_FAILED, 'zz-jrp-')) === 0, 'V3b cuatro filas MCP_ROUTE_DOOR_UNKNOWN (la redirección y la excepción con su motivo) y ninguna de fallo', count($filasDesconocidas) . ' filas · motivos: ' . implode(' | ', array_map(fn(array $f): string => (string) (json_decode((string) $f['textMessageVariables'], true)['%result%'] ?? ''), $filasDesconocidas)));
+        $check($deRegistro(count($filasDesconocidas) === 4 && str_contains($textoDesconocidas, 'con redirecci') && str_contains($textoDesconocidas, 'HTTP 500 sin') && str_contains($textoDesconocidas, 'RuntimeException')) && count($filasRegistro(McpRouteDispatcher::LOG_FAILED, 'zz-jrp-')) === 0, 'V3b cuatro filas MCP_ROUTE_DOOR_UNKNOWN (la redirección y la excepción con su motivo) y ninguna de fallo', count($filasDesconocidas) . ' filas · motivos: ' . implode(' | ', array_map(fn(array $f): string => (string) (json_decode((string) $f['textMessageVariables'], true)['%result%'] ?? ''), $filasDesconocidas)));
 
         //─── H3 · Lo que la acción no encuentra es un rechazo, no «no sé si se hizo» ───────────────
         echoTerminal('[Q3] HttpNotFoundException, NotFoundException y HttpMethodNotAllowedException dentro de la acción: rechazo uniforme, sin ruido en el registro de errores');
@@ -369,7 +375,7 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
         $erroresDespues = $lineasErrores();
         $noRechazos = array_keys(array_filter($noEncontradas, fn(array $r): bool => !$esRechazo($r)));
         $textoNoEncontradas = (string) json_encode($filasRegistro(McpRouteDispatcher::LOG_REJECTED, 'zz-jrq-4'), \JSON_UNESCAPED_UNICODE);
-        $check($noRechazos === [] && substr_count($textoNoEncontradas, '404 de la acci') === 2 && substr_count($textoNoEncontradas, '405 de la acci') === 1 && count($filasRegistro(McpRouteDispatcher::LOG_UNKNOWN, 'zz-jrq-')) === 0, 'Q3a DISCRIMINANTE (JRQ H3): las tres → rechazo uniforme, anotadas como 404 (dos) y 405, ninguna «desconocida»', (string) json_encode($noEncontradas, \JSON_UNESCAPED_UNICODE));
+        $check($noRechazos === [] && $deRegistro(substr_count($textoNoEncontradas, '404 de la acci') === 2 && substr_count($textoNoEncontradas, '405 de la acci') === 1) && count($filasRegistro(McpRouteDispatcher::LOG_UNKNOWN, 'zz-jrq-')) === 0, 'Q3a DISCRIMINANTE (JRQ H3): las tres → rechazo uniforme, anotadas como 404 (dos) y 405, ninguna «desconocida»', (string) json_encode($noEncontradas, \JSON_UNESCAPED_UNICODE));
         $check($erroresDespues === $erroresAntes, 'Q3b y ninguna escribe en error.log.jsonl', "{$erroresAntes} → {$erroresDespues}");
 
         //─── D4 · El cuerpo como un formulario, las globales y el modo silencioso, y el marcador con su expresión ──
@@ -500,11 +506,13 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
         $check(($hecho['ok'] ?? null) === true && is_string($hecho['result']['message'] ?? null) && $hecho['result']['message'] !== '' && $categorias($nombreOk) === 1, 'OK2 confirmada: ok, con el mensaje de la acción, y la categoría existe', (string) json_encode($hecho));
         $filaOk = $filasRegistro(McpRouteDispatcher::LOG_DONE, $nombreOk);
         $textoOk = (string) json_encode($filaOk, \JSON_UNESCAPED_UNICODE);
-        $check(count($filaOk) === 1 && str_contains($textoOk, 'zz_jro_categoria') && str_contains($textoOk, $rutaAlta) && str_contains($textoOk, 'zz-autor-visible') && str_contains($textoOk, 'zz-claves-visibles') && str_contains($textoOk, "{$prefijo}-root") && str_contains($textoOk, 'panel'), 'OK3 su fila en el registro: quién, capa, herramienta, ruta y los argumentos de la lista blanca', mb_substr($textoOk, 0, 400));
+        if ($conRegistro) {
+            $check((count($filaOk) === 1 && str_contains($textoOk, 'zz_jro_categoria') && str_contains($textoOk, $rutaAlta) && str_contains($textoOk, 'zz-autor-visible') && str_contains($textoOk, 'zz-claves-visibles') && str_contains($textoOk, "{$prefijo}-root") && str_contains($textoOk, 'panel')), 'OK3 su fila en el registro: quién, capa, herramienta, ruta y los argumentos de la lista blanca', mb_substr($textoOk, 0, 400));
+        }
         $check(!str_contains($textoOk, $secretoNota), 'OK4 DISCRIMINANTE: el argumento marcado como sensible (sin ser secreto: los secretos no se declaran, V2) no llega al registro');
         $leidaOk = strReplaceTemplate((string) ($filaOk[0]['textMessage'] ?? ''), (array) json_decode((string) ($filaOk[0]['textMessageVariables'] ?? ''), true));
         $finales = array_map(fn(string $r): string => McpRouteDispatcher::loggedResult($r), ['HTTP 200: Creada.', 'sin sesión', 'HTTP 200: ¡Hecho!', 'a…']);
-        $check(str_contains($leidaOk, 'Resultado: HTTP 200') && !str_contains($leidaOk, '..') && $finales === ['HTTP 200: Creada', 'sin sesión', 'HTTP 200: ¡Hecho!', 'a…'], 'OK5 DISCRIMINANTE (JRR S-2): la fila leída no tiene «..» tras el mensaje de la acción; loggedResult() quita solo el punto final', mb_substr($leidaOk, 0, 300) . ' · ' . json_encode($finales, \JSON_UNESCAPED_UNICODE));
+        $check($deRegistro(str_contains($leidaOk, 'Resultado: HTTP 200') && !str_contains($leidaOk, '..')) && $finales === ['HTTP 200: Creada', 'sin sesión', 'HTTP 200: ¡Hecho!', 'a…'], 'OK5 DISCRIMINANTE (JRR S-2): la fila leída no tiene «..» tras el mensaje de la acción; loggedResult() quita solo el punto final', mb_substr($leidaOk, 0, 300) . ' · ' . json_encode($finales, \JSON_UNESCAPED_UNICODE));
         echoTerminal('      petición: ' . (string) json_encode(McpRouteDispatcher::loggableArguments($puertaAlta(), $argumentosOk), \JSON_UNESCAPED_UNICODE));
         echoTerminal('      respuesta: ' . (string) json_encode($hecho, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
         echoTerminal('      fila: ' . (string) json_encode(array_intersect_key($filaOk[0] ?? [], array_flip(['textMessageVariables', 'createdBy'])), \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
@@ -568,7 +576,7 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
         $fallo = $confirmado('zz_jro_categoria_edita', ['id' => 2000000000, 'name' => $nombreG10], $root);
         $mensajeNoExiste = __(\Publications\PublicationsLang::LANG_GROUP, 'La categoría que intenta modificar no existe.');
         $check(($fallo['ok'] ?? null) === false && ($fallo['error'] ?? null) === $mensajeNoExiste && array_key_exists('result', $fallo) && $fallo['result'] === null && $categorias($nombreG10) === 0, 'G10 DISCRIMINANTE: editar una que no existe → ok false con el mensaje de la acción, no «Hecho»', (string) json_encode($fallo));
-        $check(count($filasRegistro(McpRouteDispatcher::LOG_FAILED, $nombreG10)) === 1 && count($filasRegistro(McpRouteDispatcher::LOG_DONE, $nombreG10)) === 0, 'G10b queda en el registro como fallo, y no como hecho');
+        $check($deRegistro(count($filasRegistro(McpRouteDispatcher::LOG_FAILED, $nombreG10)) === 1) && count($filasRegistro(McpRouteDispatcher::LOG_DONE, $nombreG10)) === 0, 'G10b queda en el registro como fallo, y no como hecho');
         echoTerminal(' ');
 
         //─── G2 · G3 · G5 · Documentos: el encargado de otra organización ──────────────────────────
@@ -599,7 +607,9 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
             $antesB = $huella(DocumentsMapper::TABLE, $deB);
             $r = $despachar($puertaDocumento, $encargado, ['id' => $deB, 'documentName' => "{$prefijo}-doc-b-tocado"]);
             $check($esRechazo($r) && $huella(DocumentsMapper::TABLE, $deB) === $antesB, 'G2 DISCRIMINANTE: el encargado de A edita el documento de alguien de B → rechazo y el documento intacto', (string) json_encode($r));
-            $check(count($filasRegistro(McpRouteDispatcher::LOG_REJECTED, "{$prefijo}-encargado-a")) === 1 && str_contains((string) json_encode($filasRegistro(McpRouteDispatcher::LOG_REJECTED, "{$prefijo}-encargado-a")), '403 de la acci'), 'G3 DISCRIMINANTE: el 403 que lanza la acción (HttpForbiddenException) es el rechazo uniforme, anotado como 403, no un error');
+            if ($conRegistro) {
+                $check((count($filasRegistro(McpRouteDispatcher::LOG_REJECTED, "{$prefijo}-encargado-a")) === 1 && str_contains((string) json_encode($filasRegistro(McpRouteDispatcher::LOG_REJECTED, "{$prefijo}-encargado-a")), '403 de la acci')), 'G3 DISCRIMINANTE: el 403 que lanza la acción (HttpForbiddenException) es el rechazo uniforme, anotado como 403, no un error');
+            }
             $check($_POST === ['zz_post_antes' => $sello] && $_GET === ['zz_get_antes' => $sello] && GenericHandler::requestContext()['route'] === 'zz-jro-ruta-antes' && ob_get_level() === $nivel, 'G5 DISCRIMINANTE: tras una acción que LANZA, $_POST, $_GET, el nombre de la ruta y los búferes de salida quedan como estaban', (string) json_encode([$_POST, $_GET, GenericHandler::requestContext()['route'], ob_get_level(), $nivel]));
             $antesA = $huella(DocumentsMapper::TABLE, $deA);
             $r = $despachar($puertaDocumento, $encargado, ['id' => $deA, 'documentName' => "{$prefijo}-doc-a-por-encargado"]);
@@ -644,18 +654,18 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
             $como($ids['root'], UsersModel::TYPE_USER_ROOT);
             $motivo = fn(string $nombre): string => (string) json_encode($filasRegistro(McpRouteDispatcher::LOG_REJECTED, "{$prefijo}-{$nombre}"), \JSON_UNESCAPED_UNICODE);
             $r = $despacharArchivos('g7a', ['document' => $subida($pdf, 'zz.pdf'), 'zzOtroCampo' => $subida($jpg, 'zz.jpg')]);
-            $check($esRechazo($r) && str_contains($motivo('g7a'), 'campo no declarado') && $documentos() === 0, 'G7a DISCRIMINANTE: un archivo en un campo no declarado → rechazo uniforme, anotado como tal, nada guardado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+            $check($esRechazo($r) && $deRegistro(str_contains($motivo('g7a'), 'campo no declarado')) && $documentos() === 0, 'G7a DISCRIMINANTE: un archivo en un campo no declarado → rechazo uniforme, anotado como tal, nada guardado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
             $r = $despacharArchivos('g7b', ['document' => $subida($pdf, 'zz.pdf'), 'documentImage' => $subida($php, 'zz.php')]);
             $mensajeTipo = McpProtocol::text('El archivo «${label}» no es de un tipo admitido (${accept}).', ['${label}' => 'Zz imagen', '${accept}' => implode(', ', $aceptaImagen)]);
             $check(($r['status'] ?? null) === McpRouteDispatcher::STATUS_REJECTED && ($r['message'] ?? null) === $mensajeTipo && $documentos() === 0, 'G7b DISCRIMINANTE: un .php en la imagen → rechazo «no es de un tipo admitido», nada guardado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
             $r = $despacharArchivos('g7c', ['document' => $subida($pdf, 'zz.pdf'), 'documentImage' => $subida($jpg, 'zz.jpg', $camposDocumento[1]['maxBytes'] + 1)]);
-            $check(($r['status'] ?? null) === McpRouteDispatcher::STATUS_REJECTED && str_contains((string) ($r['message'] ?? ''), 'Zz imagen') && ($r['message'] ?? null) !== $rechazo && str_contains($motivo('g7c'), 'de documentImage: ' . ($camposDocumento[1]['maxBytes'] + 1) . ' > ') && $documentos() === 0, 'G7c DISCRIMINANTE: una imagen de un byte más que su máximo → rechazo «pasa del tamaño máximo», anotado con su tamaño, nada guardado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+            $check(($r['status'] ?? null) === McpRouteDispatcher::STATUS_REJECTED && str_contains((string) ($r['message'] ?? ''), 'Zz imagen') && ($r['message'] ?? null) !== $rechazo && $deRegistro(str_contains($motivo('g7c'), 'de documentImage: ' . ($camposDocumento[1]['maxBytes'] + 1) . ' > ')) && $documentos() === 0, 'G7c DISCRIMINANTE: una imagen de un byte más que su máximo → rechazo «pasa del tamaño máximo», anotado con su tamaño, nada guardado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
             $r = $despacharArchivos('g7d', ['documentImage' => $subida($jpg, 'zz.jpg')]);
             $check(($r['status'] ?? null) === McpRouteDispatcher::STATUS_REJECTED && ($r['message'] ?? null) === McpProtocol::text('Elige el archivo «${label}» antes de confirmar.', ['${label}' => 'Zz documento']) && $documentos() === 0, 'G7d DISCRIMINANTE: sin el archivo obligatorio → «Elige el archivo…», nada guardado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
             $r = $despacharArchivos('g7e', ['document' => $subida($pdf, 'zz.pdf'), 'documentImage' => $subida($jpg, 'zz.jpg')]);
-            $check($esRechazo($r) && str_contains($motivo('g7e'), 'no es una subida real') && $documentos() === 0, 'G7e DISCRIMINANTE: archivos de disco con el campo, la extensión y el tamaño buenos, pero que no son una subida de esta petición → rechazo sin ejecutar, nada guardado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+            $check($esRechazo($r) && $deRegistro(str_contains($motivo('g7e'), 'no es una subida real')) && $documentos() === 0, 'G7e DISCRIMINANTE: archivos de disco con el campo, la extensión y el tamaño buenos, pero que no son una subida de esta petición → rechazo sin ejecutar, nada guardado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
             $r = (new \ReflectionMethod(PanelServer::class, 'runConfirmed'))->invoke(null, 'zz_jro_categoria', ['name' => "{$prefijo}-g7f"], $root, ['document' => $subida($pdf, 'zz.pdf')]);
-            $check(($r['ok'] ?? null) === false && ($r['error'] ?? null) === $rechazo && $categorias("{$prefijo}-g7f") === 0 && str_contains($motivo('g7f'), 'campo no declarado'), 'G7f por el flujo real (runConfirmed): un archivo a una puerta que no declara campos de archivo → rechazo y nada creado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+            $check(($r['ok'] ?? null) === false && ($r['error'] ?? null) === $rechazo && $categorias("{$prefijo}-g7f") === 0 && $deRegistro(str_contains($motivo('g7f'), 'campo no declarado')), 'G7f por el flujo real (runConfirmed): un archivo a una puerta que no declara campos de archivo → rechazo y nada creado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
 
             //H8 (JRQ): nunca un script del servidor ni un archivo oculto, aunque el campo admita cualquier tipo; y el contenido,
             //con FileValidator. Una puerta de prueba con una imagen PNG (no corre: todo se rechaza antes de ejecutar).
@@ -675,13 +685,13 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
             $falloH8 = [];
             foreach ($casosH8 as $nombre => [$archivos, $mensaje, $motivoEsperado]) {
                 $r = $despacharPng($nombre, $archivos);
-                if (($r['status'] ?? null) !== McpRouteDispatcher::STATUS_REJECTED || ($r['message'] ?? null) !== $mensaje || !str_contains($motivo($nombre), $motivoEsperado)) {
+                if (($r['status'] ?? null) !== McpRouteDispatcher::STATUS_REJECTED || ($r['message'] ?? null) !== $mensaje || !$deRegistro(str_contains($motivo($nombre), $motivoEsperado))) {
                     $falloH8[] = $nombre . ' ' . json_encode($r, \JSON_UNESCAPED_UNICODE) . ' ' . mb_substr($motivo($nombre), 0, 300);
                 }
             }
             $check($falloH8 === [] && $documentos() === 0, 'Q8a DISCRIMINANTE (JRQ H8): .php, .phtml, .php.pdf y .htaccess en un campo que admite cualquier tipo, y un PNG que por dentro es PHP → rechazados antes de ejecutar, cada uno con su motivo', implode(' | ', $falloH8));
             $r = $despacharPng('h8bueno', ['document' => $subida($pdf, 'zz.pdf')]);
-            $check($esRechazo($r) && str_contains($motivo('h8bueno'), 'no es una subida real'), 'Q8b un PDF corriente en el mismo campo pasa todo eso y solo lo para la subida real (en el terminal)', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+            $check($esRechazo($r) && $deRegistro(str_contains($motivo('h8bueno'), 'no es una subida real')), 'Q8b un PDF corriente en el mismo campo pasa todo eso y solo lo para la subida real (en el terminal)', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
         }
         echoTerminal(' ');
     } catch (\Throwable $e) {

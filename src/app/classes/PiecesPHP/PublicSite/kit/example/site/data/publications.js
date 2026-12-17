@@ -51,5 +51,6 @@ window.PCS_DATA["publications"] = {
 			"date": "20/11/2026",
 			"category": "Noticias 3"
 		}
-	]
+	],
+	"paginated": true
 }

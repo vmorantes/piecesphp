@@ -29,7 +29,7 @@ $errorPartners = trim((string) get_config('partners'));
     <meta name="robots" content="noindex">
     <title><?= escape_html($errorPageTitle); ?></title>
     <base href="<?= escape_html(base_url()); ?>">
-    <link rel="shortcut icon" href="<?= add_cache_stamp_to_url(get_config('favicon')); ?>" type="image/x-icon">
+    <link rel="shortcut icon" href="<?= escape_html(add_cache_stamp_to_url(get_config('favicon'))); ?>" type="image/x-icon">
     <link rel="stylesheet" href="<?= add_cache_stamp_to_url('statics/plugins/fomantic-piecesphp/semantic.min.css'); ?>">
     <link rel="stylesheet" href="<?= escape_html(\PiecesPHP\CSSVariables::globalVersionedURL()); ?>">
     <link rel="stylesheet" href="<?= add_cache_stamp_to_url('statics/core/css/ui-pcs.css'); ?>">

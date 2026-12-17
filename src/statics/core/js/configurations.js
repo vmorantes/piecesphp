@@ -855,8 +855,9 @@ function pcsAdminTopbars() {
 		})
 	})
 
-	//Contraste, movimiento, foco, espaciado del texto y transparencias («Preferencias»): se guardan en la meta del usuario y
-	//se aplican al momento con data-<preferencia> en <html> (data-contrast… data-transparency), que traduce el tema.
+	//Contraste, movimiento, foco, espaciado del texto, transparencias y fuente («Preferencias»): se guardan en la meta del
+	//usuario y se aplican al momento con data-<preferencia> en <html> (data-contrast… data-font), que traduce el tema.
+	//Un valor vacío (la fuente «Como el sitio») quita el atributo: manda la del sitio.
 	$('[accessibility-preference-selector]').each(function () {
 		const group = $(this)
 		group.find('[data-value]').on('click', function (e) {
@@ -866,7 +867,11 @@ function pcsAdminTopbars() {
 			const preference = String(group.data('preference'))
 			postRequest(group.data('url'), { preference: preference, value: String(option.data('value')) }).done(function (response) {
 				if (response.success) {
-					document.documentElement.setAttribute('data-' + preference, response.value)
+					if (response.value === '') {
+						document.documentElement.removeAttribute('data-' + preference)
+					} else {
+						document.documentElement.setAttribute('data-' + preference, response.value)
+					}
 					group.find('[data-value]').removeClass('active primary').attr({ 'aria-checked': 'false', tabindex: '-1' })
 					option.addClass('active primary').attr({ 'aria-checked': 'true', tabindex: '0' })
 				}

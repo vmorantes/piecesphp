@@ -38,6 +38,7 @@ labels that change at once with what you choose:</p>
     name, under <strong>“Color mode”</strong>, to change it quickly.</li>
 <li><strong>Text size</strong>: <strong>“Normal”</strong>, <strong>“Large”</strong> or <strong>“Larger”</strong>.</li>
 <li><strong>Text spacing</strong>: <strong>“Normal”</strong> or <strong>“Wide”</strong>, with more space between lines, paragraphs, words and letters.</li>
+<li><strong>Font</strong>: <strong>“Atkinson Hyperlegible Next”</strong>, <strong>“Red Hat Text”</strong>, <strong>“IBM Plex Sans”</strong> or <strong>“Onest”</strong>, the typeface you read the panel in. With <strong>“Like the site”</strong> you get the one chosen by whoever manages the site.</li>
 <li><strong>Reading and motion</strong>:</li>
 <li><strong>Contrast</strong>: <strong>“Automatic”</strong> (it follows your device) or <strong>“More contrast”</strong>, with stronger text and colors.</li>
 <li><strong>Motion</strong>: <strong>“Automatic”</strong> (it follows your device) or <strong>“Reduce motion”</strong>, with fewer animations.</li>

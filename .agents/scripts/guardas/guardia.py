@@ -330,6 +330,14 @@ def posicionales(resto, con_valor):
     return pos
 
 
+# Opciones de `git init` y `git clone` que llevan su valor separado (para no confundirlo con el destino).
+INIT_CLONE_CON_VALOR = (
+    "--template", "--separate-git-dir", "-b", "--initial-branch", "--object-format", "--ref-format", "-o", "--origin",
+    "--branch", "--depth", "--reference", "--reference-if-able", "-c", "--config", "-u", "--upload-pack", "-j", "--jobs",
+    "--filter", "--bundle-uri", "--shallow-since", "--shallow-exclude",
+)
+
+
 def revisar_git(args):
     # Sin esto, el `1` de `2>&1` se leía como el nombre de una rama nueva.
     args = sin_redirecciones(args)
@@ -338,9 +346,11 @@ def revisar_git(args):
     # Salta opciones globales (git -C ruta, git -c k=v, git --no-optional-locks) y recuerda en
     # qué repositorio actúa: en los cuatro paquetes se etiqueta y se crea `dev` (P19).
     repo = RAIZ
+    repo_escrito = False
     i = 0
     while i < len(args) and args[i].startswith("-"):
         if args[i] == "-C" and i + 1 < len(args):
+            repo_escrito = True
             # Sin expandir, `$D` se resolvía como RAIZ/$D: etiquetas del hermano juzgadas como del framework (#3056).
             if "$" in args[i + 1] or "`" in args[i + 1]:
                 bloquear("git -C con una variable de shell: la guarda no sabe en qué repositorio actúa. Escribe la ruta literal.")
@@ -351,6 +361,19 @@ def revisar_git(args):
     sub, resto = args[i], args[i + 1:]
     en_paquete = any((repo + os.sep).startswith(p) for p in HERMANOS)
 
+    # 2026-12-15, 16:05: un `cd` fallido dejó un `git init` en este repositorio (reinicializó y cambió core.filemode).
+    if sub in ("init", "clone"):
+        pos = posicionales(resto, INIT_CLONE_CON_VALOR)
+        destino = pos[0] if sub == "init" and pos else (pos[1] if sub == "clone" and len(pos) > 1 else None)
+        if destino is None and not repo_escrito:
+            bloquear(f"git {sub} sin ruta escrita actúa donde esté el shell, que puede ser este repositorio. Escribe el destino absoluto (git -C <ruta> {sub} o la ruta como argumento).")
+        if destino is not None and not repo_escrito and not os.path.isabs(os.path.expanduser(destino)):
+            bloquear(f"git {sub} con una ruta relativa: la guarda no sabe dónde acabaría. Escríbela absoluta.")
+        if destino is not None and ("$" in destino or "`" in destino):
+            bloquear(f"git {sub} con una variable de shell en el destino: escribe la ruta literal.")
+        objetivo = os.path.realpath(os.path.join(repo, os.path.expanduser(destino))) if destino else repo
+        if any((objetivo + os.sep).startswith(r) for r in (RAIZ + os.sep,) + HERMANOS + OTROS_REPOSITORIOS):
+            bloquear(f"git {sub} dentro de un repositorio del proyecto ({objetivo}): reinicializa o anida repositorios. Solo en una copia fuera de ellos.")
     if sub in ("push", "fetch", "pull", "ls-remote"):
         bloquear(f"git {sub}: los remotos no se tocan; el PO sube y consulta (20 §3, ADR 0003).")
     if sub == "remote" and resto and resto[0] in (

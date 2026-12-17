@@ -1,7 +1,7 @@
 <?php
 
-//Los avisos de CHECK y de la importación (ADR 0087): el diseño sin adaptar, la «İ», los comentarios, la ruta disfrazada
-//por sufijo y las exclusiones de los bloques. Fixtures propios: el diseño sin adaptar no viaja con el kit.
+//Lo que dicen CHECK y la importación más allá de las marcas (ADR 0087 y 0099 §4), con el mismo veredicto en las dos
+//puertas. Fixtures propios: el diseño sin adaptar no viaja con el kit.
 //@areas nucleo
 
 use PiecesPHP\PublicSite\MarkRules;
@@ -179,6 +179,145 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
     }
     $check(!is_dir($root), 'z1 el temporal propio se borró');
 
+    //─── [6] Lo que el comprobador pasa a dar por error, en las dos puertas (ADR 0099 §4) ────────────────────────────
+    echoTerminal('[6] Mayúsculas, archivos que no existen, recursos propios en otro dominio, guiones, peso y lo manejado: el mismo veredicto en la importación y en CHECK.html');
+    $checkJs6 = (string) @file_get_contents(basepath('app/classes/PiecesPHP/PublicSite/kit/pcs/check.js'));
+    $root6 = rtrim(sys_get_temp_dir(), '/') . '/zz-site-lint6-' . getmypid() . '-' . bin2hex(random_bytes(3));
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==') ?: '';
+    $limit = (int) (MarkRules::rules()['imageWarningBytes'] ?? 0);
+    //Un paquete con una página; $extra, archivos de más (ruta relativa a site/ => contenido).
+    $makePackage6 = function (string $name, string $body, array $extra = []) use ($root6, $png): string {
+        $folder = "{$root6}/{$name}";
+        SiteImporter::write("{$folder}/site/index.html", "<!DOCTYPE html>\n<html lang=\"es\">\n<head><meta charset=\"utf-8\"><title>ZZ</title><script src=\".pcs/pcs.js\"></script></head>\n<body>\n{$body}\n</body>\n</html>\n");
+        SiteImporter::write("{$folder}/site/assets/img/logo.png", $png);
+        SiteImporter::write("{$folder}/pcs.json", '{"name":"zz-lint6","formatVersion":2,"files":{}}');
+        foreach (\PiecesPHP\PublicSite\DesignerKit::dataScripts() as $relative => $content) {
+            SiteImporter::write("{$folder}/site/{$relative}", $content);
+        }
+        foreach ($extra as $relative => $content) {
+            SiteImporter::write("{$folder}/site/{$relative}", $content);
+        }
+        return $folder;
+    };
+    $php6 = fn (string $folder): array => (new SiteImporter($folder, 'zz-lint6', "{$root6}/view", "{$root6}/statics", "{$root6}/backups"))->check();
+    $js6 = function (string $folder, string $source): ?array {
+        $files = [];
+        foreach (\PiecesPHP\PublicSite\PublicSite::filesIn("{$folder}/site") as $relative) {
+            $path = "{$folder}/site/{$relative}";
+            $isText = preg_match('/\.(html?|js|json|css|svg|txt|md|xml)$/i', $relative) === 1;
+            $files["site/{$relative}"] = ['text' => $isText ? (string) file_get_contents($path) : '', 'size' => (int) filesize($path)];
+        }
+        $script = 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s),m={exports:{}};new Function("module",a.check)(m);'
+            . 'process.stdout.write(JSON.stringify(m.exports.run(a.files,a.rules).problems))})';
+        $process = proc_open('node -e ' . escapeshellarg($script), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($process)) {
+            return null;
+        }
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fwrite($pipes[0], (string) json_encode(['check' => $source, 'files' => $files, 'rules' => MarkRules::rules()], JSON_UNESCAPED_UNICODE));
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fclose($pipes[0]);
+        $output = (string) stream_get_contents($pipes[1]);
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fclose($pipes[1]);
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fclose($pipes[2]);
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        proc_close($process);
+        $decoded = json_decode($output, true);
+        return is_array($decoded) ? $decoded : null;
+    };
+    //Lo de un caso: nivel, archivo y mensaje, ordenado.
+    $lintOf = function (?array $problems, string $needle): array {
+        $found = [];
+        foreach ($problems ?? [] as $p) {
+            if (str_contains($p['file'] . ' ' . $p['message'], $needle)) {
+                $found[] = "{$p['level']} {$p['file']} {$p['message']}";
+            }
+        }
+        sort($found);
+        return $found;
+    };
+    $previousResources = \PiecesPHP\PublicSite\ResourceRegistry::swapForTesting(null);
+    $previousContract = \PiecesPHP\PublicSite\SiteContract::swapForTesting(null);
+    $previousHandled = \PiecesPHP\PublicSite\SiteContract::swapHandledForTesting(null);
+    $folders6 = [];
+    try {
+        \PiecesPHP\PublicSite\ResourceRegistry::register(new \PiecesPHP\PublicSite\ResourceContract('zz-items', ['title' => ['type' => \PiecesPHP\PublicSite\ResourceContract::TYPE_TEXT, 'example' => 'ZZ']], fn (int $count): array => [], [], fn (int $offset, int $limit, string $query): array => []));
+        \PiecesPHP\PublicSite\SiteContract::handleAttributes('data-zz-');
+        //Caso => [cuerpo, archivos de más, el texto del problema, el nivel en las dos puertas ('' = ninguno)]
+        $cases = [
+            'mayusculas' => ['<img src="assets/img/Logo.png" alt="">', [], 'no existe con esas mayúsculas: se llama «assets/img/logo.png»', 'error'],
+            'dominio-ajeno' => ['<img src="https://zz.example.org/assets/img/logo.png" alt="">', [], 'Es una ruta local disfrazada', 'error'],
+            'no-existe' => ['<img src="assets/img/nada.png" alt="">', [], 'El archivo «assets/img/nada.png» no existe', 'error'],
+            'con-campo' => ['<a href="/n/{{title}}">ZZ</a>', [], 'no existe', ''],
+            'css-mayusculas' => ['<link rel="stylesheet" href="assets/css/s.css">', ['assets/css/s.css' => "body{background:url(../img/LOGO.png)}\n"], 'se llama «assets/img/logo.png»', 'error'],
+            'parte' => ['<pcs-part name="pie"></pcs-part>', ['parts/pie.html' => "<img src=\"img/logo.png\" alt=\"\">\n"], 'en una parte, las rutas se escriben como desde site/', 'error'],
+            'ds-store' => ['<p>ZZ</p>', ['assets/.DS_Store' => 'zz'], 'DS_Store', ''],
+            'macosx' => ['<p>ZZ</p>', ['__MACOSX/assets/._logo.png' => 'zz', 'assets/Thumbs.db' => 'zz'], 'site/__MACOSX', ''],
+            'sh' => ['<p>ZZ</p>', ['assets/js/zz.sh' => "echo zz\n"], 'Este tipo de archivo no se admite', 'error'],
+            'bat' => ['<p>ZZ</p>', ['assets/zz.bat' => "echo zz\n"], 'Este tipo de archivo no se admite', 'error'],
+            'ps1' => ['<p>ZZ</p>', ['assets/zz.PS1' => "echo zz\n"], 'Este tipo de archivo no se admite', 'error'],
+            'imagen-grande' => ['<img src="assets/img/grande.png" alt="">', ['assets/img/grande.png' => str_repeat('z', $limit + 1024)], 'Esta imagen pesa', 'aviso'],
+            'imagen-ligera' => ['<img src="assets/img/ligera.png" alt="">', ['assets/img/ligera.png' => str_repeat('z', 1024)], 'Esta imagen pesa', ''],
+            'enlace-finge' => ['<a href="#">ZZ</a>', [], 'Un enlace finge', 'aviso'],
+            'enlace-manejado-kit' => ['<div id="zz-l" data-pcs-list="zz-items"><template><p>{{title}}</p></template></div><a href="#" data-pcs-more="zz-l">ZZ</a>', [], 'Un enlace finge', ''],
+            'enlace-manejado-proyecto' => ['<a href="#" data-zz-abrir>ZZ</a><div class="btn" data-zz-menu>ZZ</div>', [], 'finge', ''],
+            'blanco-nbsp' => ["<img src=\"assets/img/logo.png\u{00A0}\" alt=\"\">", [], 'no existe', 'error'],
+            'mayuscula-no-ascii' => ['<img src="assets/img/ñ.png" alt="">', ['assets/img/Ñ.png' => 'zz'], 'se llama «assets/img/Ñ.png»', 'error'],
+            'raiz-enlace' => ['<a href="/">ZZ</a><a href="./">ZZ</a>', [], 'no lleva a la portada del paquete', 'error'],
+            'raiz-parte-y-css' => ['<pcs-part name="pie"></pcs-part><link rel="stylesheet" href="assets/css/s.css">', ['parts/pie.html' => "<a href=\"../\">ZZ</a>\n", 'assets/css/s.css' => "body{background:url(../../)}\n"], '«../', 'error'],
+            'raiz-otra' => ['<img src="/" alt="">', [], 'apunta a la raíz del sitio, no a un archivo del paquete', 'error'],
+            'dentro-de-enlace' => ['<a href="assets/img/logo.png"><button type="button">ZZ</button></a>', [], 'dentro de un enlace', 'aviso'],
+        ];
+        $check($checkJs6 !== '' && $limit === 307200 && trim((string) shell_exec('node --version 2>/dev/null')) !== '', 'l0 hay check.js, node y el límite de 300 KB en rules.json');
+        foreach ($cases as $name => [$body, $extra, $needle, $level]) {
+            $folders6[$name] = $makePackage6($name, $body, $extra);
+            $fromPhp = $lintOf($php6($folders6[$name]), $needle);
+            $fromJs = $lintOf($js6($folders6[$name], $checkJs6), $needle);
+            $levels = array_values(array_unique(array_map(fn (string $line): string => explode(' ', $line)[0], $fromPhp)));
+            $ok = $fromPhp === $fromJs && ($level === '' ? $fromPhp === [] : $levels === [$level]);
+            $check($ok, "l-{$name}: " . ($level === '' ? 'nada' : "«{$level}»") . ' en las dos, con el mismo texto', (string) json_encode(['php' => $fromPhp, 'js' => $fromJs], JSON_UNESCAPED_UNICODE));
+        }
+        $first = fn (string $name): string => (string) ($folders6[$name] ?? '');
+        //El suelo de lo prohibido: con el patrón de rules.json roto, vacío o permisivo, lo ejecutable sigue prohibido.
+        $prohibe = fn (string $pattern, string $path): bool => preg_match('~' . str_replace('~', '\\~', $pattern) . '~i', $path) === 1;
+        $floors = [];
+        foreach (['roto' => ['forbiddenFilesPattern' => '('], 'vacio' => ['forbiddenFilesPattern' => ''], 'sin' => [], 'permisivo' => ['forbiddenFilesPattern' => '^zz$']] as $name => $broken) {
+            $pattern = MarkRules::forbiddenFilesPattern($broken);
+            $floors[$name] = $prohibe($pattern, 'assets/x.php') && $prohibe($pattern, 'assets/x.PS1') && $prohibe($pattern, 'assets/x.php.txt') && $prohibe($pattern, '.htaccess') && !$prohibe($pattern, 'assets/x.css');
+        }
+        //Y la guarda que usan la importación y SiteLint falla cerrada con una regla que no se puede evaluar o que corta la
+        //expresión: el suelo va aparte.
+        $cerrada = [];
+        foreach (['sin-cerrar' => '\\.exe\\Q', 'verbo' => '(*COMMIT)\\.exe$', 'catastrofica' => '(a|aa)+$'] as $name => $broken) {
+            $cerrada[$name] = MarkRules::isForbiddenPath('assets/x.php', ['forbiddenFilesPattern' => $broken]) && MarkRules::isForbiddenPath('assets/x.phtml', ['forbiddenFilesPattern' => $broken]);
+        }
+        $check($cerrada === ['sin-cerrar' => true, 'verbo' => true, 'catastrofica' => true], 'l8b isForbiddenPath() falla cerrada: con una regla sin cerrar, con un verbo de PCRE o catastrófica, .php y .phtml siguen prohibidos', (string) json_encode($cerrada));
+        $check(!in_array(false, $floors, true) && $prohibe(MarkRules::forbiddenFilesPattern(), 'assets/zz.bat'), 'l8 el suelo de lo prohibido no falla abierto: con el patrón de las reglas roto, vacío, ausente o permisivo, .php, .PS1, .php.txt y .htaccess siguen prohibidos (y un .css no)', (string) json_encode($floors));
+        //Canarios: quitar una regla de check.js la hace desaparecer de ese lado (el caso correspondiente caería).
+        $withoutLint = str_replace("\t\tlintSite()\n", '', $checkJs6);
+        $check($withoutLint !== $checkJs6 && $lintOf($js6($first('mayusculas'), $withoutLint), 'mayúsculas') === [], 'l9a CANARIO: check.js sin lintSite() no ve la mayúscula distinta, y l-mayusculas caería');
+        //Cada valor de la raíz da su texto, en las dos puertas: «/» y «./» en la página, «../» en una parte y url(../../) en el CSS.
+        $rootLines = $lintOf($php6($first('raiz-enlace')), 'portada');
+        $partAndCss = $php6($first('raiz-parte-y-css'));
+        $rootOthers = array_merge($lintOf($partAndCss, 'raíz del sitio'), $lintOf($partAndCss, 'portada'));
+        sort($rootOthers);
+        $check(count($rootLines) === 2 && $rootOthers === ['error site/assets/css/s.css «../../» apunta a la raíz del sitio, no a un archivo del paquete.', 'error site/parts/pie.html El enlace «../» no lleva a la portada del paquete.'], 'l-raiz-cada-valor «/», «./», «../» (parte) y url(../../) (CSS): cada uno con su texto', (string) json_encode([$rootLines, $rootOthers], JSON_UNESCAPED_UNICODE));
+        $withoutRoot = str_replace("if (target === '') {", 'if (false) {', $checkJs6);
+        $check($withoutRoot !== $checkJs6 && $lintOf($js6($first('raiz-enlace'), $withoutRoot), 'portada') === [] && $lintOf($js6($first('raiz-otra'), $withoutRoot), 'raíz del sitio') === [], 'l9c CANARIO: check.js sin la rama de la raíz da «no existe» en vez de los dos textos de la raíz, y l-raiz-enlace y l-raiz-otra caerían');
+        $withoutHandled = str_replace('var handledHere = isHandled(node, handled || [])', 'var handledHere = false', $checkJs6);
+        $check($withoutHandled !== $checkJs6 && $lintOf($js6($first('enlace-manejado-proyecto'), $withoutHandled), 'finge') !== [], 'l9b CANARIO: sin lo manejado, lo que lleva data-zz- fingiría, y l-enlace-manejado-proyecto caería');
+    } catch (\Throwable $e) {
+        $check(false, 'l9x la sección terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+    } finally {
+        \PiecesPHP\PublicSite\ResourceRegistry::swapForTesting($previousResources);
+        \PiecesPHP\PublicSite\SiteContract::swapForTesting($previousContract);
+        \PiecesPHP\PublicSite\SiteContract::swapHandledForTesting($previousHandled);
+        $left6 = SiteImporter::removeTree($root6);
+        $check($left6 === 0 && !is_dir($root6), 'z2 el temporal de [6] se borró', "{$left6} sin borrar");
+    }
+
     return $balance();
 
-})->setDescription('Lo que avisan CHECK y la importación: el diseño sin adaptar, la «İ», los comentarios, la ruta disfrazada por sufijo y las exclusiones de los bloques')->setEffects([CliActions::EFFECT_FILES])->register();
+})->setDescription('Lo que dicen CHECK y la importación más allá de las marcas: el diseño sin adaptar, la «İ», los comentarios, la ruta disfrazada, las exclusiones de los bloques, y mayúsculas, archivos que no existen, guiones, peso de las imágenes y lo manejado, con el mismo veredicto en PHP y en check.js')->setEffects([CliActions::EFFECT_FILES])->register();

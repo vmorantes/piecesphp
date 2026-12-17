@@ -1,12 +1,13 @@
 ---
 name: designer
-description: Ayuda a un diseñador (o a su agente) a cambiar el sitio público de un proyecto PiecesPHP sobre su carpeta de diseño, sin programar y sin romper nada: qué puede tocar libremente, qué son las marcas `<pcs-…>` y cómo comprobar antes de entregar. Úsala cuando se trabaje dentro de una carpeta con `site/`, `CHECK.html` y `pcs.json`, o cuando se diga «cambiar el diseño del sitio», «tocar la página», «preparar la entrega al programador».
+description: Ayuda a un diseñador (o a su agente) a cambiar el sitio público de un proyecto PiecesPHP sobre su carpeta de diseño, sin programar y sin romper nada: qué puede tocar libremente, qué son las marcas `<pcs-…>` y las listas `data-pcs-…`, qué exige el proyecto y cómo comprobar antes de entregar. Úsala cuando se trabaje dentro de una carpeta con `site/`, `CHECK.html` y `pcs.json`, o cuando se diga «cambiar el diseño del sitio», «tocar la página», «preparar la entrega al programador».
 ---
 
 # Trabajar en la carpeta de diseño de un sitio PiecesPHP
 
 Esta carpeta es tu sitio. Lo que cambies aquí se ve igual en el proyecto real: se sube y se sirve, sin que nadie lo
-vuelva a adaptar. Solo hay una regla: **las marcas `<pcs-…>` se respetan**.
+vuelva a adaptar. Dos reglas: **las marcas `<pcs-…>` y los atributos `data-pcs-…` se respetan**, y **lo que exige el
+proyecto se cumple** (`CHECK.html` lo da como error).
 
 ## 1. Lo que puedes tocar con total libertad
 
@@ -25,27 +26,66 @@ vuelva a adaptar. Solo hay una regla: **las marcas `<pcs-…>` se respetan**.
 | `<pcs-meta>` | El título y la descripción para buscadores y redes. Va en el `<head>`. |
 | `<pcs-image brand="logo">` | El logo (u otra imagen de la marca). El proyecto pone el real, también en modo oscuro. Admite `width`, `height`, `loading`, `decoding` y `sizes`; en el sitio real, el resto de atributos (salvo `class` y `alt`) no llega. |
 | `<pcs-text key="…">` | Un texto que se traduce. Cambia el texto de dentro y el de `key` a la vez. |
-| `<pcs-list resource="…">` | Una lista que llena el sistema. Diseña UN elemento dentro de la `<template>`; `{{campo}}` es el dato. |
 | `<pcs-form action="…">` | Un formulario que recibe el sistema. Diséñalo como quieras; no cambies los `name` de sus campos. |
 
 En la vista previa ves datos de ejemplo (los de `site/data/`). En el proyecto real salen los de verdad. Para ver cómo
 queda una lista vacía, abre la página con `?pcs-vacio=<recurso>` al final de la dirección (varios, separados por coma;
 `?pcs-vacio` sola, todas).
 
-## 3. Lo que no se hace
+El proyecto puede tener marcas propias (`PROJECT.md` las nombra): se usan igual que las de la tabla y se ven en la vista
+previa, porque su script viene en `site/.pcs/project/`. Sus atributos los comprueba `CHECK.html` como los de las demás.
 
-- Cambiar el nombre de una marca o de sus atributos, o inventar marcas nuevas.
+## 3. Las listas (noticias, publicaciones…)
+
+Una lista es un elemento de tu diseño con el atributo `data-pcs-list`. Tu contenedor se queda como está (sus clases, su
+rejilla); el sistema pone las filas dentro:
+
+```html
+<div class="grid-noticias" id="noticias" data-pcs-list="publications" data-pcs-count="8">
+  <template><a href="{{url}}" class="card"><h3>{{title}}</h3><p>{{date}}</p></a></template>
+  <template data-pcs-empty><p>No hay noticias</p></template>
+</div>
+<button type="button" class="boton" data-pcs-more="noticias">Cargar más</button>
+<form role="search" data-pcs-search="noticias"><input type="search" name="q"></form>
+```
+
+- Dentro de la primera `<template>` diseñas UN elemento; `{{campo}}` es el dato (solo los campos de `site/data/`).
+- `data-pcs-count`: cuántas filas se ven de entrada (1-50). `data-pcs-skip`: cuántas se salta (por ejemplo, para una
+  destacada con `data-pcs-count="1"` y el resto en otra lista, junto a ella, con `data-pcs-skip="1"`).
+- `<template data-pcs-empty>`: lo que se ve si no hay filas.
+- `data-pcs-more="<id de la lista>"` en tu botón: «Cargar más». Se oculta solo cuando no quedan.
+- `data-pcs-search="<id de la lista>"` en tu formulario, con un campo `name="q"`: la búsqueda, por el título (en la
+  vista previa, sobre los datos de ejemplo; sin título, sobre su primer campo de texto).
+- Funcionan igual en la vista previa (con los datos de ejemplo) y en el sitio real: no los programes. Tras cada tanda, la
+  lista recibe el evento `pcs:items`: ahí tu JavaScript puede animar lo nuevo.
+- Si la lista es de un recurso que no se puede paginar, `CHECK.html` avisa de que «Cargar más» y la búsqueda no harán
+  nada.
+- `<pcs-list resource="…">` es la forma anterior: sigue valiendo, pero sin «Cargar más» ni búsqueda.
+
+## 4. Lo que no se hace
+
+- Cambiar el nombre de una marca, de sus atributos o de los `data-pcs-…`, o inventar marcas nuevas.
 - Usar en una lista un `{{campo}}` que no está en `site/data/`, o editar `site/data/` (lo genera el proyecto).
-- Poner otras marcas dentro de la `<template>` de una lista: en el sitio real no se resuelven.
+- Poner otras marcas, u otra lista, dentro de la `<template>` de una lista: en el sitio real no se resuelven. Dos
+  listas van una junto a otra.
 - Escribir PHP, o meter el contenido del sistema (noticias, textos traducibles) escrito a mano en el HTML.
 - Mover el `<script src=".pcs/pcs.js">` del `<head>` de una página: va antes de cualquier otro script, sin `async` ni
   `defer`.
 - Tocar `site/.pcs/`, `pcs.json`, `PROJECT.md` (las reglas del proyecto: se leen, no se cambian) ni el andamiaje de agente (`AGENTS.md`, `CLAUDE.md`, `.agents/`, `.claude/`, `.cursor/`).
+- Cambiar los archivos de la integración del proyecto (sus scripts, estilos o documentos de `site/`, los que nombra
+  `PROJECT.md`): vienen en el paquete y `CHECK.html` da error si cambian. Si hace falta otro, pide el paquete nuevo.
 
-## 4. Antes de entregar
+## 5. Antes de entregar
 
-1. Abre `CHECK.html` (doble clic), elige esta carpeta y corrige lo que diga. Cada aviso dice el archivo, la línea y qué
-   hacer. Si cambiaste algo de `site/parts/`, pulsa «Actualizar el paquete»: la vista previa lee las partes de un paquete
+1. Abre `CHECK.html` (doble clic), elige esta carpeta y corrige hasta **0 errores** y sin avisos. Cada problema dice el
+   archivo, la línea y qué hacer. También son errores lo que el proyecto exige a tus páginas (un elemento, un texto o un
+   archivo que su sistema necesita): terminan con «Lo pide el proyecto, no el kit»; si crees que sobra, habla con su
+   equipo. Y lo que el servidor no aceptaría: un archivo que no existe (también en el `url()` de tu CSS), un nombre
+   escrito con otras mayúsculas que el archivo (en el servidor, `Logo.png` y `logo.png` son dos archivos), un archivo de
+   tu paquete pedido con la dirección de otro dominio (tu dominio de pruebas) y un guion de sistema (`.sh`, `.bat`,
+   `.ps1`). Son **avisos** (se entrega igual, pero conviene atenderlos) las imágenes de más de 300 KB, lo que finge
+   funcionar, los `alt` que faltan y un servicio ajeno que el proyecto no conoce. `.DS_Store`, `Thumbs.db` y `__MACOSX/` no
+   cuentan. Si cambiaste algo de `site/parts/`, pulsa «Actualizar el paquete»: la vista previa lee las partes de un paquete
    (`site/parts/parts.js`, que también lleva la lista de recursos), porque con doble clic el navegador no deja leer
    archivos sueltos.
 2. Abre `site/index.html` y repasa cada página en escritorio y en móvil.
@@ -53,7 +93,7 @@ queda una lista vacía, abre la página con `?pcs-vacio=<recurso>` al final de l
 4. Entrega la carpeta entera, tal cual (comprimida, si hace falta). El programador la importa con una orden y, si algo
    no estuviera bien, el proyecto no se rompe: sigue sirviendo la versión anterior.
 
-## 5. Si necesitas un dato que no existe
+## 6. Si necesitas un dato que no existe
 
 Un dato nuevo (un campo más en una lista, un tipo de contenido que el sistema no tiene) es lo único que pide trabajo de
 programación. Pídeselo al equipo del proyecto con la página y el campo; mientras, diseña con un dato de ejemplo parecido.

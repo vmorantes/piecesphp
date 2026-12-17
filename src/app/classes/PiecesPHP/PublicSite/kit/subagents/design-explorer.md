@@ -10,7 +10,7 @@ Responde con rutas y líneas exactas, en pocas frases:
 
 - Qué páginas de `site/` usan una parte (`<pcs-part name="…">`) y dónde está esa parte (`site/parts/…`).
 - Dónde se pinta un dato del sistema: qué marca, en qué archivo y línea, con qué atributos.
-- Qué campos tiene un recurso de `<pcs-list>`, leyendo `site/data/`.
+- Qué campos tiene el recurso de una lista (`data-pcs-list` o `<pcs-list>`), leyendo `site/data/`.
 - Qué reglas de CSS de `site/assets/` afectan a un selector o a una clase.
 - Qué enlaces (`<pcs-link page="…">`) apuntan a una página.
 

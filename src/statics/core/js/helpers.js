@@ -1666,12 +1666,26 @@ function configFomanticDropdown(selectSelector, defaultOptions = {}, cacheOnAPI 
 		let options = Object.assign({}, defaultOptions)
 
 		if (searchURL) {
-			let apiSettings = typeof options.apiSettings == 'object' ? options.apiSettings : {}
+			//Copia: defaultOptions se reusa en cada select y en recreate(), y beforeSend se envolvería otra vez.
+			let apiSettings = Object.assign({}, typeof options.apiSettings == 'object' ? options.apiSettings : {})
 			const URLSearch = new URL(searchURL)
 			URLSearch.searchParams.set('search', 'SEARCH_QUERY')
 			apiSettings.url = URLSearch.href.replace('SEARCH_QUERY', '{query}')
+			apiSettings.cache = cacheOnAPI === true ? true : false
+			//El tema codifica con decodeURIComponent previo: «%%» o «zz%» lanzan URIError y la búsqueda no sale.
+			const callerBeforeSend = apiSettings.beforeSend
+			apiSettings.encodeParameters = false
+			apiSettings.beforeSend = function (settings) {
+				if (settings.urlData && typeof settings.urlData.query == 'string') {
+					settings.urlData.query = encodeURIComponent(settings.urlData.query)
+				}
+				return typeof callerBeforeSend == 'function' ? callerBeforeSend.call(this, settings) : settings
+			}
 			options.apiSettings = apiSettings
-			options.apiSettings.cache = cacheOnAPI === true ? true : false
+			//Como el servidor (UsersController::searchDropdown): por debajo de 2 caracteres no busca.
+			if (typeof options.minCharacters !== 'number') {
+				options.minCharacters = 2
+			}
 		}
 
 		let dropdown = null

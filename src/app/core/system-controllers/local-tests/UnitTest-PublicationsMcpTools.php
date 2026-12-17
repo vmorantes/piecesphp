@@ -319,7 +319,7 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
             $check($mal === [] && ($datos($respuestaInexistente)['found'] ?? null) === false, "2 {$caso}: encuentra las que ve y, de las demás, la misma respuesta que de una inexistente", 'mal: ' . implode(',', $mal));
         }
         $d = $datos($llamar($como($ids['encargado']), PublicationsMcp::TOOL_GET, ['id' => $publicaciones['x']]));
-        $check(($d['content'] ?? null) === 'zz contenido & más' && ($d['contentTruncated'] ?? null) === false && is_string($d['category'] ?? null) && ($d['author'] ?? null) === "{$prefijo}-autor-x" && str_starts_with((string) ($d['editUrl'] ?? ''), baseurl()), '2g el detalle: contenido en texto plano, categoría, autor y dirección de edición', (string) json_encode($d));
+        $check(($d['content'] ?? null) === 'zz contenido & más' && ($d['contentTruncated'] ?? null) === false && is_string($d['category'] ?? null) && ($d['author'] ?? null) === 'Zz Mcp' && !str_contains((string) json_encode($d), "{$prefijo}-autor-x") && str_starts_with((string) ($d['editUrl'] ?? ''), baseurl()), '2g el detalle: contenido en texto plano, categoría, el autor por su nombre (nunca su usuario de acceso) y dirección de edición', (string) json_encode($d));
 
         echoTerminal('');
         echoTerminal('[3] Sin el permiso del listado');

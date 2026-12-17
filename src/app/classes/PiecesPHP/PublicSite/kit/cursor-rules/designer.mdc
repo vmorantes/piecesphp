@@ -1,5 +1,5 @@
 ---
-description: Carpeta de diseño de un sitio PiecesPHP: diseño libre, marcas <pcs-…> intocables y comprobación antes de entregar
+description: Carpeta de diseño de un sitio PiecesPHP: diseño libre, marcas <pcs-…> y listas data-pcs-… intocables, y comprobación antes de entregar
 globs:
 alwaysApply: true
 ---
@@ -17,11 +17,16 @@ en el sitio real. Detalle completo en `.agents/skills/designer/SKILL.md` y en `G
   enlazándola con `<pcs-link page="nombre">`.
 - **Intocable**: el nombre y los atributos de las marcas `<pcs-part>`, `<pcs-link>`, `<pcs-meta>`, `<pcs-image>`,
   `<pcs-text>`, `<pcs-list>` y `<pcs-form>`; no se inventan marcas nuevas. Se pueden mover y cambiar lo que las rodea.
-- En una `<pcs-list>`, solo los `{{campo}}` que existen en `site/data/`. En un `<pcs-form>`, no cambiar los `name` de los campos.
+- Las listas, por atributo sobre el contenedor del diseño: `data-pcs-list`, `<template>`, `<template data-pcs-empty>`,
+  `data-pcs-more` y `data-pcs-search` (con un campo `name="q"`); solo los `{{campo}}` que existen en `site/data/`, y
+  ninguna lista dentro de la `<template>` de otra. «Cargar más» y la búsqueda no se programan. `<pcs-list>` es la forma
+  anterior. En un `<pcs-form>`, no cambiar los `name` de los campos.
+- La integración del proyecto (los archivos de `site/` que nombra `PROJECT.md`) no se cambia.
 - El `<script src=".pcs/pcs.js">` de cada página va en el `<head>`, antes de cualquier otro script y sin `async` ni
   `defer`: no se mueve.
 - Nunca PHP, Shadow DOM ni dependencias nuevas para la vista previa. `site/.pcs/`, `pcs.json` y `PROJECT.md` no se tocan.
 - Contenido del sistema (noticias, textos traducibles, listas): siempre por marca, nunca escrito a mano.
-- Antes de dar algo por terminado: `CHECK.html` sin avisos y cada página revisada en escritorio y en móvil abriendo `site/index.html`.
+- Antes de dar algo por terminado: `CHECK.html` con 0 errores (también los que exige el proyecto) y sin avisos, y cada
+  página revisada en escritorio y en móvil abriendo `site/index.html`.
 - **Orden de trabajo**: localiza dónde está cada cosa antes de tocar varios archivos; cambia; revisa con la lista de
   `AGENTS.md` (las marcas intactas, los campos que existen, nada fuera de su sitio) y pasa `CHECK.html`.

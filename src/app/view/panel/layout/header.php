@@ -18,7 +18,7 @@
     <?php \PiecesPHP\Core\Utilities\Helpers\MetaTags::setRobots('noindex, nofollow'); ?>
     <?= \PiecesPHP\Core\Utilities\Helpers\MetaTags::getMetaTagsGeneric(); ?>
     <?= \PiecesPHP\Core\Utilities\Helpers\MetaTags::getMetaTagsOpenGraph(); ?>
-    <link rel="shortcut icon" href="<?= add_cache_stamp_to_url(get_config('favicon-back')); ?>" type="image/x-icon">
+    <link rel="shortcut icon" href="<?= escape_html(add_cache_stamp_to_url(get_config('favicon-back'))); ?>" type="image/x-icon">
     <?php load_font() ?>
     <?php load_css([
             'base_url' => "",

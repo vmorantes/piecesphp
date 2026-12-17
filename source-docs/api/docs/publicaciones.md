@@ -47,7 +47,8 @@ Ejemplo:
   "elements": [
     {
       "categoryName": "zz-siembra-categoria",
-      "authorUser": "zz-siembra-autor",
+      "authorUser": "Zz Siembra Autor",
+      "authorName": "Zz Siembra Autor",
       "visibility": 1,
       "organizationID": 1,
       "baseLang": "es",

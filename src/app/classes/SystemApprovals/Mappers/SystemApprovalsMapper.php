@@ -280,7 +280,8 @@ class SystemApprovalsMapper extends EntityMapperExtensible
         $referenceUserSecondLastNameSegment = "(SELECT IF({$tableUsers}.secondLastname IS NOT NULL, CONCAT(' ', {$tableUsers}.secondLastname), '') FROM {$tableUsers} WHERE {$tableUsers}.id = (SELECT referenceCreatedBy))";
         //Apagado, el encargado no existe y su tabla no se lee (H381).
         $referenceOrganizationAdministrator = \Organizations\OrganizationsRoutes::enabled() ? "(SELECT JSON_UNQUOTE(JSON_EXTRACT({$tableOrganizations}.meta, '$.administrator')) FROM {$tableOrganizations} WHERE {$tableOrganizations}.id = (SELECT referenceOrganization))" : 'NULL';
-        $referenceOrtanizationApprovalValue = "(SELECT subMain.status FROM {$table} AS subMain WHERE subMain.referenceTable = '{$tableOrganizations}' AND subMain.referenceValue = (SELECT referenceOrganization))";
+        //Una organización puede tener dos filas (el índice no es único): la de menor id, la que leen isApproved() y systemApprovalStatus.
+        $referenceOrtanizationApprovalValue = "(SELECT subMain.status FROM {$table} AS subMain WHERE subMain.referenceTable = '{$tableOrganizations}' AND subMain.referenceValue = (SELECT referenceOrganization) ORDER BY subMain.id ASC LIMIT 1)";
 
         //Literal hexadecimal: la etiqueta es del SERVIDOR, pero editable por traducción dinámica (ADR 0009, T2 de #040).
         $statusesJSON = json_encode((object) self::statuses(), \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);

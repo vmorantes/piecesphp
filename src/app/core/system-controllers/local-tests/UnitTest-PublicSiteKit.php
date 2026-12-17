@@ -65,7 +65,7 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
             || !str_contains($source, 'new MutationObserver(flush)')) {
             $problems[] = 'parse-time';
         }
-        if (preg_match('/function markInTemplate\(copy\) \{.*?problemBox\(inner\[i\]/s', $source) !== 1 || preg_match('/var copy = document\.importNode\(template\.content, true\)\s*markInTemplate\(copy\)/', $source) !== 1) {
+        if (preg_match('/function markInTemplate\([a-z]++\) \{.*?problemBox\(inner\[i\]/s', $source) !== 1 || preg_match('/var copy = document\.importNode\(template\.content, true\)\s*markInTemplate\(copy\)/', $source) !== 1) {
             $problems[] = 'template-marks';
         }
         if (!str_contains($source, "|| (all ? all.marks['pcs-list'].attributes.count.default : 0)") || preg_match('/for \(var i = 0; i < count; i\+\+\) \{\s*repeated\.push\(items\[i % items\.length\]\)/', $source) !== 1) {
@@ -230,11 +230,11 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     };
     $cases = ['mailto:a@b.co', 'tel:+573001234567', 'MAILTO:A@B.CO', "mail\tto:a@b.co", "\x01tel:1", 'mailtox:a@b.co', 'tele:1', 'javascript:zz(1)', "java\tscript:zz(1)", 'data:text/html,zz', 'https://example.org/a', '/a', '#a', 'pagina.html', 'a/b:c'];
     $expected = array_map(fn (string $url): string => \PiecesPHP\PublicSite\MarkRegistry::safeUrl($url), $cases);
-    $moldFiles = ['site/index.html' => ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><pcs-list resource="zz"><template><p><pcs-link page="index">a</pcs-link><pcs-text key="k">b</pcs-text></p></template></pcs-list></body></html>']];
+    $moldFiles = ['site/index.html' => ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><pcs-list resource="zz"><template><p><pcs-link page="index">a</pcs-link><pcs-text key="k">b</pcs-text></p></template></pcs-list><template><pcs-image brand="logo"></pcs-image></template></body></html>']];
     $moldErrors = function (?array $result): array {
         $tags = [];
         foreach ($result['problems'] ?? [] as $problem) {
-            if (($problem['level'] ?? '') === 'error' && str_contains((string) ($problem['message'] ?? ''), 'molde de una lista no van marcas') && preg_match('/<(pcs-[a-z-]+)>/', (string) $problem['message'], $match) === 1) {
+            if (($problem['level'] ?? '') === 'error' && str_contains((string) ($problem['message'] ?? ''), 'Dentro de una <template> no van marcas') && preg_match('/<(pcs-[a-z-]+)>/', (string) $problem['message'], $match) === 1) {
                 $tags[] = $match[1];
             }
         }
@@ -244,7 +244,7 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     $ran = $node($checkJs, $pcs, $cases, $moldFiles);
     $allowsMailTel = $expected[0] === 'mailto:a@b.co' && $expected[1] === 'tel:+573001234567' && $expected[6] === '' && $expected[7] === '';
     $check($ran !== null && $allowsMailTel && ($ran['check'] ?? null) === $expected && ($ran['pcs'] ?? null) === $expected, 'm6 safeUrl() da lo mismo en PHP, check.js y pcs.js sobre los mismos casos (mailto: y tel: pasan; javascript:, no)', (string) json_encode(['php' => $expected, 'node' => $ran === null ? 'sin node o sin salida' : [$ran['check'] ?? null, $ran['pcs'] ?? null]], JSON_UNESCAPED_UNICODE));
-    $check($moldErrors($ran) === ['pcs-link', 'pcs-text'], 'm7 CHECK da error por cualquier marca dentro del molde de una lista, también pcs-link y pcs-text', (string) json_encode($moldErrors($ran)));
+    $check($moldErrors($ran) === ['pcs-image', 'pcs-link', 'pcs-text'], 'm7 CHECK da error por cualquier marca dentro de una <template>: la de una lista (también pcs-link y pcs-text) y cualquier otra', (string) json_encode($moldErrors($ran)));
     $mutatedPcs = str_replace('|mailto:|tel:', '', $pcs);
     $mutatedCheck = str_replace("if (inTemplate) {\n\t\t\t\t\treport('error'", "if (inTemplate) {\n\t\t\t\t\treport('aviso'", $checkJs);
     $ranMutated = $node($mutatedCheck, $mutatedPcs, $cases, $moldFiles);
@@ -292,7 +292,7 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
         'site/data/zz.js' => ['text' => "window.PCS_DATA['zz'] = { fields: { title: { type: 'text', example: 'T' }, url: { type: 'url', example: '/a' } }, items: [] }"],
         'site/srcdoc.html' => ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><pcs-list resource="zz"><template><iframe srcdoc="{{title}}"></iframe></template></pcs-list></body></html>'],
         'site/object.html' => ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><pcs-list resource="zz"><template><object data="{{url}}"></object></template></pcs-list></body></html>'],
-        'site/fine.html' => ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><pcs-list resource="zz"><template><div data="{{title}}"><iframe src="{{url}}"></iframe></div></template></pcs-list><pcs-image brand="logo" class="a" alt="b" width="1" height="1" loading="lazy" decoding="async" sizes="1px"></pcs-image></body></html>'],
+        'site/fine.html' => ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><pcs-list resource="zz"><template><div data="{{title}}"><iframe src="https://www.youtube.com/embed/{{url}}"></iframe></div></template></pcs-list><pcs-image brand="logo" class="a" alt="b" width="1" height="1" loading="lazy" decoding="async" sizes="1px"></pcs-image></body></html>'],
         'site/image.html' => ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><pcs-image brand="logo" id="i" style="x" data-zz="1" title="t" class="c"></pcs-image></body></html>'],
     ];
     $embedRun = function (string $checkSource) use ($node, $pcs, $embedFiles): array {
@@ -304,12 +304,12 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     };
     $embedFound = $embedRun($checkJs);
     $unsafeError = fn (array $found, string $file, string $attribute): bool => array_filter($found[$file] ?? [], fn (string $p): bool => str_starts_with($p, 'error: ') && str_contains($p, 'atributo ' . $attribute . '.')) !== [];
-    $check($unsafeError($embedFound, 'site/srcdoc.html', 'srcdoc') && $unsafeError($embedFound, 'site/object.html', 'data') && !isset($embedFound['site/fine.html']), 'm13 CHECK da error por un {{campo}} en srcdoc o en el data de <object>; el data de otro elemento, el src de un iframe y una pcs-image con lo suyo, nada', (string) json_encode($embedFound, JSON_UNESCAPED_UNICODE));
+    $check($unsafeError($embedFound, 'site/srcdoc.html', 'srcdoc') && $unsafeError($embedFound, 'site/object.html', 'data') && !isset($embedFound['site/fine.html']), 'm13 CHECK da error por un {{campo}} en srcdoc o en el data de <object>; el data de otro elemento, el src de un iframe con su dominio y una pcs-image con lo suyo, nada', (string) json_encode($embedFound, JSON_UNESCAPED_UNICODE));
     $droppedAviso = array_values(array_filter($embedFound['site/image.html'] ?? [], fn (string $p): bool => str_contains($p, 'en el sitio real no llegan')));
     $check(count($droppedAviso) === 1 && str_starts_with($droppedAviso[0], 'aviso: <pcs-image> lleva id, style, data-zz, title: en el sitio real no llegan.') && str_contains($droppedAviso[0], 'elemento que envuelva la imagen') && count($embedFound['site/image.html'] ?? []) === 1, 'm14 CHECK avisa (no da error) de los atributos de <pcs-image> que no llegan al sitio, y dice qué hacer; class no', (string) json_encode($embedFound['site/image.html'] ?? [], JSON_UNESCAPED_UNICODE));
     $previewStripped = (string) preg_replace(['#/\*.*?\*/#s', '#^\s*//.*$#m'], '', $pcs);
     $renderImage = (string) substr($previewStripped, (int) strpos($previewStripped, 'function renderImage('), 700);
-    $unsafeFunction = (string) substr($previewStripped, (int) strpos($previewStripped, 'function unsafePlaceholder('), 900);
+    $unsafeFunction = (string) substr($previewStripped, (int) strpos($previewStripped, 'function unsafePlaceholder('), 2000);
     $check(str_contains($renderImage, "Object.keys(rules().marks['pcs-image'].attributes") && !str_contains($renderImage, 'copyAttributes(') && str_contains($unsafeFunction, "name === 'srcdoc'") && str_contains($unsafeFunction, "name === 'data' && element.localName === 'object'") && ($rules['marks']['pcs-image']['passesGlobalAttributes'] ?? null) === false, 'm15 la vista previa copia a la <img> solo lo que declara rules.json, y no pinta la lista con un {{campo}} en srcdoc o en el data de <object>');
 
     //El resto de la clase de srcdoc: el href de MathML, <meta http-equiv=refresh> y los valores de las animaciones SVG.
@@ -362,6 +362,245 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     $check($rows !== null && array_slice($rows, 6) === [0, 0, 1], 'm22 ?pcs-vacio=a,b vacía los dos recursos y deja el resto', $rowsDetail);
     $mutatedRows = $emptyRows(str_replace('(Array.isArray(data.items) && data.items.length === 0) || ', '', $pcs));
     $check($mutatedRows !== null && $mutatedRows[0] === 1 && $mutatedRows[2] === 0, 'm23 CANARIO: volver a fabricar la fila con items: [] hace caer m18', (string) json_encode($mutatedRows));
+    //Una marca dentro de CUALQUIER <template> (la de una lista, otra suelta y una anidada): la vista previa la cambia por su
+    //recuadro con el mensaje de CHECK. markInTemplate() y marksInTemplates() de pcs.js, ejecutados con node sobre un DOM falso.
+    $templateBoxes = function (string $pcsSource): ?array {
+        $functions = '';
+        foreach (['markInTemplate', 'marksInTemplates'] as $name) {
+            $functions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $pcsSource, $match) === 1 ? $match[0] : '';
+        }
+        $script = 'const a=JSON.parse(process.argv[1]),boxes=[],gone=new Set();'
+            . 'const content=list=>({querySelectorAll:()=>list,contains:e=>!gone.has(e)});const el=(localName,inner)=>({localName,content:inner?content(inner):null});'
+            . 'const doc={querySelectorAll:()=>[el("template",[el("p"),el("pcs-link")]),el("template",[el("div"),el("template",[el("pcs-image")])])]};'
+            . 'const run=new Function("problemBox",a.functions+";return marksInTemplates")((e,t)=>{gone.add(e);boxes.push(t)});'
+            . 'try{run(doc)}catch(e){}process.stdout.write(JSON.stringify(boxes))';
+        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['functions' => $functions], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+        return is_array($decoded) ? $decoded : null;
+    };
+    $templateMessage = fn (string $tag): string => "Dentro de una <template> no van marcas: <{$tag}> no se resolvería en el sitio real.";
+    $boxes = $templateBoxes($pcs);
+    $checkTemplateMessages = [];
+    foreach ($ran['problems'] ?? [] as $problem) {
+        if (str_contains((string) ($problem['message'] ?? ''), 'no van marcas')) {
+            $checkTemplateMessages[] = (string) $problem['message'];
+        }
+    }
+    sort($checkTemplateMessages);
+    $finishFunction = (string) substr($previewStripped, (int) strpos($previewStripped, 'function finish('), 200);
+    $boxesWant = array_map(fn (string $tag): string => $templateMessage($tag), ['pcs-link', 'pcs-image']);
+    $check($boxes === $boxesWant && str_contains($finishFunction, 'marksInTemplates(document)') && $checkTemplateMessages === array_map($templateMessage, ['pcs-image', 'pcs-link', 'pcs-text']), 'm24 DISCRIMINANTE: la vista previa marca una marca dentro de cualquier <template> del documento (también una anidada), al terminar de leer la página, con el mismo mensaje que CHECK', (string) json_encode([$boxes, $checkTemplateMessages], JSON_UNESCAPED_UNICODE));
+    //Con pcs.js en async/defer o cargado tarde, las partes se pintan DESPUÉS de marksInTemplates(document): renderPart()
+    //ejecutado con node sobre un DOM falso, y luego otra pasada sobre la misma <template>, que no debe duplicar el recuadro.
+    $partTemplateBoxes = function (string $pcsSource): ?array {
+        $functions = '';
+        foreach (['markInTemplate', 'marksInTemplates', 'renderPart'] as $name) {
+            $functions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $pcsSource, $match) === 1 ? $match[0] : '';
+        }
+        $script = 'const a=JSON.parse(process.argv[1]),boxes=[],gone=new Set(),out={};'
+            . 'const content=list=>({querySelectorAll:()=>list,contains:e=>!gone.has(e)});const el=(localName,inner)=>({localName,content:inner?content(inner):null});'
+            . 'const inPart=el("template",[el("p"),el("pcs-text")]);'
+            . 'const fragment={childNodes:[],querySelectorAll:s=>s==="template"?[inPart]:[]};'
+            . 'const document={createElement:()=>({set innerHTML(v){},content:fragment})};'
+            . 'const part={getAttribute:()=>"zz-parte",replaceWith:()=>{}};'
+            . 'try{const f=new Function("window","document","problemBox","renderSync","checkPartFreshness","copyAttributes",a.functions+";return [renderPart,marksInTemplates]")'
+            . '({PCS_PARTS:{"zz-parte":"<template><p></p><pcs-text></pcs-text></template>"}},document,(e,t)=>{gone.add(e);boxes.push(t)},()=>[],()=>{},()=>{});'
+            . 'f[0](part,0);out.part=boxes.slice();f[1]({querySelectorAll:()=>[inPart]});}catch(e){}out.all=boxes;process.stdout.write(JSON.stringify(out))';
+        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['functions' => $functions], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+        return is_array($decoded) ? $decoded : null;
+    };
+    $partBoxes = $partTemplateBoxes($pcs);
+    $partBoxesWant = [$templateMessage('pcs-text')];
+    $check($partBoxes !== null && ($partBoxes['part'] ?? null) === $partBoxesWant && ($partBoxes['all'] ?? null) === $partBoxesWant, 'm25 DISCRIMINANTE: una marca dentro de una <template> de una parte recibe su recuadro al pintar la parte (camino de respaldo: pcs.js async, defer o tarde), y otra pasada sobre la misma <template> no lo duplica', (string) json_encode($partBoxes, JSON_UNESCAPED_UNICODE));
+    //Los datos del molde, en su sitio: las mismas reglas en el compilador, check.js y pcs.js (funciones y listas copiadas,
+    //comparadas aquí), ejecutadas con la misma tabla; y lo que cada uno rechaza sobre un molde.
+    $jsFunction = fn (string $source, string $name): string => preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', (string) preg_replace(['#/\*.*?\*/#s', '#^\s*//.*$#m'], '', $source), $match) === 1 ? $match[0] : '';
+    $jsList = fn (string $source, string $name): ?array => preg_match('/var ' . $name . " = (\\[[^\\]]*\\])/", $source, $match) === 1 ? json_decode(str_replace("'", '"', $match[1]), true) : null;
+    $sharedFunctions = ['urlStartIsFixed', 'originIsFixed', 'loadingFieldProblem'];
+    $sameFunctions = array_filter($sharedFunctions, fn (string $name): bool => $jsFunction($pcs, $name) !== '' && $jsFunction($pcs, $name) === $jsFunction($checkJs, $name));
+    $compilerLists = ['LOADING_ELEMENTS' => \PiecesPHP\PublicSite\Compiler::LOADING_ELEMENTS, 'EMBED_ELEMENTS' => \PiecesPHP\PublicSite\Compiler::EMBED_ELEMENTS, 'EMBED_FIELD_ATTRIBUTES' => \PiecesPHP\PublicSite\Compiler::EMBED_FIELD_ATTRIBUTES, 'RAW_CONTEXT_ELEMENTS' => \PiecesPHP\PublicSite\Compiler::RAW_CONTEXT_ELEMENTS];
+    $sameLists = array_filter(array_keys($compilerLists), fn (string $name): bool => $jsList($pcs, $name) === $compilerLists[$name] && $jsList($checkJs, $name) === $compilerLists[$name]);
+    //El nombre de un campo, el de rules.json; y los blancos dentro de {{ }}, los de \s de PCRE (sin NBSP), como el pintor.
+    $fieldName = trim((string) $rules['fieldPattern'], '^$');
+    $blanks = '[\t\n\v\f\r ]*';
+    $fieldTexts = ['check.js urlStartIsFixed' => str_contains($jsFunction($checkJs, 'urlStartIsFixed'), '/\{\{' . $blanks . '@?' . $fieldName . $blanks . '\}\}/'), 'pcs.js urlStartIsFixed' => str_contains($jsFunction($pcs, 'urlStartIsFixed'), '/\{\{' . $blanks . '@?' . $fieldName . $blanks . '\}\}/'), 'pcs.js PLACEHOLDER' => str_contains($pcs, 'var PLACEHOLDER = /\{\{' . $blanks . '(' . $fieldName . ')' . $blanks . '\}\}/g'), 'check.js blancos' => str_contains($checkJs, "match[1].replace(/^[\\t\\n\\v\\f\\r ]+|[\\t\\n\\v\\f\\r ]+$/g, '')")];
+    $check(count($sameFunctions) === count($sharedFunctions) && count($sameLists) === count($compilerLists) && !in_array(false, $fieldTexts, true), 'm26 urlStartIsFixed(), originIsFixed() y loadingFieldProblem() son las mismas en pcs.js y check.js; sus listas, las de Compiler; el nombre del campo, el de rules.json, y sus blancos, los del servidor', (string) json_encode([array_values($sameFunctions), array_values($sameLists), $fieldTexts]));
+    $urlStartTable = [
+        'javascript:{{x}}' => false, '{{a}}://{{b}}' => false, 'data:{{x}}' => false, 'x:{{x}}' => false, 'java{{x}}:zz(1)' => false, 'foto{{x}}:x' => false, '{{x}}:foo' => false, " \tjava\nscript:{{x}}" => false, "{{\vx}}:a" => false,
+        '{{url}}' => true, '{{ url }}' => true, ' {{url}} ' => true, '{{@url}}' => true, 'https://x.org/{{s}}' => true, '/noticias/{{s}}' => true, './{{s}}' => true, '#{{i}}' => true, '?q={{q}}' => true,
+        'assets/{{t}}.jpg' => true, 'mailto:{{e}}' => true, 'TEL:{{e}}' => true, 'foto-{{t}}.jpg' => true, 'sin-campo:x' => true, '{{a}}{{b}}' => true, '{{x}}?ref=1' => true, '{{t}}.html' => true, '{{url}}?w=300' => true, '{{url}}#c' => true,
+        "a{{\u{a0}x}}:b" => true, "{{\u{a0}x}}?a" => true,
+    ];
+    $originTable = ['https://www.youtube.com/embed/{{id}}' => true, '/videos/{{x}}' => true, './{{x}}' => true, '../{{x}}' => true, 'https://e.example?{{x}}' => true, '{{x}}' => false, '/{{x}}' => false, '//e.example/{{x}}' => false, '/\\e.example/{{x}}' => false, 'https://e.example{{x}}' => false, 'https://{{x}}.example/' => false];
+    $loadingTable = [['script', 'src', '{{x}}', 'carga'], ['link', 'rel', '{{x}}', 'carga'], ['meta', 'content', '{{x}}', 'carga'], ['object', 'data-x', '{{x}}', 'carga'], ['iframe', 'src', '{{x}}', 'origen'], ['iframe', 'src', '/videos/{{x}}', ''], ['iframe', 'name', '{{x}}', 'atributo'], ['embed', 'type', '{{x}}', 'atributo'], ['iframe', 'aria-label', '{{x}}', ''], ['iframe', 'width', '{{x}}', ''], ['a', 'href', '{{x}}', ''], ['script', 'src', '/a.js', '']];
+    $sharedRun = function (string $checkSource, string $pcsSource) use ($jsFunction, $jsList, $urlStartTable, $originTable, $loadingTable): ?array {
+        $pcsCode = '';
+        foreach (['LOADING_ELEMENTS', 'EMBED_ELEMENTS', 'EMBED_FIELD_ATTRIBUTES', 'RAW_CONTEXT_ELEMENTS'] as $list) {
+            $pcsCode .= 'var ' . $list . ' = ' . json_encode($jsList($pcsSource, $list)) . ";\n";
+        }
+        foreach (['urlStartIsFixed', 'originIsFixed', 'loadingFieldProblem'] as $name) {
+            $pcsCode .= $jsFunction($pcsSource, $name);
+        }
+        $script = 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s),m={exports:{}};const run=f=>({url:a.url.map(f[0]),origin:a.origin.map(f[1]),loading:a.loading.map(c=>f[2](c[0],c[1],c[2]))});let c=null,p=null;'
+            . 'try{new Function("module",a.check)(m);c=run([m.exports.urlStartIsFixed,m.exports.originIsFixed,m.exports.loadingFieldProblem])}catch(e){}'
+            . 'try{p=run(new Function(a.pcs+";return [urlStartIsFixed,originIsFixed,loadingFieldProblem]")())}catch(e){}'
+            . 'process.stdout.write(JSON.stringify({check:c,pcs:p}))})';
+        $process = proc_open('node -e ' . escapeshellarg($script), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($process)) {
+            return null;
+        }
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fwrite($pipes[0], (string) json_encode(['check' => $checkSource, 'pcs' => $pcsCode, 'url' => array_map('strval', array_keys($urlStartTable)), 'origin' => array_map('strval', array_keys($originTable)), 'loading' => $loadingTable], JSON_UNESCAPED_UNICODE));
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fclose($pipes[0]);
+        $output = (string) stream_get_contents($pipes[1]);
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fclose($pipes[1]);
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fclose($pipes[2]);
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        proc_close($process);
+        $decoded = json_decode($output, true);
+        return is_array($decoded) ? $decoded : null;
+    };
+    $compilerMethod = fn (string $method, array $arguments): mixed => (new \ReflectionMethod(\PiecesPHP\PublicSite\Compiler::class, $method))->invoke(null, ...$arguments);
+    $sharedWant = ['url' => array_values($urlStartTable), 'origin' => array_values($originTable), 'loading' => array_column($loadingTable, 3)];
+    $sharedPhp = [
+        'url' => array_map(fn (string $value): bool => (bool) $compilerMethod('urlStartIsFixed', [$value]), array_map('strval', array_keys($urlStartTable))),
+        'origin' => array_map(fn (string $value): bool => (bool) $compilerMethod('originIsFixed', [$value]), array_map('strval', array_keys($originTable))),
+        'loading' => array_map(fn (array $case): string => $compilerMethod('loadingFieldProblem', [$case[0], $case[1], $case[2]]) === null ? '' : $case[3], $loadingTable),
+    ];
+    $sharedGot = $sharedRun($checkJs, $pcs);
+    $check($sharedPhp === $sharedWant && ($sharedGot['check'] ?? null) === $sharedWant && ($sharedGot['pcs'] ?? null) === $sharedWant, 'm27 DISCRIMINANTE: las mismas tablas en el compilador, check.js y pcs.js: el esquema de una dirección no lo elige un dato; el origen de un iframe, escrito; y lo que carga o incrusta, sin datos salvo donde se admite', (string) json_encode(['php' => $sharedPhp, 'js' => $sharedGot]));
+    //CHECK sobre un molde: lo que rechaza con su arreglo, una vez por sitio, y nada fuera del molde de una lista.
+    $moldCases = [
+        'zz-attr' => ['<input {{title}}>', 'nombre del atributo'], 'zz-tag' => ['<b{{title}}>x</b{{title}}>', 'nombre de una etiqueta'], 'zz-nested' => ['<div><template><i{{title}}>x</i{{title}}></template></div>', 'nombre de una etiqueta'],
+        'zz-url' => ['<a href="javascript:{{title}}">x</a>', 'decidir el esquema'], 'zz-script' => ['<script src="{{title}}"></script>', 'no va ningún dato'], 'zz-iframe' => ['<iframe src="/{{title}}"></iframe>', 'de dónde se carga'],
+        'zz-comment' => ['<p>x</p><!-- {{title}} -->', 'en un comentario del molde'], 'zz-bogus' => ['<p>x</p><!{{title}}>', 'en un comentario del molde'], 'zz-noscript' => ['<noscript><p>{{title}}</p></noscript>', 'en el molde de una listadentro de <noscript>'],
+        'zz-noscript-solo' => ['<noscript>x</noscript><p>{{title}}</p>', 'en el molde de una lista'], 'zz-annotation' => ['<math><annotation-xml encoding="{{title}}"><mi>x</mi></annotation-xml></math>', 'dentro del atributo encoding'],
+        'zz-svgtitle' => ['<svg><title><!-- {{title}} --></title></svg>', 'en un comentario del molde'],
+        'zz-annotation-html' => ['<math><annotation-xml encoding="text/html"><title><p title="</title><img src=\'#\' onerror={{title}}>"></p></title></annotation-xml></math>', 'dentro del atributo onerror'],
+        'zz-ok' => ['<a href="#{{title}}" class="{{title}}">{{title}}</a><a href="/n/{{title}}">n</a><a href="{{title}}.html">h</a><iframe src="https://www.youtube.com/embed/{{title}}" title="{{title}}"></iframe><!-- nota -->', ''],
+    ];
+    $moldNeedles = ['en el molde de una lista', 'dentro del atributo encoding', 'dentro del atributo onerror', 'está dentro de <math>', 'nombre del atributo', 'nombre de una etiqueta', 'decidir el esquema', 'no va ningún dato', 'de dónde se carga', 'en un comentario del molde', 'dentro de <noscript>', 'no existe', 'dentro de <svg>', 'nombre de campo válido'];
+    $moldFiles = ['site/.pcs/rules.json' => ['text' => (string) json_encode($rules)], 'site/data/zz.js' => ['text' => 'window.PCS_DATA = window.PCS_DATA || {}; window.PCS_DATA["zz"] = {fields: {title: {type: "text", example: "x"}}, items: []}']];
+    foreach ($moldCases as $file => $case) {
+        $moldFiles["site/{$file}.html"] = ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><pcs-list resource="zz"><template>' . $case[0] . '</template></pcs-list><template><a href="javascript:{{title}}" {{title}}>fuera</a><!-- {{title}} --></template></body></html>'];
+    }
+    $moldCases['zz-svg'] = ['', 'dentro de <svg>'];
+    $moldFiles['site/zz-svg.html'] = ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><svg><pcs-list resource="zz"><template><text>{{title}}</text></template></pcs-list></svg></body></html>'];
+    $moldCases['zz-list-noscript'] = ['', 'dentro de <noscript>dentro de <noscript>'];
+    $moldFiles['site/zz-list-noscript.html'] = ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><noscript><pcs-list resource="zz"><template><p>{{title}}</p></template></pcs-list></noscript></body></html>'];
+    $moldCases['zz-part-math'] = ['', 'está dentro de <math>'];
+    $moldFiles['site/zz-part-math.html'] = ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><math><mi><pcs-part name="zz-menu"></pcs-part></mi></math></body></html>'];
+    $moldFiles['site/parts/zz-menu.html'] = ['text' => '<p>m</p>'];
+    $moldCases['zz-foreign'] = ['', 'dentro de <svg>'];
+    $moldFiles['site/zz-foreign.html'] = ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><svg><foreignObject><div><pcs-list resource="zz"><template><p>{{title}}</p></template></pcs-list></div></foreignObject></svg></body></html>'];
+    $moldCases['zz-nbsp'] = ['', 'nombre de campo válido'];
+    $moldFiles['site/zz-nbsp.html'] = ['text' => "<!DOCTYPE html><html><head><title>t</title><script src=\".pcs/pcs.js\"></script></head><body><pcs-list resource=\"zz\"><template><p>{{\u{a0}title}}</p></template></pcs-list></body></html>"];
+    $moldRun = function (string $checkSource) use ($node, $pcs, $moldFiles, $moldCases, $moldNeedles): array {
+        $got = array_fill_keys(array_keys($moldCases), '');
+        foreach ($node($checkSource, $pcs, [], $moldFiles)['problems'] ?? [] as $problem) {
+            $case = basename((string) $problem['file'], '.html');
+            foreach ($moldNeedles as $needle) {
+                if (($problem['level'] ?? '') === 'error' && array_key_exists($case, $got) && str_contains((string) $problem['message'], $needle) && ($problem['fix'] ?? '') !== '') {
+                    $got[$case] .= $needle;
+                }
+            }
+        }
+        return $got;
+    };
+    $moldGot = $moldRun($checkJs);
+    $check($moldGot === array_map(fn (array $case): string => $case[1], $moldCases), 'm28 DISCRIMINANTE: CHECK da un error, con su arreglo y una vez, por un dato en un nombre, en una dirección cuyo esquema decide, en <script>, en el src de un iframe sin su origen, en un comentario (también <!…>), dentro de <noscript>, con un blanco que el servidor no admite, o por una lista dentro de <svg> (también en su <foreignObject>); nada fuera del molde, y un enlace con {{campo}} no se da por roto', (string) json_encode($moldGot, JSON_UNESCAPED_UNICODE));
+    //La vista previa: unsafePlaceholder() de pcs.js con node sobre un DOM falso; lo que devuelve decide su recuadro.
+    $previewUnsafe = function (string $pcsSource): ?array {
+        $source = (string) preg_replace(['#/\*.*?\*/#s', '#^\s*//.*$#m'], '', $pcsSource);
+        $code = '';
+        foreach (['URL_ATTRIBUTES', 'ANIMATION_ELEMENTS', 'ANIMATION_VALUE_ATTRIBUTES', 'LOADING_ELEMENTS', 'EMBED_ELEMENTS', 'EMBED_FIELD_ATTRIBUTES', 'RAW_CONTEXT_ELEMENTS'] as $list) {
+            $code .= preg_match('/\tvar ' . $list . ' = \[[^\]]*\]\n/', $source, $match) === 1 ? $match[0] : '';
+        }
+        foreach (['urlStartIsFixed', 'originIsFixed', 'loadingFieldProblem', 'unsafeElsewhere', 'contextField', 'commentField', 'unsafePlaceholder', 'unsafeMessage'] as $name) {
+            $code .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $source, $match) === 1 ? $match[0] : '';
+        }
+        $script = 'const a=JSON.parse(process.argv[1]);let out=null;'
+            . 'const el=(localName,attrs,inner,kids,text)=>({nodeType:1,localName,textContent:text||"",attributes:Object.entries(attrs||{}).map(([name,value])=>({name,value})),getAttribute:()=>null,closest:()=>null,querySelectorAll:()=>kids||[],childNodes:kids||[],content:inner?{querySelectorAll:()=>inner,childNodes:inner}:undefined});'
+            . 'const comment=data=>({nodeType:8,data});const frag=(list,nodes)=>({querySelectorAll:()=>list,childNodes:nodes||list});'
+            . 'try{const f=new Function(a.code+";return [unsafePlaceholder,unsafeMessage]")();'
+            . 'const cases={attr:frag([el("input",{"{{title}}":""})]),tag:frag([el("b{{title}}")]),nested:frag([el("div"),el("template",{},[el("i",{"{{title}}":""})])]),url:frag([el("a",{href:"javascript:{{title}}"})]),'
+            . 'script:frag([el("script",{src:"{{title}}"})]),iframe:frag([el("iframe",{src:"/{{title}}"})]),iframeName:frag([el("iframe",{src:"/v/x",name:"{{title}}"})]),noscript:frag([el("noscript",{},null,[],"<p>{{title}}</p>")]),noscriptSolo:frag([el("noscript",{},null,[],"x")]),annotation:frag([el("annotation-xml",{encoding:"{{title}}"})]),'
+            . 'comment:frag([el("p")],[el("p"),comment(" {{title}} ")]),ok:frag([el("a",{href:"{{title}}.html",class:"{{title}}"}),el("iframe",{src:"https://www.youtube.com/embed/{{title}}",title:"{{title}}"})],[comment(" nota ")])};'
+            . 'out={};for(const k in cases){const u=f[0](cases[k]);out[k]=[u,u?f[1]("zz",u):""]}}catch(e){out={error:String(e)}}process.stdout.write(JSON.stringify(out))';
+        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['code' => $code]))), true);
+        return is_array($decoded) ? $decoded : null;
+    };
+    $previewGot = $previewUnsafe($pcs);
+    $previewKinds = is_array($previewGot) && !isset($previewGot['error']) ? array_map(fn (array $row): string => (string) $row[0], $previewGot) : null;
+    $previewTexts = is_array($previewGot) && !isset($previewGot['error']) ? implode(' ', array_map(fn (array $row): string => (string) $row[1], $previewGot)) : '';
+    $previewWant = ['attr' => 'nombre', 'tag' => 'nombre', 'nested' => 'nombre', 'url' => 'dirección:href', 'script' => 'carga:script:src', 'iframe' => 'origen:iframe:src', 'iframeName' => 'atributo:iframe:name', 'noscript' => 'noscript', 'noscriptSolo' => 'noscript', 'annotation' => 'encoding', 'comment' => 'comentario', 'ok' => ''];
+    $check($previewKinds === $previewWant && str_contains($previewTexts, 'atributo="{{campo}}"') && str_contains($previewTexts, 'escribe el dominio') && str_contains($previewTexts, 'lo escribe el diseñador') && str_contains($previewTexts, 'sácalo del comentario') && str_contains($pcs, 'problemBox(element, unsafeMessage(resource, unsafe))') && str_contains($pcs, "|| element.closest('svg, math')"), 'm29 DISCRIMINANTE: la vista previa no pinta la lista y pone su recuadro por lo mismo que el compilador (nombre, esquema, lo que carga, el origen del iframe, el contexto, un comentario, una lista en <svg>); el molde bueno, sí', (string) json_encode($previewGot, JSON_UNESCAPED_UNICODE));
+    //Una lista dentro de <svg>: su <template> no tiene content y la vista previa no puede caerse al recorrerla.
+    $foreignTemplate = function (string $pcsSource): string {
+        $source = (string) preg_replace(['#/\*.*?\*/#s', '#^\s*//.*$#m'], '', $pcsSource);
+        $code = '';
+        foreach (['markInTemplate', 'marksInTemplates'] as $name) {
+            $code .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $source, $match) === 1 ? $match[0] : '';
+        }
+        $script = 'const a=JSON.parse(process.argv[1]);let out="sin-funciones";try{const f=new Function("problemBox",a.code+";return marksInTemplates")(()=>{});'
+            . 'f({querySelectorAll:()=>[{localName:"template"}]});out="ok"}catch(e){out="cae: "+e.message}process.stdout.write(out)';
+        return (string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['code' => $code])));
+    };
+    $foreignGot = $foreignTemplate($pcs);
+    $foreignMutated = $foreignTemplate(str_replace("\t\tif (!content) {\n\t\t\treturn\n\t\t}\n", '', $pcs));
+    $check($foreignGot === 'ok' && str_starts_with($foreignMutated, 'cae'), 'm31 DISCRIMINANTE: una <template> sin content (la de una lista dentro de <svg>) no tumba la vista previa; sin la guarda, cae', (string) json_encode([$foreignGot, $foreignMutated]));
+    //Una parte dentro de <svg> o <math>: la vista previa no la pinta y pone su recuadro, como el servidor.
+    $partInForeign = function (string $pcsSource): ?array {
+        $source = (string) preg_replace(['#/\*.*?\*/#s', '#^\s*//.*$#m'], '', $pcsSource);
+        $code = preg_match('/\tfunction renderPart\([^)]*\) \{.*?\n\t\}\n/s', $source, $match) === 1 ? $match[0] : '';
+        $script = 'const a=JSON.parse(process.argv[1]);const boxes=[];let out=null;try{const f=new Function("window","document","problemBox","renderSync","checkPartFreshness","copyAttributes",a.code+";return renderPart")'
+            . '({PCS_PARTS:{"zz":"<p>x</p>"}},{createElement:()=>{throw new Error("pintó")}},(e,t)=>boxes.push(t),()=>[],()=>{},()=>{});'
+            . 'f({getAttribute:()=>"zz",closest:s=>s==="svg, math"?{}:null},0);out=boxes}catch(e){out=["cae: "+e.message]}process.stdout.write(JSON.stringify(out))';
+        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['code' => $code]))), true);
+        return is_array($decoded) ? $decoded : null;
+    };
+    $partBoxes = $partInForeign($pcs);
+    $partMutated = $partInForeign(str_replace("if (element.closest && element.closest('svg, math')) {", 'if (false) {', $pcs));
+    $check(is_array($partBoxes) && count($partBoxes) === 1 && str_contains((string) $partBoxes[0], 'dentro de <svg> o de <math>') && ($partMutated[0] ?? '') === 'cae: pintó', 'm32 DISCRIMINANTE: una parte dentro de <svg> o de <math> no se pinta en la vista previa y pone su recuadro; sin la guarda, se pinta', (string) json_encode([$partBoxes, $partMutated], JSON_UNESCAPED_UNICODE));
+    //Un <noscript> que lleva «</noscript» dentro: CHECK da el error con su línea; la vista previa, que ya lo ve cortado, avisa.
+    $noscriptPage = fn (string $head, string $body): array => ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script>' . $head . '</head><body>' . $body . '</body></html>'];
+    $noscriptFiles = ['site/.pcs/rules.json' => ['text' => (string) json_encode($rules)],
+        'site/zz-ns-gtm.html' => $noscriptPage('', '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-X" height="0" width="0" style="display:none"></iframe></noscript>'),
+        'site/zz-ns-style.html' => $noscriptPage('', '<noscript><style>.zz{display:none}</style></noscript>'), 'site/zz-ns-texto.html' => $noscriptPage('', '<noscript><p>Usa &lt;/noscript&gt; si quieres</p></noscript>'),
+        'site/zz-ns-link.html' => $noscriptPage('<noscript><link rel="stylesheet" href="https://x.org/a.css"></noscript>', ''),
+        'site/zz-ns-atributo.html' => $noscriptPage('', '<noscript><p title="</noscript><img src=x title="></p></noscript>'), 'site/zz-ns-comentario.html' => $noscriptPage('', '<noscript><!--</noscript><img src=x title="--></noscript>')];
+    $noscriptRun = function (string $checkSource) use ($node, $pcs, $noscriptFiles): array {
+        $got = [];
+        foreach ($node($checkSource, $pcs, [], $noscriptFiles)['problems'] ?? [] as $problem) {
+            if (($problem['level'] ?? '') === 'error' && str_contains((string) $problem['message'], 'lleva «</noscript» dentro')) {
+                $got[] = basename((string) $problem['file'], '.html');
+            }
+        }
+        sort($got);
+        return $got;
+    };
+    $noscriptChecked = $noscriptRun($checkJs);
+    $noscriptMutated = $noscriptRun(str_replace("if (node.tag === 'noscript' && closesNoscript(node)) {", 'if (false) {', $checkJs));
+    $brokenNoscripts = function (string $pcsSource): ?array {
+        $source = (string) preg_replace(['#/\*.*?\*/#s', '#^\s*//.*$#m'], '', $pcsSource);
+        $code = preg_match('/\tfunction brokenNoscripts\([^)]*\) \{.*?\n\t\}\n/s', $source, $match) === 1 ? $match[0] : '';
+        $script = 'const a=JSON.parse(process.argv[1]);const out=[];let avisos=0;try{const f=new Function("notice",a.code+";return brokenNoscripts")(()=>avisos++);'
+            . 'for(const t of a.texts){const antes=avisos;f({querySelectorAll:()=>[{textContent:t}]});out.push(avisos>antes)}}catch(e){out.push("cae")}process.stdout.write(JSON.stringify(out))';
+        $texts = ['<iframe src="https://x" height="0"></iframe>', '.zz{display:none}', '<p>Usa &lt;/noscript&gt; si quieres</p>', '<link rel="stylesheet" href="a.css">', '<p title="', '<!--'];
+        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['code' => $code, 'texts' => $texts]))), true);
+        return is_array($decoded) ? $decoded : null;
+    };
+    $previewNoscripts = $brokenNoscripts($pcs);
+    $check($noscriptChecked === ['zz-ns-atributo', 'zz-ns-comentario'] && $noscriptMutated === [] && $previewNoscripts === [false, false, false, false, true, true], 'm33 DISCRIMINANTE: un <noscript> con «</noscript» dentro: CHECK da error (en un atributo o un comentario) y la vista previa avisa al verlo cortado; GTM, <style>, texto escapado y <link>, nada; sin la comprobación de CHECK, cae', (string) json_encode([$noscriptChecked, $noscriptMutated, $previewNoscripts]));
+    $moldCanaries = [
+        'm27' => fn (): bool => ($sharedRun(str_replace("return !delimiter || delimiter[0] !== ':'", 'return true', $checkJs), $pcs)['check'] ?? null) !== $sharedWant,
+        'm28' => fn (): bool => $moldRun(str_replace("if (comment.text.indexOf('{{') !== -1) {", 'if (false) {', $checkJs)) !== array_map(fn (array $case): string => $case[1], $moldCases),
+        'm29' => fn (): bool => array_map(fn (array $row): string => (string) $row[0], $previewUnsafe(str_replace("return commentField(content) ? 'comentario' : ''", "return ''", $pcs)) ?? []) !== $previewKinds,
+    ];
+    $moldCaught = array_keys(array_filter(array_map(fn (callable $canary): bool => $canary(), $moldCanaries)));
+    $check($moldCaught === array_keys($moldCanaries), 'm30 CANARIO: dejar que un «:» fijo tras un campo pase en check.js, no mirar los comentarios en CHECK o en la vista previa hace caer m27, m28 y m29', 'cazados: ' . implode(', ', $moldCaught));
     echoTerminal(' ');
 
     echoTerminal('[5/6] El sitio de ejemplo');
@@ -416,7 +655,7 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     $exampleWithManifest = $exampleFiles + ['pcs.json' => ['text' => (string) file_get_contents("{$kit}/example/pcs.json")]];
     $exampleFull = $runCheck($checkJs, $exampleWithManifest);
     $check($exampleFull !== null && ($exampleFull['problems'] ?? null) === [], 'e5b CHECK sobre el ejemplo con su pcs.json: ningún error ni aviso', (string) json_encode($exampleFull['problems'] ?? null, JSON_UNESCAPED_UNICODE));
-    $mutatedReader = str_replace("if (target.indexOf(READER) === 0) {\n\t\t\t\treturn\n\t\t\t}\n", '', $checkJs);
+    $mutatedReader = str_replace('return (SITE + target).indexOf(READER) === 0 ? null : target', 'return target', $checkJs);
     $check($mutatedReader !== $checkJs && str_contains(implode("\n", $errorsOf($runCheck($mutatedReader, $exampleFiles))), '«.pcs/pcs.js» no existe'), 'e6 CANARIO: si CHECK comprobara site/.pcs/ como archivos del diseñador, el ejemplo daría error por .pcs/pcs.js');
     $registered = array_map('strval', array_keys(\PiecesPHP\PublicSite\ResourceRegistry::all()));
     $sampleParts = ['b-zz' => "<p>b</p>\n", 'a-zz' => '<i>"a"</i>'];

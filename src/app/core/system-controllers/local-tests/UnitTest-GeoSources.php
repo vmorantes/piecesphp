@@ -29,6 +29,7 @@ use PiecesPHP\UserSystem\Authentication\UserSessions;
 use PiecesPHP\UserSystem\ORM\AvatarModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
+use PiecesPHP\UserSystem\UserTypes;
 use SystemApprovals\Mappers\SystemApprovalsMapper;
 use SystemApprovals\Util\SystemApprovalManager;
 
@@ -359,6 +360,24 @@ CliActions::make('unit-tests:core/geo-sources', function ($args) {
         $deEmpresas = $empresas->filterOptions('organizations', $nombre, 20);
         $check(array_key_exists($o1, $deEmpresas) && !array_key_exists($o2, $deEmpresas), 'c16 las opciones de organizaciones: las que se verían en el mapa, por nombre (no la oculta)', (string) json_encode(array_keys($deEmpresas)));
         $check($empresas->filterOptions('zz-no-es-suyo', '', 20) === [] && $personas->filterOptions('search', '', 20) === [] && count($empresas->filterOptions('organizations', '', 1)) === 1, 'c17 un filtro ajeno o de texto da vacío, y el límite se respeta');
+        //H184: el perfil sobrevive al cambio a un tipo sin perfil; quien lo deja fuera del mapa es el filtro por tipo.
+        $tiposSinPerfil = array_values(array_diff(array_map('intval', array_keys(UsersModel::getTypesUser())), UserTypes::profileTypes()));
+        if ($tiposSinPerfil === [] || !UserTypes::shouldHaveProfile(UsersModel::TYPE_USER_GENERAL)) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c18-c20: esta instalación no tiene un tipo sin perfil, o el general no lo tiene.");
+        } else {
+            $cambiarTipo = function (int $id, int $tipo) use ($database): void {
+                $database->prepare('UPDATE `' . UsersModel::TABLE . '` SET type = ? WHERE id = ?')->execute([$tipo, $id]);
+            };
+            $check(in_array($p1, $ids($personas->points($rincon)), true) && $personas->pointDetail($p1) !== null, 'c18 CANARIO: de un tipo con perfil, sale en el mapa y tiene detalle');
+            $cambiarTipo($p1, $tiposSinPerfil[0]);
+            try {
+                $sinTipo = $personas->points($rincon);
+                $check(!in_array($p1, $ids($sinTipo), true) && $sinTipo->total() === 1 && $personas->pointDetail($p1) === null, "c19 pasado al tipo {$tiposSinPerfil[0]}, sin perfil: ni punto, ni total, ni detalle", (string) json_encode($ids($sinTipo)) . " total {$sinTipo->total()}");
+            } finally {
+                $cambiarTipo($p1, UsersModel::TYPE_USER_GENERAL);
+            }
+            $check($ids($personas->points($rincon)) === [$p1, $p6], 'c20 CANARIO: de vuelta a su tipo, sale otra vez');
+        }
         echoTerminal(' ');
 
         //──── [i] La imagen de cada punto (P189): la original, o null para que el cliente pinte las iniciales ──
@@ -568,4 +587,4 @@ CliActions::make('unit-tests:core/geo-sources', function ($args) {
 
     return $balance();
 
-})->setDescription('El geovisor (C11, ronda 1): el registro de fuentes (clave repetida, sustituir, visibles por permiso), GeoQuery valida y no recorta, los puntos [lng,lat] de personas y organizaciones sin el (0,0) ni lo oculto, inactivo o eliminado, la cota y el encuadre, 403/404/400 de las rutas, la búsqueda por marcador, la imagen de cada punto (P189) y sus miniaturas (tamaños, permiso, caché y regeneración). En proceso y por HTTP; siembra zz- y lo retira.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('El geovisor (C11, ronda 1): el registro de fuentes (clave repetida, sustituir, visibles por permiso), GeoQuery valida y no recorta, los puntos [lng,lat] de personas y organizaciones sin el (0,0) ni lo oculto, inactivo, eliminado o de un tipo sin perfil, la cota y el encuadre, 403/404/400 de las rutas, la búsqueda por marcador, la imagen de cada punto (P189) y sus miniaturas (tamaños, permiso, caché y regeneración). En proceso y por HTTP; siembra zz- y lo retira.')->setEffects([CliActions::EFFECT_DATABASE])->register();

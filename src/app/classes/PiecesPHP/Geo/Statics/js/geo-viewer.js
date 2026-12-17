@@ -156,9 +156,18 @@ class GeoViewer {
 				clearable: true,
 				minCharacters: 1,
 				saveRemoteData: true,
+				//No va por configFomanticDropdown: copia los data-* al envoltorio y filterParams() vería el filtro dos veces.
+				//El tema codifica con decodeURIComponent previo: «%%» o «zz%» lanzan URIError y la búsqueda no sale.
 				apiSettings: {
 					url: url.href.replace('SEARCH_QUERY', '{query}'),
 					cache: false,
+					encodeParameters: false,
+					beforeSend: (settings) => {
+						if (settings.urlData && typeof settings.urlData.query == 'string') {
+							settings.urlData.query = encodeURIComponent(settings.urlData.query)
+						}
+						return settings
+					},
 				},
 				onChange: () => {
 					if (!this.resetting) {

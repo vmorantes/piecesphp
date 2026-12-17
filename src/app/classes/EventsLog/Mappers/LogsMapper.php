@@ -138,6 +138,7 @@ class LogsMapper extends EntityMapperExtensible
     const MSG_TOKEN_VALUE_VIEWED = 'TOKEN_VALUE_VIEWED';
     const MSG_TOKEN_INVALIDATED = 'TOKEN_INVALIDATED';
     const MSG_TWO_FACTOR_RESET = 'TWO_FACTOR_RESET';
+    const MSG_USER_TYPE_CHANGED = 'USER_TYPE_CHANGED';
 
     const MESSAGES = [
         self::MSG_GENERIC => '%message%',
@@ -171,6 +172,7 @@ class LogsMapper extends EntityMapperExtensible
         self::MSG_TOKEN_VALUE_VIEWED => '%username% vio el valor de un código (%kind%) de %target%.',
         self::MSG_TOKEN_INVALIDATED => '%username% invalidó un código (%kind%) de %target%.',
         self::MSG_TWO_FACTOR_RESET => '%username% restableció el doble factor de %target%.',
+        self::MSG_USER_TYPE_CHANGED => '%username% cambió el tipo de %target% de «%from%» a «%to%».',
     ];
 
     const MODULE_NAMES_EQUIVALENCES_BY_SOURCE = [

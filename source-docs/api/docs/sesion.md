@@ -12,7 +12,7 @@ Ruta interna: `users-login-request`.
 
 Autenticación: sin sesión.
 
-Autentica y devuelve el token de la sesión, que se manda después en la cabecera de sesión (JWTAuth por omisión). No usa sesión; la respuesta siempre es HTTP 200 salvo el freno por intentos (429): el resultado va en auth y error. La respuesta es solo ese objeto: no lleva `extras`. La contraseña puede ser también el código de un uso que el usuario pidió (ver generate-otp). Si el usuario tiene el doble factor activado y ya vio su QR, hay que mandar twoFactor; sin él o inválido responde INVALID_TWO_FACTOR_CODE. Si ya hay una sesión activa en la petición y no se manda overwriteSession (la cadena `yes`, o el booleano `true` en un cuerpo JSON), responde ACTIVE_SESSION. Los valores que PHP iguala a false (`0`, `'0'`, la cadena vacía) también valen como «no reemplazar»; cualquier otro, por ejemplo la cadena `no`, no pasa la validación y responde error GENERIC_ERROR, haya sesión o no: para no reemplazar la sesión, omita el campo. Límite por IP: tras 5 fallos de acceso desde una IP en 15 minutos (contraseña equivocada o usuario que no existe) la IP espera 15 minutos y la ruta responde 429 con Retry-After, error TOO_MANY_ATTEMPTS y retryAfter (segundos), sin mirar usuario ni contraseña; con el doble factor, el límite es también por usuario. El acceso no distingue un usuario que no existe de una contraseña equivocada: ambos dan INCORRECT_PASSWORD. Los estados de la cuenta (BLOCKED_FOR_ATTEMPTS, INACTIVE_USER, ORGANIZATION_IS_NOT_ACTIVE, APPROVED_PENDING, INVALID_USER_TYPE, MAINTENANCE_MODE) solo llegan con una contraseña o un código buenos; **el fallo que completa el bloqueo bloquea la cuenta y responde INCORRECT_PASSWORD**. Si la petición lleva X-Requested-With: XMLHttpRequest el servidor además pone la cookie de sesión (HttpOnly); el cuerpo trae el token siempre. Con la cabecera isExternalLogin: yes, un tipo de usuario no habilitado para este método responde NO_EXTERNAL_LOGIN_AVAILABLE. `userData` es una lista corta de campos más `misc` (el avatar y las meta-propiedades) cuando el acceso es bueno; en cualquier fallo es `[]` (una lista vacía, no un objeto); no lo dé por estable (ver la documentación del proyecto, «Consumir el framework sin el panel»). Con isExternalLogin: yes y deviceKey se abre una **sesión de app**: el token no se ata a la red, vive session_app_access_lifetime (una hora por omisión), no se pone la cookie aunque llegue X-Requested-With, y la respuesta añade refreshToken, accessTokenExpiresAt y accessTokenExpiresIn, con Cache-Control: no-store.
+Autentica y devuelve el token de la sesión, que se manda después en la cabecera de sesión (JWTAuth por omisión). No usa sesión; la respuesta siempre es HTTP 200 salvo el freno por intentos (429): el resultado va en auth y error. La respuesta es solo ese objeto: no lleva `extras`. La contraseña puede ser también el código de un uso que el usuario pidió (ver generate-otp). Si el usuario tiene el doble factor activado y ya vio su QR, hay que mandar twoFactor; sin él o inválido responde INVALID_TWO_FACTOR_CODE. Si ya hay una sesión activa en la petición y no se manda overwriteSession (la cadena `yes`, o el booleano `true` en un cuerpo JSON), responde ACTIVE_SESSION. La cadena `no` y los valores que PHP iguala a false (`0`, `'0'`, la cadena vacía) valen como «no reemplazar»; cualquier otro, por ejemplo la cadena `No` o `true`, no pasa la validación y responde error GENERIC_ERROR, haya sesión o no: para no reemplazar la sesión, omita el campo. Límite por IP: tras 5 fallos de acceso desde una IP en 15 minutos (contraseña equivocada o usuario que no existe) la IP espera 15 minutos y la ruta responde 429 con Retry-After, error TOO_MANY_ATTEMPTS y retryAfter (segundos), sin mirar usuario ni contraseña; con el doble factor, el límite es también por usuario. El acceso no distingue un usuario que no existe de una contraseña equivocada: ambos dan INCORRECT_PASSWORD. Los estados de la cuenta (BLOCKED_FOR_ATTEMPTS, INACTIVE_USER, ORGANIZATION_IS_NOT_ACTIVE, APPROVED_PENDING, INVALID_USER_TYPE, MAINTENANCE_MODE) solo llegan con una contraseña o un código buenos; **el fallo que completa el bloqueo bloquea la cuenta y responde INCORRECT_PASSWORD**. Si la petición lleva X-Requested-With: XMLHttpRequest el servidor además pone la cookie de sesión (HttpOnly); el cuerpo trae el token siempre. Con la cabecera isExternalLogin: yes, un tipo de usuario no habilitado para este método responde NO_EXTERNAL_LOGIN_AVAILABLE. `userData` es una lista corta de campos más `misc` (el avatar y las meta-propiedades) cuando el acceso es bueno; en cualquier fallo es `[]` (una lista vacía, no un objeto); no lo dé por estable (ver la documentación del proyecto, «Consumir el framework sin el panel»). Con isExternalLogin: yes y deviceKey se abre una **sesión de app**: el token no se ata a la red, vive session_app_access_lifetime (una hora por omisión), no se pone la cookie aunque llegue X-Requested-With, y la respuesta añade refreshToken, accessTokenExpiresAt y accessTokenExpiresIn, con Cache-Control: no-store.
 
 ### Parámetros
 
@@ -36,7 +36,7 @@ Tipo: object (LoginRequest).
 | `username` | string | sí | Nombre de usuario o correo (se compara en minúsculas). |
 | `password` | string | sí | Contraseña, o el código de un uso pedido por correo. |
 | `twoFactor` | string | no | Código del segundo factor (TOTP). Obligatorio solo si el usuario lo tiene activado y ya vio su código QR; si falta o es inválido, el acceso responde INVALID_TWO_FACTOR_CODE. Con el usuario o la IP bloqueados por el límite del segundo factor, la ruta responde 429 con Retry-After. |
-| `overwriteSession` | boolean o string · siempre `"yes"` · por omisión `false` | no | Para reemplazar la sesión que ya tenga la petición y generar un token nuevo: la cadena `yes` o el booleano `true` (solo posible en un cuerpo JSON; un formulario manda texto, así que ahí es `yes`). Para no reemplazarla, omita el campo o mande `false`; los valores que PHP iguala a false (`0`, `'0'`, la cadena vacía) también valen como «no reemplazar». Cualquier otro valor (la cadena `no`, la cadena `false` o la cadena `true`) no pasa la validación y el acceso responde error GENERIC_ERROR. |
+| `overwriteSession` | boolean o string · uno de `"yes"`, `"no"` · por omisión `false` | no | Para reemplazar la sesión que ya tenga la petición y generar un token nuevo: la cadena `yes` o el booleano `true` (solo posible en un cuerpo JSON; un formulario manda texto, así que ahí es `yes`). Para no reemplazarla: la cadena `no`, el booleano `false` u omitir el campo; los valores que PHP iguala a false (`0`, `'0'`, la cadena vacía) también valen como «no reemplazar». Las cadenas distinguen mayúsculas: cualquier otro valor (`No`, `Yes`, `true`, `1`) no pasa la validación y el acceso responde error GENERIC_ERROR. |
 | `deviceKey` | string | no | Solo con la cabecera isExternalLogin: yes. La clave pública P-256 (prime256v1) del dispositivo, en SPKI codificada en base64, generada en el almacén seguro del móvil y no exportable. Con ella el acceso abre una sesión de app (ver renew-session), y antes cierra las sesiones de app abiertas del mismo usuario con la misma clave, si la API de usuarios está activa (API_USERS), la instalación puede leer su llavero de claves y tiene aplicada la migración de las sesiones de app; si no, se ignora y la sesión es la de siempre. Una clave que no sea P-256 en SPKI responde INVALID_DEVICE_KEY sin abrir ninguna sesión. |
 
 Ejemplo:
@@ -57,7 +57,7 @@ Tipo: object (LoginRequest).
 | `username` | string | sí | Nombre de usuario o correo (se compara en minúsculas). |
 | `password` | string | sí | Contraseña, o el código de un uso pedido por correo. |
 | `twoFactor` | string | no | Código del segundo factor (TOTP). Obligatorio solo si el usuario lo tiene activado y ya vio su código QR; si falta o es inválido, el acceso responde INVALID_TWO_FACTOR_CODE. Con el usuario o la IP bloqueados por el límite del segundo factor, la ruta responde 429 con Retry-After. |
-| `overwriteSession` | boolean o string · siempre `"yes"` · por omisión `false` | no | Para reemplazar la sesión que ya tenga la petición y generar un token nuevo: la cadena `yes` o el booleano `true` (solo posible en un cuerpo JSON; un formulario manda texto, así que ahí es `yes`). Para no reemplazarla, omita el campo o mande `false`; los valores que PHP iguala a false (`0`, `'0'`, la cadena vacía) también valen como «no reemplazar». Cualquier otro valor (la cadena `no`, la cadena `false` o la cadena `true`) no pasa la validación y el acceso responde error GENERIC_ERROR. |
+| `overwriteSession` | boolean o string · uno de `"yes"`, `"no"` · por omisión `false` | no | Para reemplazar la sesión que ya tenga la petición y generar un token nuevo: la cadena `yes` o el booleano `true` (solo posible en un cuerpo JSON; un formulario manda texto, así que ahí es `yes`). Para no reemplazarla: la cadena `no`, el booleano `false` u omitir el campo; los valores que PHP iguala a false (`0`, `'0'`, la cadena vacía) también valen como «no reemplazar». Las cadenas distinguen mayúsculas: cualquier otro valor (`No`, `Yes`, `true`, `1`) no pasa la validación y el acceso responde error GENERIC_ERROR. |
 | `deviceKey` | string | no | Solo con la cabecera isExternalLogin: yes. La clave pública P-256 (prime256v1) del dispositivo, en SPKI codificada en base64, generada en el almacén seguro del móvil y no exportable. Con ella el acceso abre una sesión de app (ver renew-session), y antes cierra las sesiones de app abiertas del mismo usuario con la misma clave, si la API de usuarios está activa (API_USERS), la instalación puede leer su llavero de claves y tiene aplicada la migración de las sesiones de app; si no, se ignora y la sesión es la de siempre. Una clave que no sea P-256 en SPKI responde INVALID_DEVICE_KEY sin abrir ninguna sesión. |
 
 Ejemplo:
@@ -243,6 +243,83 @@ Tipo: object.
 | Campo | Tipo | Obligatorio | Descripción |
 | :-- | :-- | :-- | :-- |
 | `success` | boolean · siempre `true` | sí |  |
+
+#### 401 (Unauthorized)
+
+Sin sesión en una ruta que la exige. Con X-Requested-With: XMLHttpRequest responde 401 con WWW-Authenticate: Bearer y este cuerpo; sin esa cabecera, redirige al acceso.
+
+| Cabecera | Tipo | Descripción |
+| :-- | :-- | :-- |
+| `WWW-Authenticate` | string | Bearer. |
+
+`application/json`
+
+Tipo: object.
+
+| Campo | Tipo | Obligatorio | Descripción |
+| :-- | :-- | :-- | :-- |
+| `error` | string · siempre `"RESTRICTED_AREA"` | no |  |
+| `message` | string | no |  |
+
+#### 500 (InternalError)
+
+Error interno. Fuera de local el cuerpo no da más detalle: guarde reference y comuníquelo a quien mantiene la instalación.
+
+`application/json`
+
+Tipo: object.
+
+| Campo | Tipo | Obligatorio | Descripción |
+| :-- | :-- | :-- | :-- |
+| `success` | boolean · siempre `false` | no |  |
+| `message` | string | no |  |
+| `reference` | string | no | Código ERR-AAAAMMDD-XXXXXX para buscar el error en los registros. |
+
+Ejemplo:
+
+```json
+{
+  "success": false,
+  "message": "Ocurrió un error interno. Si lo reporta, indique la referencia ERR-20260919-A1B2C3.",
+  "reference": "ERR-20260919-A1B2C3"
+}
+```
+
+## Sumar tiempo de uso
+
+`POST /admin/timing/add/`
+
+Ruta interna: `timing-add`.
+
+Autenticación: [sessionHeader](index.md#autenticacion) (cabecera `JWTAuth`) o [sessionCookie](index.md#autenticacion) (cookie `JWTAuth`).
+
+Suma tiempo de uso de la plataforma al usuario de la sesión (el panel lo manda solo, cada cierto tiempo). La dirección depende de `admin_path`: `/admin/` es el valor por omisión. El usuario sale siempre de la sesión: si el cuerpo trae un `user_id`, se ignora.
+
+### Cuerpo
+
+Obligatorio: sí.
+
+`application/x-www-form-urlencoded`
+
+Tipo: object.
+
+| Campo | Tipo | Obligatorio | Descripción |
+| :-- | :-- | :-- | :-- |
+| `seconds` | number | sí | Los segundos de uso que se suman. |
+
+### Respuestas
+
+#### 200
+
+El resultado: `success` es false si `seconds` no es un número o no se pudo guardar.
+
+`application/json`
+
+Tipo: object.
+
+| Campo | Tipo | Obligatorio | Descripción |
+| :-- | :-- | :-- | :-- |
+| `success` | boolean | sí |  |
 
 #### 401 (Unauthorized)
 

@@ -15,6 +15,7 @@ use PiecesPHP\Core\SessionToken;
 use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\Distribution;
 
 /**
  * SessionNameTask.
@@ -118,6 +119,15 @@ class SessionNameTask extends TerminalTaskAbstract
             exit(1);
         }
         echoTerminal("Escrito: «{$newLine}». Desde la próxima petición, las sesiones abiertas dejan de valer.");
+        //Con el nombre nuevo, un literal del de por defecto escrito fuera de SessionToken ya no encuentra la sesión (H427).
+        $literals = Distribution::applies('81', VerifyIntegrityTask::DISTRIBUTION_REQUIREMENTS[81]) ? VerifyIntegrityTask::checkSessionNameLiterals() : [];
+        if ($literals !== []) {
+            foreach ($literals as $line) {
+                echoTerminal("\e[31mLITERAL DE SESIÓN:\e[39m {$line}");
+            }
+            echoTerminal("\e[31mERROR:\e[39m el nombre quedó escrito, pero esos sitios siguen con «" . SessionToken::TOKEN_NAME . '» y no encontrarán la sesión.');
+            exit(1);
+        }
         echoTerminal("\e[32m*** {$titleTask}, tarea finalizada ***\e[39m");
         exit(0);
     }

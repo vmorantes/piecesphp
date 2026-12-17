@@ -213,6 +213,11 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
     $nombres = fn(?array $r): array => array_column((array) ($r['result']['tools'] ?? []), 'name');
     $datos = fn(?array $r): mixed => json_decode((string) ($r['result']['content'][0]['text'] ?? ''), true);
     $desconocida = fn(?array $r, string $herramienta): bool => json_encode($r) === json_encode(McpProtocol::unknownTool(1, $herramienta));
+    //Apagado el registro de acciones, registros() da -1: lo que cuenta sus filas no se exige y el resto se mide (H381).
+    $deRegistro = fn(bool $condicion): bool => !LogsRoutes::enabled() || $condicion;
+    if (!LogsRoutes::enabled()) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m las filas del registro en W5, W7, R1 y X3: el registro de acciones está apagado; se mide el resto de cada caso.");
+    }
     $registros = function (string $tipo, string $aguja) use ($database, $maxLog): int {
         if (!LogsRoutes::enabled()) {
             return -1;
@@ -513,7 +518,9 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         echoTerminal('      edición: ' . json_encode($datos($r), \JSON_UNESCAPED_UNICODE));
         $check(($r['result']['isError'] ?? null) === false && ($datos($r)['ok'] ?? null) === true && ($datos($r)['status'] ?? null) === McpRouteDispatcher::STATUS_DONE && ($despuesW['title'] ?? null) === "{$prefijo}-pub-w-editado" && (int) ($despuesW['status'] ?? -1) === PublicationMapper::DRAFT, 'W4 DISCRIMINANTE: con publications_edit en la clave, edita sin tarjeta: título nuevo, sigue en borrador', (string) json_encode([$r['result']['isError'] ?? null, $despuesW], \JSON_UNESCAPED_UNICODE));
         $huellaClave = McpRouteDispatcher::LAYER_EXTERNAL . ", clave {$kEdita['id']}\"";
-        $check($registros($textoTipo(McpRouteDispatcher::LOG_DONE), $huellaClave) === 1, 'W5 DISCRIMINANTE: el registro de eventos anota la ejecución con la clave (' . $huellaClave . ')', 'filas: ' . $registros($textoTipo(McpRouteDispatcher::LOG_DONE), $huellaClave));
+        if (LogsRoutes::enabled()) {
+            $check(($registros($textoTipo(McpRouteDispatcher::LOG_DONE), $huellaClave) === 1), 'W5 DISCRIMINANTE: el registro de eventos anota la ejecución con la clave (' . $huellaClave . ')', 'filas: ' . $registros($textoTipo(McpRouteDispatcher::LOG_DONE), $huellaClave));
+        }
 
         $database->prepare('UPDATE `' . UsersModel::TABLE . '` SET type = ? WHERE id = ?')->execute([UsersModel::TYPE_USER_GENERAL, $ids['admin']]);
         $antesW = $fila($idW);
@@ -529,7 +536,7 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
             set_config(MaintenanceMode::ENABLED_CONFIG, $mantenimientoAntes[0]);
             set_config(MaintenanceMode::ALLOWED_ROLES_CONFIG, $mantenimientoAntes[1]);
         }
-        $check(($r['result']['isError'] ?? null) === true && ($datos($r)['status'] ?? null) === McpRouteDispatcher::STATUS_REJECTED && $fila($idW) === $antesW && $registros($textoTipo(McpRouteDispatcher::LOG_REJECTED), $huellaClave) === 1, 'W7 DISCRIMINANTE: con el mantenimiento encendido (solo root pasa), la escritura del administrador se rechaza, la fila igual, y el rechazo se anota con la clave', (string) json_encode([$datos($r), $registros($textoTipo(McpRouteDispatcher::LOG_REJECTED), $huellaClave)], \JSON_UNESCAPED_UNICODE));
+        $check(($r['result']['isError'] ?? null) === true && ($datos($r)['status'] ?? null) === McpRouteDispatcher::STATUS_REJECTED && $fila($idW) === $antesW && $deRegistro($registros($textoTipo(McpRouteDispatcher::LOG_REJECTED), $huellaClave) === 1), 'W7 DISCRIMINANTE: con el mantenimiento encendido (solo root pasa), la escritura del administrador se rechaza, la fila igual, y el rechazo se anota con la clave', (string) json_encode([$datos($r), $registros($textoTipo(McpRouteDispatcher::LOG_REJECTED), $huellaClave)], \JSON_UNESCAPED_UNICODE));
 
         //─── [R] Revocación con las sesiones ────────────────────────────────────────────────────────
         echoTerminal('');
@@ -546,7 +553,7 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         $ids['r1'] = $crearUsuario('r1', UsersModel::TYPE_USER_ADMIN_GRAL, UsersModel::STATUS_USER_ACTIVE, $clave);
         $k1 = $emitir($ids['r1'], 'r1', $buscar);
         $r = $pedir('POST', $editar, $token($ids['r1']), ['id' => $ids['r1'], 'is_profile' => 'yes', 'firstname' => 'Zz', 'status' => UsersModel::STATUS_USER_ACTIVE, 'organization' => OrganizationMapper::INITIAL_ID_GLOBAL, 'password' => $nueva, 'password2' => $nueva, 'current-password' => $clave]);
-        $check(($r['json']['success'] ?? null) === true && $revocada($k1) && $porQuien($k1) === $ids['r1'] && $registros($tipoRevocada, '"%id%":"' . $k1['id'] . '"') >= 1, 'R1 DISCRIMINANTE: cambiar la propia contraseña (perfil, por HTTP) revoca su clave, a su nombre, y se anota', "HTTP {$r['status']} " . $r['body'] . ' · ' . json_encode($filaClave($k1['id'])));
+        $check(($r['json']['success'] ?? null) === true && $revocada($k1) && $porQuien($k1) === $ids['r1'] && $deRegistro($registros($tipoRevocada, '"%id%":"' . $k1['id'] . '"') >= 1), 'R1 DISCRIMINANTE: cambiar la propia contraseña (perfil, por HTTP) revoca su clave, a su nombre, y se anota', "HTTP {$r['status']} " . $r['body'] . ' · ' . json_encode($filaClave($k1['id'])));
 
         //r2 · root cambia la contraseña de otro
         $ids['r2'] = $crearUsuario('r2', UsersModel::TYPE_USER_ADMIN_GRAL);
@@ -749,7 +756,9 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         echoTerminal('      fila antes:   ' . json_encode($antesX, \JSON_UNESCAPED_UNICODE));
         echoTerminal('      fila después: ' . json_encode($despuesX, \JSON_UNESCAPED_UNICODE));
         $check($r['status'] === 200 && ($r['json']['result']['isError'] ?? null) === false && ($datosX($r)['ok'] ?? null) === true && ($despuesX['title'] ?? null) === "{$prefijo}-pub-x-editado" && (int) ($despuesX['status'] ?? -1) === PublicationMapper::DRAFT && (int) ($despuesX['modifiedBy'] ?? 0) === $ids['admin'], 'X2 DISCRIMINANTE: una clave real edita por POST mcp/ sin JWT: título nuevo, sigue en borrador, y modifiedBy es el dueño (la acción vio al dueño como usuario actual)', $r['body']);
-        $check($registros($textoTipo(McpRouteDispatcher::LOG_DONE), McpRouteDispatcher::LAYER_EXTERNAL . ", clave {$kX['id']}\"") === 1, 'X3 el registro de eventos del servidor anota la edición con su clave');
+        if (LogsRoutes::enabled()) {
+            $check(($registros($textoTipo(McpRouteDispatcher::LOG_DONE), McpRouteDispatcher::LAYER_EXTERNAL . ", clave {$kX['id']}\"") === 1), 'X3 el registro de eventos del servidor anota la edición con su clave');
+        }
 
         $r = $mcp($kXEdita['key'], $llamada(PublicationsMcp::TOOL_DELETE, ['id' => $idX]));
         $check(($r['json']['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && (int) ($fila($idX)['status'] ?? -1) === PublicationMapper::DRAFT, 'X4 DISCRIMINANTE: una clave con solo publications_edit no borra por HTTP: «desconocida», sigue en borrador', $r['body']);

@@ -88,8 +88,9 @@ final class AIProviderCatalog
             'docs' => ['https://console.groq.com/docs/openai', 'https://console.groq.com/docs/tool-use', 'https://console.groq.com/docs/api-reference', 'https://console.groq.com/docs/models', 'https://console.groq.com/docs/speech-to-text', 'https://console.groq.com/docs/reasoning'],
             'measured' => '2026-11-14',
             'modelsPath' => '/models',
-            'fallbackModels' => ['chat' => ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'], 'speech' => ['whisper-large-v3', 'whisper-large-v3-turbo']],
-            'fallbackMeasured' => '2026-11-16',
+            //Los llama-3.x salieron: apagados el 16-08-2026 para las claves gratuitas y de desarrollador (docs/deprecations).
+            'fallbackModels' => ['chat' => ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'], 'speech' => ['whisper-large-v3', 'whisper-large-v3-turbo']],
+            'fallbackMeasured' => '2026-12-14',
         ],
         'deepseek' => [
             'name' => 'DeepSeek',

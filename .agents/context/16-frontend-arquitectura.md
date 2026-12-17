@@ -523,9 +523,12 @@ panel implementado**, y el tema se compara contra él:
   - `public-site-export` sale de una carpeta (`from=`), de un sitio importado o, si `site=` nombra uno no importado, del ejemplo del kit; hacia
     `files/design/` escribe solo el sitio, y fuera del proyecto falla sin `files/design/PROJECT.md` (o el de
     `project-file=`) con «## Pendientes conocidos» (JOB, `a5c26f08`, `ac03c74a`).
-  - `CHECK` avisa de lo que finge (`lintFakes`, solo en `check.js`); `CHECK` y la importación (`SiteLint.php`, réplica
-    por texto, paridad en `UnitTest-PublicSiteKit` l11) avisan de las URL ajenas (`knownHosts` de `rules.json`; la ruta disfrazada es ERROR en `CHECK` y aviso al
-    importar) y de los bloques copiados (JOC, `8b0e6f3b`, `a6981542`). `parseHtml` de `check.js` busca el cierre de un
+  - `CHECK` y la importación (`SiteLint.php`, réplica por texto del de un proyecto, JTJ `b510254a1`) dan el MISMO veredicto
+    con el mismo texto (paridad en `UnitTest-PublicSiteKit` l11 y `UnitTest-PublicSiteLint` §6): lo que finge
+    (`lintFakes`), las URL ajenas (`knownHosts`), la ruta disfrazada (ERROR en las dos), las referencias rotas o con otras
+    mayúsculas (ERROR; `href="/"` y `href="./"` también, H697), los archivos prohibidos (el suelo va en su propia
+    expresión: una regla de `rules.json` mal escrita da «prohibido», no «permitido»; l8b) y las imágenes de más de 300 KB;
+    tocar uno sin el otro rompe la paridad. Y los bloques copiados (JOC, `8b0e6f3b`, `a6981542`). `parseHtml` de `check.js` busca el cierre de un
     bloque RAW sin desplazar índices (JOD, `c29d5f7a`: antes, una «İ» se tragaba lo que seguía).
   - La vista previa: `?pcs-vacio=<recurso>` da cero filas (`items: []` también, pero nada lo genera y la exportación
     regenera `data/`); `ResourceContract::estimated()` (lector vacío)
@@ -544,3 +547,14 @@ panel implementado**, y el tema se compara contra él:
   de `git archive`: no viaja; el clon compila.
 - **Una regla, tres sitios**: `pcs/rules.json` es la única fuente de marcas y atributos para el servidor, `CHECK` y la
   vista previa; la lista blanca de URL vive en `MarkRegistry::safeUrl`, `check.js` y `pcs.js`, con su prueba de paridad.
+  Igual dónde puede ir un `{{campo}}` dentro del molde (la tabla de `sitio-publico.md`, «Dentro de una `<template>`»):
+  el compilador, `check.js` y `pcs.js` rechazan lo mismo, con paridad en `UnitTest-PublicSiteKit`; un cambio en uno va
+  en los tres, y el compilador falla cerrado: lo que no sea texto ni valor de atributo deja la lista vacía.
+- **El contrato del proyecto y las listas por atributo** (H643 lotes 1 y 3, JTI, 2026-12-16; fusión de un proyecto A38
+  rondas 1 y 2, ADR 0099): `MarkRules::rules()` une las reglas del kit y las de las marcas del proyecto (`register()` con
+  regla y script); `SiteContract` lo comprueba la importación y `check.js` con los MISMOS mensajes (suite de paridad
+  `public-site/contract`); `SiteLists` sirve las dos rutas públicas (solo con sitio activo). Formato 2 y motor 10.
+  Trampas: (1) un paquete de formato 1 CON `pcs.json` falla sobre un sitio instalado (el instalado guarda el formato
+  vigente; `SiteImporter::contractDifferences`); (2) el paginador es un closure: su llamada `($this->paginator)(...)`
+  cuenta como dinámica en el mapa del código (no se puede anotar), igual que la del proveedor; (3) la lista no se filtra
+  por categoría: un recurso por categoría; (4) `pcs-lists.js` no entra todavía en la paridad m1/m6 de `pcs.js`.

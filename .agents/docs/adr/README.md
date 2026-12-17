@@ -53,7 +53,7 @@ procedencia.
 | [0001](0001-tres-roles-con-canal-directo.md) | Tres roles con canal directo, sobre el registro existente | sí | Aceptada |
 | [0002](0002-donde-viven-estado-mapa-e-historia.md) | Dónde viven el estado, el mapa a la MAJOR y la historia | sí | Aceptada; en parte reemplazada por 0006 |
 | [0003](0003-salvaguardas-forzadas-por-maquina.md) | Salvaguardas forzadas por máquina, adaptadas a PiecesPHP | sí | Aceptada |
-| [0004](0004-subagentes-generados-desde-personas.md) | Subagentes generados desde personas, con modelo por coste del error | sí | Aceptada |
+| [0004](0004-subagentes-generados-desde-personas.md) | Subagentes generados desde personas, con modelo por coste del error | sí | Aceptada (su lista, enmendada por el 0100) |
 | [0005](0005-el-coder-commitea-sin-permiso-commit-a-commit.md) | Excepción de este repositorio: el coder commitea sin pedir permiso commit a commit | sí | Aceptada |
 | [0006](0006-una-razon-de-ser-por-carpeta.md) | Una razón de ser por carpeta, y fuera el build de la documentación de la API | sí | Aceptada |
 | [0007](0007-actualizar-herramientas-de-analisis.md) | Excepción: los agentes actualizan las herramientas de análisis con Composer | sí | Aceptada |
@@ -111,7 +111,7 @@ procedencia.
 | [0059](0059-el-geovisor-es-una-pieza-con-fuentes-registradas.md) | El geovisor es una pieza del framework con fuentes registradas; dos módulos fuera (el PO, P131 a) | sí | Aceptada |
 | [0060](0060-errores-graves-y-suaves.md) | Errores graves y suaves: los suaves no rompen en producción y sí en local; la traza, una vez por huella (P132, delegada) | sí | Aceptada |
 | [0061](0061-el-cifrado-de-verdad-y-la-clave-que-se-cambia-sin-perder-nada.md) | El cifrado, de verdad (AES-256-GCM, una llave por propósito desde `app_key`), con llavero y rotación sin pérdidas (P137-P139) | sí | Aceptada |
-| [0062](0062-la-verificacion-se-elige-por-lo-que-se-toco.md) | La verificación se elige por lo que se tocó (`@areas` y `changed-since`), y entera en cada cierre (P168) | sí | Aceptada |
+| [0062](0062-la-verificacion-se-elige-por-lo-que-se-toco.md) | La verificación se elige por lo que se tocó (`@areas` y `changed-since`), y entera en cada cierre (P168) | sí | Aceptada (la entera, solo para etiquetar desde el 0101) |
 | [0063](0063-los-errores-de-las-pruebas-se-podan.md) | Los errores que escriben las pruebas se marcan y se podan al terminar; un error real nunca se poda (P191) | sí | Aceptada |
 | [0064](0064-el-aviso-de-errores-nuevos-no-ensena-la-cifra.md) | El aviso de errores nuevos del pie no enseña la cifra (P195 a) | no | Aceptada |
 | [0065](0065-los-artefactos-eligen-las-suites-que-los-leen.md) | Un artefacto de instrumento elige solo las suites que lo leen; reemplaza esa parte del ADR 0062 §2 (E13 (5)) | sí | Aceptada |
@@ -147,3 +147,7 @@ procedencia.
 | [0095](0095-el-asistente-publico.md) | El asistente público: API estándar con historial firmado, un motor de respuesta enchufable (búsqueda clásica sin IA como reserva; con IA, recuperar y luego redactar), fuentes de contenido registradas con índice propio, frenos por visitante y reCAPTCHA, la puerta de la IA con un llamador del sistema, y un widget en Shadow DOM | sí | Propuesta (P441) |
 | [0096](0096-verificar-segun-el-riesgo.md) | Trabajar más ágil: lo pequeño se agrupa en rondas de detalles y cada cambio se verifica según su clase de riesgo (A, B, C); nada se publica sin la verificación entera | sí | Aceptada |
 | [0097](0097-el-mcp-de-la-plataforma.md) | El MCP de la plataforma: un catálogo de herramientas, tres capas de consumidores (panel, pública con barrera de dominio, externa con clave), el permiso por las rutas y la escritura como puerta a la acción existente; enmienda el 0083 y el 0095 | sí | Aceptada (fase 1 hecha) |
+| [0098](0098-cada-accion-tiene-su-recorrido-real.md) | Cada acción que hace una persona tiene su recorrido real, y se corre cuando toca: la batería de recorridos, el contador de acciones sin recorrido y la elección por el mapa en la parcial | sí | Aceptada (R1 y R2 hechas) |
+| [0099](0099-el-kit-absorbe-lo-de-un-proyecto.md) | El kit del sitio público absorbe lo que un proyecto resolvió: fusión y no copia, formato 2, contrato ampliable, comprobador del servidor igual al del diseñador, formularios que se envían en la vista previa, marcas por atributo, páginas anidadas y con parámetro; enmienda el 0087 §0 y deja al PO el §5 y el 0094 §4 | sí | Aceptada (lote 0 hecho) |
+| [0100](0100-cuatro-subagentes-fijos.md) | Cuatro subagentes fijos (arquitecto, revisor, auditor, depurador); el resto, agentes de uso general a medida; enmienda la lista del 0004 | sí | Aceptada |
+| [0101](0101-la-entera-solo-para-etiquetar.md) | La verificación ENTERA, solo para etiquetar; un cierre sin etiqueta usa la parcial de la última ronda y `verificar.sh`; enmienda el 0062 (P168) y la regla 30 | sí | Aceptada |

@@ -116,6 +116,12 @@ class AdminPanelController extends BaseController
     const TEXT_SPACINGS = ['normal', 'wide'];
     const TRANSPARENCY_META = 'transparency';
     const TRANSPARENCIES = ['auto', 'reduce'];
+    /**
+     * La fuente del panel (H348): el `data-font` de `<html>` que traduce el tema (`:root[data-font]`, components/tokens.css).
+     * Sin elegir no hay atributo y manda la del sitio (Colores › Fuente); por eso no tiene valor «del sitio».
+     */
+    const FONT_META = 'font';
+    const FONTS = ['atkinson-hyperlegible-next', 'red-hat-text', 'ibm-plex-sans', 'onest'];
 
     /**
      * Las de la ruta admin-accessibility-preference: su meta y sus valores. La clave es el nombre del atributo de
@@ -127,6 +133,7 @@ class AdminPanelController extends BaseController
         'focus' => [self::FOCUS_META, self::FOCUSES],
         'text-spacing' => [self::TEXT_SPACING_META, self::TEXT_SPACINGS],
         'transparency' => [self::TRANSPARENCY_META, self::TRANSPARENCIES],
+        'font' => [self::FONT_META, self::FONTS],
     ];
     /**
      * «Como el sitio» (H327): en las rutas de preferencias, este valor BORRA la meta y la persona vuelve a heredar lo
@@ -268,7 +275,7 @@ class AdminPanelController extends BaseController
 
     /**
      * Guarda una preferencia de accesibilidad del usuario actual (ACCESSIBILITY_PREFERENCES: contrast, motion, focus,
-     * text-spacing o transparency):
+     * text-spacing, transparency o font):
      * 400 con otra preferencia o con un valor que no esté en su lista.
      *
      * @param Request $req
@@ -298,7 +305,7 @@ class AdminPanelController extends BaseController
     }
 
     /**
-     * Lo que el sitio pone para una de ACCESSIBILITY_PREFERENCES.
+     * Lo que el sitio pone para una de ACCESSIBILITY_PREFERENCES. La fuente, vacío: sin `data-font` manda la del sitio.
      *
      * @param string $preference
      * @return string
@@ -310,6 +317,7 @@ class AdminPanelController extends BaseController
             'motion' => SettingsController::accessibilityMotion(),
             'text-spacing' => SettingsController::accessibilityTextSpacing(),
             'transparency' => SettingsController::accessibilityTransparency(),
+            'font' => '',
             default => SettingsController::accessibilityFocus(),
         };
     }
@@ -371,8 +379,9 @@ class AdminPanelController extends BaseController
     /**
      * Los atributos de apariencia y accesibilidad del `<html>` del panel (data-theme, data-text-size, data-contrast,
      * data-motion, data-focus, data-text-spacing y data-transparency), ya escapados y con un espacio delante: los de la persona si hay sesión, los del sitio si
-     * no. Detrás, las imágenes del cargador (`data-loader-*`, SettingsController::loaderHtmlAttributes()). Los usan los
-     * encabezados del panel y las páginas con `<html>` propio (el acceso, sus problemas, los tokens, el error).
+     * no. `data-font` solo si la persona eligió una fuente de FONTS (sin él, la del sitio). Detrás, las imágenes del
+     * cargador (`data-loader-*`, SettingsController::loaderHtmlAttributes()). Los usan los encabezados del panel y las
+     * páginas con `<html>` propio (el acceso, sus problemas, los tokens, el error).
      *
      * @param bool $withoutUser Los del sitio sin preguntar por la persona: la página 500 puede venir de la base caída
      * @return string
@@ -400,6 +409,10 @@ class AdminPanelController extends BaseController
                 'data-text-spacing' => self::textSpacingOf((int) $user->id),
                 'data-transparency' => self::transparencyOf((int) $user->id),
             ];
+            $font = $user === null ? '' : self::fontOf((int) $user->id);
+            if ($font !== '') {
+                $values['data-font'] = $font;
+            }
         } catch (\Throwable $e) {
             $values = $site;
         }
@@ -408,6 +421,18 @@ class AdminPanelController extends BaseController
             $attributes .= ' ' . $name . '="' . escape_html($value) . '"';
         }
         return $attributes . SettingsController::loaderHtmlAttributes();
+    }
+
+    /**
+     * La fuente guardada de un usuario, o vacío si no eligió o guardó una que ya no está en FONTS: sin `data-font`.
+     *
+     * @param int $userID
+     * @return string Una de FONTS o ''
+     */
+    public static function fontOf(int $userID): string
+    {
+        $value = UsersModel::metaValue($userID, self::FONT_META);
+        return is_string($value) && in_array($value, self::FONTS, true) ? $value : '';
     }
 
     /**

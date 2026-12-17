@@ -1,3 +1,258 @@
+# 10.84.0 (16-12-2026)
+
+## ⚠ CAMBIOS INCOMPATIBLES — importar un diseño: el formato 2 del paquete del diseñador, la importación comprueba lo mismo que `CHECK.html`, otro nombre sobre un sitio instalado, el molde de las listas, el buscador de usuarios solo para root, y el modo local de los guiones propios
+
+- **Un guion propio que arranca el framework por su cuenta ya no es «local» siempre**: decide
+  `src/app/config/environment.php`, como la web (antes, un guion que fijaba `$_SERVER['HTTP_HOST']` antes del arranque
+  se creía local aunque la instalación fuera de producción, y elegía la base de datos local). `bin/cli … --local`
+  no cambia. **Qué hacer**: en un servidor, nada (ahora el guion toma la configuración de producción, que es lo
+  correcto); en tu máquina, que `environment.php` devuelva `'local'`. Ver `terminal.md`, «Un guion propio que arranca
+  el framework».
+- **Los buscadores de usuarios de los desplegables devuelven una lista vacía sin texto de búsqueda** (antes, hasta 15),
+  y el selector de autor de Publicaciones solo ofrece autores (un usuario de un tipo retirado o sin nombre ya no sale).
+
+- **El buscador de usuarios de los desplegables (`users-search-dropdown`) es solo de root** (lo usa «Conectar como
+  otro usuario»). El selector de autor de Publicaciones tiene su propia ruta (`publications-admin-author-search`), que
+  devuelve solo autores de quien busca y solo su nombre visible. Los dos devuelven como mucho 15 resultados, no buscan
+  con menos de 2 caracteres y leen `%` y `_` como texto. **Qué hacer**: si un módulo de tu proyecto llamaba a
+  `users-search-dropdown` para un tipo de usuario que no es root, ahora recibe 403: dale su propia ruta, con su
+  permiso y el alcance que necesite. Tras actualizar, recompila el JavaScript de configuración (`gulp js-vendor`).
+- **Los desplegables del panel con búsqueda mandan el texto codificado**: buscar `%`, `%%` o un texto con `%` ya no
+  rompe el desplegable, y lo que parezca ya codificado (`%20`) se busca tal cual. Vale para los que usan
+  `configFomanticDropdown()`; recompila el JavaScript de configuración.
+
+- **El paquete del diseñador pasa al formato 2** (`formatVersion` de `site/.pcs/rules.json`): lleva las reglas y las vistas
+  previas de las marcas del proyecto, lo que el proyecto exige al diseño y las listas por atributo. Un `site/` de formato 1
+  se sigue importando, pero **un paquete de formato 1 que llega con su `pcs.json` sobre un sitio ya instalado falla**
+  («cambia formatVersion»), porque el instalado guarda el formato vigente. **Qué hacer**: tras actualizar, exporta el
+  paquete de nuevo (`bin/cli public-site-export …`) y dáselo al diseñador; o importa solo su `site/`, sin `pcs.json`.
+- **La importación da el mismo veredicto que `CHECK.html`**, y lo que antes solo avisaba el comprobador del diseñador
+  ahora puede parar la importación. Son **errores**:
+  - una referencia (`src` o `href` de imágenes, guiones, hojas de estilo, vídeo, audio y enlaces; `url()` de los `.css`)
+    a un archivo del paquete que no existe, o que existe con otras mayúsculas (`Logo.png` frente a `logo.png`: en el
+    servidor son dos archivos distintos);
+  - un archivo que el servidor podría ejecutar (`.php`, `.sh`, `.py`… y, desde esta versión, también `.bat` y `.ps1`);
+  - la ruta local disfrazada (una dirección de otro dominio que termina como un archivo del paquete), que antes era aviso
+    al importar.
+
+  Son **avisos**, también al importar: una imagen de más de 300 KB, un elemento que se pulsa dentro de un enlace, y lo
+  que finge funcionar (enlaces sin destino, imágenes sin `alt`, formularios que no envían, `<div>` que fingen ser botones
+  o campos), que antes solo miraba `CHECK.html`. `.DS_Store`, `Thumbs.db` y `__MACOSX/` se ignoran.
+  **Qué hacer**: antes de actualizar, pasa tu paquete por `CHECK.html` o reimpórtalo en modo comprobación
+  (`bin/cli public-site-import folder=<paquete> site=<sitio> check=yes`) y corrige los errores que liste.
+- **Importar un paquete cuyo `pcs.json` dice otro nombre u otra versión de formato que el sitio ya
+  instalado con ese `site=` es un error** (antes, el nombre distinto era un aviso). **Qué hacer**: si importabas el
+  paquete de un sitio con otro nombre, cambia el `name` de su `pcs.json`. Se admite la versión de formato vigente del
+  framework, para importar un paquete exportado antes de actualizar.
+- **El molde de una lista (`<template>` de `<pcs-list>`) que lleve `pcs-image`, `pcs-part` o `pcs-meta` (las demás
+  marcas ya lo eran), o que pierda contenido al leerse (por ejemplo, texto suelto detrás de una fila `<tr>`), es un error de
+  importación con su línea**; antes compilaba en silencio y pintaba mal cada fila. **Qué hacer**: saca la marca del
+  molde, o haz que el molde sea un elemento completo.
+- **Las plantillas `<template>` anidadas dentro del molde de una lista se comprueban como el molde**: sus direcciones se
+  reescriben, una marca en ellas es un error con su línea, y un `{{campo}}` en un sitio inseguro (un `on…`, `style`,
+  `<script>` o `<style>`) o un anidamiento más hondo que el tope dejan la lista sin pintar. También deja la lista sin
+  pintar un `{{campo}}` dentro de un `url()` de un `style` del molde, que antes se pintaba. **Qué hacer**: si tu diseño
+  tenía algo así, sácalo de la plantilla.
+- **Dónde puede ir un `{{campo}}` dentro del molde de una lista, más estricto**, para que un dato no pueda cambiar lo que
+  hace la página. Un `{{campo}}` va en el texto o en el **valor** de un atributo, y además:
+  - no en el **nombre** de una etiqueta ni de un atributo, ni en un comentario;
+  - en un atributo de dirección (`href`, `src`, `action`, `formaction`, `poster`, `xlink:href`, `data-src`), **el
+    esquema de la dirección no puede salir de un dato**: valen `{{url}}`, `{{url}}?w=300`, `{{slug}}.html`,
+    `./{{slug}}`, `/noticias/{{slug}}`, `#{{id}}`, `https://ejemplo.org/{{slug}}` o `mailto:{{email}}`, y no vale un
+    texto fijo con dos puntos que un dato complete (`{{x}}:…`);
+  - en ningún atributo de `<script>`, `<link>`, `<base>`, `<meta>`, `<object>` ni `<frame>` (tampoco los de
+    microdatos, `<meta itemprop content="{{x}}">`); en un `<iframe>` o un `<embed>`, solo en `title`, `width`,
+    `height`, `class`, `id`, `aria-*` y en `src` con el dominio escrito en el diseño
+    (`https://www.youtube.com/embed/{{id}}`) o una ruta del propio sitio con algo fijo tras la `/` (`/videos/{{id}}`);
+  - no dentro de `<noscript>` (tampoco la carga diferida `<noscript><img src="{{img}}"></noscript>`), `<xmp>`,
+    `<iframe>`, `<noembed>`, `<noframes>` ni `<plaintext>`, ni en un atributo de `<annotation-xml>`; y una lista o una
+    parte no puede ir dentro de un `<noscript>`, un `<svg>` ni un `<math>`.
+
+  Lo que no cumple es un error de importación con su línea, y lo avisan igual `CHECK.html` y la vista previa del kit.
+  **Al actualizar, un sitio ya importado con un molde así deja esa lista VACÍA** (el motor sube y las vistas se
+  recompilan solas al servirse), con el problema en el registro de errores y sin otro aviso. **Qué hacer antes de
+  actualizar**: pasa tu paquete por `CHECK.html`, o reimpórtalo en modo comprobación (`bin/cli public-site-import
+  folder=<paquete> site=<sitio> check=yes`), y corrige lo que liste.
+
+## El sitio público por marcas
+
+- **Listas con «Cargar más» y búsqueda, sin programar.** El diseñador marca su propio contenedor con
+  `data-pcs-list="<recurso>"` y diseña una fila en una `<template>`; un botón con `data-pcs-more` carga más y un formulario
+  con `data-pcs-search` busca. Funcionan igual en la vista previa y en el sitio servido, con un solo JavaScript del kit.
+  La primera página la pinta el servidor; las siguientes salen de una dirección pública de solo lectura que solo existe
+  con un sitio activo. La lista conserva el contenedor y sirve también para filas de tabla. `<pcs-list>` sigue igual.
+- **El recurso `publications` admite «Cargar más» y búsqueda por título**, con lo mismo que ve el visitante en
+  `publications/all/`. Un recurso del proyecto lo admite si declara su paginador (quinto argumento de
+  `ResourceContract`). Ver `sitio-publico.md`, «Con "Cargar más" y búsqueda: el paginador».
+- **Las marcas del proyecto con su regla y su vista previa**: `MarkRegistry::register()` acepta la regla de la marca y un
+  script de vista previa (`PCSPreview.define()`), y el `CHECK.html` del diseñador la comprueba igual que la importación.
+- **Lo que el proyecto exige al diseño** (`SiteContract`): elementos, textos y archivos obligatorios o prohibidos por
+  página, archivos del proyecto que viajan protegidos y piezas de partida; error en la importación y en `CHECK.html`, con
+  el mismo mensaje. Ver `sitio-publico.md`, «Lo que el proyecto exige al diseño».
+- **El diseñador puede devolver solo `site/`.** Si el paquete no trae `pcs.json`, `public-site-import` toma el del sitio
+  instalado y lo dice en un aviso; su `DESIGN.md` se conserva si no viene otro.
+- **«Pendientes conocidos» puede ir numerado** en `PROJECT.md` (`## 3. Pendientes conocidos`); sigue siendo obligatorio.
+- **Las direcciones dentro de un `<template>` del diseño se reescriben** como las del resto de la página: antes, una
+  imagen de `assets/` dentro de un `<template>` daba 404 al servir el sitio. Una marca `<pcs-…>` dentro de un `<template>`
+  es ahora un error de importación con su línea (el kit no la veía).
+- **Exportar el diseño ya no necesita `bash` ni `python3`**: la comprobación de rastro es PHP.
+- **Un `<noscript>` mal cerrado se rechaza**: un `<noscript>` de la página o de una parte que lleve su propio cierre
+  dentro de un atributo es un error de importación con su línea, y lo avisan `CHECK.html` y la vista previa.
+- **Un `<pre>` o `<textarea>` que empieza con una línea en blanco**, dentro de un molde o de una `<template>` de la página, ya no hace
+  fallar la importación, y se sirve con su línea en blanco.
+- **La vista previa avisa de las marcas dentro de las plantillas de las partes**, como ya lo hacía con las de la
+  página.
+- **El `apple-touch-icon`, de serie**: el icono que usan iPhone e iPad al añadir la web a la pantalla de inicio se genera
+  solo desde el favicon público (180×180, fondo blanco, el favicon centrado con margen) y se rehace al cambiar el
+  favicon. Lo llevan el sitio por marcas y la cabecera pública; si el diseño trae el suyo, se quita cuando pintamos el
+  nuestro; con un favicon SVG, ilegible o demasiado grande no hay icono nuestro y se conserva el del diseñador. **Al actualizar**: nada.
+- **Al actualizar**: nada; las vistas compiladas del diseño se rehacen solas, porque sube la versión del motor
+  (`PublicSite::ENGINE_VERSION`).
+
+## Usuarios, registros y Organizaciones apagado
+
+- **«Intentos de ingreso» cuenta a los mismos usuarios que «Registros»**, también con Organizaciones apagado (antes,
+  sus cifras y su exportación salían en cero para algunos tipos).
+- **Con Organizaciones apagado, el Directorio y los Informes ya no nombran organizaciones** en sus textos.
+- **El filtro de organizaciones del visor geográfico** busca bien textos con `%` (antes se rompía).
+- **Las herramientas de recorrido** (`bin/walk-routes`, `bin/walk-matrix`, `bin/walk-attribute` y las de datos de
+  prueba) mandan la cabecera de sesión con el nombre de la instalación: con un nombre de sesión propio ya entran con
+  sesión.
+
+## Proyectos nuevos
+
+- **`bin/clonar-proyecto` acepta como destino un repositorio git vacío** (sin commits, sin ramas, sin nada preparado),
+  para empezar un proyecto en una carpeta que ya tiene sus notas o su documento de partida. Los archivos que había se
+  quedan sin preparar, fuera del commit único, y la orden los nombra; si alguno choca con un archivo del clon, no toca
+  nada y lo dice. El `.git` vacío que tenía la carpeta se aparta junto a ella (`.<carpeta>.git-anterior.<número>`), sin
+  borrarse: si ese repositorio tenía un remoto con credenciales en la dirección, siguen ahí; bórralo tú cuando ya no lo
+  necesites. Ver `vias-de-clonacion.md`, «La vía privilegiada».
+
+## API
+
+- **La traducción por la API dice qué modelo usó**: `AI.model`. `AI.modelOpenAI` y `AI.modelMistral` quedan en desuso
+  hasta la 11.0.0: dicen el modelo de la configuración antigua aunque traduzca otro proveedor.
+- **`overwriteSession` admite la cadena `no`** (no reemplazar la sesión), además de `yes` y los booleanos. Lo que la
+  10.75.0 pedía («si tu app mandaba `overwriteSession=no`, quítalo») ya no hace falta.
+
+## Usuarios: root cambia el tipo de un usuario
+
+- **Nuevo: «Editar usuario» › «Cambiar tipo»**, solo para root. Se elige el tipo nuevo, se revisa su formulario (solo
+  se guardan el tipo y, si la lleva, la organización base) y se confirma. Cierra todas las sesiones de la persona, lo
+  anota en el registro de actividad y guarda una copia de sus datos anteriores en la tabla nueva `user_type_archive`.
+  No deja cambiar el tipo del único superadministrador activo, ni del encargado de una organización (hay que asignar
+  antes otro encargado), ni el propio, ni el del usuario de sistema. Manual: «Usuarios», «Cambiar el tipo de un
+  usuario». En esa pantalla solo se puede elegir la organización (si el tipo nuevo la lleva): el resto de campos sale
+  deshabilitado y las contraseñas ocultas, porque cambiar el tipo no los guarda; para editarlos está «Editar usuario».
+  **Al actualizar**: aplica `databases/actualizaciones/2026-12-14-archivo-de-cambios-de-tipo.sql`. Sin esa tabla, la
+  pantalla lo dice y nombra el archivo, la petición responde 503 sin cambiar nada y el Estado del sistema avisa a root
+  (`user-type-archive-sin-tabla`). Si tu proyecto reescribió el formulario de edición de un tipo, la pantalla lo usa
+  también: le pone ella misma la acción y el tipo, y deshabilita lo que no sea la organización.
+- **⚠ Incompatible: un encargado de organización cuyo tipo no puede serlo** (cuyo tipo no está entre los que pueden ser encargados, `OrganizationMapper::PROFILE_EDITOR`: hoy 12, 2, 3 y 4)
+  **deja de recibir los permisos de encargado.** Qué hacer: si tu proyecto tiene encargados así, dales un tipo que
+  pueda serlo o asigna otro encargado.
+- **El mapa de personas del Directorio solo muestra a las personas cuyo tipo tiene perfil**: una persona que cambia a
+  un tipo sin perfil sale del mapa (su perfil no se borra).
+
+## Usuarios: root siempre por encima
+
+- Una prueba fija lo que ya hacía el framework: ningún tipo de usuario propio puede tener la prioridad de root ni
+  autoridad sobre root. Un tipo propio con prioridad de 400 a 499 SÍ tiene autoridad sobre el administrador general
+  (puede crearlo y, con Organizaciones apagado, editarlo): es así a propósito, para que cada proyecto defina sus tipos.
+
+## Sesión
+
+- **«Cerrar sesión» saca siempre de la sesión, también cuando el servidor ya no la tenía.** Si la sesión se había
+  cerrado antes (por ejemplo, en otra pestaña del mismo navegador), el botón no hacía nada: la página se quedaba en el
+  panel. Ahora, si el servidor confirma el cierre o responde que ya no había sesión, la página se recarga y lleva al
+  acceso. Lo mismo al cerrar la sesión propia desde Registros › Sesiones abiertas. **Al actualizar**: nada; los
+  archivos se sirven tal cual, sin compilar.
+- **`bin/cli verify-integrity` comprueba que el nombre por defecto de la cookie y la cabecera de sesión no se escribe
+  fuera de `SessionToken`**: el código lo pide con `SessionToken::tokenName()` y `headerName()`. `bin/cli session-name
+  escribir=yes` corre la misma comprobación al terminar y sale con error si queda alguno. **Al actualizar**: si un
+  módulo propio de tu proyecto escribe el nombre a mano, cámbialo por esas funciones; si no, con un nombre de sesión
+  propio ese módulo no encuentra la sesión.
+
+## Preferencias
+
+- **«Fuente» por persona en Preferencias**: Atkinson Hyperlegible Next, Red Hat Text, IBM Plex Sans u Onest, o «Como el
+  sitio» (la de Configuración, por omisión). Solo cambia el panel de quien la elige. Manual: «Tu cuenta», «Tus
+  preferencias». **Al actualizar**: recompila el JavaScript de configuración (`cd src && gulp js-vendor`).
+
+## Ubicaciones y formularios de usuario
+
+- **Elegir País o Ciudad ya no da un error en la página cuando falla la búsqueda del mapa** (sin red, con la clave de
+  Mapbox mala o sin cuota): en Mi perfil, en el perfil de organización y en Ubicaciones › Coordenadas. En ese caso el
+  mapa no se mueve, pero la página ya no da error y el guardado funciona. Con la búsqueda viva, cada elección de País, Estado o Ciudad sigue pidiendo
+  una consulta a Mapbox con la clave de la instalación, como antes.
+- **Los desplegables de organización y estado del formulario de usuario se montan como los demás** (en el alta y en la
+  edición); si la organización del usuario está eliminada, se queda como estaba y se guarda sin cambiarla. **Al
+  actualizar**: si un proyecto reescribió el formulario de un tipo y monta él mismo esos desplegables, quita su montaje
+  o quedarán montados dos veces.
+
+## Paquetes `piecesphp/*`
+
+- **Al día**: `piecesphp/database` 5.5.4, `datastructures`, `geojson` y `html` 4.0.1. Ningún paquete cambia código; lo
+  instalado deja de traer los archivos de agentes de cada paquete. **Al actualizar**: `composer update piecesphp/*`
+  (desde `src/`).
+
+## Aprobaciones
+
+- **El listado y la ficha de Aprobaciones ya no fallan cuando una organización tiene dos registros de aprobación**
+  (podían crearse dos a la vez al arrancar). Se toma el mismo registro que el resto del módulo ya usaba como la
+  aprobación de la organización, así que no cambia qué está aprobado. **Al actualizar**: nada.
+
+## Inteligencia artificial
+
+- **Cambiar el tipo, la dirección base o la cabecera de un proveedor con clave guardada ya no borra la clave en
+  silencio**: en Configuración › IA › Proveedores, la fila avisa antes de guardar de que habrá que volver a pegarla, y el
+  guardado se rechaza entero, con el nombre del proveedor, si no llega una clave nueva. Con la clave nueva, se guarda y la
+  vieja sale con su lista de modelos. La garantía de siempre se mantiene: una clave no viaja a otro servicio sin que
+  alguien la escriba de nuevo. **Al actualizar**: quien cambiaba el destino y guardaba sin la clave, contando con que se
+  borrara, ahora recibe el rechazo; para quitarla, «Quitar la guardada». El rechazo nombra a todos los proveedores
+  afectados, y el aviso sale también en una fila recién guardada, sin recargar. Tras guardar, el campo de la clave se
+  vacía y dice «Guardada (…)», como al recargar: la clave escrita ya no se queda a la vista en la página.
+- **Guardar Configuración › IA ya no puede quedar a medias**: las funciones, las claves de los proveedores y su caché de
+  modelos se guardan juntas o no se guarda nada. Antes, si fallaba la segunda escritura, una clave podía quedar asociada
+  a un proveedor que ya apuntaba a otro sitio. Si falla, el aviso dice que no se guardó nada.
+- **Los precios de un modelo que ninguna función usa se pueden quitar**, y al guardar el modelo se olvida; el de un
+  modelo en uso dice dónde («En uso en: …») y no se quita. Antes, un modelo recordado se quedaba fijo para siempre. Una función de un módulo apagado que tenga el modelo guardado también cuenta, y se nombra como «(módulo apagado)».
+- **Groq: la lista de modelos de respaldo ya no trae `llama-3.1-8b-instant` ni `llama-3.3-70b-versatile`**, que Groq
+  apagó para las claves gratuitas y de desarrollador; quedan `openai/gpt-oss-120b` y `openai/gpt-oss-20b`. **Al
+  actualizar**: si tu proveedor Groq tenía elegido uno de los dos, elige otro en Configuración › IA: la pantalla lo sigue
+  enseñando elegido y no avisa.
+- **Los adaptadores de IA en desuso** (`OpenAIHandlerAdapter`, `MistralHandlerAdapter`, `SpeechToTextGroqAdapter`)
+  piden su conexión por el mismo camino que los actuales, así que las pruebas no salen a la red. Para quien aún los use:
+  el de OpenAI lee la respuesta del cuerpo (una respuesta buena sin el dato opcional de consumo ya no falla) y el de
+  Mistral informa un fallo de red o un tiempo agotado como «operation failed».
+
+## El gestor de archivos
+
+- **Los avisos del gestor que enseña el editor de textos** (tipo no permitido, nombre no válido…) salen en inglés con la
+  interfaz en inglés; antes salían siempre en español. Los textos son los de elFinder. **Al actualizar**: un proyecto
+  con otro idioma activo (francés, por ejemplo) necesita su `FileManager/lang/<idioma>.php`, con los textos de
+  `elfinder.<idioma>.js`.
+- **Subir por el botón de imagen un archivo que no es una imagen avisa** de que su tipo no está permitido; antes el
+  editor lo descartaba sin decir nada.
+- **El explorador del editor en portugués** pide a elFinder el portugués de Brasil, como el gestor.
+
+## Registros › Correos
+
+- **El visor del cuerpo de un correo enseña las imágenes de los estáticos del sitio**, como el logo; antes salían rotas.
+  Todo lo demás sigue sin cargarse, para que abrir un correo en el panel no avise a nadie.
+- **«Limpiar» deja los desplegables de los filtros sin elegir**; antes seguían enseñando lo elegido.
+
+## Publicaciones
+
+- **Mejora de privacidad en los listados de publicaciones: el autor se identifica por su nombre visible.** La columna
+  «Autor» del listado del panel enseña el nombre (buscar por usuario de acceso ya no encuentra; por nombre, sí), y lo
+  mismo el asistente. En la API, `authorUser` lleva ahora el nombre visible y queda en desuso hasta la 11.0.0; el campo
+  nuevo es `authorName`. **Al actualizar**: corre `bin/cli clean-cache`; si un programa tuyo leía `authorUser`, pasa a
+  `authorName`. Se recomienda actualizar.
+- El orden aleatorio del listado público (`?random=yes`, el bloque de la portada) llega por parámetro al método que
+  lista y ya no se lee de la petición dentro de él. Lo visible no cambia. Si tu proyecto llamaba a
+  `PublicationsController::_all()` y contaba con `?random=yes`, pásale el parámetro nuevo.
+
 # 10.83.0 (11-12-2026)
 
 ## ⚠ CAMBIOS INCOMPATIBLES — el gestor de archivos por capas, solo root ordena la carpeta del editor, y verify-integrity mira el cargador
@@ -13,7 +268,7 @@
 - **Desde el editor, solo root borra o cambia archivos.** Los demás tipos de usuario suben y eligen, pero ya no crean
   carpetas, borran, renombran, mueven, duplican, redimensionan, copian ni restauran en la carpeta común del editor, que
   es de todos. Y nadie, tampoco root, reemplaza un archivo desde el editor: subir, pegar o restaurar con un nombre que ya
-  existe lo guarda con otro (`foto 1.jpg`), y una carpeta restaurada sobre otra del mismo nombre ya no se fusiona: sale
+  existe lo guarda con otro (`foto-1.jpg` al subir, `foto 1.jpg` al pegar o restaurar), y una carpeta restaurada sobre otra del mismo nombre ya no se fusiona: sale
   aparte (`carpeta 1`). La pantalla del gestor no cambia. **Qué hacer**: si en tu proyecto otros tipos de usuario
   ordenaban la carpeta del editor, ahora lo hace root (desde el editor o desde la pantalla del gestor).
 - **`bin/cli verify-integrity` comprueba que toda página con `<html>` propio lleve los atributos del cargador**

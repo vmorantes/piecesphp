@@ -42,6 +42,8 @@ final class UserSessions
     const REASON_REVOKE_ALL_GLOBAL = 'revoke-all-global';
     /** El tipo del usuario ya no es un rol: el arranque le cierra la sesión sin borrarlo (P290, fase 1). */
     const REASON_INVALID_TYPE = 'invalid-type';
+    /** Root le cambió el tipo (H184, fase 2): sus sesiones llevaban los permisos del tipo viejo. */
+    const REASON_TYPE_CHANGED = 'type-changed';
     const REASON_PASSWORD_CHANGED = 'password-changed';
     const REASON_REFRESH_REUSE = 'refresh-reuse';
     const REASON_APP_KEY_ROTATED = 'app-key-rotated';

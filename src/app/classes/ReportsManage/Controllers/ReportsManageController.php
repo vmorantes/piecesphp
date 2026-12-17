@@ -89,7 +89,7 @@ class ReportsManageController extends AdminPanelController
         $data['langGroup'] = self::LANG_GROUP;
         $data['title'] = $title;
         //La misma frase que la tarjeta del inicio (registerDashboardCard()): la pantalla y la tarjeta dicen lo mismo.
-        $data['description'] = __(self::LANG_GROUP, 'Las cifras de la plataforma: publicaciones, organizaciones y usuarios.');
+        $data['description'] = self::figuresDescription();
         $data['breadcrumbs'] = [
             __(self::LANG_GROUP, 'Inicio') => [
                 'url' => \PiecesPHP\AdminPanel\Controllers\AdminPanelController::routeName(''),
@@ -124,6 +124,19 @@ class ReportsManageController extends AdminPanelController
     }
 
     /**
+     * La frase del informe, la misma en la pantalla y en la tarjeta del inicio: con Organizaciones apagado el informe no
+     * las cuenta y no las nombra (H428).
+     *
+     * @return string
+     */
+    public static function figuresDescription(): string
+    {
+        return \Organizations\OrganizationsRoutes::enabled()
+            ? __(self::LANG_GROUP, 'Las cifras de la plataforma: publicaciones, organizaciones y usuarios.')
+            : __(self::LANG_GROUP, 'Las cifras de la plataforma: publicaciones y usuarios.');
+    }
+
+    /**
      * La tarjeta «Informe general» del inicio: antes el informe ERA el inicio de root, del administrador general y del
      * institucional; ahora es una tarjeta más, que un clon puede quitar, y lleva a su pantalla.
      *
@@ -138,7 +151,7 @@ class ReportsManageController extends AdminPanelController
             self::$baseRouteName . '-generic-report-view',
             fn(UserDataPackage $user): DashboardCardBody => DashboardCardBody::action(
                 self::routeName('generic-report-view'),
-                __(self::LANG_GROUP, 'Las cifras de la plataforma: publicaciones, organizaciones y usuarios.'),
+                self::figuresDescription(),
                 __(self::LANG_GROUP, 'Ver el informe')
             ),
             50

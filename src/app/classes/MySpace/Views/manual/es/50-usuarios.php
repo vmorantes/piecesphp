@@ -102,3 +102,17 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 </ul>
 <p>Es la misma tabla de <strong>Registros › Sesiones abiertas</strong>, filtrada por esta persona.</p>
 <?php endif; ?>
+<?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['users-change-type-form'])): ?>
+<h2 class="ui header" id="cambiar-el-tipo-de-un-usuario">Cambiar el tipo de un usuario</h2>
+<p>Solo el superadministrador (root) puede hacerlo. En <strong>«Editar usuario»</strong>, pulsa <strong>«Cambiar tipo»</strong>. El botón no sale en tu propia cuenta ni en la del usuario de sistema.</p>
+<ol>
+<li><strong>Elige el nuevo tipo.</strong> La pantalla dice el tipo que tiene hoy la persona y muestra una tarjeta por cada tipo al que puede pasar, con <strong>«Pasar a …»</strong>.</li>
+<li><strong>Revisa el formulario.</strong> Se abre el formulario del tipo nuevo con los datos de la persona. <strong>Solo se guardan el tipo y, si el tipo nuevo la lleva, la «Organización base»</strong>; el resto se edita en «Editar usuario».</li>
+<li><strong>Pulsa «Guardar» y confirma.</strong> Antes de guardar te avisa de que se cerrarán todas las sesiones de la persona. Al terminar, vuelves a su edición.</li>
+</ol>
+<p>Al cambiar el tipo se cierran todas sus sesiones, se guarda una copia de sus datos anteriores y, con los registros encendidos, queda anotado en el registro de actividad. No se puede cambiar el tipo:</p>
+<ul>
+<li>del único superadministrador activo: antes, da ese tipo a otra cuenta;</li>
+<li>del encargado de una organización: el aviso nombra sus organizaciones; asigna antes otro encargado.</li>
+</ul>
+<?php endif; ?>

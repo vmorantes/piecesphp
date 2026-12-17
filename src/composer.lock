@@ -1668,16 +1668,16 @@
         },
         {
             "name": "piecesphp/database",
-            "version": "v5.5.3",
+            "version": "v5.5.4",
             "source": {
                 "type": "git",
                 "url": "https://bitbucket.org/piecesphp/database.git",
-                "reference": "5df39801675fe09237542d0d2974ab30a9e32c3d"
+                "reference": "ed7489b1c5a549e86568a39638c09d0a9d108647"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://bitbucket.org/piecesphp/database/get/5df39801675fe09237542d0d2974ab30a9e32c3d.zip",
-                "reference": "5df39801675fe09237542d0d2974ab30a9e32c3d",
+                "url": "https://bitbucket.org/piecesphp/database/get/ed7489b1c5a549e86568a39638c09d0a9d108647.zip",
+                "reference": "ed7489b1c5a549e86568a39638c09d0a9d108647",
                 "shasum": ""
             },
             "require": {
@@ -1728,22 +1728,22 @@
             ],
             "support": {
                 "email": "sir.vamb@gmail.com",
-                "source": "https://bitbucket.org/piecesphp/database/src/5df39801675fe09237542d0d2974ab30a9e32c3d/?at=v5.5.3"
+                "source": "https://bitbucket.org/piecesphp/database/src/ed7489b1c5a549e86568a39638c09d0a9d108647/?at=v5.5.4"
             },
-            "time": "2026-10-26T19:36:37+00:00"
+            "time": "2026-12-04T14:41:17+00:00"
         },
         {
             "name": "piecesphp/datastructures",
-            "version": "v4.0.0",
+            "version": "v4.0.1",
             "source": {
                 "type": "git",
                 "url": "https://bitbucket.org/piecesphp/datastructures.git",
-                "reference": "b228df454965b44c14eb7fe57c0a4b8a20edbd02"
+                "reference": "72a730fb18ca3b60d4481e11fbe5f86df1265501"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://bitbucket.org/piecesphp/datastructures/get/b228df454965b44c14eb7fe57c0a4b8a20edbd02.zip",
-                "reference": "b228df454965b44c14eb7fe57c0a4b8a20edbd02",
+                "url": "https://bitbucket.org/piecesphp/datastructures/get/72a730fb18ca3b60d4481e11fbe5f86df1265501.zip",
+                "reference": "72a730fb18ca3b60d4481e11fbe5f86df1265501",
                 "shasum": ""
             },
             "require": {
@@ -1780,22 +1780,22 @@
             ],
             "support": {
                 "email": "sir.vamb@gmail.com",
-                "source": "https://bitbucket.org/piecesphp/datastructures/src/b228df454965b44c14eb7fe57c0a4b8a20edbd02/?at=v4.0.0"
+                "source": "https://bitbucket.org/piecesphp/datastructures/src/72a730fb18ca3b60d4481e11fbe5f86df1265501/?at=v4.0.1"
             },
-            "time": "2026-08-28T21:08:23+00:00"
+            "time": "2026-12-04T14:41:17+00:00"
         },
         {
             "name": "piecesphp/geojson",
-            "version": "v4.0.0",
+            "version": "v4.0.1",
             "source": {
                 "type": "git",
                 "url": "https://bitbucket.org/piecesphp/geojson.git",
-                "reference": "ae5dad10a8306f4198d2a8cad071ddc663acb286"
+                "reference": "b39f53e0e06ffbd1fbc188a7226ef8f1b16e2a07"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://bitbucket.org/piecesphp/geojson/get/ae5dad10a8306f4198d2a8cad071ddc663acb286.zip",
-                "reference": "ae5dad10a8306f4198d2a8cad071ddc663acb286",
+                "url": "https://bitbucket.org/piecesphp/geojson/get/b39f53e0e06ffbd1fbc188a7226ef8f1b16e2a07.zip",
+                "reference": "b39f53e0e06ffbd1fbc188a7226ef8f1b16e2a07",
                 "shasum": ""
             },
             "require": {
@@ -1836,22 +1836,22 @@
             ],
             "support": {
                 "email": "sir.vamb@gmail.com",
-                "source": "https://bitbucket.org/piecesphp/geojson/src/ae5dad10a8306f4198d2a8cad071ddc663acb286/?at=v4.0.0"
+                "source": "https://bitbucket.org/piecesphp/geojson/src/b39f53e0e06ffbd1fbc188a7226ef8f1b16e2a07/?at=v4.0.1"
             },
-            "time": "2026-10-26T16:59:58+00:00"
+            "time": "2026-12-04T14:41:17+00:00"
         },
         {
             "name": "piecesphp/html",
-            "version": "v4.0.0",
+            "version": "v4.0.1",
             "source": {
                 "type": "git",
                 "url": "https://bitbucket.org/piecesphp/html.git",
-                "reference": "3b9a3e0cbc0317cd7de24c74254aa219c69e78b8"
+                "reference": "e1d22497c3ce0e527f9cea59d9515820bff06ed2"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://bitbucket.org/piecesphp/html/get/3b9a3e0cbc0317cd7de24c74254aa219c69e78b8.zip",
-                "reference": "3b9a3e0cbc0317cd7de24c74254aa219c69e78b8",
+                "url": "https://bitbucket.org/piecesphp/html/get/e1d22497c3ce0e527f9cea59d9515820bff06ed2.zip",
+                "reference": "e1d22497c3ce0e527f9cea59d9515820bff06ed2",
                 "shasum": ""
             },
             "require": {
@@ -1888,9 +1888,9 @@
             ],
             "support": {
                 "email": "sir.vamb@gmail.com",
-                "source": "https://bitbucket.org/piecesphp/html/src/3b9a3e0cbc0317cd7de24c74254aa219c69e78b8/?at=v4.0.0"
+                "source": "https://bitbucket.org/piecesphp/html/src/e1d22497c3ce0e527f9cea59d9515820bff06ed2/?at=v4.0.1"
             },
-            "time": "2026-10-26T17:10:27+00:00"
+            "time": "2026-12-04T14:41:17+00:00"
         },
         {
             "name": "pragmarx/google2fa",

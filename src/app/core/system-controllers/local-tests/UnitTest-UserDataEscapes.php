@@ -753,7 +753,7 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
             'banner' => [\PiecesPHP\BuiltIn\Banner\Controllers\BuiltInBannerController::routeName('datatables', [], true), ['zzbt' => 'el título', 'zzbdi' => 'la imagen de escritorio en data-image-preview', 'zzbmi' => 'la imagen móvil en data-image-preview']],
             'noticias' => [\News\Controllers\NewsController::routeName('datatables', [], true), ['zzntit' => 'el título', 'zzncat' => 'la categoría']],
             'categorías de noticias' => [\News\Controllers\NewsCategoryController::routeName('datatables', [], true), ['zzncat' => 'el nombre', 'zznic' => 'el icono en src']],
-            'publicaciones' => [\Publications\Controllers\PublicationsController::routeName('datatables', [], true), ['zzptit' => 'el título', 'zzu' . $sufijo => 'el autor']],
+            'publicaciones' => [\Publications\Controllers\PublicationsController::routeName('datatables', [], true), ['zzptit' => 'el título', 'zzn' => 'el autor, por su nombre']],
         ];
         foreach (['banner' => $modBanner, 'noticias' => $modNoticias, 'categorías de noticias' => $modNoticias] as $listado => $modulo) {
             if ($omitir("n1 listado de {$listado}", $modulo)) {

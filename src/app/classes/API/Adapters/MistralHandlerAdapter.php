@@ -220,12 +220,25 @@ class MistralHandlerAdapter
      */
     protected static function httpClientWithApiKeyHeader(string $apiKey): HttpClient
     {
-        $httpClient = new HttpClient('https://api.mistral.ai/v1/');
+        $httpClient = self::guardedHttpClient('https://api.mistral.ai/v1/');
         $httpClient->setDefaultRequestHeaders([
             'Authorization' => "Bearer {$apiKey}",
             'Content-Type' => "application/json",
         ]);
         return $httpClient;
+    }
+
+    /**
+     * Un HttpClient cuyo transporte es el cliente de la guarda de red (AIProviderCatalog::defaultHttpClient()) en vez de
+     * file_get_contents(): nace sin tocar la red y, en una prueba, request() falla cerrado antes de abrir nada. Imita al
+     * transporte de antes: un 4xx o 5xx falla como file_get_contents() sin ignore_errors.
+     *
+     * @param string $baseURL
+     * @return HttpClient
+     */
+    protected static function guardedHttpClient(string $baseURL): HttpClient
+    {
+        return new MistralGuardedHttpClient($baseURL);
     }
 
     /**

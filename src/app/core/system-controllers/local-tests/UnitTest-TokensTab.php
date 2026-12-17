@@ -65,8 +65,10 @@ CliActions::make('unit-tests:core/tokens-tab', function ($args) {
     if (!$check($base !== '' && $database !== null, 'c1 hay una base HTTP para pedir y conexión a la base', $base)) {
         return $balance();
     }
-    if (!$check(LogsRoutes::enabled(), 'c2 el registro de acciones está encendido (la historia lo necesita)')) {
-        return $balance();
+    //Apagado el registro de acciones no hay historia ni eventos: eso se omite y el resto se mide (H381).
+    $conRegistro = LogsRoutes::enabled();
+    if (!$conRegistro) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m la ruta de la historia en a1, los eventos d2, d6, d10 y e1, y la historia [f]: el registro de acciones está apagado.");
     }
 
     $ruta = function (string $nombre, array $parametros = []): string {
@@ -156,7 +158,7 @@ CliActions::make('unit-tests:core/tokens-tab', function ($args) {
         echoTerminal('[a] Rutas y permisos');
         $nombres = ['user-tokens-datatables', 'user-tokens-history', 'user-tokens-reveal', 'user-tokens-invalidate', 'user-tokens-reset-two-factor'];
         $faltan = array_filter($nombres, fn($n) => $ruta($n, ['kind' => 'x', 'id' => 1]) === '');
-        $check($faltan === [], 'a1 existen las cinco rutas', implode(', ', $faltan));
+        $check($faltan === ($conRegistro ? [] : [1 => 'user-tokens-history']), $conRegistro ? 'a1 existen las cinco rutas' : 'a1 existen las cuatro rutas, y la de la historia no', implode(', ', $faltan));
         $soloRoot = true;
         foreach (['user-tokens-reveal', 'user-tokens-invalidate', 'user-tokens-reset-two-factor'] as $n) {
             $soloRoot = $soloRoot && Roles::hasPermissions($n, UsersModel::TYPE_USER_ROOT, true) && !Roles::hasPermissions($n, UsersModel::TYPE_USER_ADMIN_GRAL, true) && !Roles::hasPermissions($n, UsersModel::TYPE_USER_ADMIN_ORG, true);
@@ -252,20 +254,26 @@ CliActions::make('unit-tests:core/tokens-tab', function ($args) {
         $visto = $pedir($mostrar, $jwtRoot, []);
         $check($visto['status'] === 200 && ($visto['json']['values']['value'] ?? null) === $codigo, 'd1 Mostrar devuelve el código', (string) $visto['status']);
         $vistos = $eventos(LogsMapper::MSG_TOKEN_VALUE_VIEWED, $genA);
-        $check(count($vistos) === 1 && !str_contains((string) $vistos[0], $codigo), 'd2 y deja UN evento, sin el valor dentro', (string) count($vistos));
+        if ($conRegistro) {
+            $check(count($vistos) === 1 && !str_contains((string) $vistos[0], $codigo), 'd2 y deja UN evento, sin el valor dentro', (string) count($vistos));
+        }
         $check($pedir($ruta('user-tokens-reveal', ['kind' => TokenEvents::KIND_TWO_FACTOR, 'id' => $idTOTP]), $jwtRoot, [])['status'] === 404, 'd3 el doble factor no se muestra: 404');
         $invalidar = $pedir($ruta('user-tokens-invalidate', ['kind' => TokenEvents::KIND_ONE_USE_CODE, 'id' => $idOTP]), $jwtRoot, []);
         $check($invalidar['status'] === 200 && !OTPHandler::checkValidityOTP($codigo, "{$prefijo}-general-a"), 'd4 Invalidar deja el código inservible para el login', (string) $invalidar['status']);
         $login = $pedir($ruta('users-login-request'), '', ['username' => "{$prefijo}-general-a", 'password' => $codigo]);
         $check(($login['json']['auth'] ?? null) === false, 'd5 y por HTTP, entrar con él no entra');
-        $check(count($eventos(LogsMapper::MSG_TOKEN_INVALIDATED, $genA)) === 1, 'd6 con su evento');
+        if ($conRegistro) {
+            $check(count($eventos(LogsMapper::MSG_TOKEN_INVALIDATED, $genA)) === 1, 'd6 con su evento');
+        }
         $check($pedir($ruta('user-tokens-invalidate', ['kind' => TokenEvents::KIND_RECOVERY, 'id' => $idRecuperacion]), $jwtRoot, [])['status'] === 200
             && RecoveryPasswordModel::findValid($correoRoot2, $codigoRecuperacion) === null, 'd7 invalidar la recuperación de root2 la deja sin valor');
         $verificar = $pedir($ruta('users-new-password-verify-code'), '', ['username' => "{$prefijo}-root2", 'code' => $codigoRecuperacion]);
         $check(($verificar['json']['success'] ?? null) === false, 'd8 y la recuperación con ese código falla');
         $restablecer = $pedir($ruta('user-tokens-reset-two-factor', ['id' => $idTOTP]), $jwtRoot, []);
         $check($restablecer['status'] === 200 && !OTPSecretsUsersMapper::isEnabled2FA($genB), 'd9 Restablecer apaga el doble factor de B', (string) $restablecer['status']);
-        $check(count($eventos(LogsMapper::MSG_TWO_FACTOR_RESET, $genB)) === 1, 'd10 con su evento');
+        if ($conRegistro) {
+            $check(count($eventos(LogsMapper::MSG_TWO_FACTOR_RESET, $genB)) === 1, 'd10 con su evento');
+        }
         OTPSecretsUsersMapper::createTOTPData($root);
         OTPSecretsUsersMapper::toggle2FA($root, true, bin2hex(random_bytes(8)));
         OTPSecretsUsersMapper::confirm2FA($root);
@@ -297,7 +305,9 @@ CliActions::make('unit-tests:core/tokens-tab', function ($args) {
             }
             usleep(200000);
         } while (microtime(true) < $limite);
-        $check(count($eventos(LogsMapper::MSG_TOKEN_ISSUED, $genA)) === 1, 'e1 pedir «usuario olvidado» deja el evento de emisión', $pedido['body']);
+        if ($conRegistro) {
+            $check(count($eventos(LogsMapper::MSG_TOKEN_ISSUED, $genA)) === 1, 'e1 pedir «usuario olvidado» deja el evento de emisión', $pedido['body']);
+        }
         $problema = $database->prepare("SELECT created, expired FROM `{$tablaProblemas}` WHERE email = ? ORDER BY id DESC LIMIT 1");
         //RETORNO-IGNORADO: lo que cuenta es la fila que sigue, y se comprueba.
         $problema->execute([$buzon]);
@@ -315,11 +325,13 @@ CliActions::make('unit-tests:core/tokens-tab', function ($args) {
         echoTerminal(' ');
         echoTerminal('[f] La historia');
         $textos = fn(array $r): string => implode("\n", array_map(fn($f) => strip_tags((string) ($f[1] ?? '')) . ' · ' . strip_tags((string) ($f[2] ?? '')), $filas($r)));
-        $historiaRoot = $textos($pedir($ruta('user-tokens-history'), $jwtRoot, null, $tabla));
-        $check(str_contains($historiaRoot, "{$prefijo}-general-a") && str_contains($historiaRoot, "{$prefijo}-general-b") && str_contains($historiaRoot, "{$prefijo}-root2"), 'f1 root ve la historia de los tres');
-        $historiaGral = $textos($pedir($ruta('user-tokens-history'), $jwtGral, null, $tabla));
-        $check(str_contains($historiaGral, "{$prefijo}-general-a") && !str_contains($historiaGral, "{$prefijo}-root2"), 'f2 el administrador general, la de los generales y no la de root2');
-        $check(!str_contains($historiaRoot, $codigo) && !str_contains($historiaRoot, $codigoRecuperacion), 'f3 ninguna línea de la historia lleva un valor');
+        if ($conRegistro) {
+            $historiaRoot = $textos($pedir($ruta('user-tokens-history'), $jwtRoot, null, $tabla));
+            $check(str_contains($historiaRoot, "{$prefijo}-general-a") && str_contains($historiaRoot, "{$prefijo}-general-b") && str_contains($historiaRoot, "{$prefijo}-root2"), 'f1 root ve la historia de los tres');
+            $historiaGral = $textos($pedir($ruta('user-tokens-history'), $jwtGral, null, $tabla));
+            $check(str_contains($historiaGral, "{$prefijo}-general-a") && !str_contains($historiaGral, "{$prefijo}-root2"), 'f2 el administrador general, la de los generales y no la de root2');
+            $check(!str_contains($historiaRoot, $codigo) && !str_contains($historiaRoot, $codigoRecuperacion), 'f3 ninguna línea de la historia lleva un valor');
+        }
 
         //─── k · Invalidar caduca todos los del correo, y la pestaña solo enseña el que vale ──────
         echoTerminal(' ');

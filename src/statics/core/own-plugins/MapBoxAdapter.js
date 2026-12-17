@@ -382,6 +382,14 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 				}
 				if (mapboxOptions.withGeocoder) {
 					mapboxInstance.addControl(geocoder)
+					//El geocodificador 2.3.0 lee entity.features sin mirar si la petición falló (red, clave, cuota): geocoder.query()
+					//lanzaba un TypeError al elegir País o Ciudad. Va después de addControl, que es donde lo enlaza.
+					const onQueryResult = geocoder._onQueryResult
+					geocoder._onQueryResult = function (response) {
+						if (response && response.entity && Array.isArray(response.entity.features)) {
+							onQueryResult(response)
+						}
+					}
 				}
 				if (mapboxOptions.withGeolocator) {
 					mapboxInstance.addControl(geolocator)

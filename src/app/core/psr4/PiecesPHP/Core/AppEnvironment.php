@@ -85,10 +85,11 @@ final class AppEnvironment
     }
 
     /**
-     * Si el arranque trata la ejecución como local: en la terminal, la bandera --local; en la web, el archivo de entorno.
+     * Si el arranque trata la ejecución como local: en la terminal, el local ya resuelto por el arranque (--local por cli,
+     * el entorno en un guion); en la web, el archivo de entorno.
      *
-     * @param bool $isCliPlatform
-     * @param bool $cliLocalFlag
+     * @param bool $isCliPlatform Si se ejecuta en la terminal (el isTerminal de PCSPHP_TERMINAL_DATA)
+     * @param bool $cliLocalFlag El local ya resuelto por el arranque (PCSPHP_TERMINAL_DATA['local'])
      * @return bool
      */
     public static function isLocalAtBoot(bool $isCliPlatform, bool $cliLocalFlag): bool

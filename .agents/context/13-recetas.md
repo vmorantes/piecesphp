@@ -471,10 +471,10 @@ mismo recorrido de `scheme-create`. `bin/cli seed module=all` simula; `escribir=
   éxito, `genericFormHandler.js:563`/`:571` recarga o redirige a los 1,5 s, y una navegación de Puppeteer con
   `setRequestInterception` que cae encima no termina nunca (ni la siguiente). Sin interceptar, termina. Remedio: esperar
   más de 1,5 s tras el éxito, o marcar con `setExtraHTTPHeaders` en vez de interceptar (JLT, `#3029` §7.6).
-- **Las capturas para el PO** (ADR 0058) viven en `~/Documentos/PiecesPHP/`. **Lo que él mira es PLANO: una carpeta por
+- **Las capturas para el PO** (ADR 0058) viven en `<carpeta del equipo>/PiecesPHP/`. **Lo que él mira es PLANO: una carpeta por
   resolución con todas las imágenes**, `todas-1920x1080/` y `todas-390x844/` (el PO, 2026-10-17: «con todo es todo, no
   jerarquías»; la `panel/` por secciones se borró por su orden, P183). **Es la ÚNICA captura** (P184, GM): `bin/navegador
-  --por-secciones <carpeta del equipo>/Documentos/PiecesPHP` escribe las dos, con `NNNN-<sección>-<módulo>-<pantalla>.png` de 10
+  --por-secciones <carpeta del equipo>/PiecesPHP` escribe las dos, con `NNNN-<sección>-<módulo>-<pantalla>.png` de 10
   en 10 (sin repetir segmentos: `0010-inicio.png`), el mismo número en los dos anchos, las variantes por tipo de usuario
   (alta y edición del primero de cada tipo con sus pestañas) y un `manifiesto.json` por carpeta con el commit, los
   archivos sucios (su `git hash-object`) y la «receta» de cada pantalla. **Después captura SOLO lo tocado** (el PO, «¿todo
@@ -484,7 +484,7 @@ mismo recorrido de `scheme-create`. `bin/cli seed module=all` simula; `escribir=
   fuerzan nada desde HA**: no cambian una pantalla, y `gates areas` los devuelve aparte, en `ignored`); si no, solo las pantallas de los módulos tocados, en su sitio y con su número. **Desde HZ cuenta también lo que la pantalla PIDE**: cada fila del manifiesto guarda `modulosObservados`, los módulos de las rutas que la página pidió (documento, XHR y `fetch`) mientras se producía, y una fila se rehace si su módulo o uno de los observados está tocado; un panel o una pantalla sin sesión con un observado tocado rehace su panel o el recorrido sin sesión enteros. Un manifiesto sin ese campo, el de antes de HZ, se comporta como antes hasta la siguiente pasada entera. **Ojo, medido en HZ (`#1737` H2)**: la barra superior pide a `News`, `LocalizationSystem` y `Settings` en TODA pantalla del panel, así que tocar uno de esos tres rehace casi todo (263 de 277, 9 min): es la verdad, porque la barra cambia con ellos; y las filas sin sesión no observan nada, porque las rutas de usuarios son núcleo; lo que
   desaparece va a `archivo/<fecha>-retiradas/`. Medido en GM (`#1551`): todo, unos 10 min; un módulo, 31,5 s; nada,
   0,76 s. `--todo` lo fuerza. **Ojo**: tocar el código de `admin` o de `users-list` lo fuerza todo, porque
-  `AdminPanel/` y `UserSystem/` son núcleo y no están en `AREA_MODULES` (no es la ruta la que fuerza, es su código). Las de cada ronda van a `rondas/<fecha-tema>/` y lo viejo a `archivo/`. **El «antes y después» de una ronda** se hace con el mismo instrumento, por lista de direcciones, y desde HZ también con los correos tapados: `bin/navegador --pantallas <ruta>,<ruta> --capturas <carpeta del equipo>/Documentos/PiecesPHP/rondas/<fecha-tema>/antes`, y lo mismo con `despues` tras el cambio (`--ancho 390` para el móvil). El enmascarado es el mismo de la plana (`bin/tools/navegador/enmascarado.js`). El recorrido sale
+  `AdminPanel/` y `UserSystem/` son núcleo y no están en `AREA_MODULES` (no es la ruta la que fuerza, es su código). Las de cada ronda van a `rondas/<fecha-tema>/` y lo viejo a `archivo/`. **El «antes y después» de una ronda** se hace con el mismo instrumento, por lista de direcciones, y desde HZ también con los correos tapados: `bin/navegador --pantallas <ruta>,<ruta> --capturas <carpeta del equipo>/PiecesPHP/rondas/<fecha-tema>/antes`, y lo mismo con `despues` tras el cambio (`--ancho 390` para el móvil). El enmascarado es el mismo de la plana (`bin/tools/navegador/enmascarado.js`). El recorrido sale
   del DOM (nada tecleado), solo hace GET y **sustituye todo correo por `correo@ejemplo.com`** antes de cada captura, porque
   el PO las comparte con terceros: en el texto, en el valor y el `placeholder` de los campos y en **cualquier atributo** menos `src` y `srcset`, que
   recargarían la imagen (`data-tooltip`, `title`, `href` de un `mailto:`…; una imagen «logo@2x.png» casaría como correo), y también **un correo recortado por la vista** («nombre@dom…»,
@@ -493,7 +493,7 @@ mismo recorrido de `scheme-create`. `bin/cli seed module=all` simula; `escribir=
   `@`, ni uno pintado en una imagen, un `canvas`, un `content` de CSS o un iframe de otro origen. Su «administrador general» entra hoy como root (`abierto.md` G17). La guarda no deja
   borrar ahí: lo viejo se mueve, y lo que el PO mande borrar se mueve a un temporal propio y se borra allí (regla 40 §3).
 - **La carpeta para el diseñador es una COPIA, no una captura** (P184): `bin/navegador --por-secciones --para-el-disenador
-  <destino> --plana <carpeta del equipo>/Documentos/PiecesPHP` copia de `todas-1920x1080/` las pantallas de los tres paneles de
+  <destino> --plana <carpeta del equipo>/PiecesPHP` copia de `todas-1920x1080/` las pantallas de los tres paneles de
   la barra con sus variantes: «Lateral Administrativo» con una subcarpeta por grupo del panel y, en su raíz, el panel y el
   índice de Configuración; «Lateral Perfil» y «Lateral Noticias», planas. Sin «Importar usuarios»
   (`data-transfer-import-users`: el PO, «es un módulo»). Comprobado en GM: 78 de 78 con el mismo sha1 que su origen,
@@ -698,7 +698,7 @@ Por RONDA, no por módulo (tres o cuatro módulos en cada una):
 
 ## Receta: el paquete para un servidor de pruebas
 
-`bin/paquete-revision <etiqueta> [<destino>]`, con la base sembrada y el árbol limpio. Por omisión escribe en `~/Documentos/PiecesPHP/revision-<etiqueta>/`: zip servible (con `vendor`, compilados y subidas),
+`bin/paquete-revision <etiqueta> [<destino>]`, con la base sembrada y el árbol limpio. Por omisión escribe en `<carpeta del equipo>/PiecesPHP/revision-<etiqueta>/`: zip servible (con `vendor`, compilados y subidas),
 SQL sin secretos y `DESPLIEGUE.md`, con la contraseña de `zz-agente-revisor`, de modo 600 y fuera del repositorio. Lo sube el PO.
 
 - **El canario manda:** compara el zip y el SQL con los valores reales, sin imprimirlos, y si encuentra uno borra lo generado. Sus filtros, en `#2294`.

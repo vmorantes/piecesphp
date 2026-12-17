@@ -37,6 +37,7 @@ final class SiteRenderer
     const DESIGNER_THEME_COLOR = 'theme-color';
     const DESIGNER_STRUCTURED_DATA = 'structured-data';
     const DESIGNER_FAVICON = 'favicon';
+    const DESIGNER_APPLE_TOUCH_ICON = 'apple-touch-icon';
 
     /** El cargador del framework, suelto, para las páginas sin configurations.min.js. */
     const LOADER_CSS = 'statics/core/css/pcsphp-loader.css';
@@ -66,7 +67,7 @@ final class SiteRenderer
 
     /**
      * Las vistas ya resueltas por este objeto (uno por petición): una parte repetida no relee disco ni rehace su huella.
-     * @var array<string,array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,title:string,description:string}}|null>
+     * @var array<string,array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}}|null>
      */
     private $resolved = [];
 
@@ -139,6 +140,7 @@ final class SiteRenderer
         $css = $meta['css'];
         $js = $meta['js'];
         $formActions = $meta['formActions'];
+        $usesListControls = $meta['usesListControls'];
         $pending = $meta['parts'];
         $seen = [];
         while ($pending !== [] && count($seen) < 100) {
@@ -154,10 +156,19 @@ final class SiteRenderer
             $css = array_merge($css, $partCompiled['meta']['css']);
             $js = array_merge($js, $partCompiled['meta']['js']);
             $formActions = array_merge($formActions, $partCompiled['meta']['formActions']);
+            $usesListControls = $usesListControls || $partCompiled['meta']['usesListControls'];
             $pending = array_merge($pending, $partCompiled['meta']['parts']);
         }
         foreach (array_unique($formActions) as $action) {
             $js = array_merge($js, FormActionRegistry::resolve($action)['js'] ?? []);
+        }
+        //Con «Cargar más» o búsqueda, en la página o en una de sus partes, el JavaScript de las listas del kit; después de
+        //los del diseñador.
+        if ($usesListControls) {
+            $listsScript = PublicSite::listScriptURL();
+            if ($listsScript !== '') {
+                $js[] = $listsScript;
+            }
         }
         return [
             'title' => $meta['title'],
@@ -214,7 +225,7 @@ final class SiteRenderer
      *
      * @param string $kind
      * @param string $name
-     * @return array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,title:string,description:string}}|null
+     * @return array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}}|null
      */
     public function compiled(string $kind, string $name): ?array
     {
@@ -231,22 +242,20 @@ final class SiteRenderer
     }
 
     /**
+     * La huella de una vista compilada: con otro motor, otro sitio, otras reglas o el HTML cambiado, otro archivo.
+     *
+     * @param string $engine PublicSite::ENGINE_VERSION; las pruebas pasan otro para fabricar la vista de un motor anterior
      * @param string $kind
      * @param string $name
-     * @return array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,title:string,description:string}}|null
+     * @param string $html
+     * @param string[] $pages
+     * @param string[] $parts
+     * @return string
      */
-    private function compileOrLoad(string $kind, string $name): ?array
+    private function fingerprint(string $engine, string $kind, string $name, string $html, array $pages, array $parts): string
     {
-        $directory = $kind === Compiler::KIND_PAGE ? PublicSite::PAGES_DIRECTORY : PublicSite::PARTS_DIRECTORY;
-        $source = "{$this->siteDirectory}/{$directory}/{$name}.html";
-        if (!PublicSite::isValidName($name) || !is_file($source)) {
-            return null;
-        }
-        $html = (string) file_get_contents($source);
-        $pages = $this->pages();
-        $parts = $this->parts();
-        $fingerprint = substr(hash('sha256', implode("\0", [
-            PublicSite::ENGINE_VERSION,
+        return substr(hash('sha256', implode("\0", [
+            $engine,
             MarkRules::fingerprint(),
             implode(',', MarkRegistry::names()),
             json_encode(array_map(fn (ResourceContract $c): array => $c->fields, ResourceRegistry::all())) ?: '',
@@ -259,6 +268,24 @@ final class SiteRenderer
             $name,
             hash('sha256', $html),
         ])), 0, 24);
+    }
+
+    /**
+     * @param string $kind
+     * @param string $name
+     * @return array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}}|null
+     */
+    private function compileOrLoad(string $kind, string $name): ?array
+    {
+        $directory = $kind === Compiler::KIND_PAGE ? PublicSite::PAGES_DIRECTORY : PublicSite::PARTS_DIRECTORY;
+        $source = "{$this->siteDirectory}/{$directory}/{$name}.html";
+        if (!PublicSite::isValidName($name) || !is_file($source)) {
+            return null;
+        }
+        $html = (string) file_get_contents($source);
+        $pages = $this->pages();
+        $parts = $this->parts();
+        $fingerprint = $this->fingerprint(PublicSite::ENGINE_VERSION, $kind, $name, $html, $pages, $parts);
         $base = "{$this->cacheDirectory}/{$kind}-{$name}-{$fingerprint}";
         $metaRaw = is_file("{$base}.php") && is_file("{$base}.json") ? file_get_contents("{$base}.json") : false;
         $meta = is_string($metaRaw) ? json_decode($metaRaw, true) : null;
@@ -411,7 +438,8 @@ final class SiteRenderer
     {
         $frameworkSeo = $seoMode !== self::SEO_DEFAULT || !PublicSite::isGlobalExcluded('seo');
         $replaced = match ($kind) {
-            self::DESIGNER_FAVICON => self::faviconTag() !== '',
+            self::DESIGNER_FAVICON => self::publicFavicon() !== null,
+            self::DESIGNER_APPLE_TOUCH_ICON => self::publicFavicon() !== null && SettingsController::appleTouchIcon() !== null,
             self::DESIGNER_ROBOTS => $frameworkSeo && MetaTags::getRobots() !== null,
             self::DESIGNER_THEME_COLOR => $frameworkSeo && MetaTags::getThemeColor() !== null,
             self::DESIGNER_STRUCTURED_DATA => $frameworkSeo && $seoMode !== self::SEO_MARK_WITHOUT_STRUCTURED_DATA,
@@ -441,6 +469,7 @@ final class SiteRenderer
             $tag === 'meta' && $name === 'robots' => self::DESIGNER_ROBOTS,
             $tag === 'meta' && $name === 'theme-color' => self::DESIGNER_THEME_COLOR,
             $tag === 'meta' && (in_array($name, ['description', 'keywords', 'author'], true) || str_starts_with($name, 'twitter:') || str_starts_with($property, 'og:') || str_starts_with($property, 'twitter:')) => self::DESIGNER_SEO,
+            $tag === 'link' && array_intersect(['apple-touch-icon', 'apple-touch-icon-precomposed'], $rels) !== [] => self::DESIGNER_APPLE_TOUCH_ICON,
             $tag === 'link' && in_array('icon', $rels, true) => self::DESIGNER_FAVICON,
             $tag === 'link' && (in_array('canonical', $rels, true) || (in_array('alternate', $rels, true) && trim($hreflang) !== '')) => self::DESIGNER_SEO,
             $tag === 'script' && mb_strtolower(trim($type)) === 'application/ld+json' => self::DESIGNER_STRUCTURED_DATA,
@@ -449,17 +478,30 @@ final class SiteRenderer
     }
 
     /**
-     * El favicon de Configuración; vacío si se excluyó o no hay.
+     * El favicon de Configuración y, si se puede, su apple-touch-icon (H673); vacío si se excluyó o no hay favicon.
      *
      * @return string
      */
     public static function faviconTag(): string
     {
-        $favicon = get_config('favicon');
-        if (PublicSite::isGlobalExcluded('favicon') || !is_string($favicon) || trim($favicon) === '') {
+        $favicon = self::publicFavicon();
+        if ($favicon === null) {
             return '';
         }
-        return '<link rel="icon" href="' . escape_html(add_cache_stamp_to_url(trim($favicon))) . '">';
+        $touchIcon = SettingsController::appleTouchIcon();
+        return '<link rel="icon" href="' . escape_html(add_cache_stamp_to_url($favicon)) . '">'
+            . ($touchIcon !== null ? '<link rel="apple-touch-icon" href="' . escape_html(baseurl($touchIcon)) . '">' : '');
+    }
+
+    /**
+     * El favicon de Configuración, recortado; null si se excluyó o no hay. Sin tocar el apple-touch-icon.
+     *
+     * @return string|null
+     */
+    private static function publicFavicon(): ?string
+    {
+        $favicon = get_config('favicon');
+        return PublicSite::isGlobalExcluded('favicon') || !is_string($favicon) || trim($favicon) === '' ? null : trim($favicon);
     }
 
     /**
@@ -504,7 +546,7 @@ final class SiteRenderer
 
     /**
      * @param array<string,mixed> $meta
-     * @return array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,title:string,description:string}
+     * @return array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string}
      */
     private static function normalizeMeta(array $meta): array
     {
@@ -515,6 +557,7 @@ final class SiteRenderer
             'parts' => $strings($meta['parts'] ?? []),
             'formActions' => $strings($meta['formActions'] ?? []),
             'usesImage' => ($meta['usesImage'] ?? false) === true,
+            'usesListControls' => ($meta['usesListControls'] ?? false) === true,
             'title' => is_string($meta['title'] ?? null) ? $meta['title'] : '',
             'description' => is_string($meta['description'] ?? null) ? $meta['description'] : '',
         ];
