@@ -347,7 +347,8 @@ class UsersImportDefinition extends ImportDefinition
     }
 
     /**
-     * Código numérico o etiqueta de UserTypes::labels(), sin mayúsculas.
+     * Código numérico o etiqueta de UserTypes::labels(), sin mayúsculas; solo los que se pueden asignar en esta
+     * instalación (UserTypes::assignableCodes()).
      *
      * @param string|null $value
      * @return int|null
@@ -357,10 +358,11 @@ class UsersImportDefinition extends ImportDefinition
         if ($value === null) {
             return null;
         }
+        $labels = array_intersect_key(UserTypes::labels(), array_flip(UserTypes::assignableCodes()));
         if (ctype_digit($value)) {
-            return array_key_exists((int) $value, UserTypes::labels()) ? (int) $value : null;
+            return array_key_exists((int) $value, $labels) ? (int) $value : null;
         }
-        foreach (UserTypes::labels() as $code => $name) {
+        foreach ($labels as $code => $name) {
             if (mb_strtolower($name) === mb_strtolower(trim($value))) {
                 return (int) $code;
             }

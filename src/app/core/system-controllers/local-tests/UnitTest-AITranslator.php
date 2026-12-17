@@ -6,6 +6,7 @@
 //@areas src/app/classes/API/
 //@requires-module API\APIRoutes
 //@requires-module PiecesPHP\Mcp\McpRoutes
+//@requires-config ai:translation
 
 use API\Controllers\APIController;
 use PiecesPHP\AI\AIGateway;

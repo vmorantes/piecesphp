@@ -223,6 +223,15 @@ CliActions::make('unit-tests:core/atlas-manual', function ($args) {
         $check(!str_contains(implode('', $clonePages), '## ') && $broken($clonePages, []) === [], 'e2 sin datos ni enlaces fuera del manual');
         $check(!str_contains(implode('', $pages), AtlasManual::NOT_APPLICABLE), 'e3 DISCRIMINANTE: con el módulo, ninguna página dice «No aplica»');
 
+        //Lo que cuelga del escuchador de SystemApprovalManager: sin el módulo no se registra y el caso no se mide.
+        $sinAprobaciones = \Terminal\ConfigConditions::unmet('constant:SYSTEM_APPROVALS_MODULE');
+        $checkAprobaciones = function (bool $condition, string $name, string $detail = '') use ($check, $sinAprobaciones): void {
+            if ($sinAprobaciones !== null) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m " . explode(' ', $name)[0] . ": {$sinAprobaciones}.");
+                return;
+            }
+            $check($condition, $name, $detail);
+        };
         echoTerminal("\e[36m[f] collect() sobre el árbol\e[39m");
         $started = hrtime(true);
         $collected = AtlasManual::collect();
@@ -237,7 +246,7 @@ CliActions::make('unit-tests:core/atlas-manual', function ($args) {
         $edit = (array) ($collected['routes']['publications-admin-actions-edit'] ?? []);
         $editRows = array_map(fn(array $write): string => $write['table'] . '|' . $write['at'] . '|' . $write['operation'], (array) ($edit['writes'] ?? []));
         $approval = array_values(array_filter((array) ($edit['writes'] ?? []), fn(array $write): bool => str_starts_with($write['at'], 'app/classes/SystemApprovals/Util/SystemApprovalManager.php:')));
-        $check($editRows !== [] && count($editRows) === count(array_unique($editRows)) && $approval !== [] && array_unique(array_column($approval, 'through')) === ['evento'] && !isset($edit['eventWrites']), 'f3b DISCRIMINANTE: publications-admin-actions-edit, cada sitio una vez; la escritura de SystemApprovalManager, solo por «evento»', $show([array_count_values($editRows), $approval]));
+        $checkAprobaciones($editRows !== [] && count($editRows) === count(array_unique($editRows)) && $approval !== [] && array_unique(array_column($approval, 'through')) === ['evento'] && !isset($edit['eventWrites']), 'f3b DISCRIMINANTE: publications-admin-actions-edit, cada sitio una vez; la escritura de SystemApprovalManager, solo por «evento»', $show([array_count_values($editRows), $approval]));
         $check($titlesOk($real) === [] && count($real) === 8, 'f4 las ocho páginas reales con sus textos fijos');
         $check($broken($real, (array) $collected['mapPages']) === [] && count(AtlasManual::linksOf(AtlasManual::PAGE_ENTER, $real[AtlasManual::PAGE_ENTER])) > 10, 'f5 todo enlace real resuelve contra las páginas que genera el mapa', $show(array_slice($broken($real, (array) $collected['mapPages']), 0, 10)));
         $check($badLocations($real, (array) $collected['files']) === [] && count(AtlasManual::locations($real)) > 50, 'f6 todo archivo:línea real existe (contado en disco por collect())', $show(array_slice($badLocations($real, (array) $collected['files']), 0, 10)));

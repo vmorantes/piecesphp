@@ -1,3 +1,53 @@
+# 10.85.1 (17-12-2026)
+
+## ⚠ CAMBIOS INCOMPATIBLES — los guiones de permisos, solo con bash; `database.php` ya no llega al actualizar un clon
+
+- **`src/permissions.sh` y `permissions-and-property.sh` se niegan a correr** si no se lanzan con bash desde su propio
+  archivo (con `sh`, con la entrada redirigida o como texto), o si su carpeta no es la de un proyecto PiecesPHP; y no
+  siguen enlaces simbólicos en la carpeta de claves ni en los ejecutables de `src/`. Si la carpeta de claves o su
+  `app-key.json` son un enlace, el guion avisa, no los toca y termina con error. **Qué hacer**: lánzalos como siempre,
+  `./permissions-and-property.sh` o `bash <ruta>/permissions.sh`; nunca con `sh`.
+- **`bin/actualizar-framework` ya no aplica los cambios del framework en `src/app/config/database.php`** (decisión del
+  PO): si la versión nueva lo cambia, avisa con su diferencia y sigue con lo demás. **Qué hacer**: si te interesa el
+  cambio, llévalo a mano, o vuelve a correr la orden con `--aplicar-protegidos`, que lo funde como el resto.
+
+## Proyectos clonados
+
+- **Un proyecto clonado recibe `bin/navegador`** (su recorrido simple, con lo que necesita) para el censo funcional de lo
+  que entrega. En un clon, `--base` o `PCSPHP_WALK_BASE` es obligatorio: sin ellos se detiene, en vez de recorrer otra
+  instalación. `bin/cli route-inventory` crea `files/dev/` si falta.
+- **Con módulos apagados, la verificación de un clon deja de caer por lo que no tiene**: `bin/cli verify-integrity` no
+  cuenta los textos de un módulo apagado; PHPStan no da por constante el interruptor de la importación de usuarios
+  (`DATA_IMPORT_EXPORT_USERS`); y diez suites se omiten, en vez de fallar, cuando el módulo que prueban está apagado.
+- **PHPStan de un clon deja de dar tres errores por la tarea de Composer** (`tasks/TasksManager.php`), que ya no necesita
+  la clase de eventos de Composer para analizarse.
+- **En un proyecto clonado, `core/seed-planner` lista como del proyecto los sembradores propios**, en vez de fallar; y
+  `bin/cli gates` no se detiene si falta la tabla de un sembrador: la cuenta como nada sembrado y lo dice una vez.
+- **La suite del sitio público ya no aplica el contrato del proyecto (`SiteContract`) al ejemplo del kit**: vuelve a pasar
+  en un clon con su propio contrato.
+- **El mapa del código reconoce un módulo apagado también cuando su interruptor se consulta como `Clase::enabled()`**,
+  incluida la salida temprana `if (!Clase::enabled()) return;`.
+- **Los guiones de permisos (`src/permissions.sh` y `permissions-and-property.sh`) actúan solo sobre la carpeta del
+  proyecto.** Resuelven su propia carpeta aunque la ruta tenga espacios, y si no pueden resolverla se detienen sin
+  cambiar nada. **Qué hacer**: nada; si usas una copia propia de alguno de los dos guiones, sustitúyela por la de esta
+  versión.
+- **Los dos guiones devuelven el permiso de ejecución a lo que git tiene como ejecutable** (antes, el 644 general se lo
+  quitaba, también a `src/permissions.sh`), y el guion de `src/` queda siempre ejecutable. En un clon, git deja de ver
+  ese cambio de modo.
+- **`bin/cli verify-integrity` en un proyecto clonado** ya no da por fallo la documentación que cita acciones que la
+  distribución no trae a propósito: la marca `.piecesphp-distribution` las nombra en sus líneas
+  `acción excluida: <acción>`.
+- **Un clon ya no recibe la prueba de `bin/retirar-agentes`**, una herramienta que no viaja: su análisis con PHPStan
+  dejaba de encontrar la función que prueba.
+
+## Usuarios
+
+- **Con el módulo de Organizaciones apagado, el administrador de organización ya no se puede asignar**: no tiene rol, así
+  que un usuario de ese tipo no podría entrar. Los tipos que se ofrecen y se aceptan al crear un usuario o al importarlo
+  salen de una sola regla, `UserTypes::assignableCodes()`; `codes()`, `labels()` y `roles()` no cambian. **Qué hacer**:
+  si un módulo propio ofrece o valida el tipo de un usuario con `UserTypes::codes()` o `labels()`, pásalo a
+  `assignableCodes()`.
+
 # 10.85.0 (16-12-2026)
 
 ## ⚠ CAMBIOS INCOMPATIBLES — importar un diseño: el formato 3 del paquete del diseñador y comprobaciones nuevas

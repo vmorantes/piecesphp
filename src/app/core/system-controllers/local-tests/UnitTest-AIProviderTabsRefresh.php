@@ -75,7 +75,14 @@ CliActions::make('unit-tests:core/ai-provider-tabs-refresh', function ($args) {
         $check(($tipos['groq']['capabilities'] ?? null) === ['chat', 'tools', 'speech'] && ($tipos['custom']['name'] ?? null) === __(SettingsController::LANG_GROUP, 'Personalizado'), 'r2b y sus capacidades y su nombre (Personalizado, traducido)', (string) json_encode($tipos['custom'] ?? null));
         $check(($etiquetas[''] ?? null) === __(SettingsController::LANG_GROUP, 'La de fábrica del modelo') && ($etiquetas['minimal'] ?? null) === __(SettingsController::LANG_GROUP, 'Mínima') && ($etiquetas['high'] ?? null) === __(SettingsController::LANG_GROUP, 'Alta'), 'r2c data-ai-effort-labels: las etiquetas traducidas, con «La de fábrica del modelo»', (string) json_encode($etiquetas, \JSON_UNESCAPED_UNICODE));
         $necesita = fn(string $capacidad): ?string => $atributo("//*[@data-ai-capability='{$capacidad}']//select[@data-ai-capability-provider]/@data-ai-needs");
-        $check($necesita('translation') === 'chat' && $necesita(AIGateway::SPEECH_CAPABILITY) === 'speech' && $necesita(\PiecesPHP\Mcp\Assistant::CAPABILITY) === 'tools', 'r2d data-ai-needs: chat, speech y tools (el asistente usa herramientas)', (string) json_encode([$necesita('translation'), $necesita(AIGateway::SPEECH_CAPABILITY), $necesita(\PiecesPHP\Mcp\Assistant::CAPABILITY)]));
+        //Sin la capacidad de traducción la vista no pinta su fila: r2d mide solo las otras dos.
+        $sinTraduccion = \Terminal\ConfigConditions::unmet('ai:translation');
+        if ($sinTraduccion !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m r2d (la parte de «translation»): {$sinTraduccion}.");
+            $check($necesita(AIGateway::SPEECH_CAPABILITY) === 'speech' && $necesita(\PiecesPHP\Mcp\Assistant::CAPABILITY) === 'tools', 'r2d data-ai-needs: speech y tools (el asistente usa herramientas)', (string) json_encode([$necesita(AIGateway::SPEECH_CAPABILITY), $necesita(\PiecesPHP\Mcp\Assistant::CAPABILITY)]));
+        } else {
+            $check($necesita('translation') === 'chat' && $necesita(AIGateway::SPEECH_CAPABILITY) === 'speech' && $necesita(\PiecesPHP\Mcp\Assistant::CAPABILITY) === 'tools', 'r2d data-ai-needs: chat, speech y tools (el asistente usa herramientas)', (string) json_encode([$necesita('translation'), $necesita(AIGateway::SPEECH_CAPABILITY), $necesita(\PiecesPHP\Mcp\Assistant::CAPABILITY)]));
+        }
         echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . basename($e->getFile()) . ':' . $e->getLine());

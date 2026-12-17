@@ -11,9 +11,12 @@ use PiecesPHP\App\Locations\Mappers\CityMapper;
 use PiecesPHP\App\Locations\Mappers\CountryMapper;
 use PiecesPHP\App\Locations\Mappers\PointMapper;
 use PiecesPHP\App\Locations\Mappers\StateMapper;
+use PiecesPHP\Core\BaseEntityMapper;
 use PiecesPHP\Core\Database\EntityMapper;
 use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\Seeds\UsersSeeder;
+use Terminal\Distribution;
 use Terminal\Seeding\ModuleSeeder;
 use Terminal\Seeding\SeedContext;
 use Terminal\Seeding\SeedPlanner;
@@ -113,16 +116,29 @@ CliActions::make('unit-tests:core/seed-planner', function ($args) {
     //ubicaciones de la que depende la organización (su ciudad): sin ella, el orden para por una dependencia sin seeder.
     $reference = array_values(array_filter($seeders, static fn (ModuleSeeder $s): bool => in_array($s->mapper(), [OrganizationMapper::class, UsersModel::class, CountryMapper::class, StateMapper::class, CityMapper::class], true)));
 
+    //En un clon, lo descubierto que no está en la lista es del proyecto y no falla; aquí, la lista es exacta (H717).
+    //Una clase de la lista que falta rompe c1 en los dos: solo se descuenta lo que existe y está apagado (H584).
+    $classify = static function (array $discovered, array $expected, bool $distribution): array {
+        $missing = array_values(array_filter($expected, static fn (string $c): bool => !class_exists($c)));
+        $enabled = array_values(array_filter($expected, static fn (string $c): bool => class_exists($c) && ($s = new $c()) instanceof ModuleSeeder && $s->enabled()));
+        $project = $distribution ? array_values(array_diff($discovered, $expected)) : [];
+        $framework = array_values(array_diff($discovered, $project));
+        return ['ok' => $missing === [] && $framework === $enabled, 'missing' => $missing, 'enabled' => $enabled, 'project' => $project];
+    };
+
     echoTerminal('[canario] El instrumento ve');
-    //La lista fija sigue siendo el canario: solo se descuenta lo que existe y está apagado; una clase que falta la rompe (H584).
-    $missingClasses = array_values(array_filter($expected, static fn (string $c): bool => !class_exists($c)));
-    $expectedEnabled = array_values(array_filter($expected, static fn (string $c): bool => class_exists($c) && (new $c())->enabled()));
-    $discounted = count($expected) - count($expectedEnabled) - count($missingClasses);
+    $isDistribution = Distribution::isDistribution();
+    $c1 = $classify($classes, $expected, $isDistribution);
+    $discounted = count($expected) - count($c1['enabled']) - count($c1['missing']);
     $check(
-        $missingClasses === [] && $classes === $expectedEnabled,
-        'c1 el descubrimiento encuentra los ' . count($expectedEnabled) . ' seeders esperados de ' . count($expected) . ' (' . $discounted . ' descontado(s) por módulo apagado), y solo esos',
-        ($missingClasses !== [] ? 'no existe(n): ' . implode(', ', $missingClasses) . ' · descubiertos: ' : '') . (implode(', ', $classes) ?: 'ninguno')
+        $c1['ok'],
+        'c1 el descubrimiento encuentra los ' . count($c1['enabled']) . ' seeders esperados de ' . count($expected) . ' (' . $discounted . ' descontado(s) por módulo apagado), y '
+            . ($isDistribution ? 'lista aparte los del proyecto' : 'solo esos'),
+        ($c1['missing'] !== [] ? 'no existe(n): ' . implode(', ', $c1['missing']) . ' · descubiertos: ' : '') . (implode(', ', $classes) ?: 'ninguno')
     );
+    foreach ($c1['project'] as $projectSeeder) {
+        echoTerminal("      del proyecto: {$projectSeeder}");
+    }
     $check(SeedPlanner::canary($seeders) === null, 'c2 el canario del propio sembrador pasa');
     echoTerminal(' ');
 
@@ -249,6 +265,79 @@ CliActions::make('unit-tests:core/seed-planner', function ($args) {
     }
     $simulated = $simulation->copyToUploads('statics/images/generic-image-placeholder.png', 'statics/uploads/publications', 'zz-siembra-simulada/attachments', 'a.png', true);
     $check($simulated === 'statics/uploads/publications/zz-siembra-simulada/attachments/a.png' && !file_exists(basepath('statics/uploads/publications/zz-siembra-simulada')), '6f simulando devuelve la ruta de la columna y no crea nada', $simulated);
+    echoTerminal(' ');
+
+    echoTerminal('[7] c1 distingue el clon del framework por su marca (en un temporal propio)');
+    $markRoot = sys_get_temp_dir() . '/zz-seed-planner-' . bin2hex(random_bytes(6));
+    $markFile = $markRoot . '/' . Distribution::MARK_FILE;
+    try {
+        $markMounted = mkdir($markRoot, 0755, true) && file_put_contents($markFile, "zz-prueba\n") !== false;
+        $check($markMounted, '7· el temporal con la marca se monta', $markRoot);
+        $withMark = Distribution::isDistribution($markRoot);
+        $withoutMark = Distribution::isDistribution($markRoot . '-sin-marca');
+        $check($withMark && !$withoutMark, '7a la marca en la raíz dice clon, y sin ella no');
+        $enabledNow = $classify([], $expected, false)['enabled'];
+        $withProject = array_merge($enabledNow, ['ZzProyecto\Seeds\ZzSeeder']);
+        $asClone = $classify($withProject, $expected, $withMark);
+        $check($asClone['ok'] && $asClone['project'] === ['ZzProyecto\Seeds\ZzSeeder'], '7b en el clon, un sembrador de más no falla y se lista como del proyecto', implode(', ', $asClone['project']) ?: 'ninguno');
+        $check(!$classify($withProject, $expected, $withoutMark)['ok'], '7c sin la marca, el mismo sembrador de más rompe c1');
+        $check(!$classify(array_slice($enabledNow, 1), $expected, $withMark)['ok'], '7d en el clon, uno del framework que falta sigue rompiendo c1');
+    } finally {
+        if (is_file($markFile) && !unlink($markFile)) {
+            echoTerminal("   \e[31m[AVISO]\e[39m no se pudo borrar {$markFile}");
+        }
+        if (is_dir($markRoot) && !rmdir($markRoot)) {
+            echoTerminal("   \e[31m[AVISO]\e[39m no se pudo borrar {$markRoot}");
+        }
+    }
+    $check(!file_exists($markRoot), '7e el temporal de la marca se retira', $markRoot);
+    echoTerminal(' ');
+
+    echoTerminal('[8] Un sembrador sin su tabla cuenta como nada sembrado, y se nombra (H718)');
+    $missingMapper = new class extends BaseEntityMapper {
+        public function __construct()
+        {
+            $this->table = 'zz_seed_planner_sin_tabla';
+            $this->fields = [
+                'id' => ['type' => 'int', 'primary_key' => true],
+                'name' => ['type' => 'varchar'],
+            ];
+            parent::__construct();
+        }
+    };
+    $missingSeeder = new class (get_class($missingMapper)) extends ModuleSeeder {
+        /**
+         * @param class-string<EntityMapper> $target
+         */
+        public function __construct(private string $target)
+        {
+        }
+        public function mapper(): string
+        {
+            return $this->target;
+        }
+        public function markerColumn(): string
+        {
+            return 'name';
+        }
+        public function row(int $index, SeedContext $context): array
+        {
+            return [];
+        }
+    };
+    $usersSeeder = new UsersSeeder();
+    $check(!SeedPlanner::tableExists('zz_seed_planner_sin_tabla') && SeedPlanner::tableExists(UsersModel::TABLE), '8a la tabla de juguete no existe y la de usuarios sí: el instrumento ve las dos');
+    $missingTables = null;
+    $thrown = '';
+    $ids = [];
+    try {
+        $ids = SeedPlanner::seededIds([$usersSeeder, $missingSeeder], $missingTables);
+    } catch (\Throwable $e) {
+        $thrown = get_class($e) . ': ' . $e->getMessage();
+    }
+    $check($thrown === '' && ($ids['zz_seed_planner_sin_tabla'] ?? null) === [], '8b seededIds() no lanza y da cero filas de la tabla que falta', $thrown ?: var_export($ids['zz_seed_planner_sin_tabla'] ?? null, true));
+    $check($missingTables === [get_class($missingSeeder) => 'zz_seed_planner_sin_tabla'], '8c la devuelve con su sembrador, y solo a ella', var_export($missingTables, true));
+    $check(array_key_exists(UsersModel::TABLE, $ids), '8d el sembrador con tabla se sigue mirando');
     echoTerminal(' ');
 
     $total = $passed + $failed;

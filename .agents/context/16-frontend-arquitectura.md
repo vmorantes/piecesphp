@@ -568,5 +568,6 @@ panel implementado**, y el tema se compara contra él:
   la ficha salen de la misma función (`ResourceRegistry::publicationRow()`; la ficha, con `publicationItem()`, sin
   consultar): una consulta por fila en la ruta anónima no entra; (3) `renderRecord()` va DENTRO de lo que comprueba la
   visibilidad (`$allowShow` de `singleView`); (4) los textos T1-T17 son idénticos en PHP y `check.js` (paridad en
-  `public-site/kit`); (5) una ficha con problemas de compilación se sirve con la vista del módulo y escribe en el registro
-  en cada visita (H697 (12) r8).
+  `public-site/kit`); (5) una ficha con problemas de compilación se sirve con la vista del módulo y lo avisa UNA vez en el
+  registro único de errores (`PublicSite::logUnique()`, JTM `400c3e1e8`; la firma lleva la traza: cuenta una por cada
+  línea que llama a `renderRecord()`).

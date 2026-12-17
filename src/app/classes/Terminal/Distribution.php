@@ -33,6 +33,14 @@ class Distribution
     const MARK_FILE = '.piecesphp-distribution';
 
     /**
+     * El prefijo de cada línea de la marca que nombra una acción de bin/cli definida en un archivo que la distribución
+     * excluye a propósito (bin/make-distribution). Las líneas «etiqueta:» y «commit:» no cambian.
+     *
+     * @var string
+     */
+    const EXCLUDED_ACTION_PREFIX = 'acción excluida: ';
+
+    /**
      * El prefijo de la línea que reemplaza a una comprobación que no aplica.
      *
      * @var string
@@ -65,6 +73,24 @@ class Distribution
         $mark = ($root ?? self::root()) . '/' . self::MARK_FILE;
         //Fuera de open_basedir, is_file() avisa en cada petición: entonces no es la distribución que se puede saber.
         return path_within_open_basedir($mark) && is_file($mark);
+    }
+
+    /**
+     * Las acciones de bin/cli que la distribución excluye a propósito, según su marca; ninguna sin marca.
+     *
+     * @param string|null $root La raíz que se mira; por defecto, la de esta instalación.
+     * @return string[]
+     */
+    public static function excludedActions(?string $root = null): array
+    {
+        $root = $root ?? self::root();
+        if (!self::isDistribution($root)) {
+            return [];
+        }
+        $mark = (string) @file_get_contents($root . '/' . self::MARK_FILE);
+        //RETORNO-IGNORADO: sin ninguna línea, $matches[1] queda vacío.
+        preg_match_all('/^' . preg_quote(self::EXCLUDED_ACTION_PREFIX, '/') . '(\S+)\s*$/mu', $mark, $matches);
+        return array_values(array_unique($matches[1]));
     }
 
     /**

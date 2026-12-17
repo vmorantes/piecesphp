@@ -418,7 +418,13 @@ PHP;
         $broken = $real;
         $broken['emitters'] = array_values(array_filter($real['emitters'], fn(array $item): bool => $item['symbol'] !== EventIndex::CANARY_LITERAL['symbol']));
         $broken['queues'] = [];
-        $check(count(EventIndex::canaryFailures($broken, \PiecesPHP\Core\TestQueueRequest::QUEUE_NAME)) === 2 && count(EventIndex::canaryFailures($real, \PiecesPHP\Core\TestQueueRequest::QUEUE_NAME, array_slice($mappers, 0, 2))) === 1, 'r2 DISCRIMINANTE: sin el emisor literal ni la cola, dos canarios caen; con un mapper de menos, el vivo cae');
+        //El canario vivo es el escuchador de SystemApprovalManager: sin el módulo no hay mapper que quitar.
+        $sinAprobaciones = \Terminal\ConfigConditions::unmet('constant:SYSTEM_APPROVALS_MODULE');
+        if ($sinAprobaciones !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m r2: {$sinAprobaciones}.");
+        } else {
+            $check(count(EventIndex::canaryFailures($broken, \PiecesPHP\Core\TestQueueRequest::QUEUE_NAME)) === 2 && count(EventIndex::canaryFailures($real, \PiecesPHP\Core\TestQueueRequest::QUEUE_NAME, array_slice($mappers, 0, 2))) === 1, 'r2 DISCRIMINANTE: sin el emisor literal ni la cola, dos canarios caen; con un mapper de menos, el vivo cae');
+        }
         $liveNoPair = $liveReal;
         unset($liveNoPair['listeners']['Publications\\Mappers\\PublicationMapper']['updated']);
         $realNoPair = EventIndex::build(AtlasStore::app()->graph(), $src, TokenIndex::get(), $liveNoPair);
@@ -438,7 +444,11 @@ PHP;
         foreach ($liveReal['listeners'] as $events) {
             $liveCount += count($events);
         }
-        $check($liveCount > 0 && array_keys($real['queues']) == $liveReal['queues'] && count($real['cronjobs']) >= count($liveReal['cronjobs']) && $liveSites >= 1, "r4 lo vivo contra el índice: {$liveCount} pares vivos, " . count($liveReal['queues']) . ' cola(s), ' . count($liveReal['cronjobs']) . ' tarea(s)', $show($liveReal));
+        //El único escuchador de precisión «vivo» es el de SystemApprovalManager: sin el módulo, ese término no se mide.
+        if ($sinAprobaciones !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m r4 (el escuchador «vivo» de sitio): {$sinAprobaciones}.");
+        }
+        $check($liveCount > 0 && array_keys($real['queues']) == $liveReal['queues'] && count($real['cronjobs']) >= count($liveReal['cronjobs']) && ($liveSites >= 1 || $sinAprobaciones !== null), "r4 lo vivo contra el índice: {$liveCount} pares vivos, " . count($liveReal['queues']) . ' cola(s), ' . count($liveReal['cronjobs']) . ' tarea(s)', $show($liveReal));
         $check(is_string(json_encode($real)), 'r5 el resultado del árbol se serializa a JSON');
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getFile() . ':' . $e->getLine());

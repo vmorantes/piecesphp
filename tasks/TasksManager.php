@@ -5,7 +5,6 @@
 
 namespace PiecesPHP\ComposerTasks;
 
-use Composer\Script\Event;
 use PiecesPHP\Core\Helpers\Directories\DirectoryObject;
 
 /**
@@ -18,10 +17,11 @@ use PiecesPHP\Core\Helpers\Directories\DirectoryObject;
 class TasksManager
 {
     /**
-     * @param Event $event
+     * @param object $event El evento de script de Composer; se tipa como object porque su clase solo existe
+     *                      mientras corre Composer y el análisis no la ve.
      * @return void
      */
-    public static function task(Event $event)
+    public static function task(object $event)
     {
 
         //COMPOSER_DEV_MODE lo pone Composer para sus scripts. Se lee del entorno y no del
@@ -32,7 +32,29 @@ class TasksManager
             echo "[PiecesPHP] Sin modo desarrollo: no se tocan las herramientas de bin/tools.\n";
         }
 
-        $params_raw = $event->getArguments();
+        $params = self::params($event);
+
+        if (isset($params['task']) && is_string($params['task'])) {
+            $task = $params['task'];
+            unset($params['task']);
+
+            if (method_exists(TasksManager::class, $task)) {
+                call_user_func(TasksManager::class . '::' . $task, $params);
+            } else {
+                echo "\r\nLa tarea $task no existe\r\n\r\n";
+            }
+        }
+    }
+
+    /**
+     * Los argumentos «nombre=valor» del evento, con `task` pasado de «a-b-c» a «aBC». Sin getArguments(), vacío.
+     *
+     * @param object $event
+     * @return array<string,string>
+     */
+    public static function params(object $event): array
+    {
+        $params_raw = method_exists($event, 'getArguments') ? (array) $event->getArguments() : [];
         $params = [];
 
         foreach ($params_raw as $param) {
@@ -73,16 +95,7 @@ class TasksManager
 
         }
 
-        if (isset($params['task']) && is_string($params['task'])) {
-            $task = $params['task'];
-            unset($params['task']);
-
-            if (method_exists(TasksManager::class, $task)) {
-                call_user_func(TasksManager::class . '::' . $task, $params);
-            } else {
-                echo "\r\nLa tarea $task no existe\r\n\r\n";
-            }
-        }
+        return $params;
     }
 
     /**

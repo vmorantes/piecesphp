@@ -40,6 +40,11 @@ Las siguientes rutas requieren permisos de escritura para el funcionamiento del 
 
 Es la misma lista que aplica `permissions-and-property.sh`, en la raíz del repositorio (sobre `src/`).
 
+Los dos guiones de permisos (`permissions-and-property.sh` y `src/permissions.sh`) se lanzan con bash, por su ruta:
+`./permissions-and-property.sh` o `bash <ruta>/src/permissions.sh`. Antes de preguntar nada comprueban que su carpeta es
+la de un proyecto PiecesPHP, y si no lo es, o si se lanzan de otra forma (con `sh`, por ejemplo), se detienen sin
+cambiar nada.
+
 ---
 
 ## Script de Ajuste Automatizado (Ejemplo para HestiaCP)

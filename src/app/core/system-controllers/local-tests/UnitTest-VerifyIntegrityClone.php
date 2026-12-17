@@ -5,6 +5,7 @@
 //@areas nucleo
 
 use PiecesPHP\Terminal\CliActions;
+use Terminal\Distribution;
 use Terminal\Tasks\VerifyIntegrityTask;
 
 CliActions::make('unit-tests:core/verify-integrity-clone', function ($args) {
@@ -432,16 +433,36 @@ CliActions::make('unit-tests:core/verify-integrity-clone', function ($args) {
         $check($call('frameworkHasCloneBaseline', [dirname(rtrim(str_replace('\\', '/', basepath('')), '/'))]) === null, '7c este repositorio no tiene el archivo del clon');
         echoTerminal(' ');
 
+        //──── 10. En un clon, la documentación puede citar lo que la distribución excluye (H704) ─────────────
+        echoTerminal('[10] DOCUMENTACIÓN: las acciones que la distribución excluye, según su marca');
+        $markRoot = "{$directory}/clon-marca";
+        if (!is_dir($markRoot) && !mkdir($markRoot, 0775, true)) {
+            throw new \RuntimeException("no se pudo crear {$markRoot}");
+        }
+        $citas = "Con `bin/cli zz-excluida-por-la-distribucion` se borran.\nY `bin/cli zz-accion-inventada` no existe.\n";
+        $sinMarca = $call('documentedCliActionsMissing', [$citas, $call('documentedCliKnownActions', [$markRoot])]);
+        $check($sinMarca === [1 => 'zz-excluida-por-la-distribucion', 2 => 'zz-accion-inventada'], '10a sin marca (el framework), las dos citas que no son acciones son fallo', (string) json_encode($sinMarca));
+        if (file_put_contents("{$markRoot}/" . Distribution::MARK_FILE, "etiqueta: v0.0.0\ncommit: zz\n" . Distribution::EXCLUDED_ACTION_PREFIX . "zz-excluida-por-la-distribucion\n" . Distribution::EXCLUDED_ACTION_PREFIX . "otra-zz\n") === false) {
+            throw new \RuntimeException('no se pudo escribir la marca sintética');
+        }
+        $conMarca = $call('documentedCliActionsMissing', [$citas, $call('documentedCliKnownActions', [$markRoot])]);
+        $check(Distribution::excludedActions($markRoot) === ['zz-excluida-por-la-distribucion', 'otra-zz'] && $conMarca === [2 => 'zz-accion-inventada'], '10b con la marca de un clon, la acción excluida no es fallo y la inventada sigue siéndolo', (string) json_encode([Distribution::excludedActions($markRoot), $conMarca]));
+        //En un clon la marca existe y trae sus acciones: esto solo vale en el repositorio del framework.
+        if (!Distribution::isDistribution()) {
+            $check(Distribution::excludedActions() === [], '10c este repositorio no tiene marca: ninguna acción excluida');
+        }
+        echoTerminal(' ');
+
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getLine());
     } finally {
         //RETORNO-IGNORADO: devolver el entorno como estaba; el proceso termina con la suite.
         putenv($previousEnv === false ? 'PCSPHP_CLONE_BASELINE' : "PCSPHP_CLONE_BASELINE={$previousEnv}");
-        foreach (["{$directory}/raiz/files/clone/verify-integrity.json", "{$directory}/raiz/bin/distribution-exclude.txt"] as $path) {
+        foreach (["{$directory}/raiz/files/clone/verify-integrity.json", "{$directory}/raiz/bin/distribution-exclude.txt", "{$directory}/clon-marca/" . Distribution::MARK_FILE] as $path) {
             //RETORNO-IGNORADO: limpieza de lo propio en app/cache; lo que quede no afecta al resultado.
             @unlink($path);
         }
-        foreach (["{$directory}/raiz/files/clone", "{$directory}/raiz/files", "{$directory}/raiz/bin", "{$directory}/raiz"] as $path) {
+        foreach (["{$directory}/raiz/files/clone", "{$directory}/raiz/files", "{$directory}/raiz/bin", "{$directory}/raiz", "{$directory}/clon-marca"] as $path) {
             //RETORNO-IGNORADO: carpetas propias vacías en app/cache.
             @rmdir($path);
         }

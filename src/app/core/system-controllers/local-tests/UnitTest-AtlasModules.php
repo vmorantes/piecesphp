@@ -427,7 +427,13 @@ PHP,
             }
             $gone = array_values(array_diff($before, $after));
             sort($gone);
-            $check($gone === array_values(array_unique($expected)), "d6 {$class} apagado ({$key}): los sembradores que el índice da por guardados son los que salen de la siembra", $show(['índice' => $expected, 'vivo' => $gone]));
+            //Con el módulo ya apagado en la instalación, apagarlo otra vez no quita ningún sembrador: no hay nada que comparar.
+            $yaApagado = \Terminal\ConfigConditions::unmet("constant:{$key}");
+            if ($yaApagado !== null) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m d6 {$class}: {$yaApagado}.");
+            } else {
+                $check($gone === array_values(array_unique($expected)), "d6 {$class} apagado ({$key}): los sembradores que el índice da por guardados son los que salen de la siembra", $show(['índice' => $expected, 'vivo' => $gone]));
+            }
             $check(is_array($routesAfter) && count($routesAfter) === $routesBefore, "d7 {$class} apagado: el conmutador no cambia las rutas registradas ({$routesBefore})");
         }
         $left = [];

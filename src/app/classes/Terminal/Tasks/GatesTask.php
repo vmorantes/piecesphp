@@ -336,7 +336,11 @@ class GatesTask extends TerminalTaskAbstract
         //Con la base sembrada, core/seed-round-trip c3 y core/geo-viewer e0 caen sin defecto que arreglar: se para antes de
         //correr nada y se dice la receta (G18-9).
         if (array_intersect($suites, ['unit-tests:core/seed-round-trip', 'unit-tests:core/geo-viewer']) !== []) {
-            $sembradas = array_sum(array_map('count', \Terminal\Seeding\SeedPlanner::seededIds(\Terminal\Seeding\SeedPlanner::order(\Terminal\Seeding\SeedPlanner::discover('all')))));
+            $missingTables = [];
+            $sembradas = array_sum(array_map('count', \Terminal\Seeding\SeedPlanner::seededIds(\Terminal\Seeding\SeedPlanner::order(\Terminal\Seeding\SeedPlanner::discover('all')), $missingTables)));
+            foreach ($missingTables as $seeder => $table) {
+                echoTerminal("\e[33mSIN TABLA:\e[39m el sembrador {$seeder} no tiene su tabla «{$table}» en esta base: cuenta como nada sembrado.");
+            }
             $cargadas = GeoLoadFixtureTask::existingCount();
             if ($sembradas > 0 || $cargadas > 0) {
                 echoTerminal("\e[31mBASE SEMBRADA:\e[39m aplica la receta 13 (.agents/context/13-recetas.md) antes de verificar"

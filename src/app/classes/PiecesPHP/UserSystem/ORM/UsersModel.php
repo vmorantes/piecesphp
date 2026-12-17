@@ -1287,10 +1287,11 @@ class UsersModel extends EntityMapperExtensible
     {
 
         $types = [];
+        $assignable = UserTypes::assignableCodes();
 
         foreach (UserTypes::labels() as $key => $value) {
 
-            if (Roles::roleExists($key)) {
+            if (in_array($key, $assignable, true) && Roles::roleExists($key)) {
                 $types[$key] = __(self::LANG_GROUP, $value);
             }
 
