@@ -21,8 +21,6 @@ return [
     "Hasta" => "To",
     "Tipo" => "Type",
     "Todos" => "All",
-    "Filtrar" => "Filter",
-    "Limpiar" => "Clear",
     "Acciones" => "Actions",
     "Ver detalle" => "View detail",
     "No existe esa acción." => "That action does not exist.",

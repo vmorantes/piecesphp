@@ -61,8 +61,8 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
                     </div>
                 </div>
             </div>
-            <button type="submit" class="ui primary button"><i class="filter icon"></i><?= __($langGroup, 'Filtrar'); ?></button>
-            <button type="reset" class="ui basic button"><?= __($langGroup, 'Limpiar'); ?></button>
+            <?php //Sin clearUrl: Limpiar es un reset, que es lo que escucha log/list.js. ?>
+            <?php $helpController->_render('panel/built-in/content/filter-actions.php'); ?>
         </form>
 
         <div class="ui fluid card container-standard-table">

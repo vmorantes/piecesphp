@@ -29,7 +29,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
             <div class="item" data-tab="draft"><?= __($langGroup, 'PUBLICACIONES_BORRADOR'); ?></div>
         </div>
 
-        <div class="ui tab tab-element active" data-tab="all">
+        <div class="ui tab active" data-tab="all">
 
             <div class="mirror-scroll-x all" mirror-scroll-target=".container-standard-table.all">
                 <div class="mirror-scroll-x-content"></div>
@@ -59,7 +59,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 
         </div>
 
-        <div class="ui tab tab-element" data-tab="publicated">
+        <div class="ui tab" data-tab="publicated">
 
             <div class="mirror-scroll-x publicated" mirror-scroll-target=".container-standard-table.publicated">
                 <div class="mirror-scroll-x-content"></div>
@@ -89,7 +89,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 
         </div>
 
-        <div class="ui tab tab-element" data-tab="scheduled">
+        <div class="ui tab" data-tab="scheduled">
 
             <div class="mirror-scroll-x scheduled" mirror-scroll-target=".container-standard-table.scheduled">
                 <div class="mirror-scroll-x-content"></div>
@@ -119,7 +119,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 
         </div>
 
-        <div class="ui tab tab-element" data-tab="draft">
+        <div class="ui tab" data-tab="draft">
 
             <div class="mirror-scroll-x draft" mirror-scroll-target=".container-standard-table.draft">
                 <div class="mirror-scroll-x-content"></div>

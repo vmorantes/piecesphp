@@ -12,6 +12,7 @@ use PiecesPHP\Core\Route;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\PublicSite\PublicSite;
+use PiecesPHP\PublicSite\SiteContract;
 use PiecesPHP\PublicSite\SiteExporter;
 use PiecesPHP\PublicSite\SiteImporter;
 use PiecesPHP\TerminalData;
@@ -44,6 +45,7 @@ class PublicSiteImportTask extends TerminalTaskAbstract
             "\t                pcs.json puede faltar si ya hay un sitio instalado con ese site=: se toma el suyo\r\n",
             "\t  site=<nombre> El nombre del sitio: app/view/<nombre>/ y statics/<nombre>/\r\n",
             "\t  check=yes     Solo comprueba; no coloca nada\r\n",
+            "\t  contract=no   Con check=yes, comprueba sin el contrato del proyecto (SiteContract): para las pruebas del framework\r\n",
         ]);
         $this->route = "{$startRoute}/public-site-import[/]";
         $this->controller = self::class . '::main';
@@ -74,16 +76,29 @@ class PublicSiteImportTask extends TerminalTaskAbstract
         $folder = $terminal->getArgument('folder', '');
         $site = $terminal->getArgument('site', '');
         $onlyCheck = $terminal->getArgument('check', 'no') === 'yes';
+        $withoutContract = $terminal->getArgument('contract', 'yes') === 'no';
         if (!is_string($folder) || $folder === '' || !is_string($site) || $site === '') {
-            echoTerminal("\e[31mERROR:\e[39m faltan parámetros. Uso: bin/cli public-site-import folder=<ruta> site=<nombre> [check=yes]");
+            echoTerminal("\e[31mERROR:\e[39m faltan parámetros. Uso: bin/cli public-site-import folder=<ruta> site=<nombre> [check=yes [contract=no]]");
             exit(1);
+        }
+        if ($withoutContract) {
+            //Sin el contrato solo se comprueba: colocar un sitio que el proyecto no ha validado sería saltarse su exigencia.
+            if (!$onlyCheck) {
+                echoTerminal("\e[31mERROR:\e[39m contract=no solo vale con check=yes: un sitio se coloca siempre con el contrato del proyecto.");
+                exit(1);
+            }
+            SiteContract::swapForTesting(null);
+            SiteContract::swapFilesForTesting(null);
+            SiteContract::swapHandledForTesting(null);
         }
         $folder = self::resolveFolder($folder, dirname(rtrim(basepath(), '/')));
         $importer = new SiteImporter($folder, $site);
         $result = $onlyCheck ? ['ok' => true, 'problems' => $importer->check(), 'backup' => null, 'pruned' => []] : $importer->import();
         $errors = self::printProblems($result['problems']);
         if ($onlyCheck || !$result['ok']) {
-            echoTerminal($errors === 0 ? "\e[32mComprobado: sin errores.\e[39m" : "\e[31m{$errors} error(es): no se ha tocado nada.\e[39m");
+            //Con contract=no el verde no avala el sitio para este proyecto: el mensaje lo dice.
+            $checked = $withoutContract ? 'Comprobado SIN el contrato del proyecto (contract=no)' : 'Comprobado';
+            echoTerminal($errors === 0 ? "\e[32m{$checked}: sin errores.\e[39m" : "\e[31m{$errors} error(es): no se ha tocado nada.\e[39m");
             exit($errors === 0 && $result['ok'] ? 0 : 1);
         }
         echoTerminal("\e[32mImportado:\e[39m app/view/{$site}/ y statics/{$site}/ (" . count(PublicSite::namesIn(PublicSite::viewDirectory($site) . '/pages')) . ' páginas).');

@@ -36,7 +36,7 @@
     overflow-wrap: anywhere;
 }
 
-//El color lo pone ui muted text; el tamaño es menor que el del mensaje y una ruta larga parte dentro de su caja.
+//El color lo pone ui muted text, que en una celda va en un span: el tema no lo aplica a td; tamaño menor y la ruta parte en su caja.
 .logs-error-place {
     font-size: 0.85em;
     overflow-wrap: anywhere;

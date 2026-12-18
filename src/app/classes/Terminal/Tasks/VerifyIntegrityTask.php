@@ -16,6 +16,7 @@ use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Core\SessionToken;
 use PiecesPHP\Core\Utilities\Helpers\StructuredData;
 use PiecesPHP\LocalizationSystem\Util\ProjectTranslations;
+use PiecesPHP\PublicSite\PublicSite;
 use PiecesPHP\PublicSite\SiteExporter;
 use PiecesPHP\SystemStatus\SystemAlertRegistry;
 use PiecesPHP\SystemStatus\SystemHealth;
@@ -290,6 +291,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         78 => [self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH],
         79 => [WalkthroughActions::BASELINE_RELATIVE_PATH, WalkthroughActions::PIECES_RELATIVE_DIR, '.git'],
         81 => [self::SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH],
+        82 => [self::UNSTYLED_CLASSES_RELATIVE_PATH, '.git'],
     ];
 
     /** Dónde puede ir el literal del nombre de sesión fuera de SessionToken, por archivo con su número y su motivo (comprobación 81, H427). */
@@ -315,6 +317,25 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
 
     /** Los envíos de correo que no construyen su cuerpo con una definición del catálogo, cada uno con su motivo (comprobación 63). */
     const MAIL_SENDERS_EXCEPTIONS_RELATIVE_PATH = 'files/dev/mail-senders-exceptions.json';
+
+    /** Las clases del marcado sin estilo ni gancho que ya estaban, congeladas por archivo (comprobación 82): solo bajan. */
+    const UNSTYLED_CLASSES_RELATIVE_PATH = 'files/dev/unstyled-classes.json';
+
+    /** El tema, relativo a la raíz: sus hojas no ignoradas dan estilo (comprobación 82). */
+    const UNSTYLED_THEME_DIR = 'src/statics/plugins/fomantic-piecesphp/';
+
+    /** El kit de los sitios por marcas: su marcado se mide con el sitio, no aquí (comprobación 82). */
+    const UNSTYLED_KIT_DIR = 'src/app/classes/PiecesPHP/PublicSite/kit/';
+
+    /** Las suites: dan ganchos, no usos (comprobación 82). */
+    const UNSTYLED_SUITES_DIR = 'src/app/core/system-controllers/local-tests/';
+
+    /** La raíz de toda vista y el sufijo de su clase propia (ADR 0069): nombran la zona aunque no pinten (comprobación 82). */
+    const UNSTYLED_ZONE_ROOT = 'module-view-container';
+    const UNSTYLED_ZONE_SUFFIX = '-view';
+
+    /** Lo que es un nombre de clase (comprobación 82). */
+    const UNSTYLED_CLASS_PATTERN = '/^-?[A-Za-z_][\w-]*$/';
 
     /** Las configuraciones del editor y del compilador de TypeScript, relativas a la raíz (comprobación 64). */
     const EDITOR_CONFIG_RELATIVE_PATHS = ['jsconfig.json', 'src/statics/core/ts/tsconfig.json'];
@@ -379,6 +400,10 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             $census = FormActionFields::census(dirname(rtrim(str_replace('\\', '/', basepath('')), '/')), [], static fn (string $route): bool => self::offModuleOfRoute($route) !== null);
             echoTerminal((string) json_encode($census, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE));
             exit(0);
+        }
+
+        if (TerminalData::instance()->getArgument('update-unstyled-classes', 'no') === 'yes') {
+            exit(self::writeUnstyledClassesBaseline() ? 0 : 1);
         }
 
         foreach (['list-walkthrough-actions' => 'list', 'update-walkthrough-actions' => 'update'] as $argument => $mode) {
@@ -674,6 +699,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //──── 81. El literal del nombre de sesión no aparece fuera de SessionToken sin declararse (H427) ─
         $sessionLiteralFailures = Distribution::applies('81', self::DISTRIBUTION_REQUIREMENTS[81]) ? self::checkSessionNameLiterals() : [];
 
+        //──── 82. Ninguna clase nueva sin estilo ni gancho en el marcado (L2) ────────────
+        $unstyledFailures = Distribution::applies('82', self::DISTRIBUTION_REQUIREMENTS[82]) ? self::withShell('82', fn(): array => self::checkUnstyledClasses()) : [];
+
         //──── 56. La matriz de permisos y lo declarado dicen lo mismo ───────────────────
         $matrixFailures = Distribution::applies('56', ['files/dev/permissions-matrix.json', 'files/dev/permissions-declared.json', self::PERMISSIONS_MATRIX_EXCEPTIONS_RELATIVE_PATH])
             ? self::checkPermissionsMatrixAgainstDeclared() : [];
@@ -719,7 +747,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
          + count($structuredDataFailures) + count($formFieldFailures) + count($scssCensusFailures) + count($showcaseFailures)
          + count($deprecationGateFailures) + count($atlasFailures) + count($testingSwitchFailures)
          + count($legacyTranslationFailures) + count($writableIncludeFailures) + count($atlasMarkFailures) + count($walkthroughFailures)
-         + count($htmlLoaderFailures) + count($sessionLiteralFailures);
+         + count($htmlLoaderFailures) + count($sessionLiteralFailures) + count($unstyledFailures);
 
         foreach ($cloneFailures as $line) {
             echoTerminal("\e[31mLÍNEA BASE DEL CLON:\e[39m {$line}");
@@ -801,6 +829,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         foreach ($sessionLiteralFailures as $line) {
             echoTerminal("\e[31mLITERAL DE SESIÓN:\e[39m {$line}");
+        }
+        foreach ($unstyledFailures as $line) {
+            echoTerminal("\e[31mCLASE SIN ESTILO:\e[39m {$line}");
         }
         foreach ($looseColorFailures as $line) {
             echoTerminal("\e[31mCOLOR SUELTO:\e[39m {$line}");
@@ -969,7 +1000,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
 
         if ($failures === 0) {
-            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, el literal del nombre de sesión, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
+            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, el literal del nombre de sesión, las clases sin estilo, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
             if (self::$withoutShell > 0) {
                 echoTerminal("\e[33mSIN PROCESOS:\e[39m " . self::$withoutShell . ' comprobación(es) NO se hicieron, cada una con su línea «' . Shell::NOT_APPLICABLE . '» arriba: el OK solo vale para las demás.');
             }
@@ -3800,6 +3831,31 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             }
         }
         return ['actives' => array_values(array_unique($actives)), 'enables' => array_values(array_unique($enables))];
+    }
+
+    /**
+     * El módulo apagado del sujeto de un canario del mapa (H716), solo en la distribución: en el framework todo está
+     * encendido y un canario que cae es un fallo. El sujeto es una ruta, o un símbolo cuya clase da su `$baseRouteName`.
+     *
+     * @param string $subject Nombre de ruta, clase o `Clase::método`
+     * @param bool|null $distribution Para las pruebas: en lugar de Distribution::isDistribution()
+     * @param string|null $classesRoot Para las pruebas: ver offModuleRoutePrefixes()
+     * @return string|null
+     */
+    protected static function canarySubjectOff(string $subject, ?bool $distribution = null, ?string $classesRoot = null): ?string
+    {
+        if (!($distribution ?? Distribution::isDistribution())) {
+            return null;
+        }
+        $class = explode('::', $subject)[0];
+        if (str_contains($class, '\\') && class_exists($class) && property_exists($class, 'baseRouteName')) {
+            $property = new \ReflectionProperty($class, 'baseRouteName');
+            $baseRouteName = $property->isStatic() ? $property->getValue() : null;
+            if (is_string($baseRouteName) && $baseRouteName !== '') {
+                return self::offModuleOfRoute($baseRouteName, $classesRoot);
+            }
+        }
+        return self::offModuleOfRoute($class, $classesRoot);
     }
 
     /**
@@ -7895,7 +7951,11 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         $failures = [];
         $security = \PiecesPHP\Settings\Controllers\SettingsController::class . '::ROLES_SECURITY_AND_AI';
         $located = \PiecesPHP\Core\Atlas\RouteDeclarations::get()->located('configurations-system-security');
-        if (($located['roles']['symbol'] ?? null) !== $security) {
+        //En la distribución, con su módulo apagado la ruta no se registra: los dos canarios de la constante no aplican (H716).
+        $securityOff = self::canarySubjectOff('configurations-system-security');
+        if ($securityOff !== null) {
+            echoTerminal("INFO: 74 canarios de {$security}: NO APLICA, configurations-system-security es del módulo apagado {$securityOff}");
+        } elseif (($located['roles']['symbol'] ?? null) !== $security) {
             $failures[] = "canario: configurations-system-security tendría que tomar sus roles de {$security}, y da " . var_export($located['roles']['symbol'] ?? null, true) . ': la declaración o su evaluación no miran';
         }
         $usersList = \PiecesPHP\Core\Atlas\PermissionModel::explain('users-list', \PiecesPHP\UserSystem\ORM\UsersModel::TYPE_USER_ADMIN_GRAL);
@@ -7905,7 +7965,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         //En un clon, el proyecto puede añadir o quitar rutas con esa constante: allí basta con que la vea.
         $using = \PiecesPHP\Core\Atlas\Atlas::routesUsing($security);
-        if (Distribution::isDistribution() ? $using < 1 : $using !== 5) {
+        if ($securityOff === null && (Distribution::isDistribution() ? $using < 1 : $using !== 5)) {
             $failures[] = "canario: {$security} la usan " . (Distribution::isDistribution() ? 'al menos una ruta' : '5 rutas') . " y el mapa cuenta {$using}";
         }
 
@@ -8200,7 +8260,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         $src = rtrim(str_replace('\\', '/', basepath('')), '/');
         $baseline = $ratchet ? json_decode((string) @file_get_contents(dirname($src) . '/' . self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH), true) : null;
         $queueName = class_exists(\PiecesPHP\Core\TestQueueRequest::class) ? \PiecesPHP\Core\TestQueueRequest::QUEUE_NAME : null;
-        $result = \PiecesPHP\Core\Atlas\AtlasChecks::eventAssetChecks(\PiecesPHP\Core\Atlas\Atlas::events(), \PiecesPHP\Core\Atlas\EventIndex::live(), \PiecesPHP\Core\Atlas\Atlas::assets(), get_config('default_assets'), \PiecesPHP\Core\Atlas\Atlas::viewReserved(), $queueName, null, $ratchet, $baseline, self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH);
+        $result = \PiecesPHP\Core\Atlas\AtlasChecks::eventAssetChecks(\PiecesPHP\Core\Atlas\Atlas::events(), \PiecesPHP\Core\Atlas\EventIndex::live(), \PiecesPHP\Core\Atlas\Atlas::assets(), get_config('default_assets'), \PiecesPHP\Core\Atlas\Atlas::viewReserved(), $queueName, null, $ratchet, $baseline, self::ATLAS_COVERAGE_BASELINE_RELATIVE_PATH, static fn (string $symbol): ?string => self::canarySubjectOff($symbol));
         foreach ($result['info'] as $line) {
             echoTerminal('INFO: ' . $line);
         }
@@ -10056,6 +10116,488 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             }
         }
         return $lines;
+    }
+
+    /**
+     * 82. Ninguna clase nueva sin estilo en las vistas: toda clase del marcado tiene un selector en el SCSS no ignorado,
+     * en el CSS versionado (el del tema y el propio; también `[class*="…"]`) o en un <style> de una vista, es un gancho (selector o argumento de clase en el JS propio, en
+     * un <script> de vista o selector en una suite), es la raíz de una vista (ADR 0069: `module-view-container` y las que
+     * acaban en `-view`) o está declarada con su motivo. Las que hoy fallan, congeladas por archivo: solo bajan.
+     *
+     * Universo de usos: `class="…"` y `'class' => '…'` de los PHP y HTML de src/app no ignorados (sin local-tests, el kit
+     * ni los sitios por marcas), y `class="…"`, `addClass()`, `classList.add()` y `className =` del JS propio. Lo que sale de PHP o de
+     * una interpolación no cuenta, y tampoco lo que va pegado a ello. Solo el CSS versionado da estilo; el compilado, no.
+     * Rehacer la lista: bin/cli verify-integrity update-unstyled-classes=yes
+     *
+     * @param array{markup:array<string,string>,js:array<string,string>,styles:array<string,string>,suites:array<string,string>,brandSites?:int}|null $sources Ruta relativa a la raíz => código; null lee el árbol.
+     * @param array{declared:array<string,string>,frozen:array<string,string[]>}|null $baseline null lee la lista congelada.
+     * @return string[]
+     */
+    public static function checkUnstyledClasses(?array $sources = null, ?array $baseline = null): array
+    {
+        $fromTree = $sources === null;
+        $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+
+        $canary = self::unstyledClassesCanary();
+        if ($canary !== null) {
+            return [$canary];
+        }
+
+        if ($baseline === null) {
+            $baseline = self::readUnstyledClassesBaseline($root);
+            if ($baseline === null) {
+                return ['no se pudo leer ' . self::UNSTYLED_CLASSES_RELATIVE_PATH . ' (claves declared y frozen): la comprobación no miró nada'];
+            }
+        }
+
+        $sources ??= self::unstyledClassesSources($root);
+        if ($sources === null) {
+            return ['git ls-files no listó nada en src/: la comprobación de clases sin estilo no miró nada'];
+        }
+
+        $census = self::unstyledClassesCensus($sources, $baseline['declared']);
+        if ($census['problem'] !== null) {
+            return [$census['problem']];
+        }
+
+        $failures = [];
+        $frozenPairs = 0;
+        $stillFrozen = 0;
+        foreach ($baseline['frozen'] as $class => $files) {
+            $frozenPairs += count($files);
+        }
+        foreach ($census['failing'] as $class => $byFile) {
+            foreach ($byFile as $file => $lines) {
+                if (in_array($file, $baseline['frozen'][$class] ?? [], true)) {
+                    $stillFrozen++;
+                    continue;
+                }
+                $failures[] = "{$file}:" . implode(',', $lines) . " la clase «{$class}» no tiene estilo ni es gancho: usa una clase del tema o dale su regla en el SCSS; si la usa el JS, que la seleccione; la raíz de la vista acaba en -view; si nombra una zona a propósito, declárala con su motivo en " . self::UNSTYLED_CLASSES_RELATIVE_PATH . ' (declared)';
+            }
+        }
+        foreach ($baseline['declared'] as $class => $why) {
+            if (!isset($census['used'][$class])) {
+                $failures[] = self::UNSTYLED_CLASSES_RELATIVE_PATH . ": la clase declarada «{$class}» ya no aparece en el universo; la lista no se pudre: quita la entrada";
+            }
+        }
+
+        if ($fromTree && $failures === []) {
+            $gone = $frozenPairs - $stillFrozen;
+            echoTerminal("\e[94mINFO:\e[39m 82 clases sin estilo: " . count($census['used']) . ' clase(s) en ' . $census['files']['markup'] . ' archivo(s) de marcado (PHP y HTML de src/app sin local-tests, el kit ni '
+                . $census['brandSites'] . ' sitio(s) por marcas) y ' . $census['files']['js'] . ' de JS propio; estilo de ' . $census['files']['styles'] . ' hoja(s) (SCSS no ignorado y CSS versionado: el tema y lo propio, sin otros plugins ni los estáticos de los sitios por marcas) y los <style> de las vistas, ganchos de '
+                . $census['files']['js'] . ' JS, los <script> de las vistas y ' . $census['files']['suites'] . " suite(s); {$stillFrozen} de {$frozenPairs} par(es) clase-archivo congelado(s) siguen, "
+                . count($baseline['declared']) . ' declarada(s)' . ($gone > 0 ? "; BAJAN {$gone}: rehaz la lista con bin/cli verify-integrity update-unstyled-classes=yes" : '') . '.');
+        }
+        return $failures;
+    }
+
+    /**
+     * Los archivos del universo de la comprobación 82, por papel: los no ignorados de src/; las hojas CSS, solo las del índice.
+     *
+     * @return array{markup:array<string,string>,js:array<string,string>,styles:array<string,string>,suites:array<string,string>,brandSites?:int}|null
+     */
+    public static function unstyledClassesSources(string $root): ?array
+    {
+        $git = 'git -C ' . escapeshellarg($root) . ' -c core.quotePath=false ls-files -z ';
+        $listed = self::nulSeparated($git . '--cached --others --exclude-standard -- src');
+        $tracked = array_fill_keys(self::nulSeparated($git . '--cached -- src'), true);
+        if ($listed === [] || $tracked === []) {
+            return null;
+        }
+        $brandSites = [];
+        foreach (glob($root . '/src/app/view/*/' . PublicSite::MANIFEST) ?: [] as $manifest) {
+            $brandSites[] = basename(dirname($manifest));
+        }
+
+        $sources = ['markup' => [], 'js' => [], 'styles' => [], 'suites' => []];
+        foreach ($listed as $relative) {
+            $role = self::unstyledClassesRole($relative, $brandSites, isset($tracked[$relative]));
+            if ($role !== null && is_file($root . '/' . $relative)) {
+                $sources[$role][$relative] = (string) file_get_contents($root . '/' . $relative);
+            }
+        }
+        $sources['brandSites'] = count($brandSites);
+        return $sources;
+    }
+
+    /**
+     * El papel de un archivo en la comprobación 82 (markup, js, styles, suites) o null si no entra.
+     *
+     * @param string[] $brandSites Los nombres de los sitios por marcas: fuera su vista y sus estáticos, en todos los papeles.
+     * @param bool $tracked Si está en el índice: una hoja de estilo solo da estilo versionada; el marcado y el SCSS nuevos cuentan.
+     * @return 'markup'|'js'|'styles'|'suites'|null
+     */
+    public static function unstyledClassesRole(string $relative, array $brandSites, bool $tracked): ?string
+    {
+        $extension = strtolower(pathinfo($relative, PATHINFO_EXTENSION));
+        if (str_starts_with($relative, 'src/vendor/') || str_contains($relative, '/node_modules/') || str_starts_with($relative, self::UNSTYLED_KIT_DIR)) {
+            return null;
+        }
+        foreach ($brandSites as $site) {
+            if (str_starts_with($relative, "src/app/view/{$site}/") || str_starts_with($relative, "src/statics/{$site}/")) {
+                return null;
+            }
+        }
+        if (str_starts_with($relative, self::UNSTYLED_SUITES_DIR)) {
+            return $extension === 'php' ? 'suites' : null;
+        }
+        if ($extension === 'scss') {
+            return str_starts_with($relative, 'src/statics/plugins/semantic/') ? null : 'styles';
+        }
+        if ($extension === 'css') {
+            //Solo el CSS versionado: el compilado no lo está, y uno nuevo sin commitear tampoco da estilo todavía.
+            return $tracked && !str_ends_with($relative, '.min.css') && (str_starts_with($relative, self::UNSTYLED_THEME_DIR) || !str_starts_with($relative, 'src/statics/plugins/')) ? 'styles' : null;
+        }
+        if (in_array($extension, ['js', 'ts'], true)) {
+            return (str_starts_with($relative, 'src/app/') || str_starts_with($relative, 'src/statics/')) && !str_starts_with($relative, 'src/statics/plugins/')
+                && !str_contains($relative, '/server-delegated/') && !str_ends_with($relative, '.min.js') && !str_ends_with($relative, '.d.ts') ? 'js' : null;
+        }
+        return in_array($extension, ['php', 'html'], true) && str_starts_with($relative, 'src/app/') ? 'markup' : null;
+    }
+
+    /**
+     * Lo que falla en el universo dado: clase => archivo => líneas, más las clases usadas y el tamaño de cada parte.
+     *
+     * @param array{markup:array<string,string>,js:array<string,string>,styles:array<string,string>,suites:array<string,string>,brandSites?:int} $sources
+     * @param array<string,string> $declared
+     * @return array{problem:?string,failing:array<string,array<string,int[]>>,used:array<string,true>,files:array<string,int>,brandSites:int}
+     */
+    public static function unstyledClassesCensus(array $sources, array $declared): array
+    {
+        $files = [];
+        foreach (['markup', 'js', 'styles', 'suites'] as $role) {
+            $files[$role] = count($sources[$role] ?? []);
+        }
+        $result = ['problem' => null, 'failing' => [], 'used' => [], 'files' => $files, 'brandSites' => (int) ($sources['brandSites'] ?? 0)];
+
+        $styled = [];
+        $patterns = [];
+        $themeSeen = false;
+        foreach ($sources['styles'] ?? [] as $relative => $code) {
+            [$exact, $wild] = self::unstyledStyledClasses((string) $code);
+            $styled += $exact;
+            $patterns = array_merge($patterns, $wild);
+            $themeSeen = $themeSeen || (str_starts_with((string) $relative, self::UNSTYLED_THEME_DIR) && isset($exact['ui'], $exact['primary'], $exact['button']) && str_contains((string) $code, '.ui.primary.button'));
+        }
+        //Sin el tema, todo parece sin estilo, y con un universo vacío nada falla: los dos se leen como un cero (LEY 16).
+        if (!$themeSeen) {
+            $result['problem'] = 'canario: ninguna hoja del tema (' . self::UNSTYLED_THEME_DIR . ') con .ui.primary.button entre las ' . $files['styles'] . ' de estilo: la comprobación no miró nada';
+            return $result;
+        }
+
+        $hooks = [];
+        $uses = [];
+        foreach ($sources['js'] ?? [] as $relative => $code) {
+            $hooks += self::unstyledScriptHooks((string) $code);
+            foreach (self::unstyledMarkupUses((string) $code, false) as [$class, $line]) {
+                $uses[$class][(string) $relative][$line] = $line;
+            }
+        }
+        foreach ($sources['suites'] ?? [] as $code) {
+            $hooks += self::unstyledSuiteHooks((string) $code);
+        }
+        foreach ($sources['markup'] ?? [] as $relative => $code) {
+            $code = (string) $code;
+            //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+            preg_match_all('#<script\b[^>]*>(.*?)</script>#is', $code, $scripts);
+            foreach ($scripts[1] as $script) {
+                $hooks += self::unstyledScriptHooks($script);
+            }
+            //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+            preg_match_all('#<style\b[^>]*>(.*?)</style>#is', $code, $styleBlocks);
+            foreach ($styleBlocks[1] as $styleBlock) {
+                [$exact, $wild] = self::unstyledStyledClasses((string) preg_replace('/<\?(?:php|=)?.*?(?:\?>|$)/s', ' ', $styleBlock));
+                $styled += $exact;
+                $patterns = array_merge($patterns, $wild);
+            }
+            foreach (self::unstyledMarkupUses($code, str_ends_with((string) $relative, '.php')) as [$class, $line]) {
+                $uses[$class][(string) $relative][$line] = $line;
+            }
+        }
+        if ($uses === [] || $hooks === []) {
+            $result['problem'] = 'canario: el universo no dio ninguna clase en el marcado o ningún gancho en el JS (' . $files['markup'] . ' archivo(s) de marcado, ' . $files['js'] . ' de JS): la comprobación no miró nada';
+            return $result;
+        }
+
+        ksort($uses);
+        foreach ($uses as $class => $byFile) {
+            $class = (string) $class;
+            $result['used'][$class] = true;
+            if (isset($styled[$class]) || isset($hooks[$class]) || isset($declared[$class]) || $class === self::UNSTYLED_ZONE_ROOT || str_ends_with($class, self::UNSTYLED_ZONE_SUFFIX)) {
+                continue;
+            }
+            foreach ($patterns as $pattern) {
+                if (preg_match($pattern, $class) === 1) {
+                    continue 2;
+                }
+            }
+            ksort($byFile);
+            foreach ($byFile as $file => $lines) {
+                $result['failing'][$class][(string) $file] = array_values($lines);
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Las clases que nombran los selectores de una hoja (CSS o SCSS): las exactas y, de `.#{$x}-sufijo`, un patrón.
+     *
+     * @return array{0:array<string,true>,1:string[]}
+     */
+    public static function unstyledStyledClasses(string $css): array
+    {
+        $css = (string) preg_replace('#/\*.*?\*/#s', '', $css);
+        $css = (string) preg_replace('#(^|[\s;{}])//[^\n]*#', '$1', $css);
+        //Una variable con un solo valor literal en la misma hoja se resuelve; lo demás queda como hueco.
+        //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+        preg_match_all('/^\s*\$([\w-]+)\s*:\s*[\'"]?([\w-]+)[\'"]?\s*(?:!default\s*)?;/m', $css, $definitions, PREG_SET_ORDER);
+        $values = [];
+        foreach ($definitions as $definition) {
+            $values[$definition[1]][$definition[2]] = true;
+        }
+        $css = (string) preg_replace_callback('/#\{\s*\$([\w-]+)\s*\}/', fn (array $m): string => count($values[$m[1]] ?? []) === 1 ? (string) array_key_first($values[$m[1]]) : $m[0], $css);
+        //La interpolación de SCSS lleva llaves: fuera antes de partir por ellas.
+        $css = (string) preg_replace('/#\{[^}]*\}/', "\x01", $css);
+        $exact = [];
+        $patterns = [];
+        //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+        preg_match_all('/([^{};]*)\{/', $css, $preludes);
+        foreach ($preludes[1] as $prelude) {
+            $prelude = trim($prelude);
+            if ($prelude === '' || $prelude[0] === '@') {
+                continue;
+            }
+            //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+            preg_match_all('/\[class\s*[*~^|$]?=\s*["\']?([^"\'\]]+)/', $prelude, $attributes);
+            foreach ($attributes[1] as $words) {
+                foreach (preg_split('/\s+/', trim($words)) ?: [] as $word) {
+                    if (preg_match(self::UNSTYLED_CLASS_PATTERN, $word) === 1) {
+                        $exact[$word] = true;
+                    }
+                }
+            }
+            //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+            preg_match_all('/\.(-?(?:[A-Za-z_]|\x01)(?:[\w-]|\x01)*)/', (string) preg_replace('/\[[^\]]*\]/', '', $prelude), $classes);
+            foreach ($classes[1] as $class) {
+                if (!str_contains($class, "\x01")) {
+                    $exact[$class] = true;
+                } elseif (mb_strlen(explode("\x01", $class)[0]) >= 3) {
+                    //Sin prefijo fijo, «.#{$x}-box» casaría con cualquier «*-box»: solo vale con tres letras delante.
+                    $patterns[] = '/^' . implode('.+', array_map(fn (string $part): string => preg_quote($part, '/'), explode("\x01", $class))) . '$/';
+                }
+            }
+        }
+        return [$exact, $patterns];
+    }
+
+    /**
+     * Los usos de clase de un archivo con sus líneas: `class="…"`, `'class' => '…'` (PHP), `addClass()`, `classList.add()` y `className =`.
+     *
+     * @return array<int,array{0:string,1:int}>
+     */
+    public static function unstyledMarkupUses(string $code, bool $php): array
+    {
+        $uses = [];
+        //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+        preg_match_all('/(?<![\w-])class\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/', $code, $attributes, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        foreach ($attributes as $match) {
+            $value = isset($match[2]) && $match[2][1] >= 0 ? $match[2] : ($match[1] ?? ['', 0]);
+            foreach (self::unstyledStaticTokens($value[0]) as $class) {
+                $uses[] = [$class, self::unstyledLineAt($code, $value[1])];
+            }
+        }
+        if ($php) {
+            //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+            preg_match_all('/[\'"]class[\'"]\s*=>\s*([\'"])([^\'"$]*)\1/', $code, $arrays, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+            foreach ($arrays as $match) {
+                foreach (self::unstyledStaticTokens($match[2][0]) as $class) {
+                    $uses[] = [$class, self::unstyledLineAt($code, $match[2][1])];
+                }
+            }
+        }
+        //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+        preg_match_all('/\b(?:addClass|classList\.add)\s*\(([^()]*)\)|\bclassName\s*=\s*([\'"`][^\n;]*)/', $code, $calls, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        foreach ($calls as $match) {
+            $arguments = isset($match[2]) && $match[2][1] >= 0 ? $match[2] : ($match[1] ?? ['', 0]);
+            //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+            preg_match_all('/([\'"`])((?:(?!\1).)*)\1/s', $arguments[0], $literals);
+            foreach ($literals[2] as $literal) {
+                foreach (self::unstyledStaticTokens($literal) as $class) {
+                    $uses[] = [$class, self::unstyledLineAt($code, $arguments[1])];
+                }
+            }
+        }
+        return $uses;
+    }
+
+    /**
+     * La línea de un desplazamiento en bytes.
+     */
+    protected static function unstyledLineAt(string $code, int $offset): int
+    {
+        return substr_count($code, "\n", 0, $offset) + 1;
+    }
+
+    /**
+     * Las clases fijas de un valor de `class`: lo que sale de PHP, de `${…}` o de una concatenación no cuenta, ni lo pegado.
+     *
+     * @return string[]
+     */
+    public static function unstyledStaticTokens(string $value): array
+    {
+        $value = (string) preg_replace('/<\?(?:php|=)?.*?(?:\?>|$)/s', "\x00", $value);
+        $value = (string) preg_replace('/\$\{[^}]*\}?|\{\$[^}]*\}?|\$[A-Za-z_]\w*(?:->\w+|\[[^\]]*\])*/', "\x00", $value);
+        //Una comilla dentro del valor es una concatenación de JS o de PHP: lo de en medio es dinámico.
+        $value = (string) preg_replace('/[\'"`+].*[\'"`+]|[\'"`+]/s', "\x00", $value);
+        $classes = [];
+        foreach (preg_split('/\s+/', $value) ?: [] as $token) {
+            if (preg_match(self::UNSTYLED_CLASS_PATTERN, $token) === 1) {
+                $classes[] = $token;
+            }
+        }
+        return $classes;
+    }
+
+    /**
+     * Los ganchos de un JS: las clases que nombran sus cadenas como selector y los argumentos de hasClass() y compañía.
+     *
+     * @return array<string,true>
+     */
+    public static function unstyledScriptHooks(string $js): array
+    {
+        $js = (string) preg_replace('#/\*.*?\*/#s', '', $js);
+        $js = (string) preg_replace('#(^|[\s;{}()])//[^\n]*#', '$1', $js);
+        $hooks = [];
+        //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+        preg_match_all('/\'((?:[^\'\\\\\n]|\\\\.)*)\'|"((?:[^"\\\\\n]|\\\\.)*)"|`((?:[^`\\\\]|\\\\.)*)`/s', $js, $literals, PREG_SET_ORDER);
+        foreach ($literals as $literal) {
+            $hooks += self::unstyledSelectorClasses(($literal[1] ?? '') . ($literal[2] ?? '') . ($literal[3] ?? ''));
+        }
+        //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+        preg_match_all('/\b(?:hasClass|removeClass|toggleClass|getElementsByClassName|classList\.(?:contains|remove|toggle))\s*\(\s*([\'"`])((?:(?!\1).)*)\1/', $js, $calls);
+        foreach ($calls[2] as $words) {
+            foreach (preg_split('/\s+/', $words) ?: [] as $word) {
+                if (preg_match(self::UNSTYLED_CLASS_PATTERN, $word) === 1) {
+                    $hooks[$word] = true;
+                }
+            }
+        }
+        return $hooks;
+    }
+
+    /**
+     * Los ganchos de una suite: las clases que sus cadenas nombran como selector (`.clase`), no las de un `class="…"`.
+     *
+     * @return array<string,true>
+     */
+    public static function unstyledSuiteHooks(string $php): array
+    {
+        $hooks = [];
+        foreach (\PhpToken::tokenize($php) as $token) {
+            if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE])) {
+                $hooks += self::unstyledSelectorClasses($token->text);
+            }
+        }
+        return $hooks;
+    }
+
+    /**
+     * Las clases que un texto nombra como selector CSS: un punto tras el inicio, un espacio, un combinador o un nombre.
+     *
+     * @return array<string,true>
+     */
+    protected static function unstyledSelectorClasses(string $text): array
+    {
+        $classes = [];
+        //RETORNO-IGNORADO: el número no importa; sin coincidencias, la lista queda vacía.
+        preg_match_all('/(?:^|(?<=[\s>+~,(\[\])*:\w-]))\.(-?[A-Za-z_][\w-]*)/', $text, $found);
+        foreach ($found[1] as $class) {
+            $classes[$class] = true;
+        }
+        return $classes;
+    }
+
+    /**
+     * La lista congelada de la comprobación 82, o null si no se puede leer.
+     *
+     * @return array{declared:array<string,string>,frozen:array<string,string[]>}|null
+     */
+    public static function readUnstyledClassesBaseline(string $root): ?array
+    {
+        $registry = json_decode((string) @file_get_contents($root . '/' . self::UNSTYLED_CLASSES_RELATIVE_PATH), true);
+        if (!is_array($registry) || !is_array($registry['declared'] ?? null) || !is_array($registry['frozen'] ?? null)) {
+            return null;
+        }
+        $declared = [];
+        foreach ($registry['declared'] as $class => $why) {
+            if (!is_string($why) || trim($why) === '') {
+                return null;
+            }
+            $declared[(string) $class] = $why;
+        }
+        $frozen = [];
+        foreach ($registry['frozen'] as $class => $files) {
+            if (!is_array($files)) {
+                return null;
+            }
+            $frozen[(string) $class] = array_values(array_map('strval', $files));
+        }
+        return ['declared' => $declared, 'frozen' => $frozen];
+    }
+
+    /**
+     * Rehace la lista congelada con lo que falla hoy, conservando las declaradas. Sin canario vivo no escribe.
+     */
+    protected static function writeUnstyledClassesBaseline(): bool
+    {
+        $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+        $canary = self::unstyledClassesCanary();
+        $previous = self::readUnstyledClassesBaseline($root);
+        //Un JSON que existe y no se entiende se reescribiría perdiendo sus declaradas: no se toca.
+        if ($previous === null && is_file($root . '/' . self::UNSTYLED_CLASSES_RELATIVE_PATH)) {
+            echoTerminal("\e[31mCLASE SIN ESTILO:\e[39m " . self::UNSTYLED_CLASSES_RELATIVE_PATH . ' existe pero no se lee (JSON inválido, o declared y frozen ausentes, o una declarada sin motivo): arréglalo a mano. La lista NO se escribe.');
+            return false;
+        }
+        $previous ??= ['declared' => [], 'frozen' => []];
+        $sources = self::unstyledClassesSources($root);
+        $census = $sources !== null && $canary === null ? self::unstyledClassesCensus($sources, $previous['declared']) : null;
+        if ($census === null || $census['problem'] !== null) {
+            echoTerminal("\e[31mCLASE SIN ESTILO:\e[39m " . ($canary ?? $census['problem'] ?? 'git ls-files no listó nada en src/') . '. La lista NO se escribe.');
+            return false;
+        }
+        $frozen = [];
+        foreach ($census['failing'] as $class => $byFile) {
+            $frozen[$class] = array_keys($byFile);
+        }
+        $document = [
+            '_doc' => 'Comprobación 82 de verify-integrity: las clases del marcado sin estilo ni gancho que ya estaban, congeladas por archivo. Una nueva falla; quitar una baja la cuenta. declared: clases que nombran una zona a propósito, con su motivo. Se rehace con: bin/cli verify-integrity update-unstyled-classes=yes',
+            'declared' => (object) $previous['declared'],
+            'frozen' => (object) $frozen,
+        ];
+        $json = json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!is_string($json) || @file_put_contents($root . '/' . self::UNSTYLED_CLASSES_RELATIVE_PATH, $json . "\n") === false) {
+            echoTerminal("\e[31mCLASE SIN ESTILO:\e[39m no se pudo escribir " . self::UNSTYLED_CLASSES_RELATIVE_PATH . '.');
+            return false;
+        }
+        $pairs = array_sum(array_map('count', $frozen));
+        echoTerminal("\e[34mLista de clases sin estilo rehecha:\e[39m " . count($frozen) . " clase(s) en {$pairs} par(es) clase-archivo; " . count($previous['declared']) . ' declarada(s).');
+        return true;
+    }
+
+    /**
+     * Canario de dos caras de la comprobación 82 (LEY 16): los lectores ven lo sembrado y no lo dinámico. Null si vive.
+     */
+    protected static function unstyledClassesCanary(): ?string
+    {
+        $attribute = 'cla' . 'ss';
+        $uses = array_column(self::unstyledMarkupUses("<div {$attribute}=\"ui zz-a <?= \$x; ?> zz-b-<?= \$y; ?>\">\n<?php \$o = ['{$attribute}' => 'zz-c']; ?>\n", true), 0);
+        $added = array_column(self::unstyledMarkupUses('el.classList' . ".add('zz-d', 'zz-e');\n\$(x).addCl" . "ass('zz-f ' + y);\nb.class" . "Name = 'zz-q';\n", false), 0);
+        [$styled, $patterns] = self::unstyledStyledClasses(".ui.zz-g > .zz-h:not(.zz-i) { a: b; }\n[{$attribute}*=\"zz-j zz-k\"] { a: b; }\n.#{\$p}-zz-l { a: b; }\n.zz-#{\$p}-n { a: b; }\n\$q: 'zz-r';\n.#{\$q}-s { a: b; }\n// .zz-m {\n");
+        $hooks = self::unstyledScriptHooks("\$('div.zz-n > .zz-o'); x.hasClass('zz-p'); // \$('.zz-q')\n");
+        $ok = $uses === ['ui', 'zz-a', 'zz-c'] && $added === ['zz-d', 'zz-e', 'zz-f', 'zz-q']
+            && array_keys($styled) === ['ui', 'zz-g', 'zz-h', 'zz-i', 'zz-j', 'zz-k', 'zz-r-s'] && count($patterns) === 1 && preg_match($patterns[0], 'zz-x-n') === 1 && preg_match($patterns[0], 'x-zz-l') !== 1
+            && array_keys($hooks) === ['zz-n', 'zz-o', 'zz-p'];
+        return $ok ? null : 'canario muerto: los lectores de clases no ven lo sembrado o cuentan lo dinámico (' . json_encode([$uses, $added, array_keys($styled), $patterns, array_keys($hooks)]) . '): la comprobación no miró nada';
     }
 
     /**

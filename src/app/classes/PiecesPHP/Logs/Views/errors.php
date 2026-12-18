@@ -86,7 +86,7 @@ $renderTrace = function (array $trace) use ($langGroup, $text, $relative, $short
             <tr>
                 <td class="collapsing"><?= (int) $index; ?></td>
                 <td><code><?= escape_html(($class !== '' ? $shortClass($class) . '::' : '') . $function); ?></code></td>
-                <td class="ui muted text logs-error-place"><?= escape_html($relative($text($frame['file'] ?? '')) . ':' . $text($frame['line'] ?? '')); ?></td>
+                <td class="logs-error-place"><span class="ui muted text"><?= escape_html($relative($text($frame['file'] ?? '')) . ':' . $text($frame['line'] ?? '')); ?></span></td>
             </tr>
             <?php endforeach; ?>
         </tbody>
@@ -153,7 +153,7 @@ $renderTrace = function (array $trace) use ($langGroup, $text, $relative, $short
                 <?php foreach ($context as $key => $value): ?>
                 <tr>
                     <td class="collapsing"><?= escape_html($contextLabels[$key] ?? (string) $key); ?></td>
-                    <td class="ui muted text logs-error-place"><?= escape_html($text($value)); ?></td>
+                    <td class="logs-error-place"><span class="ui muted text"><?= escape_html($text($value)); ?></span></td>
                 </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -168,7 +168,7 @@ $renderTrace = function (array $trace) use ($langGroup, $text, $relative, $short
         <?php $renderTrace($trace); ?>
         <?php elseif ($tracePurged): ?>
         <p><strong><?= __($langGroup, 'Traza'); ?>:</strong></p>
-        <p class="ui grey text" data-error-trace-purged><?= __($langGroup, 'La traza de este error ya se purgó.'); ?></p>
+        <p class="ui muted text" data-error-trace-purged><?= __($langGroup, 'La traza de este error ya se purgó.'); ?></p>
         <?php endif; ?>
         <?php if ($previous !== []): ?>
         <p><strong><?= __($langGroup, 'Excepciones previas'); ?>:</strong></p>
@@ -176,13 +176,13 @@ $renderTrace = function (array $trace) use ($langGroup, $text, $relative, $short
         <div class="ui segment" data-error-previous>
             <p>
                 <strong title="<?= escape_html($text($prior['type'] ?? '')); ?>"><?= ((int) $number + 1) . '. ' . escape_html($shortClass($text($prior['type'] ?? ''))); ?></strong>
-                <span class="logs-error-place"><?= escape_html($relative($text($prior['file'] ?? '')) . ':' . $text($prior['line'] ?? '')); ?></span>
+                <span class="ui muted text logs-error-place"><?= escape_html($relative($text($prior['file'] ?? '')) . ':' . $text($prior['line'] ?? '')); ?></span>
             </p>
             <pre class="logs-pre"><?= escape_html($text($prior['message'] ?? '')); ?></pre>
             <?php if (is_array($prior['trace'] ?? null) && $prior['trace'] !== []): ?>
             <?php $renderTrace($prior['trace']); ?>
             <?php elseif (($prior['tracePurged'] ?? false) === true): ?>
-            <p class="ui grey text" data-error-trace-purged><?= __($langGroup, 'La traza de este error ya se purgó.'); ?></p>
+            <p class="ui muted text" data-error-trace-purged><?= __($langGroup, 'La traza de este error ya se purgó.'); ?></p>
             <?php endif; ?>
         </div>
         <?php endforeach; ?>

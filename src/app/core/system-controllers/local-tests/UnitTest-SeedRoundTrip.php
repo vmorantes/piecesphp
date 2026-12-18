@@ -11,6 +11,8 @@
 //@requires-module SystemApprovals\SystemApprovalsRoutes
 
 use EventsLog\Mappers\LogsMapper;
+use News\Mappers\NewsCategoryMapper;
+use News\Seeds\NewsCategoriesSeeder;
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\BuiltIn\Banner\Mappers\BuiltInBannerMapper;
 use PiecesPHP\Terminal\CliActions;
@@ -110,6 +112,8 @@ CliActions::make('unit-tests:core/seed-round-trip', function ($args) {
         return sha1((string) json_encode($statement->fetchAll(\PDO::FETCH_ASSOC)));
     };
     $foreignBefore = $foreignMeta();
+    //Los dos sembradores del bloque [4]: el [z] los limpia si el bloque se corta a medias.
+    $pair = [];
     try {
         echoTerminal('[1] La siembra, de todos los sembradores');
         $written = SeedPlanner::write($ordered, $count, new SeedContext([], true));
@@ -306,6 +310,43 @@ CliActions::make('unit-tests:core/seed-round-trip', function ($args) {
         $check(str_contains($message, 'se deshizo entera') && str_contains($message, 'fallo provocado'), '3a la escritura falla y se deshace', $message ?: 'no falló');
         $check(count(SeedPlanner::seededIds([$failing])[BuiltInBannerMapper::TABLE] ?? []) === 0, '3b no queda la fila que sí se había guardado');
         $check(count(glob(basepath('statics/uploads/built-in-banner') . '/' . ModuleSeeder::PREFIX . '*') ?: []) === 0, '3c no queda ninguno de los archivos que se copiaron');
+        echoTerminal(' ');
+
+        echoTerminal('[4] Dos sembradores del mismo mapper: escriben los dos, se ven los dos y el limpiado los quita a los dos');
+        //Categorías de noticias: sin dependencias, sin carpetas y sin filas propias. El de prueba marca por `color`, no
+        //por `name`, para que la unión de seededIds() se vea: cada uno solo reconoce sus filas.
+        $factorySeeder = array_values(array_filter($ordered, static fn (ModuleSeeder $s): bool => $s instanceof NewsCategoriesSeeder))[0] ?? null;
+        $extraSeeder = new class extends ModuleSeeder {
+            public function mapper(): string
+            {
+                return NewsCategoryMapper::class;
+            }
+            public function markerColumn(): string
+            {
+                return 'color';
+            }
+            public function row(int $index, SeedContext $context): array
+            {
+                return ['name' => 'zz-suite-categoria-doble-' . ($index + 1), 'iconImage' => NewsCategoryMapper::DEFAULT_ICON, 'color' => $this->text('color-doble', $index)];
+            }
+        };
+        if ($check($factorySeeder !== null, '4a el sembrador de fábrica de categorías de noticias está entre los descubiertos') && $factorySeeder !== null) {
+            $pair = SeedPlanner::order([$factorySeeder, $extraSeeder]);
+            $newsTable = SeedPlanner::tableOf(NewsCategoryMapper::class);
+            $before = SeedPlanner::countRows($newsTable);
+            $pairWritten = SeedPlanner::write($pair, $count, new SeedContext([], true))[NewsCategoryMapper::class] ?? [];
+            $check(count($pair) === 2 && count(array_unique($pairWritten)) === 2 * $count, '4b write() devuelve los ids de los dos sembradores, no solo los del último', count($pairWritten) . ' id(s): ' . implode(', ', $pairWritten));
+            $check(SeedPlanner::countRows($newsTable) === $before + 2 * $count, '4c la tabla sube en lo de los dos', "{$before} -> " . SeedPlanner::countRows($newsTable));
+            $ownFactory = SeedPlanner::seededIds([$factorySeeder])[$newsTable] ?? [];
+            $ownExtra = SeedPlanner::seededIds([$extraSeeder])[$newsTable] ?? [];
+            $union = SeedPlanner::seededIds($pair)[$newsTable] ?? [];
+            $sortedWritten = $pairWritten;
+            sort($sortedWritten);
+            $check(count($ownFactory) === $count && count($ownExtra) === $count && count(array_intersect($ownFactory, $ownExtra)) === 0 && $union === $sortedWritten, '4d seededIds() de los dos une los de cada uno, que no se pisan', 'fábrica ' . implode(', ', $ownFactory) . ' · prueba ' . implode(', ', $ownExtra) . ' · unión ' . implode(', ', $union));
+            //RETORNO-IGNORADO: lo que cuenta es la tabla después, que se mide aquí abajo.
+            SeedPlanner::clean($pair);
+            $check(SeedPlanner::countRows($newsTable) === $before && count(SeedPlanner::seededIds($pair)[$newsTable] ?? []) === 0, '4e el limpiado deja la tabla como estaba y sin filas de ninguno de los dos', "{$before} -> " . SeedPlanner::countRows($newsTable));
+        }
     } catch (\RuntimeException $e) {
         $check(false, 'la ida y vuelta no termina', $e->getMessage());
     } finally {
@@ -329,6 +370,15 @@ CliActions::make('unit-tests:core/seed-round-trip', function ($args) {
             if ($id !== null) {
                 $deleteTime->execute([$id, $timeMarker]);
             }
+        }
+    }
+    //Las del sembrador de prueba del bloque [4] no las ve $seededTotal(): marcan por otra columna.
+    if (count($pair) > 0 && count(SeedPlanner::seededIds($pair)[SeedPlanner::tableOf(NewsCategoryMapper::class)] ?? []) > 0) {
+        try {
+            //RETORNO-IGNORADO: el z2 de abajo dice si la tabla volvió a la de partida.
+            SeedPlanner::clean($pair);
+        } catch (\RuntimeException $e) {
+            echoTerminal("   \e[31m{$e->getMessage()}\e[39m");
         }
     }
     $leftRows = $seededTotal();

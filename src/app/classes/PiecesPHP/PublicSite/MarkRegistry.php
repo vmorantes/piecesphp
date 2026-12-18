@@ -186,7 +186,8 @@ final class MarkRegistry
         }
         $settings = MarkRules::listSettings($attributes);
         $wanted = $settings['skip'] + $settings['count'];
-        $asked = $wanted + ($settings['excludeCurrent'] ? 1 : 0);
+        //Una fila de más, que no se pinta, para saber si hay siguiente (H771); y otra por la ficha excluida.
+        $asked = $wanted + 1 + ($settings['excludeCurrent'] ? 1 : 0);
         $rows = $contract->rows($asked, $context);
         $here = $settings['excludeCurrent'] ? $context->currentPath() : '';
         $kept = [];
@@ -202,7 +203,9 @@ final class MarkRegistry
             $kept[] = $row;
         }
         $shown = array_slice($kept, $settings['skip']);
-        self::$listStates[$key] = ['next' => $consumed, 'final' => count($rows) < $asked && $consumed >= count($rows)];
+        //La fila de más cuenta después de excluir: si lo que sobra es solo la ficha actual, no hay siguiente.
+        $pending = array_filter(array_slice($rows, $consumed), fn (array $row): bool => $here === '' || MarkContext::pathOf($row['url'] ?? '') !== $here);
+        self::$listStates[$key] = ['next' => $consumed, 'final' => count($rows) < $asked && $pending === []];
         if ($shown === []) {
             return $empty;
         }

@@ -111,7 +111,7 @@ window.addEventListener('load', function () {
 		}
 		maintenance.querySelectorAll('[data-system-maintenance-action]').forEach(function (button) {
 			button.addEventListener('click', async function () {
-				if (!(await confirmAction({ message: button.getAttribute('data-confirm') || '' }))) {
+				if (!(await confirmAction({ message: button.getAttribute('data-confirm') || '', confirmClass: 'red' }))) {
 					return
 				}
 				button.classList.add('loading', 'disabled')

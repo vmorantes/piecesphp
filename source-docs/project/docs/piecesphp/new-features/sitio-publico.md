@@ -278,7 +278,7 @@ En `srcset` y `data-srcset` cada campo pasa por el filtro de direcciones, como s
 ## La orden de importar
 
 ```bash
-bin/cli public-site-import folder=<ruta del paquete> site=<nombre> [check=yes]
+bin/cli public-site-import folder=<ruta del paquete> site=<nombre> [check=yes [contract=no]]
 ```
 
 | Parámetro | Qué es |
@@ -286,6 +286,7 @@ bin/cli public-site-import folder=<ruta del paquete> site=<nombre> [check=yes]
 | `folder=` | La carpeta del paquete: la que tiene `site/` y, normalmente, `pcs.json` (si no lo trae, ver abajo) |
 | `site=` | El nombre del sitio: `app/view/<nombre>/` y `statics/<nombre>/`. Con la forma de un nombre y distinto de `backups` |
 | `check=yes` | Solo comprueba; no coloca nada |
+| `contract=no` | Solo con `check=yes`: comprueba sin el contrato del proyecto (`SiteContract`). Lo usan las pruebas; sin `check=yes`, la orden falla |
 
 **Devolver solo `site/`.** El diseñador puede devolver solo la carpeta `site/` (y su `DESIGN.md`, si lo cambió). Sin
 `pcs.json`, la orden toma el del sitio ya instalado con ese `site=` y lo dice en un aviso, y conserva su `DESIGN.md` si no
@@ -530,6 +531,9 @@ Las listas por atributo (`data-pcs-list`, ver «Las siete marcas» y `GUIDE.html
 rutas públicas de solo lectura, que solo existen con un sitio activo: `<prefijo>-pcs-lists`
 (`GET <inicio>/site-lists/<recurso>/?offset=&limit=&q=&exclude=`, `limit` hasta 50) y `<prefijo>-pcs-lists-script`
 (`GET <inicio>/site-lists/script.js`, el JavaScript de las listas). Un recurso que no existe o sin paginador da 404.
+La primera responde `{items, isFinal, next}`: `next` es el `offset` de la página siguiente, que cuenta también la fila
+excluida con `exclude` (la ficha en la que se está), así que no coincide con `offset + items.length`; el JavaScript de las
+listas lo usa, y quien pida páginas por su cuenta debe usarlo también.
 
 ### La ficha de un recurso: la página del detalle
 

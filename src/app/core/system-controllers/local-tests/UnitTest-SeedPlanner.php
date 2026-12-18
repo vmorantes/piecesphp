@@ -340,6 +340,43 @@ CliActions::make('unit-tests:core/seed-planner', function ($args) {
     $check(array_key_exists(UsersModel::TABLE, $ids), '8d el sembrador con tabla se sigue mirando');
     echoTerminal(' ');
 
+    echoTerminal('[9] Varios sembradores del mismo mapper corren todos (H768)');
+    $first = $factory->make(NewsMapper::class, []);
+    $second = $factory->make(NewsMapper::class, []);
+    $dependent = $factory->make(NewsletterSuscriberMapper::class, [NewsMapper::class]);
+    $sameMapper = SeedPlanner::order([$first, $second]);
+    $reversed = SeedPlanner::order([$second, $first]);
+    $check(count($sameMapper) === 2 && $sameMapper[0] === $first && $sameMapper[1] === $second && $reversed[0] === $second && $reversed[1] === $first, '9a dos del mismo mapper corren los dos, en el orden de registro', count($sameMapper) . ' sembrador(es)');
+    $withDependent = SeedPlanner::order([$dependent, $first, $second]);
+    $check($withDependent === [$first, $second, $dependent], '9b el que depende de ese mapper corre después de los dos', count($withDependent) . ' sembrador(es)');
+    $sharedCycle = $error(fn () => SeedPlanner::order([$factory->make(NewsMapper::class, [NewsletterSuscriberMapper::class]), $first, $dependent]));
+    $check(str_starts_with($sharedCycle, 'PARA: hay un ciclo'), '9c un ciclo por el primer sembrador del mapper, no el último, sigue parando', $sharedCycle ?: 'no se detectó');
+    //Sobre el mapper de juguete de [8]: su único obligatorio es `name`, y simular no toca la base.
+    $labelled = static fn (string $label): ModuleSeeder => new class (get_class($missingMapper), $label) extends ModuleSeeder {
+        /**
+         * @param class-string<EntityMapper> $target
+         */
+        public function __construct(private string $target, private string $label)
+        {
+        }
+        public function mapper(): string
+        {
+            return $this->target;
+        }
+        public function markerColumn(): string
+        {
+            return 'name';
+        }
+        public function row(int $index, SeedContext $context): array
+        {
+            return ['name' => $this->text($this->label, $index)];
+        }
+    };
+    $simulatedRows = SeedPlanner::simulate(SeedPlanner::order([$labelled('uno'), $labelled('dos')]), 1, new SeedContext());
+    $names = array_column($simulatedRows[get_class($missingMapper)] ?? [], 'name');
+    $check(count($names) === 2 && str_contains((string) $names[0], 'uno') && str_contains((string) $names[1], 'dos'), '9d la simulación suma las filas de los dos, sin pisar las del primero', implode(', ', array_map('strval', $names)) ?: 'ninguna');
+    echoTerminal(' ');
+
     $total = $passed + $failed;
     echoTerminal($failed === 0
         ? "\e[32m BALANCE FINAL: {$passed}/{$total} PASADAS \e[39m"

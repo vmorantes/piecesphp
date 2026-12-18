@@ -243,7 +243,7 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
     $previousHandled = \PiecesPHP\PublicSite\SiteContract::swapHandledForTesting(null);
     $folders6 = [];
     try {
-        \PiecesPHP\PublicSite\ResourceRegistry::register(new \PiecesPHP\PublicSite\ResourceContract('zz-items', ['title' => ['type' => \PiecesPHP\PublicSite\ResourceContract::TYPE_TEXT, 'example' => 'ZZ']], fn (int $count): array => [], [], fn (int $offset, int $limit, string $query): array => []));
+        \PiecesPHP\PublicSite\ResourceRegistry::register(new \PiecesPHP\PublicSite\ResourceContract('zz-items', ['title' => ['type' => \PiecesPHP\PublicSite\ResourceContract::TYPE_TEXT, 'example' => 'ZZ'], 'url' => ['type' => \PiecesPHP\PublicSite\ResourceContract::TYPE_URL, 'example' => '#']], fn (int $count): array => [], [], fn (int $offset, int $limit, string $query): array => []));
         \PiecesPHP\PublicSite\SiteContract::handleAttributes('data-zz-');
         //Caso => [cuerpo, archivos de más, el texto del problema, el nivel en las dos puertas ('' = ninguno)]
         $cases = [
@@ -269,6 +269,12 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
             'raiz-parte-y-css' => ['<pcs-part name="pie"></pcs-part><link rel="stylesheet" href="assets/css/s.css">', ['parts/pie.html' => "<a href=\"../\">ZZ</a>\n", 'assets/css/s.css' => "body{background:url(../../)}\n"], '«../', 'error'],
             'raiz-otra' => ['<img src="/" alt="">', [], 'apunta a la raíz del sitio, no a un archivo del paquete', 'error'],
             'dentro-de-enlace' => ['<a href="assets/img/logo.png"><button type="button">ZZ</button></a>', [], 'dentro de un enlace', 'aviso'],
+            //H763: una lista con {{url}} sin la ficha de su recurso en el paquete, el mismo aviso en las dos.
+            'lista-sin-ficha' => ['<div class="zz-l" data-pcs-list="zz-items"><template><a href="{{url}}">{{title}}</a></template></div>', [], 'no trae la ficha', 'aviso'],
+            'marca-sin-ficha' => ['<pcs-list resource="zz-items"><template><a href="{{ @url }}">{{title}}</a></template></pcs-list>', [], 'no trae la ficha', 'aviso'],
+            'parte-sin-ficha' => ['<pcs-part name="pie"></pcs-part>', ['parts/pie.html' => "<div data-pcs-list=\"zz-items\"><template><a href=\"{{url}}\">{{title}}</a></template></div>\n"], 'no trae la ficha', 'aviso'],
+            'lista-con-ficha' => ['<div class="zz-l" data-pcs-list="zz-items"><template><a href="{{url}}">{{title}}</a></template></div>', ['ficha.html' => "<!DOCTYPE html>\n<html lang=\"es\">\n<head><meta charset=\"utf-8\"><meta name=\"pcs-record\" content=\"zz-items\"><title>ZZ</title><script src=\".pcs/pcs.js\"></script></head>\n<body>\n<article data-pcs-record=\"zz-items\"><template><h1>{{title}}</h1></template></article>\n</body>\n</html>\n"], 'no trae la ficha', ''],
+            'lista-sin-enlace' => ['<div class="zz-l" data-pcs-list="zz-items"><template><p>{{title}}</p></template></div>', [], 'no trae la ficha', ''],
         ];
         $check($checkJs6 !== '' && $limit === 307200 && trim((string) shell_exec('node --version 2>/dev/null')) !== '', 'l0 hay check.js, node y el límite de 300 KB en rules.json');
         foreach ($cases as $name => [$body, $extra, $needle, $level]) {
@@ -306,6 +312,15 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
         $check(count($rootLines) === 2 && $rootOthers === ['error site/assets/css/s.css «../../» apunta a la raíz del sitio, no a un archivo del paquete.', 'error site/parts/pie.html El enlace «../» no lleva a la portada del paquete.'], 'l-raiz-cada-valor «/», «./», «../» (parte) y url(../../) (CSS): cada uno con su texto', (string) json_encode([$rootLines, $rootOthers], JSON_UNESCAPED_UNICODE));
         $withoutRoot = str_replace("if (target === '') {", 'if (false) {', $checkJs6);
         $check($withoutRoot !== $checkJs6 && $lintOf($js6($first('raiz-enlace'), $withoutRoot), 'portada') === [] && $lintOf($js6($first('raiz-otra'), $withoutRoot), 'raíz del sitio') === [], 'l9c CANARIO: check.js sin la rama de la raíz da «no existe» en vez de los dos textos de la raíz, y l-raiz-enlace y l-raiz-otra caerían');
+        //El aviso de H763 también en la misma línea en las dos puertas.
+        $lineOf = fn (?array $problems): array => array_map(fn (array $p): string => "{$p['file']}:{$p['line']}", array_values(array_filter($problems ?? [], fn (array $p): bool => str_contains($p['message'], 'no trae la ficha'))));
+        $recordLines = [];
+        foreach (['lista-sin-ficha', 'marca-sin-ficha', 'parte-sin-ficha'] as $name) {
+            $recordLines[$name] = [$lineOf($php6($first($name))), $lineOf($js6($first($name), $checkJs6))];
+        }
+        $check(array_filter($recordLines, fn (array $pair): bool => $pair[0] === [] || $pair[0] !== $pair[1]) === [], 'l-ficha-linea el aviso de la lista sin ficha sale en el mismo archivo y la misma línea en las dos', (string) json_encode($recordLines));
+        $withoutRecordWarning = str_replace("\t\t\t\t\tcheckListWithoutRecord(path, node)\n", '', $checkJs6);
+        $check($withoutRecordWarning !== $checkJs6 && $lintOf($js6($first('lista-sin-ficha'), $withoutRecordWarning), 'no trae la ficha') === [], 'l9d CANARIO: check.js sin checkListWithoutRecord() no da el aviso, y l-lista-sin-ficha caería');
         $withoutHandled = str_replace('var handledHere = isHandled(node, handled || [])', 'var handledHere = false', $checkJs6);
         $check($withoutHandled !== $checkJs6 && $lintOf($js6($first('enlace-manejado-proyecto'), $withoutHandled), 'finge') !== [], 'l9b CANARIO: sin lo manejado, lo que lleva data-zz- fingiría, y l-enlace-manejado-proyecto caería');
     } catch (\Throwable $e) {
@@ -316,6 +331,57 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
         \PiecesPHP\PublicSite\SiteContract::swapHandledForTesting($previousHandled);
         $left6 = SiteImporter::removeTree($root6);
         $check($left6 === 0 && !is_dir($root6), 'z2 el temporal de [6] se borró', "{$left6} sin borrar");
+    }
+
+    //─── [7] Una lista que enlaza a fichas sin la ficha en el paquete: AVISO, no error (H763) ───────────────────────
+    echoTerminal('[7] Una lista con {{url}} sin la página pcs-record de su recurso');
+    if (!\Publications\PublicationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m f1-f3: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el registro no tiene el recurso publications.");
+    } else {
+        $root7 = rtrim(sys_get_temp_dir(), '/') . '/zz-site-lint7-' . getmypid() . '-' . bin2hex(random_bytes(3));
+        $previousContract7 = \PiecesPHP\PublicSite\SiteContract::swapForTesting(null);
+        $previousHandled7 = \PiecesPHP\PublicSite\SiteContract::swapHandledForTesting(null);
+        try {
+            $html7 = fn (string $body, string $head = ''): string => "<!DOCTYPE html>\n<html lang=\"es\">\n<head><meta charset=\"utf-8\"><title>ZZ</title>{$head}<script src=\".pcs/pcs.js\"></script></head>\n<body>\n{$body}\n</body>\n</html>\n";
+            //Nombre => [la lista de la portada, con ficha]
+            $makePackage7 = function (string $name, string $list, bool $withRecord) use ($root7, $html7): string {
+                $folder = "{$root7}/{$name}";
+                SiteImporter::write("{$folder}/site/index.html", $html7($list));
+                if ($withRecord) {
+                    SiteImporter::write("{$folder}/site/noticia.html", $html7('<article data-pcs-record="publications"><template><h1>{{title}}</h1></template></article>', '<meta name="pcs-record" content="publications">'));
+                }
+                SiteImporter::write("{$folder}/pcs.json", '{"name":"zz-lint7","formatVersion":' . MarkRules::formatVersion() . ',"files":{}}');
+                foreach (\PiecesPHP\PublicSite\DesignerKit::dataScripts() as $relative => $content) {
+                    SiteImporter::write("{$folder}/site/{$relative}", $content);
+                }
+                return $folder;
+            };
+            $php7 = fn (string $folder): array => (new SiteImporter($folder, 'zz-lint7', "{$root7}/view", "{$root7}/statics", "{$root7}/backups"))->check();
+            $of7 = function (array $problems, string $level, string $needle): array {
+                $found = [];
+                foreach ($problems as $p) {
+                    if ($p['level'] === $level && ($needle === '' || str_contains($p['message'], $needle))) {
+                        $found[] = "{$p['file']}:{$p['line']} {$p['message']}";
+                    }
+                }
+                return $found;
+            };
+            $linked = '<div class="zz-lista" data-pcs-list="publications"><template><a href="{{url}}">{{title}}</a></template></div>';
+            $without = $php7($makePackage7('sin-ficha', $linked, false));
+            $warnings = $of7($without, 'aviso', 'no trae la ficha');
+            $check($warnings === ['site/index.html:5 La lista data-pcs-list="publications" enlaza cada elemento con {{url}}, pero el paquete no trae la ficha de «publications»: el enlace abrirá la página de fábrica del módulo, no una del diseño.'] && $of7($without, 'error', '') === [], 'f1 lista de publications con {{url}} y sin página pcs-record: AVISO con la lista y el recurso, y el check no falla (cero errores)', (string) json_encode($without, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            $with = $php7($makePackage7('con-ficha', $linked, true));
+            $check($of7($with, 'aviso', 'no trae la ficha') === [] && $of7($with, 'error', '') === [], 'f2 la misma lista con la página pcs-record de publications en el paquete: sin aviso ni errores', (string) json_encode($with, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            $plain = $php7($makePackage7('sin-enlace', '<pcs-list resource="publications"><template><p>{{title}}</p></template></pcs-list>', false));
+            $check($of7($plain, 'aviso', 'no trae la ficha') === [] && $of7($plain, 'error', '') === [], 'f3 una lista sin {{url}} no enlaza fichas: sin aviso aunque no haya ficha', (string) json_encode($plain, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        } catch (\Throwable $e) {
+            $check(false, 'f9x la sección terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+        } finally {
+            \PiecesPHP\PublicSite\SiteContract::swapForTesting($previousContract7);
+            \PiecesPHP\PublicSite\SiteContract::swapHandledForTesting($previousHandled7);
+            $left7 = is_dir($root7) ? SiteImporter::removeTree($root7) : 0;
+            $check($left7 === 0 && !is_dir($root7), 'z3 el temporal de [7] se borró', "{$left7} sin borrar");
+        }
     }
 
     return $balance();

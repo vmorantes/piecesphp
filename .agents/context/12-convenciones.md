@@ -377,7 +377,7 @@ porque el momento en que se entiende es justo ese.
 - `permissions-and-property.sh` (raíz) y `src/permissions.sh` ajustan permisos y
   propiedad. Ver `source-docs/project/docs/piecesphp/content/permissions.md`.
   Se lanzan solo con bash y por su ruta; antes de nada comprueban que su carpeta es la de un proyecto
-  (`writable-dirs.txt` y el propio guion). Su suite, `core/permissions-script`, corre solo bloques marcados en un
+  (`writable-dirs.txt` y el propio guion). Su suite, `core/permissions-script` (no viaja: `bin/distribution-exclude.txt`), corre solo bloques marcados en un
   temporal, con un `sudo` falso: los guiones enteros no se ejecutan nunca en una prueba.
 - El paquete de actualización se arma con el `zip -r9 ... UPDATE.zip` documentado en
   `IGNORE.md`, o con `bin/cli bundle all=yes zip=yes`.

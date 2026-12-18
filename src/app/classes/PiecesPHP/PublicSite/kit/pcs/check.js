@@ -1096,6 +1096,9 @@
 				if (!inTemplate && isList) {
 					checkAttributeList(path, node, listIds)
 				}
+				if (!inTemplate && (isList || (node.tag === 'pcs-list' && Object.prototype.hasOwnProperty.call(node.attrs, 'resource')))) {
+					checkListWithoutRecord(path, node)
+				}
 				if (!inTemplate && isRecord) {
 					recordElements++
 					if (!isList) {
@@ -1287,6 +1290,33 @@
 		function isRecordMold(template) {
 			var owner = template && template.parent
 			return !!owner && !!owner.attrs && Object.prototype.hasOwnProperty.call(owner.attrs, RECORD_ATTRIBUTE) && !Object.prototype.hasOwnProperty.call(owner.attrs, lists.attribute) && !closest(template, 'pcs-list')
+		}
+
+		//Una lista que enlaza cada elemento ({{url}}) sin la ficha de su recurso en el paquete: aviso, con el texto de
+		//SiteImporter::checkListsWithoutRecord() (H763). Un recurso sin datos ya es error en su página.
+		function checkListWithoutRecord(path, node) {
+			var isMark = node.tag === 'pcs-list'
+			var resource = (node.attrs[isMark ? 'resource' : lists.attribute] || '').trim()
+			if (resource === '' || Object.prototype.hasOwnProperty.call(recordPage, resource) || !hasData(resource) || !linksToRecord(node)) {
+				return
+			}
+			var mark = isMark ? '<pcs-list resource="' + resource + '">' : lists.attribute + '="' + resource + '"'
+			report('aviso', path, node.line, 'La lista ' + mark + ' enlaza cada elemento con {{url}}, pero el paquete no trae la ficha de «' + resource + '»: el enlace abrirá la página de fábrica del módulo, no una del diseño.', 'Si el diseño tiene la página del detalle, ponle <meta name="pcs-record" content="' + resource + '"> y márcala con data-pcs-record; si no, quita el enlace o déjalo así a propósito.')
+		}
+
+		//Si hay un {{url}} dentro de node (comentarios, texto y atributos de los hijos, a cualquier profundidad), como el
+		//innerHTML del PHP, que no incluye los atributos de la propia lista.
+		function linksToRecord(node, inside) {
+			var field = /\{\{\s*[@!]?url\s*\}\}/
+			var inAttributes = inside === true && (node.attrList || []).some(function (name) {
+				return field.test(node.attrs[name])
+			})
+			var inComments = (node.comments || []).some(function (comment) {
+				return field.test(comment.text)
+			})
+			return inAttributes || inComments || (node.children || []).some(function (child) {
+				return child.tag === '#text' ? field.test(child.text) : linksToRecord(child, true)
+			})
 		}
 
 		//Cada «Cargar más» y cada búsqueda apunta al id de una lista por atributo de la misma página; la búsqueda es un

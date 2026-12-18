@@ -304,7 +304,9 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     };
     $embedFound = $embedRun($checkJs);
     $unsafeError = fn (array $found, string $file, string $attribute): bool => array_filter($found[$file] ?? [], fn (string $p): bool => str_starts_with($p, 'error: ') && str_contains($p, 'atributo ' . $attribute . '.')) !== [];
-    $check($unsafeError($embedFound, 'site/srcdoc.html', 'srcdoc') && $unsafeError($embedFound, 'site/object.html', 'data') && !isset($embedFound['site/fine.html']), 'm13 CHECK da error por un {{campo}} en srcdoc o en el data de <object>; el data de otro elemento, el src de un iframe con su dominio y una pcs-image con lo suyo, nada', (string) json_encode($embedFound, JSON_UNESCAPED_UNICODE));
+    //El {{url}} de fine.html da el aviso de la lista sin ficha (H763), que no es de lo que mide m13.
+    $fineFound = array_filter($embedFound['site/fine.html'] ?? [], fn (string $p): bool => !str_contains($p, 'no trae la ficha'));
+    $check($unsafeError($embedFound, 'site/srcdoc.html', 'srcdoc') && $unsafeError($embedFound, 'site/object.html', 'data') && $fineFound === [], 'm13 CHECK da error por un {{campo}} en srcdoc o en el data de <object>; el data de otro elemento, el src de un iframe con su dominio y una pcs-image con lo suyo, nada', (string) json_encode($embedFound, JSON_UNESCAPED_UNICODE));
     $droppedAviso = array_values(array_filter($embedFound['site/image.html'] ?? [], fn (string $p): bool => str_contains($p, 'en el sitio real no llegan')));
     $check(count($droppedAviso) === 1 && str_starts_with($droppedAviso[0], 'aviso: <pcs-image> lleva id, style, data-zz, title: en el sitio real no llegan.') && str_contains($droppedAviso[0], 'elemento que envuelva la imagen') && count($embedFound['site/image.html'] ?? []) === 1, 'm14 CHECK avisa (no da error) de los atributos de <pcs-image> que no llegan al sitio, y dice qué hacer; class no', (string) json_encode($embedFound['site/image.html'] ?? [], JSON_UNESCAPED_UNICODE));
     $previewStripped = (string) preg_replace(['#/\*.*?\*/#s', '#^\s*//.*$#m'], '', $pcs);

@@ -209,11 +209,11 @@ if (!defined('APP_VERSION')) {
     /**
      * Versión de la aplicación
      */
-    define('APP_VERSION', 'v10.86.0');
+    define('APP_VERSION', 'v10.86.1');
     /**
      * Fecha de la versión de la aplicación
      */
-    define('APP_VERSION_DATE', (new \DateTime('2026-12-17'))->format('Y-m-d'));
+    define('APP_VERSION_DATE', (new \DateTime('2026-12-18'))->format('Y-m-d'));
 }
 
 require $directories['utilities'];

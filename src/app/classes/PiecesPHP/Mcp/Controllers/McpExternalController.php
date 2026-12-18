@@ -158,8 +158,8 @@ class McpExternalController
     }
 
     /**
-     * POST mcp/upload: los archivos de un ticket. Las comprobaciones van en el orden del ADR 0102 §1, y el orden es parte
-     * del contrato: los archivos se comprueban ANTES de gastar el ticket (si fallan, sigue vivo), y el gasto es atómico.
+     * POST mcp/upload: los archivos de un ticket. Las comprobaciones van en el orden del ADR 0102 §1, salvo que los archivos
+     * van ANTES de la cuota (H767): un archivo rechazado no gasta cuota ni el ticket, que sigue vivo; el gasto es atómico.
      *
      * @param Request $request
      * @param Response $response
@@ -188,21 +188,21 @@ class McpExternalController
             if ($ticket['status'] !== McpUploadTickets::STATUS_AWAITING) {
                 return self::ticketGone($response, $ticket['status']);
             }
-            //(d) Otra vez y en vivo: la clave, su dueño, sus revocaciones, la herramienta concedida hoy y la cuota.
+            //(d) Otra vez y en vivo: la clave, su dueño, sus revocaciones, la herramienta concedida hoy y, tras (e), la cuota.
             $live = self::liveTicketContext($ticket, $response);
             if ($live instanceof Response) {
                 return $live;
+            }
+            //(e) Los archivos contra los campos de la puerta y el tope de la política, sin gastar el ticket.
+            $filesProblem = self::filesProblem($ticket['tool'], $form['files']);
+            if ($filesProblem !== null) {
+                return $response->withJson(['success' => false, 'error' => self::ERROR_FILES_REJECTED, 'message' => $filesProblem['message'], 'ticketSpent' => false], $filesProblem['status']);
             }
             $quota = McpApiKeys::consumeQuota($live['keyId']);
             if ($quota !== null) {
                 return self::quotaExceeded($response, $quota);
             }
             McpApiKeys::markUsed($live['keyId']);
-            //(e) Los archivos contra los campos de la puerta y el tope de la política, sin gastar el ticket.
-            $filesProblem = self::filesProblem($ticket['tool'], $form['files']);
-            if ($filesProblem !== null) {
-                return $response->withJson(['success' => false, 'error' => self::ERROR_FILES_REJECTED, 'message' => $filesProblem['message'], 'ticketSpent' => false], $filesProblem['status']);
-            }
             //(f) El gasto: una fila viva, una sola vez, con la clave aún viva.
             if (!McpUploadTickets::spend($ticket['id'])) {
                 return self::ticketGone($response, McpUploadTickets::STATUS_COMPLETED);
@@ -259,11 +259,14 @@ class McpExternalController
                 return $live;
             }
             $expiresAt = strtotime($ticket['expiresAt']);
+            $summaryRows = self::ticketSummaryRows($live['tool'], $ticket['arguments'], (int) $live['ownerRow']->id);
             return $response->withJson([
                 'success' => true,
                 'ticketId' => $ticket['ticketId'],
                 'tool' => ['key' => $live['tool']->key(), 'title' => $live['tool']->title()],
-                'summary' => self::ticketSummary($live['tool'], $ticket['arguments'], (int) $live['ownerRow']->id),
+                //`summary`, en texto, es contrato publicado: no cambia; la página usa `summaryRows`, con la etiqueta aparte.
+                'summary' => self::summaryLines($summaryRows),
+                'summaryRows' => $summaryRows,
                 'fields' => McpUploadTickets::pageFields($live['tool']),
                 'expiresAt' => $expiresAt !== false ? date('c', $expiresAt) : '',
                 'ticketField' => self::TICKET_FIELD,
@@ -390,19 +393,75 @@ class McpExternalController
 
     /**
      * Lo que se va a crear, como lo resume la tarjeta del asistente (Assistant::summary()), con los argumentos del ticket:
-     * solo si la herramienta tiene resumen propio; si no, vacío. Texto plano: la página lo pinta con textContent.
+     * el resumen propio de la herramienta o, sin él, una fila por argumento con su etiqueta (la descripción, sin su punto
+     * final), sin los sensibles (la página la abre quien tenga el enlace). Cada valor, recortado como en la tarjeta
+     * (`value`: SUMMARY_VALUE_CHARS caracteres y SUMMARY_VALUE_LINES líneas), con `omitted`, los caracteres que faltan, para
+     * que nada se recorte en silencio. Texto plano, con los saltos de línea de un argumento de varias líneas: la página lo
+     * pinta con textContent.
      *
      * @param \PiecesPHP\Core\Mcp\McpTool $tool
      * @param array<mixed> $arguments
      * @param int $ownerId
+     * @return list<array{label:string,value:string,omitted:int}>
+     */
+    private static function ticketSummaryRows(\PiecesPHP\Core\Mcp\McpTool $tool, array $arguments, int $ownerId): array
+    {
+        //Siempre, también con resumen propio: si este falla, Assistant::summary() cae al genérico con lo que reciba.
+        $arguments = array_filter($arguments, fn(mixed $value, int|string $name): bool => !is_string($name) || (!in_array($name, $tool->sensitiveArguments(), true) && !\PiecesPHP\Core\Mcp\McpTool::isSensitiveName($name)), \ARRAY_FILTER_USE_BOTH);
+        $rows = Assistant::summary($tool, $arguments, new UserDataPackage($ownerId));
+        $labels = self::summaryFullLabels($tool, $arguments);
+        $result = [];
+        foreach ($rows as $index => $row) {
+            //`value`, el recortado, nunca `full`: el enlace lo abre quien lo tenga. Tope de líneas por si llegan saltos (hoy summary() ya los acota).
+            $value = $row['value'];
+            $omitted = $row['omitted'];
+            if (substr_count($value, "\n") >= Assistant::SUMMARY_VALUE_LINES) {
+                $value = rtrim(implode("\n", array_slice(explode("\n", $value), 0, Assistant::SUMMARY_VALUE_LINES)), " \n");
+                $omitted = mb_strlen($row['full']) - mb_strlen($value);
+            }
+            //El punto final se quita ANTES de recortar: recortada, la etiqueta perdería un punto que no era el final.
+            $label = $row['label'];
+            if ($label !== '') {
+                $source = mb_strlen($label) >= Assistant::SUMMARY_VALUE_CHARS && isset($labels[$index]) ? $labels[$index] : $label;
+                $label = rtrim(mb_substr((string) preg_replace('/\.$/u', '', rtrim($source)), 0, Assistant::SUMMARY_VALUE_CHARS));
+            }
+            $result[] = ['label' => $label, 'value' => $value, 'omitted' => max(0, $omitted)];
+        }
+        return $result;
+    }
+
+    /**
+     * Las etiquetas de las filas genéricas de Assistant::summary() SIN recortar, en el mismo orden y neutralizadas igual:
+     * la descripción de cada argumento pasada como valor (sin usuario, así que sin resumen propio), y su `full`.
+     *
+     * @param \PiecesPHP\Core\Mcp\McpTool $tool
+     * @param array<mixed> $arguments Los ya filtrados
      * @return list<string>
      */
-    private static function ticketSummary(\PiecesPHP\Core\Mcp\McpTool $tool, array $arguments, int $ownerId): array
+    private static function summaryFullLabels(\PiecesPHP\Core\Mcp\McpTool $tool, array $arguments): array
     {
-        if ($tool->summarizer() === null) {
-            return [];
+        $properties = $tool->inputSchema()['properties'] ?? [];
+        $descriptions = [];
+        foreach (is_array($properties) ? $properties : [] as $name => $property) {
+            if (!is_string($name) || !array_key_exists($name, $arguments)) {
+                continue;
+            }
+            $label = is_array($property) && is_string($property['description'] ?? null) && trim($property['description']) !== '' ? $property['description'] : $name;
+            //Sin saltos ni tabuladores, que la etiqueta tampoco lleva: así un argumento de varias líneas se neutraliza igual.
+            $descriptions[$name] = str_replace(["\r", "\n", "\t"], '', $label);
         }
-        return array_values(array_map(fn(array $row): string => $row['full'], Assistant::summary($tool, $arguments, new UserDataPackage($ownerId))));
+        return array_column(Assistant::summary($tool, $descriptions), 'full');
+    }
+
+    /**
+     * `summary` de mcp/upload/info: cada fila como «etiqueta: valor», o solo el valor si no tiene etiqueta.
+     *
+     * @param list<array{label:string,value:string,omitted:int}> $rows
+     * @return list<string>
+     */
+    private static function summaryLines(array $rows): array
+    {
+        return array_map(fn(array $row): string => $row['label'] !== '' ? $row['label'] . ': ' . $row['value'] : $row['value'], $rows);
     }
 
     /**

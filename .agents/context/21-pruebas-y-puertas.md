@@ -646,6 +646,17 @@ corre en la entera (a la vez que PHPStan; en serie con menos de 3 GiB libres) y,
   literales: `configurations.js` pide por la URL que manda el servidor) ni los formularios o peticiones sin resolver; dos
   `acciones` declaradas (`api-admin-translations-actions-full`, `users-login-request`) no salen como acción por eso. Lee
   las piezas por texto: la forma `module.exports = { pieza: …, acciones: [...] }` literal (abierto, H630).
+- **Clases sin estilo** (JUC, `f79629334`): la comprobación 82 (`VerifyIntegrityTask.php`) cuenta las clases de las vistas
+  de `src/app` (`class="…"`, `'class' => …`, `addClass`/`classList.add` del JS propio) que ninguna hoja define
+  (el SCSS del repositorio que git no ignora, el CSS del índice —el tema y el propio— y los `<style>` de las vistas) y que no son gancho de JS ni de una
+  suite. Trinquete: lo de hoy, congelado en `files/dev/unstyled-classes.json` (66 clases en 108 pares clase-archivo); una
+  NUEVA falla; quitar una baja. Regenerar: `bin/cli verify-integrity update-unstyled-classes=yes` (conserva `declared`, para
+  las raíces de zona del ADR 0069). Los CSS compilados sin versionar no cuentan: hay huérfanos en disco que darían estilo
+  falso. **Límites** (`#4009` H7): los `<style>` de las vistas dan estilo; los ganchos son laxos (un nombre que aparece en
+  cualquier cadena de JS); `$var` en SCSS no se resuelve con `!default` ni en un `@each` con el mismo nombre. **En un clon NO
+  aplica**: su lista vive en `files/dev/`, que no viaja (`bin/distribution-exclude.txt:5`), y la 82 exige ese archivo y `.git`
+  (`VerifyIntegrityTask.php:294`, `Distribution::applies()`): sale «no aplica en la distribución» (leído en el código; sin
+  probar en un clon real).
 - **`--toca` por el mapa** (`46a5b92bd`, `bin/cli recorridos-alcance`, no viaja): ~1,5 s con un PHP cambiado; si no puede
   calcular el alcance, falla cerrado. No ve vistas ni la `url-declarada` (abierto, H630).
 - **Con sesión** (`necesita: ['sesion-admin'|'sesion-general']`, `ctx.entra(tipo)`; desde JRV, `ad298bf38`): el usuario

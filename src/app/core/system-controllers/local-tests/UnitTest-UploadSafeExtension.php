@@ -68,8 +68,6 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
     $usuario = null;
     $tablaOpciones = (new SettingsModel())->getModel()->getTable();
     $opcionesAntes = [];
-    $ogArchivo = null;
-    $ogAntes = null;
     $canarioOg = null;
     $carpetaOgCreada = null;
 
@@ -108,9 +106,33 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
         ksort($foto);
         return $foto;
     };
+    //H760: las open_graph_<idioma>.jpg de fábrica, versionadas. Solo se leen: si cambian, la suite falla y se reponen con git.
+    $carpetaImagenes = basepath('statics/images');
+    $fotoFabricaOg = function () use ($carpetaImagenes): array|string {
+        $nombres = scandir($carpetaImagenes);
+        if ($nombres === false) {
+            return "no se puede leer: {$carpetaImagenes}";
+        }
+        $foto = [];
+        foreach (preg_grep('/^open_graph_.+\.jpg$/', $nombres) ?: [] as $nombre) {
+            $ruta = "{$carpetaImagenes}/{$nombre}";
+            $tipo = @filetype($ruta);
+            $huella = $tipo === 'file' ? @sha1_file($ruta) : false;
+            if ($huella === false) {
+                return ($tipo === 'link' ? 'enlace simbólico: ' : 'no es un archivo legible: ') . $ruta;
+            }
+            $foto[$ruta] = $huella;
+        }
+        ksort($foto);
+        return $foto;
+    };
     clearstatcache();
     $marcaReal = $fotoSubidas();
+    $fabricaOg = $fotoFabricaOg();
     if (!$check(is_array($marcaReal), 'banco: las subidas de Configuración no tienen enlaces simbólicos ni nada ilegible (foto de solo lectura: ' . (is_array($marcaReal) ? count($marcaReal) : 0) . ' entradas)', is_string($marcaReal) ? $marcaReal : '') || !is_array($marcaReal)) {
+        return $balance();
+    }
+    if (!$check(is_array($fabricaOg), 'banco: las open_graph_*.jpg de fábrica son archivos normales y legibles (foto de solo lectura: ' . (is_array($fabricaOg) ? count($fabricaOg) : 0) . ')', is_string($fabricaOg) ? $fabricaOg : '') || !is_array($fabricaOg)) {
         return $balance();
     }
 
@@ -305,8 +327,6 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
                 $valor = $consulta->fetchColumn();
                 $opcionesAntes[$nombreOpcion] = $valor === false ? null : (string) $valor;
             }
-            $ogArchivo = basepath("statics/images/open_graph_{$idioma}.jpg");
-            $ogAntes = is_file($ogArchivo) ? file_get_contents($ogArchivo) : null;
             //El canario: una copia de una imagen de fábrica en una ruta nueva, abierta con «x» (no sigue un enlace ni pisa nada).
             $carpetaOg = "{$raizSettings}/open-graph";
             if (!is_dir($carpetaOg) && !is_link($carpetaOg)) {
@@ -333,7 +353,7 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
             $consulta = $database->prepare("SELECT value FROM `{$tablaOpciones}` WHERE BINARY name = ?");
             $consulta->execute([SettingsController::SEO_OPTION_OPEN_GRAPH_IMAGE . "_{$idioma}"]);
             $ogNuevo = (string) $consulta->fetchColumn();
-            $versionadoIgual = is_string($ogAntes) ? (string) file_get_contents($ogArchivo) === $ogAntes : !is_file($ogArchivo);
+            $versionadoIgual = $fotoFabricaOg() === $fabricaOg;
             $check(preg_match('#^' . preg_quote(SettingsController::SETTINGS_UPLOADS_FOLDER, '#') . "/open-graph/open_graph_{$idioma}-[0-9a-f]{10}\\.webp$#", $ogNuevo) === 1 && is_file(basepath($ogNuevo)) && $versionadoIgual, 'd1 un WEBP subido como .jpg se guarda .webp, en las subidas: Settings fija la extensión del contenido y moveTo la respeta; el .jpg versionado no cambia', $ogNuevo);
             $ahora = $fotoSubidas();
             $check(!file_exists(basepath($ogCanario)) && !is_link(basepath($ogCanario)) && is_array($ahora) && array_diff_assoc($marcaReal, $ahora) === [], 'd1b DISCRIMINANTE: la subida borró el canario de la Open Graph, y la marca real sigue igual', $ogCanario);
@@ -364,16 +384,6 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
                 } else {
                     $database->prepare("UPDATE `{$tablaOpciones}` SET value = ? WHERE BINARY name = ?")->execute([$valor, $nombre]);
                 }
-            }
-            //Solo si una regresión lo reescribió (lo cuenta z3): se borra y se repone, no se sobrescribe, porque sería de Apache.
-            $reescrito = is_string($ogArchivo) && is_string($ogAntes) && is_file($ogArchivo) && (string) file_get_contents($ogArchivo) !== $ogAntes;
-            if ($reescrito) {
-                //RETORNO-IGNORADO: lo comprueba z3.
-                unlink($ogArchivo);
-            }
-            if ($reescrito) {
-                //RETORNO-IGNORADO: lo comprueba z3.
-                file_put_contents($ogArchivo, $ogAntes);
             }
             foreach (array_merge(glob("{$temporal}/*") ?: [], ...array_map(fn ($c) => glob("{$c}/*") ?: [], $carpetas)) as $archivo) {
                 //RETORNO-IGNORADO: lo comprueba z2.
@@ -439,8 +449,11 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
             $ahoraValor = $consulta->fetchColumn();
             $opcionesIguales = $opcionesIguales && ($ahoraValor === false ? null : (string) $ahoraValor) === $valor;
         }
-        $archivoIgual = !is_string($ogArchivo) || (is_string($ogAntes) ? (string) @file_get_contents($ogArchivo) === $ogAntes : !is_file($ogArchivo));
-        $check($opcionesIguales && $archivoIgual, 'z3 las opciones de SEO y la imagen Open Graph de ese idioma quedan como estaban');
+        $check($opcionesIguales, 'z3 las opciones de SEO de ese idioma quedan como estaban');
+        clearstatcache();
+        $fabricaOgDespues = $fotoFabricaOg();
+        $ogCambiadas = is_array($fabricaOgDespues) ? array_keys(array_diff_assoc($fabricaOg, $fabricaOgDespues) + array_diff_key($fabricaOgDespues, $fabricaOg)) : [$fabricaOgDespues];
+        $check($ogCambiadas === [], 'z3b DISCRIMINANTE: las open_graph_*.jpg de fábrica (' . count($fabricaOg) . ') tienen el mismo sha1; la suite no las repone: si cambiaron, se reponen con git', implode(', ', $ogCambiadas));
         clearstatcache();
         $marcaDespues = $fotoSubidas();
         $cambiadas = is_array($marcaDespues) ? array_keys(array_diff_assoc($marcaReal, $marcaDespues)) : [$marcaDespues];
@@ -450,4 +463,4 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
 
     return $balance();
 
-})->setDescription('La extensión con la que se guarda un archivo subido sale de su contenido (ProtectedUploads::safeExtension) por moveUploadedToPrivate y por FileUpload::moveTo sin extensión; la que fija el llamador se respeta. Directo y por HTTP.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('La extensión con la que se guarda un archivo subido sale de su contenido (ProtectedUploads::safeExtension) por moveUploadedToPrivate y por FileUpload::moveTo sin extensión; la que fija el llamador se respeta. Directo y por HTTP.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_FILES])->register();

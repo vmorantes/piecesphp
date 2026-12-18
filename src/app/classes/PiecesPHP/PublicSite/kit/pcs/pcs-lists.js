@@ -88,7 +88,7 @@
 		this.controls = []
 	}
 
-	//De dónde salen las filas: los ejemplos en la vista previa, la ruta del sitio fuera de ella. Siempre {items, isFinal}.
+	//De dónde salen las filas: los ejemplos en la vista previa, la ruta del sitio fuera de ella. Siempre {items, isFinal}, y next si el servidor lo da.
 	List.prototype.fetch = function (offset, limit) {
 		var self = this
 		var preview = window.PCSPreview && typeof window.PCSPreview.listRows === 'function'
@@ -173,7 +173,8 @@
 				fillNode(copy, item, fields)
 				nodes = nodes.concat(self.insert(copy))
 			})
-			self.offset += items.length
+			//next lo da el servidor contando la ficha excluida; sin él (servidor anterior), se suma lo recibido.
+			self.offset = page && typeof page.next === 'number' && page.next > self.offset ? page.next : self.offset + items.length
 			self.final = !page || page.isFinal !== false || items.length === 0
 			if (reset && items.length === 0 && self.empty) {
 				nodes = nodes.concat(self.insert(document.importNode(self.empty.content, true)))

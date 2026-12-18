@@ -1,16 +1,43 @@
 # Arquitectura del front del panel
 
 Qué es el panel por dentro y cómo se construye una vista suya. **Medido el 2026-09-16** (lote 9.4) con `git grep`
-y lectura de archivos; cada regla apunta a la vista donde vive. Complementa `09-frontend-assets.md` (cómo se cargan
-los assets y los selectores del núcleo).
+y lectura de archivos, y **revisado contra el código el 2026-12-18**: §0, §2, §3, §4 y §7 se reescribieron con el marcado
+de hoy, porque desde el 2026-10-29 el panel lo pinta el tema (`f77f0298b`, el armazón; `15a0b0fa7`, los botones;
+`60666222e`, las pestañas; `5772df382`, la barra superior) y esta guía seguía enseñando el de antes. Cada regla apunta a
+la vista donde vive. Complementa `09-frontend-assets.md` (cómo se cargan los assets y los selectores del núcleo).
 
 **La norma es el esqueleto, no un módulo.** Publications es el módulo que mejor lo cumple, y por eso sirve de
 ejemplo, pero no integra todo (PO, 2026-09-15). Cuando esta guía y Publications discrepen, gana esta guía.
 
+## 0. Antes de escribir una clase: piezas y tema
+
+**Una pantalla nueva o tocada se compone con las piezas del panel (§9) y las clases del tema; una clase que ninguna hoja
+define no pinta nada** (ADR 0069). El botón principal es `ui primary button`; el secundario o el de cancelar,
+`ui basic button`; el destructivo, `ui basic negative button`; las pestañas, `ui secondary pointing menu`. Antes de
+escribir marcado a mano se busca la pieza en `src/app/view/panel/built-in/content/` y su ejemplo en la hoja de diseño
+(ruta `admin-design-sheet`; los ejemplos, en `AdminPanel/Views/panel/pages/design-sheet/examples/`).
+
+No se copian, aunque sigan en vistas viejas o salieran en versiones anteriores de esta guía:
+
+- **`brand-color` y `alt`** (de los botones): ninguna hoja las define desde `15a0b0fa7` (2026-10-29). Un
+  `ui button brand-color` sale gris, sin estilo: así salió el guardar de una pantalla del 2026-12-10
+  (`Mcp/Views/api-keys/admin.php:153` en `00429aee5`).
+- **`tab-element`**: ninguna hoja ni ningún JavaScript la nombraba; sobraba junto a `ui tab`. Salió de las siete vistas
+  que la llevaban (17 elementos) y de la hoja de diseño en JUD y JUE (2026-12-18); ninguna vista la lleva.
+- **`section-title` y `main-buttons`**: aún tienen reglas viejas en `admin_app_base.scss` (`:185`, marcada en desuso
+  hasta la `11.0.0`, y `:447`; `.section-title` también en `ui-pcs.scss:640`, en desuso), pero son el marcado de antes del tema. La cabecera es `page-header.php`; el título de
+  una sección, `section-header.php`.
+- **`topbar-content`, `topbar-options`, `topbar-switches` y `container-sidebar`**: el armazón de antes del `ui shell`.
+  Ninguna hoja las define.
+
+Para una clase dudosa: `grep -rn -E '\.<clase>([^-_a-zA-Z0-9]|$)'` sobre `src/statics/core/sass`, los
+`src/app/classes/**/Statics/sass` y `src/statics/plugins/fomantic-piecesphp/components/*.css`. Si no sale, se busca en los
+`.js`: o es un gancho de JavaScript, o no hace nada.
+
 ## 1. El esqueleto
 
 Una vista del panel se pinta en tres llamadas desde el controlador
-(`src/app/classes/Publications/Controllers/PublicationsController.php:328-330`):
+(`src/app/classes/Publications/Controllers/PublicationsController.php:351-353`):
 
 ```php
 $this->helpController->render('panel/layout/header');
@@ -22,17 +49,21 @@ Anidamiento resultante (el armazón con el `ui shell` del tema desde JCF, `f77f0
 `.agents/docs/planes/2026-10-29-el-armazon-del-panel.md`):
 
 ```
-body.<$bodyClasses>                                   panel/layout/header.php:41
-├─ div.ui.modal[support-js]                           header.php:44
-├─ (salvo $noTopBar = true) panel/layout/topbar.php   LO QUE FLOTA (desde JCG): avisos fijos (nag), el popup de noticias
-│                                                       [news-popup], los flyouts de Configuración [admin-options-flyout]
-│                                                       y del perfil [profile-flyout], ventanas, franja de suplantación (sticky)
-└─ div.pusher                                         header.php (lo exige el ui flyout de Fomantic)
-   └─ div.ui.shell.admin-shell[data-shell-text]       header.php (admin-shell: ámbito de las reglas funcionales)
+body.<$bodyClasses>                                   panel/layout/header.php:42
+├─ div.ui.small.modal[support-js]                     header.php:51 (solo con permiso y destinatarios de soporte)
+├─ (salvo $noTopBar = true) panel/layout/topbar.php   LO QUE FLOTA: la franja de suplantación (sticky, :16-25), los
+│                                                       avisos fijos (.system-alert-nags > ui bottom fixed nag, :27-41),
+│                                                       la campana (ADR 0073, :44), el asistente (ui chat, ADR 0075),
+│                                                       los flyouts de Configuración [admin-options-flyout] (:94) y del
+│                                                       perfil [profile-flyout] (:127), las ventanas de noticias, idioma y
+│                                                       suplantación, el popup de ayuda [help-center-menu] (:272)
+└─ div.pusher                                         header.php:92 (lo exige el ui flyout de Fomantic)
+   └─ div.ui.shell.admin-shell[data-shell-text]       header.php:93 (admin-shell: ámbito de las reglas funcionales)
       ├─ nav.navigation                               panel/layout/menu.php (marca, button.toggle, accordion menu, .footer)
       └─ div.main
-         ├─ header.bar > .right > topbar-bar.php      los botones y el ui dropdown de usuario; datos en topbar-data.php
-         └─ main.content.<$containerClasses>          header.php
+         ├─ header.bar                                panel/layout/header-bar.php: topbar-search.php y .right > topbar-bar.php
+         │                                              (los botones y el ui dropdown de usuario); datos en topbar-data.php
+         └─ main.content.<$containerClasses>          header.php:116
             └─ LA VISTA DEL MÓDULO → section.module-view-container
 footer.php cierra main, .main, el shell y el pusher, y carga el JS
 ```
@@ -45,7 +76,7 @@ Medido el 2026-10-29 (JCF y JCG). **`html` lleva `scroll-padding-top`** (la barr
 64 px (56 en el móvil): lo que se ancle arriba la descuenta (el índice de la hoja de diseño, `design-sheet.scss`). El
 geovisor es la excepción: `main.content` del alto visible y sin desplazar (`geo-viewer.scss`, regla con su motivo).
 **`header.bar` lleva `backdrop-filter`**: es bloque contenedor de sus hijos `fixed`, así que nada flotante va dentro de
-ella (por eso `topbar.php` se partió en tres). **El shell no lleva `ui-pcs`**: una regla funcional del contenido se escribe
+ella (por eso lo flotante vive en `topbar.php`, fuera de la barra, y la barra en `header-bar.php` y `topbar-bar.php`). **El shell no lleva `ui-pcs`**: una regla funcional del contenido se escribe
 con `:is(.#{$globalClassPcs}, .admin-shell) &`. El JS: `pcsAdminShell()` en `configurations.js` (`rememberState`);
 `pcsAdminSideBarIsOpen()`/`pcsAdminSideBarToggle()` quedan como API global. **Trampa**: `$('.ui.accordion').accordion()` sin acotar
 reinicia también el de la navegación; un acordeón se inicia sobre su formulario (los seis del framework, acotados en
@@ -54,31 +85,35 @@ JCG, `bf858464`).
 Variantes sin lateral: `panel/layout/header-no-sidebar.php` y `footer-no-sidebar.php`.
 
 **Trampa: una vista corre DENTRO de `BaseController::render()`** (`src/app/core/psr4/PiecesPHP/Core/BaseController.php`
-`:106-137`). Hace `extract($data)` y el `require` de la vista en el mismo ámbito, y decide al final con su `$mode` si
+`:103-140`). Hace `extract($data)` y el `require` de la vista en el mismo ámbito, y decide al final con su `$mode` si
 imprime o devuelve. Una vista que asigne `$mode`, `$output` o `$data` pisa las de `render()`: en JCH, un `foreach (… as
 $mode …)` en `topbar-bar.php` dejó la barra entera sin imprimir (`#2172`; renombrado a `$themeOption`). Por la misma vía,
 una clave `mode` en `$data` haría lo mismo, SIN VERIFICAR.
 
 **Trampa: una `.menu` dentro de un `ui dropdown` es un submenú.** Fomantic la oculta y, si se la fuerza a verse, la
-coloca fuera del desplegable con reglas que llevan `!important` (`dropdown.less:260`). Por eso el selector del modo de
+coloca fuera del desplegable con reglas que llevan `!important` (el comentario de `topbar-bar.php:95` habla del submenú). Por eso el selector del modo de
 color del menú de usuario son botones (`ui fluid three mini buttons`) y no la pieza segmentada de la guía (JCH, `#2176`).
 Y todo `.item` de dentro es un ítem del desplegable: le quita `active` al iniciarse (medido en JCH, `#2180`).
 
 **El modo de color** (JCH, `9cc93c88`): la meta `theme_mode` del usuario (`AdminPanelController::themeModeOf()`) pone
-`data-theme` en `<html>` desde `header.php`: siempre `light`, `dark` o `auto` (sin meta, `auto`: el del sistema; JCM,
-`a6268d5e`). Una hoja propia que pinte un fondo o un texto usa los tokens de LECTURA del tema, nunca blanco o negro fijos.
+`data-theme` en `<html>` con `AdminPanelController::htmlPreferenceAttributes()` (`header.php:4`; también
+`header-no-sidebar.php`, el acceso, sus problemas, los tokens y la página de error, desde `5eea255ac`): siempre `light`,
+`dark` o `auto`. Sin meta, el del sitio (`SettingsController::accessibilityThemeMode()`, de fábrica `auto`); ya no
+`auto` a secas. Con él van `data-text-size`, `data-contrast`, `data-motion`, `data-focus`, `data-text-spacing` y
+`data-transparency`. Una hoja propia que pinte un fondo o un texto usa los tokens de LECTURA del tema, nunca blanco o negro fijos.
 CKEditor: `.ck { --ck-color-…: var(--theme-…) }` en `rich-editor-adapter.scss`.
 
-**El contrato del tema** (README del tema, «Variables del host»): se ESCRIBEN en `:root` `--accent` (y `-2`, `-3`), `--data-2..5`, `--font-body`, `--font-heading`, `--font-size-base`, `--r-*`, `--shadow-*` (quitar una sombra: `0 0 transparent`, nunca `none`); se LEEN, nunca se redefinen, las siete `--theme-*`. **Trampa**: `--theme-text-muted` sobre `--theme-fill` en claro da 4,3:1 (bajo AA).
+**El contrato del tema** (README del tema, «Variables del host»): se ESCRIBEN en `:root` `--accent` (y `-2`, `-3`), `--data-2..5`, `--font-body`, `--font-heading`, `--font-size-base`, `--r-*`, `--shadow-*` (quitar una sombra: `0 0 transparent`, nunca `none`); se LEEN, nunca se redefinen, las siete `--theme-*`. **Lo que la instalación escribe hoy** (`SettingsController::themeTokens()`, servido por `CSSVariables` desde `containers.php`): `--accent` siempre; `--accent-2` y `--accent-3` si se apartan de fábrica; `--accent-dark`; `--data-2..5`; `--font-body` y `--font-heading`; `--font-size-site` (no `--font-size-base`), y `--r-xs`..`--r-lg`. **Trampa**: `--theme-text-muted` sobre `--theme-fill` en claro da 4,3:1 (bajo AA).
 
 **Íconos SVG** (JCI): el panel y el acceso cargan, tras el tema, `svg-icons.css` del tema y `src/statics/svg-icons/svg-icons.css`
 (la del clon, solo con el patrón comentado; `src/app/config/assets.php`, `fomantic-piecesphp`). **Trampa**: una hoja en el
 `Statics/` de un módulo con `url("x.svg")` relativa da 404, porque se sirve desde `statics/server-delegated/`, que solo
 enlaza lo que se pidió por su ruta PHP (`#2180` d).
 
-**Las pestañas** (JCL): `ui secondary pointing menu` + `item`; `tabs-controls` es gancho sin estilo (14 vistas, sus JS
-la seleccionan con `[data-tab]`). Lo que no es pestaña dentro del menú no lleva `data-tab` (el `right menu
-actions-buttons`), o el JS lo tomaría por una.
+**Las pestañas** (JCL, `60666222e`): `ui secondary pointing menu` + `item[data-tab]`, y cada panel `div.ui.tab[data-tab]`.
+`tabs-controls` y `content-tabs` (en unas 20 y 18 vistas: el recuento varía según el universo; JUC midió 21/18 y 20/17) son ganchos sin estilo; los JS seleccionan con `.tabs-controls [data-tab]`
+(`Publications/Statics/js/publications/list.js:86`); el desplazamiento horizontal en el móvil lo pone el tema. Lo que no es
+pestaña dentro del menú no lleva `data-tab`, o el JS lo tomaría por una.
 
 **La zona (panel o público) la declara el LAYOUT, no la clase del controlador**: `APIController` hereda de
 `AdminPanelController` y `PublicationsPublicController` de `BaseController`. Quien necesite la zona la pide al layout
@@ -86,85 +121,151 @@ actions-buttons`), o el JS lo tomaría por una.
 
 ## 2. Dentro de la vista: `section.module-view-container`
 
-**Listado** (`src/app/classes/Publications/Views/publications/list.php`):
+Una vista de módulo pinta las piezas con el `HelperController` que le pasa su controlador:
+`$this->helpController->_render('panel/built-in/content/<pieza>.php', [...])` (en las de `Settings`,
+`$helpController->_render(...)`; en `SystemStatus` y `Logs`, `$pieces->_render(...)`, `mail-log.php:83`, `errors.php:276`). Las piezas escapan lo que pintan; quien llama pasa el texto tal cual (§9).
 
-| Pieza | Clase | Línea |
-| :-- | :-- | :-- |
-| Contenedor | `section.module-view-container` | :10 |
-| Migas | `div.breadcrumb` con el HTML de `get_breadcrumbs()` (`AppHelpers.php:3126`) | :12 |
-| Limitador de ancho | `div.limiter-content` | :16 |
-| Título y descripción | `div.section-title > .title` y `.description` | :18-21 |
-| Botones principales | `div.main-buttons > a.ui.button.brand-color` (`.alt` para el secundario) | :27-38 |
-| Pestañas | `div.tabs-controls > div[data-tab]` y `div.ui.tab.tab-element` | :45-52 |
-| Tabla | `div.mirror-scroll-x > div.container-standard-table > table[url].ui.basic.table`; última columna `th[order=false][class-name=buttons]` | :54-71 |
+**Listado** (`src/app/classes/Publications/Views/publications/list.php`, medido el 2026-12-18):
 
-El JS de la tabla es `dataTableServerProccesing(...)` (`src/statics/core/js/helpers.js:683`), llamado desde
-`Statics/js/publications/list.js:84`.
+```php
+<section class="module-view-container">                    <!-- :10 -->
+    <div class="limiter-content">                            <!-- :12 -->
+        <?php $this->helpController->_render('panel/built-in/content/page-header.php', [
+            'breadcrumbs' => $breadcrumbs, 'title' => $title, 'description' => $description,
+            'primaryAction' => ['text' => __($langGroup, 'Nueva publicación'), 'url' => $addLink, 'icon' => 'plus'],
+            'secondaryActions' => [['text' => __($langGroup, 'Categorías'), 'url' => $listCategoriesLink, 'icon' => 'tags']],
+        ]); ?>                                               <!-- :16-22 -->
+        <div class="ui secondary pointing menu tabs-controls content-tabs">   <!-- :25 -->
+            <div class="active item" data-tab="all">…</div>
+        </div>
+        <div class="ui tab active" data-tab="all">         <!-- :32 -->
+            <div class="mirror-scroll-x all" mirror-scroll-target=".container-standard-table.all">
+                <div class="mirror-scroll-x-content"></div>
+            </div>
+            <div class="ui fluid card container-standard-table all">          <!-- :38 -->
+                <table url="<?= $processTableLink; ?>" class="ui selectable very basic table content-table all">
+                    <thead><tr>
+                        <th>…</th>
+                        <th class-name="collapsing">…</th>
+                        <th order="false" class-name="collapsing" with-container="true">Acciones</th>
+                    </tr></thead>
+                </table>
+            </div>
+        </div>
+    </div>
+</section>
+```
 
-**El cargador al recargar (JOS, 2026-11-25; H513).** `dataTableServerProccesing` pone `processing: false` y enciende
-`showZoneLoader` sobre el `<table>` (cabecera incluida) con `processing.dt`; `searchDelay` 350 salvo que la llamada traiga
-el suyo (DataTables 3.1.4 ponía 400 con `serverSide`). `dataTablesServerProccesingOnCards` (`:894`) deja el global
-(`showGenericLoader`) solo para la primera carga, pasa `zoneLoader: false` a la tabla oculta y pone la zona sobre el
-contenedor de tarjetas; su buscador espera 350 ms y solo busca si el texto cambió (Enter y el evento `search`, al
-momento); las tarjetas viejas se vacían en `drawCallback`, no en `preDrawCallback` (si no, la página encoge y salta al
-principio). Trampas medidas:
-- DataTables busca a los 10 ms de un clic en su campo (`mouseup.DT`, pensado para la «x»): un guion que hace clic y
-  teclea al instante ve dos peticiones; una persona, una. No es el retardo.
-- Si la petición falla, DataTables no dispara `processing` falso: el atenuador se quita con `xhr.dt`, que sí se dispara en
-  el error (JOT). `destroy.dt` suelta los manejadores, comprobando `e.target`.
-- La primera carga de las tarjetas no hace un segundo `draw()` (JOT, H523.9): `drawCallbackEnd` corre una vez.
-- `ZoneLoader.js` va en el paquete del panel (`configurations.min.js`, por el glob de `helpers-lib/`), no en el cargador
-  suelto del sitio público: allí no está el atenuador del tema.
-- El centrado cuenta como visible la franja de la barra y la de los avisos fijos del pie.
+- **La cabecera es `page-header.php`**: migas (`nav.ui.breadcrumb`), `h1.ui.header` con su `.sub.header` y, con acciones,
+  `ui stackable bottom aligned flex` con `ui right floated stackable spaced buttons`: las secundarias `ui basic`, la
+  principal `ui primary` y la ÚLTIMA. No se escribe `div.breadcrumb`, `div.section-title` ni `div.main-buttons`.
+- **Sin pestañas**, la tabla va directamente tras la cabecera (o tras los filtros).
+- **Con filtros**, antes de la tabla: `form.ui.form.segment` con sus `.fields` y, al final, `filter-actions.php`
+  (Filtrar `ui primary labeled icon button` y Limpiar `ui basic button`; `clearUrl` si filtra por GET). Ejemplos:
+  `SystemStatus/Views/mail-log.php:42-83` y la hoja de diseño, `formularios-filtros.php`.
+- **Las celdas de acciones** las pinta `RowActions::cell()` desde el `dataTables()` del controlador (§9).
+- **Categorías o cosas de uno o dos campos**: el alta y la edición en `form-modal.php`, abierta por un
+  `data-content-modal="<id>"` en la acción principal (`Publications/Views/categories/list.php:26` y `:68`).
+- **Sin ningún registro**: `empty-state.php` (`ui placeholder segment`); la tabla sin resultados de una búsqueda sigue
+  con el texto de DataTables.
 
-**Formulario** (`.../publications/forms/add.php`): la misma cabecera (:16-24) y `.tabs-controls` (:33); después
-`form.ui.form.<modulo>` (:41) `> div.container-standard-form` (:43) `> div.ui.tab[data-tab]`. Campos con
-`.field.required` (:49), `.ui.toggle.checkbox` (:75), fechas con el atributo `calendar-js` (:68). Guardar:
-`button.ui.button.brand-color[save]` (:276). El JS es `genericFormHandler` (`add-form.js:66`).
+El JS de la tabla es `dataTableServerProccesing(...)` (`src/statics/core/js/helpers.js:766`), llamado desde
+`Statics/js/publications/list.js:82`; las pestañas, `$('.tabs-controls [data-tab]').tab(...)` (`:86`).
 
-El CSS de todas estas clases vive en `src/statics/core/sass/admin_app_base.scss` (`.module-view-container` :115,
-`.breadcrumb` :220, `.section-title` :258, `.container-standard-table` :308, `.limiter-content` :563,
-`.tabs-controls` :595).
+**Formulario** (`.../publications/forms/add.php`, medido el 2026-12-18):
+
+```php
+<section class="module-view-container">
+    <div class="limiter-content">
+        <?php $this->helpController->_render('panel/built-in/content/page-header.php', [
+            'breadcrumbs' => $breadcrumbs, 'title' => $title,
+        ]); ?>                                                                 <!-- :22-25 -->
+        <div class="ui secondary pointing menu tabs-controls content-tabs">   <!-- :28 -->
+            <div class="active item" data-tab="basic">…</div>
+        </div>
+        <form method="POST" action="<?= $action; ?>" class="ui form initial publications" data-content-form>  <!-- :38 -->
+            <div class="container-standard-form">                             <!-- :40 -->
+                <div class="ui tab active" data-tab="basic">                  <!-- :44 -->
+                    <div class="field required">…</div>                        <!-- :53 -->
+                    <div class="field required" calendar-js calendar-type="date">…</div>   <!-- :65 -->
+                    <div class="ui toggle checkbox">…</div>                    <!-- :72 -->
+                </div>
+            </div>
+            <?php $this->helpController->_render('panel/built-in/content/form-action-bar.php', [
+                'saveText' => __($langGroup, 'Guardar'),
+                'saveAttributes' => ['save' => ''],
+                'secondaryActions' => [['text' => __($langGroup, 'Cancelar'), 'url' => $backLink, 'icon' => 'times']],
+            ]); ?>                                                             <!-- :244-248, DENTRO del form -->
+        </form>
+    </div>
+</section>
+```
+
+- **El `form` nace `ui form initial` con `data-content-form`**: el rojo de lo obligatorio sale solo al intentar guardar
+  (`contentFormsInitial()`, `admin-area/js/main.js:375`).
+- **Guardar lo pinta `form-action-bar.php`**: `div.actions.form-action-bar` dentro del `form`, con las peligrosas
+  (`danger`, `ui basic negative button`) primero, las demás `ui basic button` y Guardar `ui primary button` la última
+  (`type="submit"`; `saveAttributes` lleva el gancho del JS del módulo, aquí `save`). No se escribe el botón a mano.
+- **Imágenes**: `image-field.php` dentro del formulario (`add.php:98-119`) y un `image-editor.php` por página, fuera del
+  `form` (`add.php:257`).
+- **Las pantallas de ajustes** (Configuración, Sistema) usan la otra caja: `form.ui.form.initial.<clase>.segment` con
+  `data-content-form`, cada bloque con `section-header.php` y separados por `ui section divider`, y la misma
+  `form-action-bar.php` al final (`Settings/Views/panel/pages/app_configurations/security.php:26-157`). Las dos cajas
+  están en la hoja de diseño: `formularios-barra.php` (`container-standard-form`) y `formularios-seccion.php`
+  (`ui form segment`).
+
+El JS es `genericFormHandler` (`src/statics/core/js/helpers-lib/genericFormHandler.js:10`), llamado desde
+`add-form.js:37`.
+
+El CSS propio que queda para estas clases vive en `src/statics/core/sass/admin_app_base.scss`, bajo
+`.module-view-container` (`:89`; la clase la llevan 83 vistas): `.container-standard-table` (`:241`, solo el desplazamiento horizontal y la columna de
+acciones; la caja es el `ui fluid card`), `.container-standard-form` (`:280`), `.limiter-content` (`:434`).
+`tabs-controls` y `content-tabs` no tienen estilo (`:467`).
 
 ## 3. Por situación
 
 | Necesito… | Se hace con | Ejemplo vivo |
 | :-- | :-- | :-- |
-| Una página de listado | Esqueleto de §2 + `dataTableServerProccesing` | `Publications/Views/publications/list.php` |
-| Un formulario | `form.ui.form` + `container-standard-form` + `genericFormHandler` | `Publications/Views/publications/forms/add.php` |
-| El título de una sección dentro de un formulario o una tarjeta | `div.form-section-title` dentro de `container-standard-form`. **No `ui dividing header`**: `ui-pcs.scss:377-379` lo pinta con `--second-brand-color` (magenta), y el PO lo rechazó en Respaldos (2026-10-16) | `Settings/Views/panel/pages/app_configurations/email.php:98` |
-| Una pantalla sin listado (estado, ajustes, acciones) | El contenido en `container-standard-form` (también si no hay `form`), cada tabla en `container-standard-table`, y una sola frase: la de la cabecera | `SystemStatus/Views/maintenance.php` |
-| Separar dos bloques seguidos | Nada: `container-standard-form` y `container-standard-table` llevan `margin-bottom: 1rem` cuando no son el último hijo (`admin_app_base.scss`, GG). **Lo que va después de un `form` con la barra de guardar no lo cubre** (Correo, «Probar el correo»: `abierto.md` C2) | `Settings/Views/panel/pages/app_configurations/backups.php` |
-| Un botón primario / secundario | `ui button brand-color` / `ui button brand-color alt` | `list.php:30-38` |
-| Pestañas | `.tabs-controls` + `ui tab` y `.tab()` sobre `[data-tab]` | `list.php:45-52` |
-| Un desplegable | `ui dropdown` (con `search` si filtra) y `configFomanticDropdown()` | `topbar.php:556` y `configurations.js:1569` |
-| Un mensaje de éxito o error tras una acción | `successMessage` / `warningMessage` / `infoMessage` / `errorMessage` (`helpers.js:15/87/159/231`): un `toast` de Fomantic arriba a la derecha (JCT, `8fcc6ae1`, el larguero; mientras dura tapa el menú de usuario) | cualquier `*-form.js` |
-| Un aviso permanente del sistema | `ui bottom fixed nag` con `system-alert-nag` y `data-key`, uno por aviso que registre `SystemAlertRegistry` (`topbar.php:225-229`; el cierre se recuerda por clave, `admin-area/js/main.js:169-174`). Hoy, el de la `app_key` de relleno (`app-key-placeholder`); otro uso se habla antes con el PO | `topbar.php:229` |
-| Un modal | `div.ui.modal[<atributo>]` y `$(sel).modal(...).modal('show')`; no hay helper genérico | `topbar.php:534` y `configurations.js:1539-1556` |
-| Subir y recortar una imagen | `modalImageUploaderForCropperAdminViews()` (`AppHelpers.php:2961`) | `topbar.php:577` |
-| Una tabla vacía | El texto `emptyTable`/`zeroRecords` de DataTables (`statics/core/js/translations/es.js:100/111`); en tarjetas, `helpers.js:1055` | — |
+| Una página de listado | Esqueleto de §2: `page-header.php` + tabla en `ui fluid card container-standard-table` + `dataTableServerProccesing` | `Publications/Views/publications/list.php` |
+| Un formulario | `form.ui.form.initial[data-content-form]` + `container-standard-form` (o `ui form … segment` en los ajustes) + `form-action-bar.php` + `genericFormHandler` | `Publications/Views/publications/forms/add.php`; `Settings/…/app_configurations/security.php` |
+| El título de una sección dentro de un formulario o una tarjeta | `section-header.php` (`h2.ui.header` con `.sub.header`), y las secciones separadas con `ui section divider`. Sigue sin `ui dividing header` (el PO lo rechazó en Respaldos, 2026-10-16; la regla de `ui-pcs.scss` que lo pintaba de magenta salió en `15a0b0fa7`). `div.form-section-title` aún tiene estilo dentro de `container-standard-form` (`admin_app_base.scss:320`) y lo enseña `formularios-barra.php` | `Settings/…/app_configurations/email.php:54`; hoja de diseño, `formularios-seccion.php` |
+| Una pantalla sin listado (estado, ajustes, acciones) | `page-header.php`, cada bloque en un `ui segment` (o el `form.ui.form.segment` de los ajustes), y la acción de peso al pie con `main-action.php`; una sola frase: la de la cabecera | `SystemStatus/Views/maintenance.php:77-125` |
+| Separar dos bloques seguidos | Nada: el tema separa sus segmentos y tarjetas; `container-standard-form` lleva `margin-bottom: 1rem` si no es el último hijo, y lo que sigue a un `form` lleva `margin-top: 1rem` (`admin_app_base.scss:280-292` y `form + *`, `:275`, `b7b862342`) | `Settings/…/app_configurations/backups.php` |
+| Un botón primario / secundario / destructivo | `ui primary button` / `ui basic button` / `ui basic negative button`; dentro de una pieza, la pieza los pone | `form-action-bar.php:31-43`; `page-header.php:33` |
+| Pestañas | `ui secondary pointing menu tabs-controls content-tabs` + `item[data-tab]`, paneles `ui tab[data-tab]`, y `.tab()` sobre `.tabs-controls [data-tab]` | `list.php:25-32`; hoja de diseño, `contenido-pestanas.php` |
+| Un desplegable | `ui dropdown` (con `search` si filtra) y `configFomanticDropdown()` (`helpers.js:1636`) | `Publications/Statics/js/publications/add-form.js:34` |
+| Un mensaje de éxito o error tras una acción | `successMessage` / `warningMessage` / `infoMessage` / `errorMessage` (`helpers.js:92/146/200/254`): un `toast` de Fomantic arriba a la derecha (JCT, `8fcc6ae1`, el larguero; mientras dura tapa el menú de usuario) | cualquier `*-form.js` |
+| Un aviso permanente del sistema | `ui bottom fixed nag` con el atributo `system-alert-nag` y `data-key`, dentro de `.system-alert-nags`, uno por aviso que registre `SystemAlertRegistry` (`topbar.php:27-41`; el cierre se recuerda por clave, `admin-area/js/main.js:804-811`). Hoy los registran varios módulos con `showAsNag` (séptimo argumento de `SystemAlert`, `SystemAlert.php:92`): la `app_key` de relleno o recién generada, el respaldo atrasado, las imágenes de marca de fábrica y los errores nuevos (`Logs/NewErrorsAlert.php:43`, `Settings/SettingsRoutes.php:97`, `:112`, `SystemStatus/SystemStatusRoutes.php:164-283`) | `topbar.php:31` |
+| Un modal | Un formulario de uno o dos campos: `form-modal.php` + `contentModals()` (§9). Una pregunta: `confirmAction()` (§6). Lo demás, `div.ui.modal[<atributo>]` con `close icon`, `header`, `content` y `actions`, y `$(sel).modal(...)` | `Publications/Views/categories/list.php:68`; `topbar.php:289` |
+| Subir y recortar una imagen | `image-field.php` (en un formulario) o `image-card.php`, más un `image-editor.php` por página y `ContentImageEditor` (§9). `modalImageUploaderForCropperAdminViews()` (`AppHelpers.php:3064`) sigue definida, pero ninguna vista la llama | `Publications/…/forms/add.php:98-119`; el avatar, `topbar.php:334-346` |
+| Una tabla vacía | Sin ningún registro, `empty-state.php`. Sin resultados de una búsqueda, el texto `emptyTable`/`zeroRecords` de DataTables (`statics/core/js/translations/es.js:112/123`); en tarjetas, `helpers.js:1176` | `Logs/Views/errors.php` |
 | El marco del acceso | `usuarios/inc/access-frame.php`: la vista captura su cuerpo con `ob_start()` y lo pasa en `$accessContent` (JCY: la comprobación de etiquetas no admite un abrir y cerrar en dos archivos) | `usuarios/login.php` |
-| Un 403/404 | `forbiddenHandler`/`notFoundHandler` (`config/containers.php:227`, `:165`) pintan `pages/403` y `pages/404`, **sin el layout del panel**, las dos (y 503) con `pages/error-page.php`, que trae su hoja del tema también en la zona pública y no pasa por los assets (JCY); JSON si la petición es XHR. **La 500 de fuera de local** (`CustomSlimErrorHandler`) pinta `pages/500.php` dentro de un `try` y cae a la suelta, anotada, si falla (JOI `e76ec348`, JOJ `0e9f80f1`): consulta la sesión UNA vez (el `routeName()` de «Reportar problema»); si la persona carga, lee también sus preferencias (`htmlPreferenceAttributes()`, dentro de su `try`, que vuelve a las del sitio si la base cae); si no carga, nada más de la base. Si la base cae ANTES de registrar las rutas (`src/index.php:154` frente a `:805`), `get_route()` no tiene enrutador y sale la suelta: la marca al arrancar pide tocar las rutas (núcleo, PO) | `src/app/view/pages/404.php` |
+| Un 403/404 | `forbiddenHandler`/`notFoundHandler` (`config/containers.php:152`, `:107`) pintan `pages/403` y `pages/404`, **sin el layout del panel**, las dos (y 503) con `pages/error-page.php`, que trae su hoja del tema también en la zona pública y no pasa por los assets (JCY); JSON si la petición es XHR. **La 500 de fuera de local** (`CustomSlimErrorHandler`) pinta `pages/500.php` dentro de un `try` y cae a la suelta, anotada, si falla (JOI `e76ec348`, JOJ `0e9f80f1`): consulta la sesión UNA vez (el `routeName()` de «Reportar problema»); si la persona carga, lee también sus preferencias (`htmlPreferenceAttributes()`, dentro de su `try`, que vuelve a las del sitio si la base cae); si no carga, nada más de la base. Si la base cae ANTES de registrar las rutas (`src/index.php:154` frente a `:813`), `get_route()` no tiene enrutador y sale la suelta: la marca al arrancar pide tocar las rutas (núcleo, PO) | `src/app/view/pages/404.php` |
 
 ## 4. Piezas que despliega el sistema
 
-- **Lateral de usuario:** no es `ui sidebar`: es `.topbar-content` + `.topbar-options.user-options`
-  (`topbar.php:275` y `:287`), abierto y cerrado por JS propio (`pcsAdminTopbars()`, `configurations.js:813`), CSS en
-  `includes/components/_topbar.scss`.
-- **Cambio de idioma:** opción con `change-system-lang-trigger` (un `MenuGroup` de `topbar.php:43-52`) y modal (`:534`, solo con varios
-  idiomas). `handleGlobalChangeLangModal` escribe la cookie `cookie_lang_definer` y recarga: no hay ruta.
-- **Conectarse como otro usuario (solo root):** modal `connect-as-another-user-modal` (`topbar.php:573`) con
-  búsqueda en la ruta `users-search-dropdown`; `handleConnectAsAnotherUser` (`configurations.js`) llama con
+- **Menú de usuario y paneles laterales** (desde `5772df382`, 2026-10-29): ya no hay lateral propio
+  (`.topbar-content`/`.topbar-options` no existen). El menú de usuario es un `ui dropdown[user-options-dropdown]`
+  (`topbar-bar.php:41`); «Editar cuenta» y «Cambiar contraseña» abren el perfil en un `ui wide right flyout[profile-flyout]`
+  y Configuración es un `ui right flyout[admin-options-flyout]` (`topbar.php:127` y `:94`), los dos del tema. Los inicia
+  `pcsAdminTopbars()` (`configurations.js:785`); el CSS propio que queda, el del perfil dentro del flyout
+  (`.profile-content-system`), está en `includes/components/_topbar.scss`.
+- **Cambio de idioma:** opción con `change-system-lang-trigger` (un `MenuGroup` de `topbar-data.php:44-53`) y modal
+  (`topbar.php:289`, solo con varios idiomas). `handleGlobalChangeLangModal` (`configurations.js:1419`) escribe la cookie
+  `cookie_lang_definer` y recarga: no hay ruta.
+- **Conectarse como otro usuario (solo root):** modal `connect-as-another-user-modal` (`topbar.php:311`) con
+  búsqueda en la ruta `users-search-dropdown`; `handleConnectAsAnotherUser` (`configurations.js:1448`) llama con
   `postRequest()` a la URL de su `data-url` (`user-impersonation-start`) y recarga; un rechazo sale dentro del modal. La
   cookie la escribe el servidor (`HttpOnly`): JS ya no la toca. Salir: todo `[exit-as-logged-options]` con su `data-url`
-  (`user-impersonation-end`): la franja `.impersonation-band` (`topbar.php:226-234`, también su aviso de fin) y la
-  entrada del menú. La franja desplaza el botón del menú del móvil con `body:has(> .impersonation-band)` (`_topbar.scss`).
-  Líneas medidas el 2026-10-23 (JA).
+  (`user-impersonation-end`): la franja `.impersonation-band` (`topbar.php:16-25`, también su aviso de fin) y la
+  entrada del menú. Con la franja, el shell encoge y la navegación (también el cajón del móvil) y la barra se pegan debajo de ella (`body:has(> .impersonation-band)`, `_topbar.scss:129-140`).
+  Líneas medidas el 2026-12-18.
 
 ## 5. Estética: lo que ya hay
 
 - **Los colores del cliente son tokens del tema generados en PHP**: `CSSVariables` en `src/app/config/containers.php`
-  publica `--accent` y `--accent-2` (JCP, H106), servidos en la ruta `admin-global-variables-css`. En SCSS, las variables
+  publica lo que devuelve `SettingsController::themeTokens()` (`--accent` siempre, y los demás de §1, «El contrato del
+  tema», si se apartan de fábrica; JCP, H106), servido en la ruta `admin-global-variables-css`. En SCSS, las variables
   de `includes/_variables.scss` (`$colorFirst`…) apuntan a los tokens del tema; la zona pública y `errors.scss`, a
   valores fijos.
 - **Ningún color escrito a mano en el SCSS del panel** (bloque HF, 2026-10-22; la regla del PO es «colores solo por
@@ -182,14 +283,19 @@ El CSS de todas estas clases vive en `src/statics/core/sass/admin_app_base.scss`
   paleta; y una hoja que ya carga otro parcial de variables `as *` carga la paleta **con espacio de nombres**
   (`@use '…/includes/variables' as palette;` y `palette.$colorTextMuted`: `UserSystem/Statics/sass/login.scss`). El CSS
   compilado va comprimido y en minúsculas: la huella no distingue `#FFF` de `#fff`.
-- **Componentes de Fomantic que usa el panel** (125 vistas del panel, contando `ui … <componente>` en el atributo
-  `class`, un archivo cuenta una vez): `button` 97, `form` 75, `dropdown` 35, `label` 30, `input` 24, `grid` 23,
-  `table` 20, `buttons` 17, `tab` 16, `header` 11, `checkbox` 8, `modal` 6, `menu` 5, `segment`/`card`/`cards` 3,
-  `toast`/`nag`/`divider` 1. **Cero**: `message`, `sidebar`, `calendar` (va por `calendar-js`), `popup`, `accordion`,
-  `progress`, `steps`, `breadcrumb`, `loader`, `dimmer`, `statistic`, `list`.
-- **Piezas propias donde Fomantic tiene una** (existentes; no se multiplican): `.tabs-controls` en vez de
-  `ui tabular menu`; `.breadcrumb` en vez de `ui breadcrumb`; lateral y topbar propios; `.progress-circle`
-  (`MySpace/Views/example-resources.php:120`) en vez de `ui progress`.
+- **Componentes de Fomantic que usan las vistas del panel** (medido el 2026-12-18 sobre 217 vistas: los `.php` de
+  `src/app` bajo `/Views/` o `view/panel/`, sin las piezas de `built-in/`, las públicas, los correos, las suites ni los
+  ejemplos de la hoja de diseño; cuenta cada palabra tras `ui` en un `class` literal que sea nombre de componente, sin
+  `icon`, `image` ni `text`, que también son variaciones; un archivo cuenta una vez): `header` 89, `form` 69, `table` 66, `button` 51, `segment` 49, `message` 39, `dropdown` 35,
+  `menu` 31, `card` 26, `divider` 25, `flex` 25, `checkbox` 22, `grid` 21, `tab` 20, `label` 17, `accordion` 15,
+  `input` 13, `cards` 11, `modal` 10, `list` 9, `buttons` 8, `labels` 5, `shell` 2, y `loader`, `sticky`, `progress`,
+  `chart`, `nag`, `toast`, `flyout`, `popup` 1. **Cero en las vistas**: `sidebar`, `calendar` (va por `calendar-js`),
+  `steps` (lo pinta `GenericStepsViewHandler`), `breadcrumb` y `placeholder` (las ponen `page-header.php` y
+  `empty-state.php`), `dimmer`, `statistic` (la ponen las piezas de estadística), `slider`, `colorpicker`
+  (`color-field.php`) y `chip`.
+- **Piezas propias donde Fomantic tiene una** (existentes; no se multiplican): el lateral, la barra y las migas ya son del
+  tema (`ui shell`, `ui flyout`, `ui breadcrumb`) y las pestañas, `ui secondary pointing menu`; queda `.progress-circle`
+  (`panel/built-in/statistics/progress-circle.php`, CSS en `_graphs-and-statistics.scss:120`, marcada en desuso hasta la 11.0.0 en `:118`) en vez de `ui progress`.
 
 ## 5b. Los textos de una pantalla
 
@@ -235,21 +341,17 @@ El CSS de todas estas clases vive en `src/statics/core/sass/admin_app_base.scss`
 
 ## 7. Quién no sigue el esqueleto (deuda, sin lote)
 
-`git grep -l -F "module-view-container" -- 'src/*.php'` da **71 archivos**. No lo usan, entre las páginas del panel:
+`git grep -l -F "module-view-container" -- 'src/*.php'` da **83 archivos** (medido el 2026-12-18). Lo que esta sección
+listaba como fuera del esqueleto ya lo lleva: las pantallas de Configuración y de Sistema (`section.module-view-container
+<clase>-view` + `page-header.php`; el armazón `main-body-header` quedó sin uso y sus reglas, desde `ui-pcs.scss:384`,
+en desuso hasta la `11.0.0`), `about-framework.php`, `home.php` (el inicio; `dashboard.php` y `banner-zone` ya no
+existen), `test-cropper.php`, `usuarios/form.php` y `select-type-user.php`, y `file-manager.php`. Fuera quedan:
 
-- **Configuración**: no es deuda, es OTRO armazón, y está estandarizado. Las trece pantallas que se abren desde el
-  menú de configuración —las nueve de `Settings`, el índice y las cuatro de Sistema— usan
-  `main.<pantalla>-view > section.main-body-header > div.head (h2.tittle + span.sub-tittle con el GRUPO) +
-  div.body-card`, **sin migas**. Las clases viven en `ui-pcs.css`; lo único que el ARMAZÓN pide a cada hoja es
-  `@import 'includes/base';` (`src/statics/core/sass/app_config/includes/_base.scss`), que quita el relleno del
-  contenedor. **Una pantalla nueva del menú de configuración usa este armazón y esa importación; la regla no se
-  copia a CSS plano.** Se mide con `bin/navegador --mide`: `top` de `.main-body-header` 0 y `padding-top` del
-  contenedor 0px en las trece. Las reglas propias de una pantalla van en su hoja, y el mínimo posible: el PO
-  anunció un rediseño que reducirá el SCSS propio (`pendientes.md` 266.9; lo que se llevará, en
-  `../docs/inspiraciones/04-espacio-publico-reportes.md`).
-- `panel/pages/about-framework.php` (`main`), `dashboard.php` (`div.banner-zone`), `test-cropper.php`,
-  `generic_token/*`.
-- **Usuarios** (`src/app/classes/PiecesPHP/UserSystem/Views/usuarios/`): `form.php` y `select-type-user.php`; el controlador elige `form-by-type/<modo>/<carpeta>/form.php` si existe y no está vacío, y si no el genérico `form-by-type/user-form.php` (ADR 0089, `UsersController::formViewByType()`, mapa `FORM_TYPE_FOLDERS`; un tipo propio, `type-<código>`). Los 18 de fábrica solo fijan `$formMode` y `$formType` e incluyen el genérico: el HTML es idéntico por los dos caminos, así que la suite `core/user-form-by-type` distingue la elección por reflexión.
+- `file-manager-rich-editor.php`, el explorador dentro del editor de textos (`header-no-sidebar.php`).
+- `Tokens/Views/panel/pages/generic_token/*`, con su propio `<html>` (`Tokens/Views/layout/header-for-token.php`).
+Y tres pantallas que llevan el esqueleto pero tienen su propia trampa:
+
+- **Usuarios** (`src/app/classes/PiecesPHP/UserSystem/Views/usuarios/`): el controlador elige `form-by-type/<modo>/<carpeta>/form.php` si existe y no está vacío, y si no el genérico `form-by-type/user-form.php` (ADR 0089, `UsersController::formViewByType()`, mapa `FORM_TYPE_FOLDERS`; un tipo propio, `type-<código>`). Los 18 de fábrica solo fijan `$formMode` y `$formType` e incluyen el genérico: el HTML es idéntico por los dos caminos, así que la suite `core/user-form-by-type` distingue la elección por reflexión.
 - **El editor de textos y el gestor** (`statics/core/own-plugins/RichEditorAdapterComponent.js`, sin compilar: se sirve tal cual): el botón `imageUpload` sube con el selector del sistema y `CKFinder` (el icono de la carpeta) abre el explorador; **no son el mismo botón** (el arquitecto los confundió en A-2699). Subir pide el token de elFinder en `X-elFinder-CSRF` (`cmd=open&init=1`, uno por instancia, un reintento con `csrfReload`; sin él, 403 «Invalid request»). Sin la URL del explorador o del conector (capa apagada o sin permiso), el botón correspondiente se quita de la barra. El escuchador `message` del explorador es único y solo acepta su iframe y su origen. Lo prueba el recorrido `editor-subir-imagen.js`.
 - **FileManager**: `file-manager.php` (una tarjeta `ui segment` desde JFH) y `file-manager-rich-editor.php`. **Su tema, `FileManager/Statics/sass/elfinder-theme.scss`, va entero dentro de `:root`**: elFinder carga su `css/theme.css` por su cuenta (`cssAutoLoad`, `elfinder.full.js:1189-1262`) DESPUÉS de nuestra hoja, aunque no esté en `assets.php`; una regla fuera de `:root` pierde contra él (`#2498` D2). `header-no-sidebar.php` pone `data-theme` desde JFH (`097b89a4`): una vista sin él sale en claro. **jQuery UI 1.14.2 completa** (JJQ, `21cf5491`): `$.fn.accordion` lo repone para Fomantic `jquery-ui-fomantic-restore.js` (JJR, `1c8c70b6`); `$.fn.slider` queda el de jQuery UI (elFinder lo usa; ya era así con la 1.12.1). Un componente de Fomantic con nombre de widget de jQuery UI (`slider`, `accordion`, `tabs`, `tooltip`, `button`, `menu`…) en esas dos páginas, se mide antes.
 
@@ -278,7 +380,7 @@ Publications.
 Las posiciones salen de las bandas de `MenuGroupCollection` (`BAND_HOME` 0 … `BAND_LANGUAGES` 900; P134 a), con un
 desplazamiento por entrada y **ningún icono repetido**. Con posiciones iguales manda el orden de registro (desde PHP 8 la
 ordenación es estable). `MenuGroup` no tiene títulos de sección. «Mi espacio» depende de
-`ContentNavigationHubRoutes::ENABLE`. Las capturas (`bin/tools/navegador/recorrer.js:80`) resuelven por nombre de
+`ContentNavigationHubRoutes::ENABLE`. Las capturas (`bin/tools/navegador/recorrer.js:109-127`) resuelven por nombre de
 ruta, no por orden del menú.
 
 **Contraído, el menú desplaza, y con él los logos** (JDI, `9803d5f7`, P284; `admin_app_base.scss`, `menu.php`). El bloque `.collapsed.only` es el último hijo de `.ui.menu`, no del pie, y `.navigation` no desplaza: lo que sale de ella, como `.toggle`, se recortaría. Como el menú recorta, flotantes y tooltips van con `position: fixed`, a la altura que mide `pcsAdminRailPositions()` (`configurations.js`); `72px` y el hueco son del tema. **El puente del flotante mide 28 px**: con `fixed` hay un hueco que el del tema no cubre, y sin él no se pulsa un subítem. **Los logos no se encogen** (el PO rechazó eso en la `10.0.3`). Medido en `#2327`: 6 tamaños, con y sin aviso.
@@ -303,8 +405,8 @@ aquí; lo que falte, se añade aquí antes que a la pantalla.
 
 | Pieza | Dónde | Fomantic | Apagable |
 | :-- | :-- | :-- | :-- |
-| Cabecera | `panel/built-in/content/page-header.php` (title, description, breadcrumbs como ARREGLO —la forma de `get_breadcrumbs()`—, que escapa y pinta con `ui breadcrumb`; un string → `E_USER_DEPRECATED` y sin migas; primaryAction, secondaryActions; cada acción con `attributes`) | desde JBV (familia 0 de la fase (1), `51324c7d`): `nav.ui.breadcrumb` (separador `chevron right`, la activa `span[aria-current]`), `h1.ui.header > .sub.header`; con acciones, `ui stackable bottom aligned grid` y `ui stackable buttons`, la `ui primary` la ÚLTIMA; detrás, `ui hidden divider` | No |
-| Acciones de fila | `PiecesPHP\Core\Utilities\Helpers\RowActions` (`action()`, `delete()`, `primary()`, `inactive()`, `text()`, `cell()`, `attributes()`): hasta `MAX_VISIBLE` = 3 acciones, todas a la vista; con más, la directa y un «⋯». `inactive()` es un `button` con `disabled` de clase y `aria-disabled`, sin el atributo: enfocable y con su tooltip | `ui icon button`, `ui primary icon button`, `ui negative basic icon button`, `ui basic button`, `ui dropdown` [row-actions-menu] | Sí |
+| Cabecera | `panel/built-in/content/page-header.php` (title, description, breadcrumbs como ARREGLO —la forma de `get_breadcrumbs()`—, que escapa y pinta con `ui breadcrumb`; un string → `E_USER_DEPRECATED` y sin migas; primaryAction, secondaryActions; cada acción con `attributes`) | `nav.ui.breadcrumb.content-breadcrumb` (separador `chevron right`, la activa `span[aria-current]`), `h1.ui.header > .sub.header`; con acciones, `ui stackable bottom aligned flex` del fork y `ui right floated stackable spaced buttons`, las secundarias `ui basic` y la `ui primary` la ÚLTIMA (`c1a25d2ff`); detrás, `ui hidden divider` | No |
+| Acciones de fila | `PiecesPHP\Core\Utilities\Helpers\RowActions` (`action()`, `delete()`, `primary()`, `negative()`, `inactive()`, `text()`, `cell()`, `attributes()`): hasta `MAX_VISIBLE` = 3 acciones, todas a la vista; con más, la directa y un «⋯». `inactive()` es un `button` con `disabled` de clase y `aria-disabled`, sin el atributo: enfocable y con su tooltip | `ui icon button`, `ui primary icon button`, `ui negative basic icon button`, `ui basic button`, `ui dropdown` [row-actions-menu] | Sí |
 | Etiqueta de estado | `PiecesPHP\Core\Utilities\Helpers\StatusLabel` (`html()` con `POSITIVE`, `NEGATIVE`, `WARNING`, `INFO`; `neutral()`). JCT `5bafbda6`. Un `ui <color> label` relleno da texto negro por la regla de contraste automático del tema | `ui <color> basic circular label` + `circle icon`; `ui label` | Sí |
 | Título de sección | `panel/built-in/content/section-header.php` (`title`, `description`, `url`, `id`). JCV `95a6cda0` | `h2.ui.header`; las secciones, separadas con `ui section divider` | Sí |
 | Interruptor con ayuda | `panel/built-in/content/toggle-field.php` (`inputName`, `label`, `checked`, `description`, `id`, `attributes`); lo inicia la pantalla con `.checkbox()`. JCV; `inline` salió en JCW (tema `ae32258`: el asterisco se queda en la etiqueta del campo) | `ui toggle checkbox` + `.description` | Sí |
@@ -322,22 +424,24 @@ aquí; lo que falte, se añade aquí antes que a la pantalla.
 | Barra de guardar | `panel/built-in/content/form-action-bar.php` (`saveAttributes`; cada secundaria con `attributes`, `type` y `danger`); el `form` nace `ui form initial` con `data-content-form` | desde JBV: `div.actions` (pieza del FORK; desde JBX la pinta el tema: `.ui.form .actions`, a la derecha y con una línea encima, sin caja); orden peligrosas (`ui basic negative`) → secundarias (`ui basic`) → guardar (`ui primary`); **sin fijar** (el PO, 2026-10-09: «flotante no; mantengámoslo simple»); sin CSS propio | No |
 
 **Trampas medidas** (`#1234`-`#1240`):
-- **Una segunda instancia de `ContentImageEditor` lleva `scope`** (`new ContentImageEditor('profile')` y `scope` en `image-editor.php` e `image-card.php`): el modal se desprende al dimmer, así que partir por DOM no vale (JCZ, `d321b279`). **`invert-on-dark`**, clase del framework en el SCSS del panel: `filter` no admite `light-dark()`; el acceso y los errores no llevan `data-theme` y salen en claro.
+- **Una segunda instancia de `ContentImageEditor` lleva `scope`** (`new ContentImageEditor('profile')` y `scope` en `image-editor.php` e `image-card.php`): el modal se desprende al dimmer, así que partir por DOM no vale (JCZ, `d321b279`). **`invert-on-dark`**, clase del framework (`ui-pcs.scss:55-60`): `filter` no admite `light-dark()`. El acceso, sus problemas y la página de error llevan `data-theme` desde `5eea255ac` (`htmlPreferenceAttributes()`), así que también allí se invierte.
 - **Una pieza no recibe un parámetro `$name`**: `render()` ya trae `$name` con la ruta de la vista, y una llamada sin él la
   pintaría en el campo (JCQ; lo cazó `core/theme-tokens` k18). Por eso `color-field.php` usa `inputName`. Vale junto a
   `$mode`, `$output` y `$data`.
 - **`getValue()` de `Parameters` revalida al leer**: quitar `validate()` no provoca nada; para provocar una validación
   previa hay que leer crudo (JCQ).
-- **«Nadie lo nombra» no prueba que algo no se use** (`9a12ef36`, 2026-10-22; repuesto por H86): `src/gulpfile.js:374` mete todo
+- **«Nadie lo nombra» no prueba que algo no se use** (`9a12ef36`, 2026-10-22; repuesto por H86): `src/gulpfile.js:397` mete todo
   `statics/core/js/helpers-lib/*.js` en el JavaScript global, y una vista se pinta por su nombre (`render('mailing/…')`).
   Y aunque no se use, **una utilidad no se borra: se revisa, se mejora y se documenta** (PO, 2026-10-29).
 - **Una vista de correo que hace `new BaseController()` deja sin assets globales la página que la pinta a mitad**
-  (`BaseController.php:75-77`, `clear_global_assets()` sin `lock_assets`; `#2134` 6a): ocho vistas de correo siguen ese patrón.
+  (`BaseController.php:72-74`, `clear_global_assets()` sin `lock_assets`; `#2134` 6a): ocho vistas de correo siguen ese patrón.
   Un ejemplo en la hoja va en su propia petición (iframe con `src`), nunca pintado dentro de la página.
-- **El rosa de lo obligatorio es de Fomantic** (`.ui.form:not(.initial) … input:invalid`, `plugins/semantic/components/form.css:560`).
-  Se apaga con la clase `initial`, y `contentFormsInitial()` (`admin-area/js/main.js`) la quita al intentar guardar.
-  Solo en los formularios con `data-content-form`: los viejos siguen naciendo rosa.
-- **jQuery 4.0.0 con jQuery Migrate 4.0.2** desde JJV (`118d2139`), los dos en el grupo `jquery` de `assets.php`, Migrate detrás, en todos los entornos y con sus mensajes encendidos (el clon los ve; Migrate sale en la `11.0.0`, H122). **Desde JJW (`v10.22.0`) nuestro código no usa nada que Migrate señale**: ni atajos de eventos (`.click(fn)` → `.on('click', fn)`; `.submit()` → `.trigger('submit')`), ni `.bind`/`.delegate`/`.hover`, ni `$.trim`/`$.isArray`/`$.proxy`, ni `.attr(<booleano>, true)` (→ `.attr(x, x)`, lo que hacía jQuery 3). **Cómo se leen, y la trampa que costó una ronda** (`#2856`): en Migrate 4 la lista es **`jQuery.migrateMessages`** (`jquery-migrate.js:108`); `jQuery.migrateWarnings` era de Migrate 3 y en la 4 NO existe, así que `(jQuery.migrateWarnings||[])` da siempre `[]` y una medida con él no mide nada (pasó en JJV). Cada mensaje lleva su nivel (`WARN: …` o `INFO: … [código]`); los atajos y `bind`/`delegate` son INFO (`console.info`) y avisan al REGISTRAR el manejador, no al ejecutarlo; y se deduplican por página (`migrateDeduplicateMessages`), así que una provocación tras la carga no añade el aviso que la carga ya dio. `recorrer.js` solo guarda los `error` de la consola: se mide con `bin/navegador --mide '(jQuery.migrateMessages||[])'`, y el censo por AST es lo que dice de qué archivo sale cada uno. Origen y doble comprobación: el tarball de npm (sha512) y el SRI de elFinder o el CDN byte a byte; a Migrate se le quita el comentario `sourceMappingURL` (no embarcamos el `.map`), y así queda igual al del CDN.
+- **El rojo de lo obligatorio es del tema** (`.ui.form:not(.initial) .field input:user-invalid`,
+  `plugins/fomantic-piecesphp/components/form.css:630-631`; el fork cambió `:invalid` por `:user-invalid`, D70, así que
+  ya ningún formulario nace en rojo al cargar). Con la clase `initial` no sale ni tras tocar un campo, y
+  `contentFormsInitial()` (`admin-area/js/main.js:375`) la quita al intentar guardar, solo en los formularios con
+  `data-content-form`.
+- **jQuery 4.0.0 con jQuery Migrate 4.0.2** desde JJV (`118d2139`), los dos en el grupo `jquery` de `assets.php`, Migrate detrás, en todos los entornos y con sus mensajes encendidos (el clon los ve; Migrate sale en la `11.0.0`, H122). **Desde JJW (`v10.22.0`) nuestro código no usa nada que Migrate señale**: ni atajos de eventos (`.click(fn)` → `.on('click', fn)`; `.submit()` → `.trigger('submit')`), ni `.bind`/`.delegate`/`.hover`, ni `$.trim`/`$.isArray`/`$.proxy`, ni `.attr(<booleano>, true)` (→ `.attr(x, x)`, lo que hacía jQuery 3). **Cómo se leen, y la trampa que costó una ronda** (`#2856`): en Migrate 4 la lista es **`jQuery.migrateMessages`** (el repositorio solo trae `jquery-migrate.min.js`); `jQuery.migrateWarnings` era de Migrate 3 y en la 4 NO existe, así que `(jQuery.migrateWarnings||[])` da siempre `[]` y una medida con él no mide nada (pasó en JJV). Cada mensaje lleva su nivel (`WARN: …` o `INFO: … [código]`); los atajos y `bind`/`delegate` son INFO (`console.info`) y avisan al REGISTRAR el manejador, no al ejecutarlo; y se deduplican por página (`migrateDeduplicateMessages`), así que una provocación tras la carga no añade el aviso que la carga ya dio. `recorrer.js` solo guarda los `error` de la consola: se mide con `bin/navegador --mide '(jQuery.migrateMessages||[])'`, y el censo por AST es lo que dice de qué archivo sale cada uno. Origen y doble comprobación: el tarball de npm (sha512) y el SRI de elFinder o el CDN byte a byte; a Migrate se le quita el comentario `sourceMappingURL` (no embarcamos el `.map`), y así queda igual al del CDN.
 - **DataTables es la 3.1.4 desde JCB** (`3c623771`): en sus callbacks `this` es un `DataTable.Dom`, no jQuery (`this.api()`);
   nada de propiedades internas (`aoColumns`, `nTable`); `import_datatables()` solo trae `responsive` y deja en el registro
   un plugin que no existe. Los iconos de orden: dos hojas pintaban el mismo `.dt-column-order::before/::after`; el tema trae
@@ -361,11 +465,15 @@ aquí; lo que falte, se añade aquí antes que a la pantalla.
 - **Cropper repone la URL original al destruirse**: revocarla al `replace()` o al cerrar da `ERR_FILE_NOT_FOUND`; se suelta al abrir otra imagen (`ContentImageEditor.js`, JCW).
 - **Antes de tocar una vista, busca las suites que leen sus ganchos** (`git grep` del selector y del `data-type` en `local-tests/`): `core/logs-trace-purged` y `core/login-attempts-organization` cayeron en JCX por un `$pieces` fuera del controlador y un `data-type` quitado; su lista previa no las tenía.
 - **Una tabla nunca desplaza en vertical** (PO, 2026-10-31): desplaza la vista y la tabla crece; la horizontal, solo si no cabe. Una rejilla `ui grid` dentro de `.container-standard-table` desborda por sus márgenes negativos, enciende `overflow-x: auto` y `configMirrorScrollX()` enseña la barra espejo: no se usa `dom` propio con rejilla (H145).
-- **Una tabla ancha a 390**: `ui basic fitted horizontal scrolling segment` con `ui unstackable table` (Importar, JCY).
+- **Una tabla ancha a 390**: `ui basic fitted horizontal scrolling mirrored segment` con `ui unstackable table`
+  (Importar, `import-form.php:105-106`; Salud, `health.php:68-69`). `mirrored` es gancho del tema: su JS pone la barra
+  también arriba (`fff434f99`).
 - **`.ui.grid > .tinted.column` pisa `background-size`**: un fondo con imagen pide más especificidad (`import/_access.scss`, JCY).
-- **`ui text` de Fomantic solo existe sobre `span`**: en un `div` no casa ninguna regla.
-- **`th.buttons` lleva 75 px de relleno a cada lado** (`admin_app_base.scss:352`, de todos los listados): en la tabla nueva,
-  `class-name="collapsing"`.
+- **Los colores de `ui <color> text` solo casan sobre `span`** (`plugins/fomantic-piecesphp/components/text.css:16` y
+  siguientes): en un `div` no pintan. `ui muted text` vale en `span`, `small`, `p`, `div`, `label`, `time` y `strong`
+  (`:226`), y `truncated`, `clamped`, `tabular`, `regular` y `breaking`, en cualquiera.
+- **La columna de acciones va `class-name="collapsing"` con `with-container="true"`** (`list.php:51`); el relleno de
+  75 px de `th.buttons` salió en `bc3501155`.
 - **Los textos de `RowActions` los traduce quien llama**; la clase los escapa todos.
 - **Un módulo sin `Statics` no puede servir sus hojas**: hace falta su clase de rutas con `staticRoute()` y
   `staticResolver()`, como `MySpaceRoutes` y, desde EO, `SettingsRoutes` (`/admin/configurations/statics/…`). Una vista de
@@ -388,48 +496,47 @@ aquí; lo que falte, se añade aquí antes que a la pantalla.
 - **Las piezas de estadísticas** (`view/panel/built-in/statistics/`, siete) **no traen su CSS**: la pantalla carga
   `statics/core/css/graphs-and-statistics.css` (el parcial `_graphs-and-statistics.scss`, compilado una vez en el
   núcleo). Sin esa hoja, la sección sale sin estilos (`#1285`, `#1289`).
-- **La cabecera ensancha el título cuando hay como mucho una acción** (desde JBV, `twelve`/`four wide computer` y
-  `ten`/`six wide tablet`, el patrón `cabecera-pagina` del tema; con dos o más, `eight`/`eight` y dieciséis en tableta).
-  Medido antes con once y cinco: a 1440, `eight wide` da 29 caracteres por línea y `eleven`, 41 (`#1276`).
-- **`ui grid` lleva margen de -1rem** (`plugins/semantic/components/grid.css:26`) para compensar el relleno de sus columnas:
-  lo que sigue a un grid empieza justo donde acaba su texto. Desde JBV la cabecera lo corrige con un `ui hidden divider`
-  detrás (el patrón del tema), no con CSS (`#1246`).
+- **La cabecera ya no usa rejilla** (`c1a25d2ff`, 2026-10-29): `ui stackable bottom aligned flex` del fork, donde el
+  título ocupa lo que sobra y las acciones van al borde derecho (`page-header.php:64-75`); a 767 px o menos se apila. Las
+  columnas `twelve`/`four wide` de antes ya no existen.
+- **`ui grid` lleva margen negativo** (`plugins/fomantic-piecesphp/components/grid.css:27`, `-0.71428571rem`; más en
+  pantallas anchas, `:30-35`) para compensar el relleno de sus columnas: lo que sigue a un grid empieza justo donde acaba
+  su texto. La cabecera deja detrás un `ui hidden divider` (`page-header.php:77`), el patrón del tema, no CSS (`#1246`).
 - **Fomantic no alinea por ancho de pantalla** (no hay «mobile left aligned»), y `middle aligned` pone las columnas en
-  `flex-direction: column`, que estira los botones a todo el ancho. Desde JBV la cabecera es `bottom aligned` y su CSS
-  propio de apilado salió; con 2.9.4, `ui stackable buttons` NO pone el botón a todo el ancho por debajo de 768 px (`#2120`
-  H1; el patrón lo promete con el tema).
+  `flex-direction: column`, que estira los botones a todo el ancho. Por eso la cabecera es `bottom aligned` y sin CSS
+  propio de apilado.
 - **El lenguaje de marcado del panel (ADR 0069)**: componer con las piezas; la raíz de cada vista conserva
   `module-view-container` y su clase propia, y las clases que nombran una zona se quedan aunque no pinten (JBW conservó
   `routes-search`, `backup-tables`… y todos los `data-*`). Las vistas principales, sin migas (`design.md` §2.3 del prototipo).
-- **Dos PUENTES de la fase (1), marcados en `_content-screens.scss`** (`#2119`): la miga lejos de `.topbar-switches` en
-  escritorio, en una fila y la última con «…» (R1), y el primer `h1.ui.header` sin migas fuera del botón del menú a ≤800 px
-  (R2), sobre `.ui-pcs.container-sidebar > .content`. Se van con el armazón (fase 2). R2 usa `:not()` con lista
-  (Selectors 4). El de `ui primary` SALIÓ en JBX: desde
+- **Los dos PUENTES de la fase (1)** (R1 y R2, `#2119`, sobre `.topbar-switches` y `.container-sidebar`) salieron con
+  el armazón del `ui shell` (`f77f0298b`): `_content-screens.scss` ya no los tiene. El de `ui primary` SALIÓ en JBX: desde
   `a506068a` el panel y el acceso cargan el tema nuevo (`statics/plugins/fomantic-piecesphp/`, biblioteca
   `fomantic-piecesphp` de `assets.php`, traído con `bin/traer-tema`, que no viaja; su origen en `ORIGEN.json`), y
   `containers.php` le publica `--accent` desde `main_brand_color` (desde JCP; antes, un puente en `ui-pcs.scss`). **Desde JEY**
   (`3fa39429`, `8e59d83e`, `662ad7f9`) se trae ENTERO (con `components/`: 224 archivos, 17 MB), se carga con `import_fomantic()`
   en todo el framework, también la zona pública, e `import_semantic()` (`statics/plugins/semantic/`) queda en desuso para los
-  clones hasta la `11.0.0`. **`section-nav`** (`panel/built-in/content/section-nav.php`, JFE `c57b3d1c`): la navegación fija por secciones; la usan «Correos del sitio» y el manual; JS `contentSectionNav()` en `admin-area/js/main.js`, CSS en `admin_app_base.scss`. **Trampas (JFL, `7ede3c6b`)**: fijada es `position: fixed` y va después de la barra superior; con el `z-index` 20 del `ui sticky` (el de `header.bar`) tapaba los resultados de Ctrl K, que viven DENTRO del contexto de apilamiento de la barra: por eso lleva `z-index: auto` (`admin_app_base.scss`); el desplazamiento se mide desde el BORDE INFERIOR de la barra (`getBoundingClientRect().bottom`), no desde su alto, porque la franja de suplantación la baja 36 px; desde 992 px el menú tiene `max-height: calc(100vh - var(--section-nav-offset))` con desplazamiento propio, y `--section-nav-offset` lo publica el JS (no se actualiza el del sticky al redimensionar: H214 b). El tema no tiene variable de capas. **Trampa de la dirección (H420, JMO `0f3e5bd4`)**: el panel lleva `<base href="<?= baseurl(); ?>">` (`panel/layout/header.php:17`), así que un `#ancla` relativo (en un `href` o en `history.replaceState(…, '#' + id)`) se resuelve contra la RAÍZ del sitio, no contra la página: tras el clic queda `…/src/#ancla` y recargar lleva al sitio público. Un ancla se escribe siempre con la dirección de la página delante. **`import_fomantic_components([...])`** carga componentes sueltos con lo que su uso normal necesita, leído de `dependencias.json` del tema (H208, JFB, `77004625`): base `tokens.css` + `base-ui.css` (nunca `reset` ni `site`), el `cargar` de cada nombre, los opcionales solo pedidos por nombre, jQuery solo si hay JS; con `import_fomantic()` en la página no añade nada; las pruebas cambian el mapa con `set_config('fomantic_components_map', …)`. **Trampas**: escala con el `font-size` del `html` de la página (el tema mide en `rem`); `tokens.css` declara `color-scheme` en `:root`; **traer el tema con CSS nuevo deja rancio el censo de SCSS**: `bin/artefactos` antes de verificar (`#2479` H7). **Trampas**:
+  clones hasta la `11.0.0`. **`section-nav`** (`panel/built-in/content/section-nav.php`, JFE `c57b3d1c`): la navegación fija por secciones; la usan «Correos del sitio» y el manual; JS `contentSectionNav()` en `admin-area/js/main.js`, CSS en `admin_app_base.scss`. **Trampas (JFL, `7ede3c6b`)**: fijada es `position: fixed` y va después de la barra superior; con el `z-index` 20 del `ui sticky` (el de `header.bar`) tapaba los resultados de Ctrl K, que viven DENTRO del contexto de apilamiento de la barra: por eso lleva `z-index: auto` (`admin_app_base.scss`); el desplazamiento se mide desde el BORDE INFERIOR de la barra (`getBoundingClientRect().bottom`), no desde su alto, porque la franja de suplantación la baja 36 px; desde 992 px el menú tiene `max-height: calc(100vh - var(--section-nav-offset))` con desplazamiento propio, y `--section-nav-offset` lo publica el JS (no se actualiza el del sticky al redimensionar: H214 b). El tema no tiene variable de capas. **Trampa de la dirección (H420, JMO `0f3e5bd4`)**: el panel lleva `<base href="<?= escape_html(baseurl()); ?>">` (`panel/layout/header.php:17`), así que un `#ancla` relativo (en un `href` o en `history.replaceState(…, '#' + id)`) se resuelve contra la RAÍZ del sitio, no contra la página: tras el clic queda `…/src/#ancla` y recargar lleva al sitio público. Un ancla se escribe siempre con la dirección de la página delante. **`import_fomantic_components([...])`** carga componentes sueltos con lo que su uso normal necesita, leído de `dependencias.json` del tema (H208, JFB, `77004625`): base `tokens.css` + `base-ui.css` (nunca `reset` ni `site`), el `cargar` de cada nombre, los opcionales solo pedidos por nombre, jQuery solo si hay JS; con `import_fomantic()` en la página no añade nada; las pruebas cambian el mapa con `set_config('fomantic_components_map', …)`. **Trampas**: escala con el `font-size` del `html` de la página (el tema mide en `rem`); `tokens.css` declara `color-scheme` en `:root`; **traer el tema con CSS nuevo deja rancio el censo de SCSS**: `bin/artefactos` antes de verificar (`#2479` H7). **Trampas**:
   una página que cargue `semantic` y `fomantic-piecesphp` rompe; `--accent-2` del tema no se deriva del color de
   marca; la fuente del panel la pone el tema (`--font-body`; desde la 0.17.1, Atkinson Hyperlegible Next, y Poppins y
   Public Sans salieron del framework).
-- **`brand-color` pone `margin: 0`** (`ui-pcs.scss:346`) y anula el margen de Fomantic: dos botones así seguidos quedan
-  pegados. Las acciones de fila se separan con `.row-actions { gap }` (`_content-screens.scss`, `#1250`).
-- **La ventana no toca `genericFormHandler`**: le pasa `ignoreRedirection` e `ignoreReload` (`genericFormHandler.js:290-294`;
-  sin ellos redirige a los 1.500 ms, `:516-560`) y en su `onSuccess` cierra y recarga las tablas con
+- **En el tema un botón no tiene margen propio**: dos seguidos se separan con un espacio en el marcado (`RowActions::cell()`
+  los une con `' '`, `RowActions.php:167-168`, `640b6ef0e`) o dentro de `ui spaced buttons` (`page-header.php:67`).
+  `brand-color` ya no existe (§0).
+- **La ventana no toca `genericFormHandler`**: le pasa `ignoreRedirection` e `ignoreReload` (`genericFormHandler.js:315-320`;
+  sin ellos redirige o recarga a los 1.500 ms, `:558-572`) y en su `onSuccess` cierra y recarga las tablas con
   `$.fn.dataTable.tables({api:true}).ajax.reload(null, false)`. `form.reset()` no restaura un oculto cambiado con `.val()`:
   la pieza guarda su valor inicial (`#1268`).
 - **Los atributos de las piezas pasan por `RowActions::attributes()`**, la única implementación del filtro (nombre limpio,
   ningún `on…`, valor escapado): el JS de un módulo sigue encontrando sus marcas (`save`, `add-translation`,
   `delete-publication-button`).
-- **`get_breadcrumbs()` NO escapa** (`AppHelpers.php:3161`): quien pasa a las migas un texto del usuario lo escapa antes
-  («Editar: <título>» en la edición de publicaciones).
-- **Pestañas que se deslizan a menos de 768 px**: `.tabs-controls.content-tabs` (`_content-screens.scss`); las
-  `.tabs-controls` sin la clase no cambian.
+- **Las migas se pasan CRUDAS**: `page-header.php` las escapa al pintarlas, y `get_breadcrumbs()` (`AppHelpers.php:3262`)
+  también desde `bbeb43e11`. Escaparlas antes las escapa dos veces (`escape_html()` no evita el doble escapado). La
+  edición de publicaciones pasa «Editar: <título>» tal cual (`PublicationsController.php:266` y `:285-292`).
+- **Pestañas que se deslizan a menos de 768 px**: las pinta así el tema (`ui secondary pointing menu`;
+  lo recuerda `admin_app_base.scss:467-468`); `content-tabs` quedó como gancho sin estilo (`60666222e`).
 - **El `net::ERR_ABORTED` al editar una imagen con recortador es de Cropper.js y es inofensivo**: sin
-  `checkOrientation: false` (`SimpleCropperAdapter.js:260`) pide la imagen por XHR para leer la orientación EXIF y aborta
-  si no es JPEG (`cropper.min.js:10`). No se apaga: con fotos de móvil en JPEG, esa lectura es la que las endereza (`#1248`).
+  `checkOrientation: false` (no lo ponen ni `ContentImageEditor.js:102` ni `SimpleCropperAdapter.js`) pide la imagen por XHR
+  para leer la orientación EXIF y aborta si no es JPEG. No se apaga: con fotos de móvil en JPEG, esa lectura es la que las endereza (`#1248`).
 - **Una clave de traducción ES el texto español**: dentro de un grupo, «Inicio» como cabecera de columna se traduce igual
   que «Inicio» de las migas («Home»). Un texto que ya existe con otro sentido pide otra redacción (`#1244`).
 
@@ -437,8 +544,9 @@ aquí; lo que falte, se añade aquí antes que a la pantalla.
 
 - **Navegación fija de una página larga**: `ui vertical menu` dentro de `ui sticky` del tema a 992 px o más; por debajo, un
   desplegable en una columna con `position: sticky` (el `ui sticky` no sigue a la columna cuando la rejilla se apila); `scroll-margin`
-  para que el ancla no quede bajo la barra. Hoy vive en `MailCatalog/Statics/`; pasa a pieza reutilizable con H200.
-- **La barra superior del panel es `panel/layout/header-bar.php`** (JMP `05a185d3`), que `header.php` pinta con `render()` y que reutiliza la vista previa de Imágenes de marca: un cambio en la barra va ahí, no en `header.php`. La vista previa (ocho sitios × dos modos) usa los parciales reales de cada sitio en iframes `srcdoc` (pieza común `theme-preview.js`, `themePreviewDocument()`, `theme-preview.scss`); la pestaña del navegador es imitación. El tema 0.21.0 trae `data-theme` por contenedor: candidato a sustituir los iframes.
+  para que el ancla no quede bajo la barra. Ya es la pieza `section-nav.php` (JFE, `c57b3d1c`; §9, trampas): la usan
+  `MailCatalog/Views/list.php` y el manual.
+- **La barra superior del panel es `panel/layout/header-bar.php`** (JMP `05a185d3`), que `header.php` pinta con `render()` y que reutiliza la vista previa de Imágenes de marca: un cambio en la barra va ahí, no en `header.php`. La vista previa (ocho sitios × dos modos) usa los parciales reales de cada sitio en iframes `srcdoc` (pieza común: `SettingsController::themePreviewDocument()`, `Settings/Statics/js/theme-preview.js` y `theme-preview.scss`); la pestaña del navegador es imitación. El tema 0.21.0 trae `data-theme` por contenedor: candidato a sustituir los iframes.
 - **Una muestra en claro y en oscuro a la vez** («Estilo del panel», JMN `6c7192f3`, JMO `58d6c9bf`): dos `<iframe srcdoc>` con las mismas hojas de la página y `data-theme` en su `<html>`; los cambios se aplican por `contentDocument`; ancho interior 1024 escalado por JS si la columna da una escala ≥ 0,40 y 320 si no. El modo por contenedor del tema, si llega, puede sustituirlo (el agente del tema lo mide).
 - **Vista previa de un correo**: `<iframe srcdoc sandbox="allow-same-origin">` sin `allow-scripts`, con el alto de su contenido:
   nunca una barra vertical propia (criterio del PO, 2026-10-31). Pintar un correo a mitad de página borra los assets globales (H89):
@@ -486,8 +594,8 @@ panel implementado**, y el tema se compara contra él:
   `.dropdown()` sale nativo (el salto de «Correos del sitio» lo era); al iniciarlo, el envoltorio del tema no copia el
   `aria-label` del `select`: hay que copiarlo (H224).
 - **Un desplegable con `allowAdditions` NO abre el menú con un clic si no le quedan opciones libres, y no enseña «Añadir…»**:
-  es lo de fábrica del tema (`hideAdditions: true`, `components/dropdown.js:4325`; el menú solo se abre con ítems o mensaje,
-  `:3839`; el `.addition` se queda oculto con la primera letra, `:3156`). Su promesa, en un censo funcional: escribir y Enter
+  es lo de fábrica del tema (`hideAdditions: true`, `components/dropdown.js:4333`; el menú solo se abre con ítems o mensaje,
+  `:3846-3848`; el `.addition` se queda oculto con la primera letra, `:3164`). Su promesa, en un censo funcional: escribir y Enter
   añade la etiqueta, la «x» la quita y guardar la conserva. Vale para todos (SEO, perfil, organizaciones, ubicaciones,
   aprobaciones). Lo midió JOU (`#3321`): el FALSO de JOT era la expectativa del censo, no la pantalla.
 - **Cada `bin/traer-tema` lleva capturas antes y después, a 1440 Y a 390** (la de JFO fue solo a 1440 y dejó pasar una
@@ -502,7 +610,7 @@ panel implementado**, y el tema se compara contra él:
   `--check` avisa de que `VERSION.json` es de otro commit (esperado; JIS, `#2784`). La cuenta de archivos de `ORIGEN.json` es
   la del compilado más el `LICENSE.md` de la raíz del tema (`bin/traer-tema:60`), **menos los `*.rtl.*`**: los archivos de
   derecha a izquierda no se traen (P440 b, 2026-12-01; H571), porque nadie los carga (`import_fomantic_components()` no
-  admite nombres con punto, `AppHelpers.php:2046`) y pesaban unos 16 MB en cada clon (16 196 734 bytes, `du -cb`). Un clon que los necesite, los pide.
+  admite nombres con punto, `AppHelpers.php:2119`) y pesaban unos 16 MB en cada clon (16 196 734 bytes, `du -cb`). Un clon que los necesite, los pide.
 
 ## El sitio público por marcas (ADR 0084, JNB-JNC, 2026-11-20)
 

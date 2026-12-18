@@ -2048,7 +2048,7 @@ final class Atlas
         if ($ratchet) {
             //Sin aviso al mejorar: aquí hay clases cargadas cuyas estáticas Expression ya lee, y bin/censo-atlas, no.
             array_push($failures, ...AtlasChecks::textRatchet($coverage, $baseline, $baselinePath));
-            $info[] = "74 trinquete de textos: {$coverage['textsDynamicUnannotated']} sin resolver ni anotar, {$coverage['textsUnresolvedGroup']} con grupo dinámico, {$coverage['textsResolvedPercent']} % resueltas; falla solo si empeora (si mejora, lo dice bin/censo-atlas --trinquete).";
+            $info[] = "74 trinquete de textos: {$coverage['textsDynamicUnannotated']} sin resolver ni anotar, {$coverage['textsUnresolvedGroup']} con grupo dinámico, {$coverage['textsResolvedPercent']} % resueltas; falla solo si suben las sin resolver o las de grupo dinámico (si mejora, lo dice bin/censo-atlas --trinquete).";
         }
         return ['failures' => $failures, 'info' => $info];
     }

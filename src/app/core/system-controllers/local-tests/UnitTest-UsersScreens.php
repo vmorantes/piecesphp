@@ -198,6 +198,11 @@ CliActions::make('unit-tests:core/users-screens', function ($args) {
         $cerrarTodas = strpos($edicion['body'], 'data-user-sessions-close-all');
         $tablaSesiones = strpos($edicion['body'], 'data-user-sessions-table');
         $check($cerrarTodas !== false && $tablaSesiones !== false && $cerrarTodas < $tablaSesiones, 'f8 DISCRIMINANTE: Sesiones, primero «Cerrar todas sus sesiones» y después la tabla');
+        //Fuera del form, el botón no envía y genericFormHandler no pide la confirmación.
+        $enviar = $x->query('//form[@revoke-user-sessions]//*[contains(concat(" ",@class," ")," content-main-action ")]//button[@type="submit"]')->length;
+        $titulo = $x->query('//section[@aria-labelledby="user-sessions-title"]//*[@id="user-sessions-title"]')->length;
+        $anidados = $x->query('//*[@data-tab="sessions-container"]//*[contains(concat(" ",@class," ")," segment ")]//*[contains(concat(" ",@class," ")," segment ")]')->length;
+        $check($enviar === 1 && $titulo === 1 && $anidados === 0, 'f8b DISCRIMINANTE: «Cerrar todas» es la acción principal común, con su submit DENTRO de su form, la sección nombra su título y no hay segmento dentro de segmento', "submit {$enviar} · título {$titulo} · anidados {$anidados}");
         $check(str_contains($edicion['body'], 'userID=' . $buscado->id), 'f9 la tabla pide las sesiones de ESE usuario (userID)');
         echoTerminal(' ');
 

@@ -560,7 +560,7 @@ window.addEventListener('load', () => {
 	//«Reiniciar el contador»: el periodo empieza ahora; lo gastado se conserva en su fila.
 	form.find('[data-ai-usage-reset]').on('click', function () {
 		const button = $(this)
-		confirmAction({ message: $('<p></p>').text(button.data('confirm-message')).prop('outerHTML') }).then(function (confirmed) {
+		confirmAction({ message: $('<p></p>').text(button.data('confirm-message')).prop('outerHTML'), confirmClass: 'red' }).then(function (confirmed) {
 			if (!confirmed) {
 				return
 			}

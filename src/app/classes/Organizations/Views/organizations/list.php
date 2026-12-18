@@ -27,7 +27,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
             <div class="item" data-tab="pendings"><?= __($langGroup, 'Pendientes de aprobación'); ?></div>
         </div>
 
-        <div class="ui tab tab-element active" data-tab="actives">
+        <div class="ui tab active" data-tab="actives">
 
             <div class="mirror-scroll-x actives" mirror-scroll-target=".container-standard-table.actives">
                 <div class="mirror-scroll-x-content"></div>
@@ -56,7 +56,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 
         </div>
 
-        <div class="ui tab tab-element" data-tab="inactives">
+        <div class="ui tab" data-tab="inactives">
 
             <div class="mirror-scroll-x inactives" mirror-scroll-target=".container-standard-table.inactives">
                 <div class="mirror-scroll-x-content"></div>
@@ -85,7 +85,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 
         </div>
 
-        <div class="ui tab tab-element" data-tab="pendings">
+        <div class="ui tab" data-tab="pendings">
 
             <div class="mirror-scroll-x pendings" mirror-scroll-target=".container-standard-table.pendings">
                 <div class="mirror-scroll-x-content"></div>

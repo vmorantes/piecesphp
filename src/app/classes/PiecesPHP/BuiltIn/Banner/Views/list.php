@@ -25,7 +25,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
             <div class="active item" data-tab="all"><?= __($langGroup, 'Todos'); ?></div>
         </div>
 
-        <div class="ui tab tab-element active" data-tab="all">
+        <div class="ui tab active" data-tab="all">
 
             <div class="mirror-scroll-x all" mirror-scroll-target=".container-standard-table.all">
                 <div class="mirror-scroll-x-content"></div>

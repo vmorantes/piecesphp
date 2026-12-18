@@ -62,7 +62,7 @@ window.addEventListener('load', function () {
 	}
 
 	const confirmAndSend = function (message, url, data, onDone) {
-		confirmAction({ message: message }).then(function (confirmed) {
+		confirmAction({ message: message, confirmClass: 'red' }).then(function (confirmed) {
 			if (confirmed) {
 				send(url, data, onDone)
 			}

@@ -1,5 +1,6 @@
 <?php
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
+use PiecesPHP\AdminPanel\Controllers\HelperController;
 use PiecesPHP\Core\Utilities\Helpers\StatusLabel;
 
 /**
@@ -73,7 +74,7 @@ use PiecesPHP\Core\Utilities\Helpers\StatusLabel;
     </div>
 
     <?php if ($canCreate): ?>
-    <form action="<?= escape_html($addURL); ?>" method="POST" class="ui form segment" data-api-keys-add autocomplete="off">
+    <form action="<?= escape_html($addURL); ?>" method="POST" class="ui form initial segment" data-api-keys-add data-content-form autocomplete="off">
 
         <h4 class="ui header"><?= __($langGroup, 'Crear clave'); ?></h4>
 
@@ -129,7 +130,10 @@ use PiecesPHP\Core\Utilities\Helpers\StatusLabel;
         </div>
         <?php endif; ?>
 
-        <button type="submit" class="ui primary button"><i class="key icon"></i><?= __($langGroup, 'Crear clave'); ?></button>
+        <?php
+            //Un HelperController nuevo: el que pinta esta vista busca en Mcp/Views/ y no encontraría la pieza.
+            (new HelperController())->_render('panel/built-in/content/form-action-bar.php', ['saveText' => __($langGroup, 'Crear clave')]);
+        ?>
 
     </form>
     <?php elseif ($rows !== []): ?>

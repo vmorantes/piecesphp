@@ -926,8 +926,25 @@ class PublicationsController extends AdminPanelController
                             //La carpeta pasa a la visibilidad que le toca tras la edición: estado, fechas y aprobación.
                             self::syncUploadsVisibility($mapper);
 
+                            //El id y el estado como lo nombra el listado (visibilityText): quien publica por la entrada MCP sabe cómo quedó (ADR 0102).
+                            //La edición ya está guardada: si esta lectura falla, el estado sale vacío y la respuesta sigue siendo de éxito.
+                            try {
+                                /** @var \PiecesPHP\Core\Database\ActiveRecordModel $statusModel */
+                                $statusModel = PublicationMapper::model();
+                                $statusModel->resetAll();
+                                $statusModel->select(PublicationMapper::fieldsToSelect());
+                                $statusModel->where(PublicationMapper::TABLE . '.id = ' . (int) $mapper->id);
+                                $statusModel->execute(false, 1, 1);
+                                $statusRows = $statusModel->result();
+                                $statusRow = is_array($statusRows) ? ($statusRows[0] ?? null) : null;
+                            } catch (\Throwable) {
+                                $statusRow = null;
+                            }
+
                             $resultOperation
                                 ->setMessage($successEditMessage)
+                                ->setValue('id', (int) $mapper->id)
+                                ->setValue('status', $statusRow instanceof \stdClass ? (string) ($statusRow->visibilityText ?? '') : '')
                                 ->setValue('reload', false)
                                 ->setValue('redirect', false)
                                 ->setValue('redirect_to', self::routeName('list'));

@@ -110,7 +110,8 @@ class SeedPlanner
     }
 
     /**
-     * Los seeders en el orden en que se pueden sembrar: cada uno después de lo que necesita.
+     * Los seeders en el orden en que se pueden sembrar: cada uno después de lo que necesita. Los de un
+     * mismo mapper corren todos, juntos y en el orden de registro, y depender de ese mapper espera a todos.
      *
      * @param ModuleSeeder[] $seeders
      * @return ModuleSeeder[]
@@ -118,9 +119,11 @@ class SeedPlanner
      */
     public static function order(array $seeders): array
     {
+        /** @var array<string,ModuleSeeder[]> $byMapper */
         $byMapper = [];
         foreach ($seeders as $seeder) {
-            $byMapper[$seeder->mapper()] = $seeder;
+            //Una lista por mapper, no uno: indexar por mapper perdería en silencio el segundo sembrador (H768).
+            $byMapper[$seeder->mapper()][] = $seeder;
         }
         $state = [];
         $ordered = [];
@@ -132,14 +135,18 @@ class SeedPlanner
                 throw new \RuntimeException('PARA: hay un ciclo de dependencias: ' . implode(' -> ', array_merge($path, [$mapper])));
             }
             $state[$mapper] = 'en curso';
-            foreach ($byMapper[$mapper]->dependsOn() as $dependency) {
-                if (!isset($byMapper[$dependency])) {
-                    throw new \RuntimeException("PARA: el seeder de {$mapper} depende de {$dependency}, que no tiene seeder: no se inventa una referencia");
+            foreach ($byMapper[$mapper] as $seeder) {
+                foreach ($seeder->dependsOn() as $dependency) {
+                    if (!isset($byMapper[$dependency])) {
+                        throw new \RuntimeException("PARA: el seeder de {$mapper} depende de {$dependency}, que no tiene seeder: no se inventa una referencia");
+                    }
+                    $visit($dependency, array_merge($path, [$mapper]));
                 }
-                $visit($dependency, array_merge($path, [$mapper]));
             }
             $state[$mapper] = 'hecho';
-            $ordered[] = $byMapper[$mapper];
+            foreach ($byMapper[$mapper] as $seeder) {
+                $ordered[] = $seeder;
+            }
         };
         foreach (array_keys($byMapper) as $mapper) {
             $visit($mapper, []);
@@ -162,7 +169,8 @@ class SeedPlanner
         foreach ($ordered as $seeder) {
             $mapper = $seeder->mapper();
             $required = self::requiredFields($mapper);
-            $result[$mapper] = [];
+            //Varios sembradores del mismo mapper suman sus filas: `= []` borraría las del anterior.
+            $result[$mapper] ??= [];
             $total = $count ?? $seeder->defaultCount();
             for ($index = 0; $index < $total; $index++) {
                 $row = $seeder->row($index, $context);
@@ -218,7 +226,8 @@ class SeedPlanner
             foreach ($ordered as $seeder) {
                 $class = $seeder->mapper();
                 $required = self::requiredFields($class);
-                $written[$class] = [];
+                //Varios sembradores del mismo mapper suman sus ids: `= []` borraría los del anterior.
+                $written[$class] ??= [];
                 $total = $count ?? $seeder->defaultCount();
                 for ($index = 0; $index < $total; $index++) {
                     $row = $seeder->row($index, $context);
@@ -295,8 +304,15 @@ class SeedPlanner
             $select->execute($seededIds);
             foreach ($select->fetchAll(\PDO::FETCH_COLUMN) as $value) {
                 $value = is_scalar($value) ? (string) $value : '';
-                $targets[] = ['base' => $owned['base'], 'value' => $value, 'path' => self::ownedFolderPath($owned['base'], $value)];
+                //Dos sembradores de la misma tabla leen las mismas filas: cada carpeta se apunta una vez.
+                $targets[$owned['base'] . '/' . $value] = ['base' => $owned['base'], 'value' => $value, 'path' => self::ownedFolderPath($owned['base'], $value)];
             }
+        }
+        //La tabla de varios sembradores se borra con el último en salir, después de las filas propias de todos (H768).
+        $pending = [];
+        foreach ($ordered as $seeder) {
+            $table = self::tableOf($seeder->mapper());
+            $pending[$table] = ($pending[$table] ?? 0) + 1;
         }
         $report = [];
         $database->beginTransaction();
@@ -331,6 +347,10 @@ class SeedPlanner
                         'ids' => array_merge($previous['ids'] ?? [], $ownedIds),
                         'after' => self::countRows($ownedTable),
                     ];
+                }
+                $pending[$table]--;
+                if ($pending[$table] > 0) {
+                    continue;
                 }
                 $before = self::countRows($table);
                 $delete = $database->prepare('DELETE FROM `' . $table . '` WHERE id = ?');
@@ -464,12 +484,15 @@ class SeedPlanner
             //Un clon con la tabla sin crear no tiene nada sembrado: sin esto, gates cae al arrancar (H718).
             if (!self::tableExists($table)) {
                 $missingTables[get_class($seeder)] = $table;
-                $result[$table] = [];
+                $result[$table] ??= [];
                 continue;
             }
             $statement = $database->prepare('SELECT id FROM `' . $table . '` WHERE `' . $column . '` LIKE ? ORDER BY id');
             $statement->execute([ModuleSeeder::PREFIX . '%']);
-            $result[$table] = array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN));
+            //Dos sembradores de una tabla, con columnas marcadoras distintas, suman sus ids: no se pisan (H768).
+            $merged = array_values(array_unique(array_merge($result[$table] ?? [], array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN)))));
+            sort($merged);
+            $result[$table] = $merged;
         }
         return $result;
     }

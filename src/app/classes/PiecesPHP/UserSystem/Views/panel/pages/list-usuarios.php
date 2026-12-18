@@ -39,7 +39,7 @@ $perPageOptions = [12, 24, 48];
         </div>
 
         <?php foreach ($tabs as $tabKey => [$tabTitle, $tabURL]): ?>
-        <section class="ui<?= $tabKey === $firstTab ? ' active' : ''; ?> tab tab-element" data-tab="<?= $tabKey; ?>" aria-label="<?= escape_html($tabTitle); ?>">
+        <section class="ui<?= $tabKey === $firstTab ? ' active' : ''; ?> tab" data-tab="<?= $tabKey; ?>" aria-label="<?= escape_html($tabTitle); ?>">
 
             <div class="table-to-cards <?= $tabKey; ?>">
 

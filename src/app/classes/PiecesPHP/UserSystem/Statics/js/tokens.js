@@ -40,7 +40,7 @@ window.addEventListener('load', function () {
 		}
 		event.preventDefault()
 		const url = button.getAttribute(reveal !== null ? 'data-token-reveal' : 'data-token-action')
-		confirmAction({ message: button.getAttribute('data-confirmation-message') || '' }).then(function (confirmed) {
+		confirmAction({ message: button.getAttribute('data-confirmation-message') || '', confirmClass: reveal !== null ? 'blue' : 'red' }).then(function (confirmed) {
 			if (!confirmed) {
 				return
 			}

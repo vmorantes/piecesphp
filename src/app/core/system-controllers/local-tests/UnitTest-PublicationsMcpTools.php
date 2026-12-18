@@ -24,6 +24,7 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use PiecesPHP\UserSystem\UserDataPackage;
 use Publications\Controllers\PublicationsController;
+use Publications\Controllers\PublicationsPublicController;
 use Publications\Mappers\AttachmentPublicationMapper;
 use Publications\Mappers\PublicationCategoryMapper;
 use Publications\Mappers\PublicationMapper;
@@ -755,6 +756,8 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
         echoTerminal('[13] publications_publish: quita «Borrador», como el formulario de edición del panel (ADR 0102)');
         $publicar = McpToolRegistry::get(PublicationsMcp::TOOL_PUBLISH);
         $check($publicar !== null && $publicar->isDestructive() && $publicar->isRouteDoor() && $publicar->routeDoorProblem() === null && $publicar->permissionRoute() === PublicationsMcp::ACTION_ROUTE_EDIT && $publicar->actionRoute() === PublicationsMcp::ACTION_ROUTE_EDIT && $publicar->fileFields() === [] && $publicar->audiences() === [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL] && $publicar->summarizer() === [PublicationsMcp::class, 'publishSummary'], '13a existe, es destructiva, es una puerta válida a la acción de editar (también su permiso), sin archivos, para el asistente y para programas externos, con su resumen', (string) $publicar?->routeDoorProblem());
+        $descripcionPublicar = (string) $publicar?->description();
+        $check(str_contains($descripcionPublicar, 'values.id') && str_contains($descripcionPublicar, 'values.status') && str_contains($descripcionPublicar, PublicationsMcp::TOOL_GET), '13a.1 (H767) su descripción dice que devuelve values.id y values.status, con el texto de publications_get', $descripcionPublicar);
         $idPublicar = $sembrarCompleta('p-borrador', $ids['autorX'], PublicationMapper::DRAFT, null, null, PublicationMapper::FEATURED);
         $como($ids['autorX']);
         $cuerpoPublicar = PublicationsMcp::publishBody(['id' => $idPublicar]);
@@ -776,11 +779,51 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
         $distintas = $diferencias($antes, $despues, ['status']);
         $check(($r['ok'] ?? null) === true && ($r['result']['message'] ?? null) === $guardado && (int) ($despues['status'] ?? -1) === PublicationMapper::ACTIVE, '13g DISCRIMINANTE: con el «sí», su autor la publica: «' . $guardado . '» y pasa de borrador a publicada', (string) json_encode([$r, $despues['status'] ?? null], \JSON_UNESCAPED_UNICODE));
         $check($distintas === [], '13h y todo lo demás de la fila es IDÉNTICO (título, contenido, autor, categoría, fechas, destacada, imágenes, SEO, la traducción)', 'distintas: ' . implode(', ', $distintas));
+        //H767 (d): el panel sigue recibiendo lo de antes, y además el id y el estado.
+        $valoresPanel = (array) ($r['result']['values'] ?? []);
+        $como($ids['autorX']);
+        $publicadoTexto = (string) PublicationMapper::visibilities()[PublicationMapper::VISIBILITY_VISIBLE];
+        $check(($valoresPanel['reload'] ?? null) === false && ($valoresPanel['redirect'] ?? null) === false && array_key_exists('redirect_to', $valoresPanel) && $valoresPanel['redirect_to'] === PublicationsController::routeName('list'), '13h.1 por la vía del panel la acción sigue devolviendo reload, redirect y redirect_to como antes', (string) json_encode($valoresPanel, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
+        $check(($valoresPanel['id'] ?? null) === $idPublicar && ($valoresPanel['status'] ?? null) === $publicadoTexto, '13h.2 DISCRIMINANTE: y trae values.id y values.status («' . $publicadoTexto . '»)', (string) json_encode($valoresPanel, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
+        //Por la entrada externa, con una clave de mentira (su id solo va al registro) que concede publicar y ver.
+        $idPublicarFuera = $sembrarCompleta('p-externa', $ids['autorX'], PublicationMapper::DRAFT);
+        $filaDueno = \PiecesPHP\Mcp\McpExternalAccess::ownerRow($ids['autorX']);
+        $externo = fn (string $herramienta, array $argumentos): ?array => $filaDueno === null ? null : \PiecesPHP\Core\Mcp\ExternalServer::handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $herramienta, 'arguments' => $argumentos]], new UserDataPackage($ids['autorX']), $filaDueno, [PublicationsMcp::TOOL_PUBLISH, PublicationsMcp::TOOL_GET], 2147483000);
+        $como($ids['autorX']);
+        $rFuera = $externo(PublicationsMcp::TOOL_PUBLISH, ['id' => $idPublicarFuera]);
+        $dFuera = $datos($rFuera);
+        $valoresFuera = is_array($dFuera) ? (array) ($dFuera['values'] ?? []) : [];
+        $dGet = $datos($externo(PublicationsMcp::TOOL_GET, ['id' => $idPublicarFuera]));
+        $check(($rFuera['result']['isError'] ?? null) === false && ($dFuera['ok'] ?? null) === true && (int) ($fila($idPublicarFuera)['status'] ?? -1) === PublicationMapper::ACTIVE, '13k por la entrada externa publica el borrador', (string) json_encode($rFuera, \JSON_UNESCAPED_UNICODE));
+        $check(($valoresFuera['id'] ?? null) === $idPublicarFuera, '13k.1 DISCRIMINANTE: values.id es el de la publicación', (string) json_encode($valoresFuera, \JSON_UNESCAPED_UNICODE));
+        $check(is_string($valoresFuera['status'] ?? null) && $valoresFuera['status'] === ($dGet['status'] ?? null) && $valoresFuera['status'] === $publicadoTexto, '13k.2 DISCRIMINANTE: values.status es el que da después publications_get («' . $publicadoTexto . '»)', (string) json_encode([$valoresFuera, $dGet['status'] ?? null], \JSON_UNESCAPED_UNICODE));
+        $check(!array_key_exists('redirect', $valoresFuera) && !array_key_exists('redirect_to', $valoresFuera), '13k.3 y por fuera sigue sin redirect ni redirect_to', (string) json_encode($valoresFuera, \JSON_UNESCAPED_UNICODE));
         $huellaAntes = $huellaFila($idPublicar);
         $r = $confirmado(PublicationsMcp::TOOL_PUBLISH, ['id' => $idPublicar], $como($ids['autorX']));
         $check(($r['ok'] ?? null) === true && (int) ($fila($idPublicar)['status'] ?? -1) === PublicationMapper::ACTIVE && $diferencias($antes, $fila($idPublicar), ['status']) === [], '13i publicarla otra vez: sigue publicada y nada más cambia', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
         $r = $confirmado(PublicationsMcp::TOOL_PUBLISH, ['id' => $inexistente], $como($ids['autorX']));
         $check(($r['ok'] ?? null) === false && ($r['error'] ?? null) === __(PublicationsController::LANG_GROUP, 'La publicación que intenta modificar no existe.'), '13j una inexistente → no se hace, con el mensaje de la acción', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+
+        echoTerminal('');
+        echoTerminal('[14] publications_get: la dirección pública y los párrafos (H767 d)');
+        //Con preferSlug (sembrarCompleta): sin él el slug lleva un uniqid() distinto en cada llamada.
+        $idParrafos = $sembrarCompleta('g-parrafos', $ids['autorX'], PublicationMapper::ACTIVE);
+        $d = PublicationsMcp::get($como($ids['autorX']), $idParrafos);
+        $camposAntes = ['found', 'id', 'title', 'status', 'publicDate', 'startDate', 'endDate', 'createdAt', 'updatedAt', 'author', 'category', 'content', 'contentTruncated', 'editUrl'];
+        $check(array_diff($camposAntes, array_keys($d)) === [] && ($d['found'] ?? null) === true, '14a los campos de antes siguen todos', 'faltan: ' . implode(', ', array_diff($camposAntes, array_keys($d))));
+        $ficha = (string) PublicationsPublicController::routeName('single', ['slug' => (new PublicationMapper($idParrafos))->getSlug()], true);
+        if ($ficha === '') {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 14b la dirección pública: esta instalación no tiene páginas públicas (headless).");
+            $check(($d['publicUrl'] ?? null) === '', '14b.1 sin páginas públicas, publicUrl va vacía', (string) json_encode($d['publicUrl'] ?? null));
+        } else {
+            $check(($d['publicUrl'] ?? null) === $ficha && str_starts_with($ficha, baseurl()), '14b DISCRIMINANTE: publicUrl es la de la ficha pública (PublicationsPublicController::routeName(\'single\') con su slug), completa', (string) json_encode([$d['publicUrl'] ?? null, $ficha], \JSON_UNESCAPED_SLASHES));
+        }
+        $check(($d['content'] ?? null) === "zz contenido actual\n\nsegundo", '14c DISCRIMINANTE: dos párrafos salen con una línea en blanco entre ellos', (string) json_encode($d['content'] ?? null, \JSON_UNESCAPED_UNICODE));
+        $html = "<h2>T</h2><p>a<br>b</p>\n  <ul>\n   <li>x</li><li>y</li></ul><p>&nbsp;</p><div>c<br><br><br>d</div>";
+        $plano = PublicationsMcp::htmlToParagraphs($html);
+        $check($plano === "T\n\na\nb\n\nx\n\ny\n\nc\n\nd", '14d cada bloque (h, p, li, div) con una línea en blanco; un <br>, salto simple; nunca dos líneas en blanco seguidas; un párrafo vacío no deja hueco', (string) json_encode($plano, \JSON_UNESCAPED_UNICODE));
+        $vuelta = PublicationsMcp::plainTextToHtml(PublicationsMcp::htmlToParagraphs('<p>Uno<br>sigue</p><p>Dos</p>'));
+        $check($vuelta === '<p>Uno<br>sigue</p><p>Dos</p>', '14e de ida y vuelta: lo que da publications_get, devuelto a publications_edit, deja los mismos párrafos', $vuelta);
 
         echoTerminal('');
         echoTerminal('[11] De punta a punta: la tarjeta, la confirmación por la ruta y la fila (servidor php -S propio)');
