@@ -1,13 +1,15 @@
 <?php
 
 //La entrada MCP de los programas externos (ADR 0097, E1): rechazos por HTTP en su orden, claves de API, ExternalServer y
-//el freno por IP. La escritura por clave y las reglas de issue() (E2) las prueba UnitTest-McpApiKeysWrite. Crea zz-agente-jsd-ext-* (organizaciones, usuarios, claves, publicaciones) y herramientas zz_jsd_; lo borra todo.
+//el freno por IP. La escritura por clave y las reglas de issue() (E2) las prueba UnitTest-McpApiKeysWrite. Crea zz-agente-jsd-ext-* (organizaciones, usuarios, claves, publicaciones, notificaciones) y herramientas zz_jsd_; lo borra todo.
 //@areas nucleo
 //@areas src/app/classes/PiecesPHP/Mcp/
+//@areas src/app/classes/PiecesPHP/Notifications/
 //@areas src/app/classes/Publications/
 //@requires-module PiecesPHP\Mcp\McpRoutes
 //@requires-module Publications\PublicationsRoutes
 
+use Documents\DocumentsMcp;
 use EventsLog\LogsRoutes;
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;
@@ -29,6 +31,11 @@ use PiecesPHP\Mcp\McpApiKeysPolicy;
 use PiecesPHP\Mcp\McpExternalAccess;
 use PiecesPHP\Mcp\McpLang;
 use PiecesPHP\Mcp\McpRoutes;
+use PiecesPHP\Notifications\Mappers\NotificationMapper;
+use PiecesPHP\Notifications\NotificationMessage;
+use PiecesPHP\Notifications\Notifications;
+use PiecesPHP\Notifications\NotificationsLang;
+use PiecesPHP\Notifications\NotificationsRoutes;
 use PiecesPHP\SystemStatus\SystemAlertRegistry;
 use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\UserSystem\Authentication\OTPRateLimiter;
@@ -333,6 +340,25 @@ CliActions::make('unit-tests:core/mcp-external-server', function ($args) {
         $database->prepare("UPDATE `{$tablaClaves}` SET expiresAt = ? WHERE id = ?")->execute([date('Y-m-d H:i:s', time() - 3600), $k['caducada']['id']]);
         $herramientasDeFila($k['escribe']['id'], [PublicationsMcp::TOOL_SEARCH, McpRoutes::TOOL_PANEL_FIND, 'zz_jsd_escribe']);
         $check($revocadaAhora && count($secretos) === count($k), 'c1 las claves de la prueba se emiten y una se revoca', count($secretos) . ' claves');
+        //notifications_mine (ADR 0102 §4): una clave que la lleva, y una notificación del dueño y otra del centinela.
+        $kNotificaciones = null;
+        $avisosSembrados = ['duenio' => 0, 'otro' => 0];
+        $motivoNotificaciones = '';
+        if (NotificationsRoutes::ENABLE) {
+            try {
+                $kNotificaciones = $emitir($ids['root'], 'notificaciones', [NotificationsRoutes::TOOL_NOTIFICATIONS_MINE]);
+            } catch (\InvalidArgumentException $e) {
+                $motivoNotificaciones = $e->getMessage();
+            }
+            $sembrarNotificacion = function (int $usuario) use ($database): int {
+                Notifications::notify($usuario, new NotificationMessage(kind: 'zz-jsd-ext', level: NotificationMessage::LEVEL_INFO, langGroup: NotificationsLang::LANG_GROUP, titleKey: 'Notificaciones'));
+                $consulta = $database->prepare('SELECT MAX(id) FROM `' . NotificationMapper::TABLE . '` WHERE `user` = ? AND kind = ?');
+                $consulta->execute([$usuario, 'zz-jsd-ext']);
+                return (int) $consulta->fetchColumn();
+            };
+            $avisosSembrados = ['duenio' => $sembrarNotificacion($ids['root']), 'otro' => $sembrarNotificacion($ids['general'])];
+        }
+        $idsNotificaciones = fn(mixed $d): array => array_map(fn(array $i): string => "{$i['source']}:{$i['id']}", is_array($d['page']['items'] ?? null) ? $d['page']['items'] : []);
 
         //─── Por HTTP ───────────────────────────────────────────────────────────────────────────────
         echoTerminal('');
@@ -413,6 +439,17 @@ CliActions::make('unit-tests:core/mcp-external-server', function ($args) {
         $listaEscribe = $postMcp([$portador($k['escribe']['key'])], $mensajeLista);
         $panelHttp = $postMcp([$portador($k['escribe']['key'])], $mensajeLlamada(McpRoutes::TOOL_PANEL_FIND, ['query' => 'a']));
         $check($listaEscribe['status'] === 200 && in_array(PublicationsMcp::TOOL_SEARCH, $nombresHttp($listaEscribe), true) && !in_array(McpRoutes::TOOL_PANEL_FIND, $nombresHttp($listaEscribe), true) && ($panelHttp['json']['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && ($panelHttp['json']['error']['message'] ?? null) === McpProtocol::unknownTool(8, McpRoutes::TOOL_PANEL_FIND)['error']['message'], '7H DISCRIMINANTE: con panel_find metido en la fila de la clave, tools/list no la trae y tools/call responde «Herramienta desconocida»', $resumen($listaEscribe) . ' / ' . $resumen($panelHttp));
+
+        echoTerminal('');
+        echoTerminal('[21H] Por HTTP, notifications_mine con una clave que la lleva');
+        if (!NotificationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 21H: Notificaciones está apagado en esta instalación y no hay notifications_mine.");
+        } else {
+            $listaNotificaciones = $kNotificaciones !== null ? $postMcp([$portador($kNotificaciones['key'])], $mensajeLista) : null;
+            $notificacionesHttp = $kNotificaciones !== null ? $postMcp([$portador($kNotificaciones['key'])], $mensajeLlamada(NotificationsRoutes::TOOL_NOTIFICATIONS_MINE, ['filter' => Notifications::FILTER_ALL, 'limit' => Notifications::MAX_PER_PAGE])) : null;
+            $deHttp = $notificacionesHttp !== null ? $idsNotificaciones($datosHttp($notificacionesHttp)) : [];
+            $check($listaNotificaciones !== null && $notificacionesHttp !== null && $nombresHttp($listaNotificaciones) === [NotificationsRoutes::TOOL_NOTIFICATIONS_MINE] && ($notificacionesHttp['json']['result']['isError'] ?? null) === false && $avisosSembrados['duenio'] > 0 && $avisosSembrados['otro'] > 0 && in_array("system:{$avisosSembrados['duenio']}", $deHttp, true) && !in_array("system:{$avisosSembrados['otro']}", $deHttp, true), '21H DISCRIMINANTE: con una clave que lleva notifications_mine, tools/list la trae y tools/call devuelve la notificación del dueño y no la de otro usuario (las dos sembradas)', $motivoNotificaciones !== '' ? "issue(): {$motivoNotificaciones}" : ($notificacionesHttp !== null ? $resumen($notificacionesHttp) : 'sin clave'));
+        }
 
         echoTerminal('');
         echoTerminal('[10] Dueño que no puede: el mismo 401');
@@ -725,13 +762,28 @@ CliActions::make('unit-tests:core/mcp-external-server', function ($args) {
         $check($restaurado(), '16d DISCRIMINANTE: tras una que lanza, current_user, el usuario guardado y el rol son los de antes', 'current_user ' . (get_config('current_user')->id ?? '-') . ', getLoggedFrameworkUser ' . (getLoggedFrameworkUser()->id ?? '-'));
 
         echoTerminal('');
+        echoTerminal('[21] notifications_mine en proceso: las del dueño, nunca más');
+        if (!NotificationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 21a-21c: Notificaciones está apagado en esta instalación y no hay notifications_mine.");
+        } else {
+            $conNotificaciones = $kNotificaciones !== null ? $verificada($kNotificaciones['key']) : null;
+            $mias = $conNotificaciones !== null ? $llamar($conNotificaciones, NotificationsRoutes::TOOL_NOTIFICATIONS_MINE, ['filter' => Notifications::FILTER_ALL, 'limit' => Notifications::MAX_PER_PAGE]) : null;
+            $deMias = $idsNotificaciones($datos($mias));
+            $check($conNotificaciones !== null && $nombres($externo($conNotificaciones, 'tools/list')) === [NotificationsRoutes::TOOL_NOTIFICATIONS_MINE] && ($mias['result']['isError'] ?? null) === false, '21a DISCRIMINANTE: una clave que la lleva la ve en tools/list y la ejecuta', $motivoNotificaciones !== '' ? "issue(): {$motivoNotificaciones}" : (string) json_encode($mias));
+            $pagina = Notifications::page($ids['root'], Notifications::FILTER_ALL, 1, Notifications::MAX_PER_PAGE);
+            $esperadas = array_map(fn(array $i): string => "{$i['source']}:{$i['id']}", $pagina['items']);
+            $check($deMias === $esperadas && $avisosSembrados['duenio'] > 0 && $avisosSembrados['otro'] > 0 && in_array("system:{$avisosSembrados['duenio']}", $deMias, true) && !in_array("system:{$avisosSembrados['otro']}", $deMias, true) && $restaurado(), '21b DISCRIMINANTE: corre con el dueño como principal: lo mismo que Notifications::page() del dueño, con la suya y sin la del usuario actual de antes (el centinela), que vuelve al terminar; las dos, sembradas', count($deMias) . ' de ' . count($esperadas) . ' · sembradas ' . json_encode($avisosSembrados));
+            $sinElla = $verificada($k['root']['key']);
+            $check(!in_array(NotificationsRoutes::TOOL_NOTIFICATIONS_MINE, $nombres($externo($sinElla, 'tools/list')), true) && $desconocida($llamar($sinElla, NotificationsRoutes::TOOL_NOTIFICATIONS_MINE, []), NotificationsRoutes::TOOL_NOTIFICATIONS_MINE), '21c DISCRIMINANTE: una clave que no la lleva, del mismo dueño, no la ve y la llamada responde como una que no existe');
+        }
+
+        echoTerminal('');
         echoTerminal('[17-18] issue() y verify()');
         $antesDeRechazos = (int) $database->query("SELECT COUNT(*) FROM `{$tablaClaves}`")->fetchColumn();
         $rechazos = [
             'del asistente (panel_find)' => [McpRoutes::TOOL_PANEL_FIND],
             'que escribe (zz_jsd_escribe)' => ['zz_jsd_escribe'],
             'una buena y una del asistente' => [PublicationsMcp::TOOL_SEARCH, McpRoutes::TOOL_PANEL_FIND],
-            'una que escribe de fábrica' => [PublicationsMcp::TOOL_CREATE_DRAFT],
             'inexistente' => ['zz_jsd_no_existe'],
             'ninguna' => [],
         ];
@@ -750,8 +802,31 @@ CliActions::make('unit-tests:core/mcp-external-server', function ($args) {
                 continue;
             }
         }
-        $deHerramienta = array_filter($motivosHerramienta, fn(string $m): bool => str_contains($m, '«') || $m === __(McpLang::LANG_GROUP, 'La clave tiene que permitir al menos una herramienta.'));
+        $deHerramienta = array_filter($motivosHerramienta, fn(string $m): bool => str_contains($m, '«') || str_starts_with($m, __(McpLang::LANG_GROUP, 'La clave tiene que permitir al menos una herramienta.')));
         $check($aceptadas === [] && count($deHerramienta) === count($rechazos) && (int) $database->query("SELECT COUNT(*) FROM `{$tablaClaves}`")->fetchColumn() === $antesDeRechazos, '17 DISCRIMINANTE: issue() rechaza por la herramienta (InvalidArgumentException, sin fila) ' . implode(', ', array_keys($rechazos)), 'aceptadas: ' . implode(', ', $aceptadas) . ' · motivos: ' . json_encode($motivosHerramienta, \JSON_UNESCAPED_UNICODE));
+        //ADR 0102: la puerta del alta, que antes era solo del asistente, ya se concede a una clave.
+        $borradorExterno = null;
+        try {
+            $borradorExterno = $emitir($ids['root'], 'borrador-externo', [PublicationsMcp::TOOL_CREATE_DRAFT]);
+        } catch (\InvalidArgumentException $e) {
+            $motivosHerramienta['borrador-externo'] = $e->getMessage();
+        }
+        $check($borradorExterno !== null && (McpApiKeys::verify((string) ($borradorExterno['key'] ?? ''))['tools'] ?? null) === [PublicationsMcp::TOOL_CREATE_DRAFT], '17b (ADR 0102) issue() acepta publications_create_draft, que ya es de la entrada externa', (string) json_encode($motivosHerramienta['borrador-externo'] ?? null, \JSON_UNESCAPED_UNICODE));
+        //Las instrucciones de initialize con los textos reales de los módulos: por lo que la clave deja VER a su dueño.
+        echoTerminal('');
+        echoTerminal('[20] initialize: las instrucciones de los módulos, por las herramientas que la clave ve, con tope');
+        $conDocumentos = McpToolRegistry::get(DocumentsMcp::TOOL_TYPES) !== null;
+        $deModulos = array_values(array_filter(array_merge([PublicationsMcp::TOOL_SEARCH, PublicationsMcp::TOOL_GET, PublicationsMcp::TOOL_CATEGORIES, PublicationsMcp::TOOL_CREATE_DRAFT, PublicationsMcp::TOOL_PUBLISH, PublicationsMcp::TOOL_EDIT, PublicationsMcp::TOOL_DELETE], $conDocumentos ? [DocumentsMcp::TOOL_TYPES, DocumentsMcp::TOOL_CREATE, DocumentsMcp::TOOL_EDIT, DocumentsMcp::TOOL_DELETE] : []), fn(string $h): bool => McpToolRegistry::get($h) !== null));
+        $todas = $emitir($ids['root'], 'instrucciones', $deModulos);
+        $instrucciones = fn(array $clave): ?string => ($r = $externo($clave, 'initialize', ['protocolVersion' => McpProtocol::PROTOCOL_VERSION, 'capabilities' => new \stdClass(), 'clientInfo' => ['name' => 'zz', 'version' => '1']])) !== null && array_key_exists('instructions', (array) ($r['result'] ?? [])) ? (string) $r['result']['instructions'] : null;
+        $textoPublicaciones = PublicationsMcp::externalInstructions();
+        $textoDocumentos = $conDocumentos ? DocumentsMcp::externalInstructions() : "\0zz-sin-documentos";
+        $deRoot = (string) $instrucciones($verificada($k['root']['key']));
+        $check(str_contains($deRoot, $textoPublicaciones) && !str_contains($deRoot, $textoDocumentos) && mb_strlen($deRoot) <= McpToolRegistry::INSTRUCTIONS_MAX_CHARS, '20a DISCRIMINANTE: una clave con publications_search y publications_get recibe el texto de Publicaciones y no el de Documentos', 'largo ' . mb_strlen($deRoot) . ': ' . mb_substr($deRoot, 0, 200));
+        $deGeneral = (string) $instrucciones($verificada($k['general']['key']));
+        $check(!str_contains($deGeneral, $textoPublicaciones), '20b DISCRIMINANTE: con publications_search en la clave pero sin el permiso del dueño, el texto de Publicaciones no se manda', mb_substr($deGeneral, 0, 200));
+        $deTodas = (string) $instrucciones($verificada($todas['key']));
+        $check(str_contains($deTodas, $textoPublicaciones) && ($conDocumentos ? str_contains($deTodas, $textoDocumentos) : true) && mb_strlen($deTodas) <= McpToolRegistry::INSTRUCTIONS_MAX_CHARS, '20c con todas las de los módulos, los textos de los dos caben enteros dentro del tope de ' . McpToolRegistry::INSTRUCTIONS_MAX_CHARS . ' caracteres' . ($conDocumentos ? '' : ' (Documentos, apagado)'), 'largo ' . mb_strlen($deTodas));
         set_config('current_user', $centinela);
         set_config(ExternalServer::STORED_USER_CONFIG, $guardadoCentinela);
         $database->prepare("UPDATE `{$tablaClaves}` SET lastUsedAt = NULL, lastUsedIp = NULL WHERE id = ?")->execute([$k['root']['id']]);
@@ -846,6 +921,7 @@ CliActions::make('unit-tests:core/mcp-external-server', function ($args) {
                 //issueToken() abre una sesión por llamada, y la tabla no tiene clave foránea que la arrastre.
                 $database->prepare('DELETE FROM `' . UserSessionsModel::TABLE . '` WHERE userID = ?')->execute([$id]);
                 $database->prepare('DELETE FROM `' . UserProfileMapper::TABLE . '` WHERE belongsTo = ?')->execute([$id]);
+                $database->prepare('DELETE FROM `' . NotificationMapper::TABLE . '` WHERE `user` = ?')->execute([$id]);
             }
             $database->prepare('DELETE FROM `' . UsersModel::TABLE . '` WHERE username LIKE ?')->execute([$patron]);
             foreach ($organizaciones as $id) {
@@ -870,13 +946,14 @@ CliActions::make('unit-tests:core/mcp-external-server', function ($args) {
         $contarResto('claves', "SELECT COUNT(*) FROM `{$tablaClaves}` WHERE label LIKE ? OR owner IN ({$marcas})", array_merge([$patron], $usuarios));
         $contarResto('uso de claves', 'SELECT COUNT(*) FROM `' . McpApiKeys::USAGE_TABLE . '` WHERE keyId IN (' . ($idsClaves !== [] ? implode(', ', array_map('intval', $idsClaves)) : 'NULL') . ')');
         $contarResto('intentos de la vía', "SELECT COUNT(*) FROM `{$tablaIntentos}` WHERE id > ? AND extraData LIKE ?", [$maxIntento, $patronVia]);
+        $contarResto('notificaciones', 'SELECT COUNT(*) FROM `' . NotificationMapper::TABLE . "` WHERE `user` IN ({$marcas})", $usuarios);
         $contarResto('sesiones', 'SELECT COUNT(*) FROM `' . UserSessionsModel::TABLE . "` WHERE userID IN ({$marcas})", $usuarios);
         $contarResto('eventos', 'SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE id > ? AND (textMessageVariables LIKE ? OR referenceSource = ?)', [$maxLog, "%{$familia}%", $tablaClaves]);
         $contarResto('aprobaciones', 'SELECT COUNT(*) FROM `' . SystemApprovalsMapper::TABLE . "` WHERE referenceTable = ? AND referenceValue IN ({$marcas})", array_merge([UsersModel::TABLE], array_map('strval', $usuarios)));
-        $check($restos === [], 'z1 no queda ninguna fila de la prueba (usuarios, organizaciones, publicaciones, claves, intentos, sesiones, eventos, aprobaciones)', implode(', ', $restos));
+        $check($restos === [], 'z1 no queda ninguna fila de la prueba (usuarios, organizaciones, publicaciones, claves, intentos, notificaciones, sesiones, eventos, aprobaciones)', implode(', ', $restos));
         $check(array_intersect($herramientasPrueba, array_keys(McpToolRegistry::all())) === [] && get_config('current_user') === $usuarioAntes[0] && $rolActual->getValue() === $rolAntes, 'z2 no queda ninguna herramienta zz_jsd_ y el usuario y el rol del proceso son los de antes');
     }
 
     return $balance();
 
-})->setDescription('ADR 0097, E1: la entrada MCP externa por HTTP (toda clave mala y todo dueño que no puede, el mismo 401; sesión del panel, 401; consulta, 400; Origin, 403; otro método, 405; versión no admitida, 400; 20 fallos por IP, 429 con Retry-After y sin anotar más filas, la clave buena se sirve igual y otra IP no se frena; cerrar las sesiones del dueño revoca sus claves de antes) y ExternalServer en proceso (solo lo externo de la clave, de lectura o una puerta, y con permiso del tipo del dueño; el encargado, lo de su tipo base; el usuario actual vuelve aunque la herramienta lance). issue() rechaza lo que no es externo (una que escribe sin ser puerta, una del asistente); verify() no escribe y el uso lo anota markUsed() solo en lo servido; los fallos van sin usernameAttempt; ni la clave ni su verificador aparecen en la base ni en el registro de errores; publications_search por la entrada externa = el listado del panel de dos dueños. Crea y borra organizaciones, usuarios, claves, publicaciones e intentos zz-agente-jsd-ext-.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('ADR 0097, E1: la entrada MCP externa por HTTP (toda clave mala y todo dueño que no puede, el mismo 401; sesión del panel, 401; consulta, 400; Origin, 403; otro método, 405; versión no admitida, 400; 20 fallos por IP, 429 con Retry-After y sin anotar más filas, la clave buena se sirve igual y otra IP no se frena; cerrar las sesiones del dueño revoca sus claves de antes) y ExternalServer en proceso (solo lo externo de la clave, de lectura o una puerta, y con permiso del tipo del dueño; el encargado, lo de su tipo base; el usuario actual vuelve aunque la herramienta lance). issue() rechaza lo que no es externo (una que escribe sin ser puerta, una del asistente); verify() no escribe y el uso lo anota markUsed() solo en lo servido; los fallos van sin usernameAttempt; ni la clave ni su verificador aparecen en la base ni en el registro de errores; publications_search por la entrada externa = el listado del panel de dos dueños; notifications_mine, por HTTP y en proceso, solo con una clave que la lleva y con las del dueño. Crea y borra organizaciones, usuarios, claves, publicaciones e intentos zz-agente-jsd-ext-.')->setEffects([CliActions::EFFECT_DATABASE])->register();

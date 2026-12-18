@@ -5,6 +5,7 @@
 //@areas nucleo
 
 use PiecesPHP\Core\Routing\ResponseRoute;
+use PiecesPHP\Core\Utilities\Helpers\MetaTags;
 use PiecesPHP\PublicSite\Compiler;
 use PiecesPHP\PublicSite\MarkContext;
 use PiecesPHP\PublicSite\MarkRegistry;
@@ -46,7 +47,16 @@ CliActions::make('unit-tests:public-site/record-serve', function ($args) {
     $site = 'zz-jtl-ficha-' . getmypid();
     $view = PublicSite::viewDirectory($site);
     $cache = PublicSite::cacheDirectory() . '/' . $site;
-    $savedConfig = array_combine(['public_site', 'title', 'global_assets', 'custom_assets'], array_map(fn (string $name): mixed => get_config($name), [PublicSite::CONFIG_KEY, 'title', 'global_assets', 'custom_assets']));
+    $savedConfig = array_combine(['public_site', 'title', 'global_assets', 'custom_assets', 'title_app'], array_map(fn (string $name): mixed => get_config($name), [PublicSite::CONFIG_KEY, 'title', 'global_assets', 'custom_assets', 'title_app']));
+    //MetaTags guarda el título en estáticas: cada caso del <title> parte de cero, como una petición nueva.
+    $metaClass = new \ReflectionClass(MetaTags::class);
+    $metaSaved = $metaClass->getStaticProperties();
+    $metaDefaults = $metaClass->getDefaultProperties();
+    $metaReset = function () use ($metaClass, $metaDefaults): void {
+        foreach (array_keys($metaClass->getStaticProperties()) as $name) {
+            $metaClass->setStaticPropertyValue($name, $metaDefaults[$name] ?? null);
+        }
+    };
     $previousResources = ResourceRegistry::swapForTesting(null);
     try {
         //─── 1 · El contrato: el tipo html y la fila de la ficha ─────────────────────────────────────────
@@ -159,12 +169,24 @@ CliActions::make('unit-tests:public-site/record-serve', function ($args) {
         $index = PublicSite::servePage('index', new ResponseRoute());
         $indexHtml = $index !== null ? (string) $index->getBody() : '';
         $check(str_contains($indexHtml, 'PORTADA-ZZ') && get_config('title') === __(PublicSite::langGroup($site), 'Diseño ZZ'), 'd1 servePage() de una página normal pinta y pone el título del diseñador, como hacía publicSitePage()', (string) json_encode(get_config('title')));
+        set_config('title_app', 'ZZ Sitio');
+        $metaReset();
+        $served = PublicSite::servePage('index', new ResponseRoute());
+        $titleOf = fn (string $html): string => (string) preg_replace('/^.*?(<title>[^<]*<\/title>).*$/s', '$1', $html);
+        $designTitle = '<title>' . htmlspecialchars(__(PublicSite::langGroup($site), 'Diseño ZZ'), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8') . '</title>';
+        $check($titleOf($served !== null ? (string) $served->getBody() : '') === $designTitle, 'd2 DISCRIMINANTE: el <title> de una página del diseño sale tal cual, sin « - title_app» (H747)', $titleOf($served !== null ? (string) $served->getBody() : ''));
+        $metaReset();
+        set_title('ZZ vista normal');
+        $check($titleOf(MetaTags::getMetaTagsGeneric()) === '<title>ZZ vista normal - ZZ Sitio</title>', 'd3 una vista que no es del sitio por marcas sigue con su sufijo', $titleOf(MetaTags::getMetaTagsGeneric()));
         echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
     } finally {
         foreach ($savedConfig as $name => $value) {
             set_config($name, $value);
+        }
+        foreach ($metaSaved as $name => $value) {
+            $metaClass->setStaticPropertyValue($name, $value);
         }
         PublicSite::resetGlobals();
         ResourceRegistry::swapForTesting($previousResources);

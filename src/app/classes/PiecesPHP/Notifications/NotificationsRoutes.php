@@ -67,7 +67,7 @@ class NotificationsRoutes
         return new McpTool(
             self::TOOL_NOTIFICATIONS_MINE,
             __(NotificationsLang::LANG_GROUP, 'Mis notificaciones'),
-            __(NotificationsLang::LANG_GROUP, 'Devuelve las notificaciones del usuario que pregunta (los avisos del sistema y las noticias internas). El total de no leídas va en unreadTotal y los totales de cada filtro en totals; page trae solo una página de notificaciones, de la más nueva a la más vieja, y su tamaño no es el total. Úsala cuando pregunte qué tiene pendiente o sin leer. Solo ve las suyas, nunca las de otra persona.'),
+            __(NotificationsLang::LANG_GROUP, 'Devuelve las notificaciones del usuario que pregunta (los avisos del sistema y las noticias internas). El total de no leídas va en unreadTotal y los totales de cada filtro en totals; page trae solo una página de notificaciones, de la más nueva a la más vieja, y su tamaño no es el total. Úsala cuando pregunte qué tiene pendiente o sin leer. Solo ve las suyas, nunca las de otra persona. Cada url es un enlace al panel para una persona: un programa con clave no abre esas pantallas.'),
             [
                 'type' => 'object',
                 'properties' => [
@@ -86,7 +86,10 @@ class NotificationsRoutes
                     'totals' => $page['counts'],
                     'page' => ['filter' => $filter, 'size' => count($page['items']), 'hasMore' => $page['hasMore'], 'items' => $page['items']],
                 ];
-            }
+            },
+            McpTool::EFFECT_READ,
+            //También para los programas (ADR 0102 §4): solo lee las del usuario que recibe, que en la entrada externa es el dueño.
+            [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL]
         );
     }
 

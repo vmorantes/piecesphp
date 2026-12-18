@@ -43,6 +43,7 @@ use Slim\Psr7\Headers;
  *
  * Los archivos (ADR 0097 §5) solo en los campos que la puerta declara, cada uno con su extensión y su tamaño, y solo si
  * son subidas reales de la persona (is_uploaded_file()): todo se comprueba antes de ejecutar, y llega a la acción en $_FILES.
+ * En la capa externa, solo por la subida que completa un ticket (ExternalServer::completeWithFiles(), ADR 0102).
  *
  * Después arma la petición: el atributo `route`, el cuerpo en withParsedBody(), en $_POST y en $_REQUEST (M2: `_allowedRoute`
  * lee el `id` de $_POST y concede con $_POST vacío) como lo manda un formulario, todo en texto (formBody()), $_GET y $_FILES
@@ -171,19 +172,24 @@ final class McpRouteDispatcher
      * @param array<string,mixed> $body El cuerpo de la acción (lo que devuelve su adaptador)
      * @param array<string,mixed>|null $arguments Los argumentos confirmados, para el registro; null si son el cuerpo
      * @param string $layer La capa que llama (LAYERS)
-     * @param array<string,array<string,mixed>> $files Las subidas de la persona, por campo, como en $_FILES; en la externa, ninguna
+     * @param array<string,array<string,mixed>> $files Las subidas de la persona, por campo, como en $_FILES; en la externa,
+     * solo si McpTool::call() llega desde ExternalServer::completeWithFiles()
      * @param int|null $apiKeyId La clave de la capa externa, que va al registro; obligatoria en ella y prohibida en la del panel
      * @return array{ok:bool,status:string,message:string,values:array<string,mixed>}
-     * @throws \LogicException si no la llama McpTool::call(), la capa no existe o la clave no casa con la capa
+     * @throws \LogicException si no la llama McpTool::call(), la capa no existe, la clave no casa con la capa, o en la
+     * externa hay archivos o la puerta los pide y McpTool::call() no viene de ExternalServer::completeWithFiles()
      */
     public static function run(McpTool $tool, UserDataPackage $user, array $body, ?array $arguments = null, string $layer = self::LAYER_PANEL, array $files = [], ?int $apiKeyId = null): array
     {
-        $caller = debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1] ?? [];
+        $trace = debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS, 3);
+        $caller = $trace[1] ?? [];
         if (($caller['class'] ?? null) !== McpTool::class || ($caller['function'] ?? null) !== 'call') {
             throw new \LogicException('McpRouteDispatcher::run() solo lo llama McpTool::call() en una puerta MCP (McpTool::forRoute()).');
         }
         $external = $layer === self::LAYER_EXTERNAL;
-        if (!in_array($layer, self::LAYERS, true) || $external !== ($apiKeyId !== null && $apiKeyId > 0) || ($external && $files !== [])) {
+        //Quien llamó a McpTool::call(), por clase Y función: la segunda red si la guarda de McpTool se cae.
+        $completing = ($trace[2]['class'] ?? null) === ExternalServer::class && ($trace[2]['function'] ?? null) === ExternalServer::COMPLETING_METHOD;
+        if (!in_array($layer, self::LAYERS, true) || $external !== ($apiKeyId !== null && $apiKeyId > 0) || ($external && !$completing && ($files !== [] || $tool->fileFields() !== []))) {
             throw new \LogicException("McpRouteDispatcher::run(): la capa «{$layer}» no existe, o su clave o sus archivos no son los de esa capa.");
         }
         //La capa solo va al registro: con la clave en ella, cada fila dice qué clave hizo la escritura.

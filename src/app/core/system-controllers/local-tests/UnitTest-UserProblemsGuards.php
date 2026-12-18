@@ -6,6 +6,7 @@
 
 use EventsLog\Mappers\LogsMapper;
 use PiecesPHP\Core\BaseModel;
+use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Email\MailDelivery;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
@@ -23,7 +24,7 @@ use Slim\Psr7\Headers;
 
 $cliTaskName = 'unit-tests';
 $cliTaskFlag = 'core/user-problems-guards';
-$cliTaskDescription = 'Los problemas de acceso: el tipo se recorta una vez y se compara estricto, resolver un código frena por IP el formulario de otros problemas tiene un tope de envíos por IP y rechaza lo vacío antes de contarlo, un código compartido por dos solicitudes vigentes no resuelve ninguna, pedir un código purga los caducados, un desbloqueo fallido no gasta el código y un envío fallido no deja sin valor el anterior y un código nuevo nunca repite uno vigente. Escribe usuarios y códigos zz-agente-jpd- y los borra; pedir un código, como en producción, borra además los códigos caducados de hace más de una hora de CUALQUIER correo de la base local';
+$cliTaskDescription = 'Los problemas de acceso: el tipo se recorta una vez y se compara estricto, resolver un código frena por IP el formulario de otros problemas tiene un tope de envíos por IP y rechaza lo vacío antes de contarlo, un código compartido por dos solicitudes vigentes no resuelve ninguna, pedir un código purga los caducados, un desbloqueo fallido no gasta el código y un envío fallido no deja sin valor el anterior, un código nuevo nunca repite uno vigente y pasado el tope global de fallos por hora ningún código pendiente vale ni se envía uno nuevo, y el cruce caduca y se anota una vez por hora. Escribe usuarios y códigos zz-agente-jpd- y los borra; pedir un código, como en producción, borra además los códigos caducados de hace más de una hora de CUALQUIER correo de la base local; el tope global caduca también los códigos vigentes ajenos, y la suite les devuelve su caducidad al acabar; el aviso del cruce va al registro de errores con la marca de la corrida';
 
 CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
 
@@ -165,10 +166,38 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         }
     };
     $limpiarIPs = fn (): int => $ejecutar("DELETE FROM `{$tablaIntentos}` WHERE ip IN ({$listaIPs})");
+    //Las secciones 1 a 5 prueban el freno por IP: el tope global, que cuenta lo de todas las IP, no entra hasta la 6.
+    $topeGlobalPrevio = UserProblemsController::swapGlobalCodeFailuresLimitForTesting(\PHP_INT_MAX);
+    //Códigos vigentes ajenos a la suite [id => caducidad]: la sección 6 los caduca y se les devuelve al acabar.
+    $ajenosVigentes = [];
+    //La marca del cruce del tope, propia: la de app/cache es de la instalación y una pasada no puede tocarla.
+    $marcaCruce = sys_get_temp_dir() . '/' . $prefijo . '-cruce.mark';
+    $marcaCrucePrevia = UserProblemsController::swapGlobalLimitMarkForTesting($marcaCruce);
+    //El aviso del cruce va al registro de errores: con la marca de una corrida, que se poda al acabar si la abre la suite.
+    $corrida = GenericHandler::startTestRun();
+    //Cuántas veces se llamó al aviso del cruce en esta corrida: el contador del suave (una entrada al día y un punto por llamada).
+    $avisosDelCruce = function () use ($corrida): int {
+        $archivo = (string) (new \ReflectionClass(UserProblemsController::class))->getFileName();
+        $lineas = file($archivo) ?: [];
+        $directorio = rtrim(defined('LOG_ERRORS_PATH') ? (string) LOG_ERRORS_PATH : basepath('app/logs'), '/\\') . '/' . GenericHandler::DIRECTORY_SOFT . '/' . date('Ymd');
+        $llamadas = 0;
+        foreach ($lineas as $indice => $linea) {
+            if (!str_contains($linea, 'log_soft_error(')) {
+                continue;
+            }
+            //La línea que da el error puede ser la de la llamada o una de sus argumentos: se miran las cinco.
+            for ($k = $indice + 1; $k <= $indice + 5; $k++) {
+                $contador = $directorio . '/' . hash('sha256', 'log_soft_error|' . $archivo . '|' . $k . '|' . $corrida['run']);
+                $contenido = is_file($contador) ? (string) file_get_contents($contador) : '';
+                $llamadas += substr_count($contenido, '.');
+            }
+        }
+        return $llamadas;
+    };
 
     try {
         //──── 1. El tipo de un problema ───────────────────────────────────────────────────────────
-        echoTerminal('[1/5] generateCode(): el tipo se recorta una vez, se compara estricto y se guarda recortado');
+        echoTerminal('[1/6] generateCode(): el tipo se recorta una vez, se compara estricto y se guarda recortado');
         if ($check(MailDelivery::goesToSink(), 'p1 PRE: el correo va al sumidero local: el código que se pide no sale de la máquina')) {
             $crearUsuario('olvido');
             $correo = "{$prefijo}-olvido@example.invalid";
@@ -194,7 +223,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         echoTerminal(' ');
 
         //──── 2. Resolver un código frena por IP ──────────────────────────────────────────────────
-        echoTerminal('[2/5] resolveProblem(): el freno por IP va antes de mirar el código, y comparte el presupuesto del OTP y la recuperación');
+        echoTerminal('[2/6] resolveProblem(): el freno por IP va antes de mirar el código, y comparte el presupuesto del OTP y la recuperación');
         $limpiarIPs();
         $tope = OTPRateLimiter::config()['maxFailuresPerIP'];
         $olvido = UserProblemsController::TYPE_USER_FORGET;
@@ -246,7 +275,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         echoTerminal(' ');
 
         //──── 3. Lo que dejó el auditor de JPD ──────────────────────────────────────────────────────
-        echoTerminal('[3/5] El freno no amplifica ni carga el fallo a su dueño, el tipo cambiado es un fallo, y solo vale el último código');
+        echoTerminal('[3/6] El freno no amplifica ni carga el fallo a su dueño, el tipo cambiado es un fallo, y solo vale el último código');
         $limpiarIPs();
         $ahoraBD = new \DateTime((string) $database->query('SELECT NOW()')->fetchColumn());
 
@@ -361,7 +390,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         echoTerminal(' ');
 
         //──── 4. El tope de envíos de otros problemas ─────────────────────────────────────────────
-        echoTerminal('[4/5] sendMailOtherProblems(): un tope de intentos de envío por IP y hora, contado antes de enviar');
+        echoTerminal('[4/6] sendMailOtherProblems(): un tope de intentos de envío por IP y hora, contado antes de enviar');
         $via = OTPRateLimiter::VIA_OTHER_PROBLEMS_SEND;
         $maximo = UserProblemsController::OTHER_PROBLEMS_MAX_PER_HOUR;
         $ahora = new \DateTime('2026-01-10 12:00:00');
@@ -428,7 +457,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         echoTerminal(' ');
 
         //──── 5. Lo que arregló JRU ────────────────────────────────────────────────────────────────
-        echoTerminal('[5/5] Código compartido, purga de caducados, desbloqueo fallido, envío fallido y otros problemas vacíos');
+        echoTerminal('[5/6] Código compartido, purga de caducados, desbloqueo fallido, envío fallido y otros problemas vacíos');
         $limpiarIPs();
         [$ip1, $ip2, $ip3, $ip4, $ip5, $ip6] = $ipsPropias;
         $olvido = UserProblemsController::TYPE_USER_FORGET;
@@ -555,9 +584,135 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
             'c7 DISCRIMINANTE: si el generador da un código que ya tiene otra solicitud vigente, se descarta y se guarda el siguiente libre',
             $describir(['ocupado' => $ocupado, 'libre' => $libre, 'guardados' => $suyo]));
         echoTerminal(' ');
+
+        //──── 6. El tope global de fallos ─────────────────────────────────────────────────────────
+        echoTerminal('[6/6] resolveProblem(): pasado el tope global de fallos por hora, ningún código pendiente vale, no se envían nuevos y el cruce se anota una vez');
+        $limpiarIPs();
+        $vigentes = $database->prepare("SELECT id, expired FROM `{$tablaProblemas}` WHERE expired > ? AND email NOT LIKE ?");
+        $vigentes->execute([date('Y-m-d H:i:s'), "{$marcaComun}%"]);
+        foreach ($vigentes->fetchAll(\PDO::FETCH_ASSOC) as $fila) {
+            $ajenosVigentes[(int) $fila['id']] = (string) $fila['expired'];
+        }
+        $base = UserProblemsController::globalCodeFailuresLastHour();
+        $topePrueba = $base + 3;
+        UserProblemsController::swapGlobalCodeFailuresLimitForTesting($topePrueba);
+        echoTerminal("   - fallos de la vía en la última hora antes de la sección: {$base}; tope de la prueba: {$topePrueba}; códigos vigentes ajenos: " . count($ajenosVigentes));
+
+        //g1: por debajo del tope, un código malo da EXPIRED_OR_NOT_EXIST_CODE y uno válido sirve.
+        $crearUsuario('global');
+        $correoGlobal = "{$prefijo}-global@example.invalid";
+        $crearUsuario('global-otro');
+        $correoGlobalOtro = "{$prefijo}-global-otro@example.invalid";
+        $plantarIntentos($ip1, 2, OTPRateLimiter::VIA_USER_PROBLEM_CODE, LoginAttemptsModel::FAIL_ATTEMPT, false, '');
+        $maloDebajo = $llamar($ip2, 'resolveProblem', ['code' => $codigoLibre(), 'type' => $olvido]);
+        $contadosDebajo = UserProblemsController::globalCodeFailuresLastHour();
+        $codigoDebajo = $plantarCodigo($correoGlobal, $olvido);
+        $buenoDebajo = $llamar($ip2, 'resolveProblem', ['code' => $codigoDebajo, 'type' => $olvido]);
+        $check($maloDebajo[0] === 200 && ($maloDebajo[2]['error'] ?? null) === UsersController::EXPIRED_OR_NOT_EXIST_CODE
+            && $contadosDebajo === $topePrueba && ($buenoDebajo[2]['success'] ?? null) === true && ($buenoDebajo[2]['username'] ?? null) === "{$prefijo}-global",
+            "g1 CANARIO: con {$topePrueba} fallos en la hora (el tope, sin pasarlo), un código malo da EXPIRED_OR_NOT_EXIST_CODE y uno válido devuelve el usuario",
+            $describir(['malo' => $maloDebajo, 'contados' => $contadosDebajo, 'bueno' => $buenoDebajo]));
+
+        //g2: un fallo más pasa el tope: el código válido no sirve, responde igual que uno malo y los pendientes quedan caducados.
+        $codigoPendiente = $plantarCodigo($correoGlobal, $olvido);
+        $codigoOtro = $plantarCodigo($correoGlobalOtro, $bloqueo);
+        $plantarIntentos($ip1, 1, OTPRateLimiter::VIA_USER_PROBLEM_CODE, LoginAttemptsModel::FAIL_ATTEMPT, false, '');
+        $buenoEncima = $llamar($ip3, 'resolveProblem', ['code' => $codigoPendiente, 'type' => $olvido]);
+        $caducidades = $database->prepare("SELECT code, expired FROM `{$tablaProblemas}` WHERE code IN (?, ?)");
+        $caducidades->execute([$codigoPendiente, $codigoOtro]);
+        $caducidades = $caducidades->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $check($buenoEncima[0] === $maloDebajo[0] && $buenoEncima[2] === $maloDebajo[2],
+            'g2 DISCRIMINANTE: pasado el tope global, el código válido pendiente da exactamente la respuesta de un código malo (estado y cuerpo)',
+            $describir(['valido' => $buenoEncima, 'malo' => $maloDebajo]));
+        $check(($caducidades[$codigoPendiente] ?? null) === UserProblemsModel::EXPIRED_UNSENT && ($caducidades[$codigoOtro] ?? null) === UserProblemsModel::EXPIRED_UNSENT,
+            'g3 los códigos pendientes, también el de otro correo y otro tipo, quedan caducados sin borrarse',
+            $describir($caducidades));
+        $maloEncima = $llamar($ip3, 'resolveProblem', ['code' => $codigoLibre(), 'type' => $olvido]);
+        $check($maloEncima[0] === $maloDebajo[0] && $maloEncima[2] === $maloDebajo[2],
+            'g4 pasado el tope, un código malo responde lo mismo que por debajo de él',
+            $describir(['encima' => $maloEncima, 'debajo' => $maloDebajo]));
+
+        //g5: el cruce se anota una vez; las peticiones siguientes de la misma hora no vuelven a anotarlo.
+        $avisosTrasCruce = $avisosDelCruce();
+        $check($avisosTrasCruce === 1 && is_file($marcaCruce),
+            'g5 CANARIO: el cruce del tope deja UNA llamada al aviso (registro suave de la corrida) y la marca del cruce',
+            $describir(['avisos' => $avisosTrasCruce, 'marca' => is_file($marcaCruce)]));
+
+        //g6: un código creado después del cruce no se caduca en la petición siguiente, pero tampoco vale mientras dure.
+        $codigoTrasCruce = $plantarCodigo($correoGlobal, $olvido);
+        $caducidadTrasCruce = $contar("SELECT COUNT(*) FROM `{$tablaProblemas}` WHERE code = ? AND expired > NOW()", [$codigoTrasCruce]);
+        $buenoTrasCruce = $llamar($ip4, 'resolveProblem', ['code' => $codigoTrasCruce, 'type' => $olvido]);
+        $sigueVigente = $contar("SELECT COUNT(*) FROM `{$tablaProblemas}` WHERE code = ? AND expired > NOW()", [$codigoTrasCruce]);
+        $check($caducidadTrasCruce === 1 && $sigueVigente === 1 && $buenoTrasCruce[0] === $maloDebajo[0] && $buenoTrasCruce[2] === $maloDebajo[2],
+            'g6 DISCRIMINANTE: pasado el tope, un código creado tras el cruce responde como uno malo y NO se caduca en cada petición',
+            $describir(['vigente_antes' => $caducidadTrasCruce, 'vigente_despues' => $sigueVigente, 'respuesta' => $buenoTrasCruce]));
+
+        //g7: bajar del tope y volver a pasarlo en la misma hora no vuelve a anotar ni a caducar.
+        UserProblemsController::swapGlobalCodeFailuresLimitForTesting(\PHP_INT_MAX);
+        $llamar($ip4, 'resolveProblem', ['code' => $codigoLibre(), 'type' => $olvido]);
+        UserProblemsController::swapGlobalCodeFailuresLimitForTesting($topePrueba);
+        $segundoCruce = $llamar($ip4, 'resolveProblem', ['code' => $codigoLibre(), 'type' => $olvido]);
+        $avisosTrasSegundo = $avisosDelCruce();
+        $sigueVigente = $contar("SELECT COUNT(*) FROM `{$tablaProblemas}` WHERE code = ? AND expired > NOW()", [$codigoTrasCruce]);
+        $check($avisosTrasSegundo === 1 && $sigueVigente === 1 && $segundoCruce[2] === $maloDebajo[2],
+            'g7 DISCRIMINANTE: dos cruces en la misma hora dejan UNA sola llamada al aviso y el código posterior sigue sin caducar',
+            $describir(['avisos' => $avisosTrasSegundo, 'vigente' => $sigueVigente, 'respuesta' => $segundoCruce]));
+
+        //g8: por debajo del tope, el código creado tras el cruce vuelve a valer: no se perdió.
+        UserProblemsController::swapGlobalCodeFailuresLimitForTesting(\PHP_INT_MAX);
+        $resueltoTrasCruce = $llamar($ip4, 'resolveProblem', ['code' => $codigoTrasCruce, 'type' => $olvido]);
+        UserProblemsController::swapGlobalCodeFailuresLimitForTesting($topePrueba);
+        $check(($resueltoTrasCruce[2]['success'] ?? null) === true && ($resueltoTrasCruce[2]['username'] ?? null) === "{$prefijo}-global",
+            'g8 por debajo del tope, el código creado tras el cruce devuelve su usuario',
+            $describir($resueltoTrasCruce));
+
+        //g9: pasado el tope, pedir un código responde lo mismo que por debajo, sin crear la fila ni enviar el correo.
+        if ($check(MailDelivery::goesToSink(), 'g9 PRE: el correo va al sumidero local: el código que se pide no sale de la máquina')) {
+            $crearUsuario('global-envio');
+            $crearUsuario('global-sin-envio');
+            $filasYCorreos = fn (string $correo): array => [
+                $contar("SELECT COUNT(*) FROM `{$tablaProblemas}` WHERE email = ?", [$correo]),
+                $contar("SELECT COUNT(*) FROM `{$tablaCorreos}` WHERE recipients LIKE ?", ["%{$correo}%"]),
+            ];
+            UserProblemsController::swapGlobalCodeFailuresLimitForTesting(\PHP_INT_MAX);
+            $pedidoDebajo = $llamar($ip5, 'generateCode', ['username' => "{$prefijo}-global-envio", 'type' => $olvido]);
+            UserProblemsController::swapGlobalCodeFailuresLimitForTesting($topePrueba);
+            $pedidoEncima = $llamar($ip5, 'generateCode', ['username' => "{$prefijo}-global-sin-envio", 'type' => $olvido]);
+            $debajo = $filasYCorreos("{$prefijo}-global-envio@example.invalid");
+            $encima = $filasYCorreos("{$prefijo}-global-sin-envio@example.invalid");
+            $check($debajo === [1, 1],
+                'g9 CANARIO: por debajo del tope, pedir un código crea su fila y deja su correo en el registro de envíos',
+                $describir(['filas_y_correos' => $debajo, 'respuesta' => $pedidoDebajo]));
+            $check($pedidoEncima[0] === $pedidoDebajo[0] && $pedidoEncima[2] === $pedidoDebajo[2] && $encima === [0, 0],
+                'g10 DISCRIMINANTE: pasado el tope, pedir un código da la misma respuesta (estado y cuerpo) y no crea fila ni envía correo',
+                $describir(['encima' => $pedidoEncima, 'debajo' => $pedidoDebajo, 'filas_y_correos' => $encima]));
+        }
+        echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'e* el recorrido corre entero', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
     } finally {
+        UserProblemsController::swapGlobalCodeFailuresLimitForTesting($topeGlobalPrevio);
+        UserProblemsController::swapGlobalLimitMarkForTesting($marcaCrucePrevia);
+        if (is_file($marcaCruce) && !unlink($marcaCruce)) {
+            $check(false, 'z0c la marca del cruce de la suite se borra', $marcaCruce);
+        }
+        if ($corrida['created']) {
+            $podados = GenericHandler::pruneTestRun($corrida['run']);
+            echoTerminal('   - errores de prueba podados de la corrida propia: ' . $podados['entries'] . ($podados['error'] !== null ? " — {$podados['error']}" : ''));
+        }
+        try {
+            $devolver = $database->prepare("UPDATE `{$tablaProblemas}` SET expired = ? WHERE id = ? AND expired = ?");
+            $devueltos = 0;
+            foreach ($ajenosVigentes as $id => $caducidad) {
+                $devolver->execute([$caducidad, $id, UserProblemsModel::EXPIRED_UNSENT]);
+                $devueltos += $devolver->rowCount();
+            }
+            if ($ajenosVigentes !== []) {
+                echoTerminal("   - códigos ajenos con su caducidad devuelta: {$devueltos} de " . count($ajenosVigentes));
+            }
+        } catch (\Throwable $e) {
+            $check(false, 'z0b la caducidad de los códigos ajenos se devuelve', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
+        }
         if ($direccionPrevia === null) {
             unset($_SERVER['REMOTE_ADDR']);
         } else {

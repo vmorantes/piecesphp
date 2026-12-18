@@ -1,0 +1,115 @@
+/* La página de subida de un ticket del MCP (ADR 0102 §2): sin el diseño del sitio, y solo esta hoja (CSP). */
+body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+    color: #1f2328;
+    background: #f6f8fa;
+}
+
+.mcp-upload {
+    max-width: 36rem;
+    margin: 3rem auto;
+    padding: 2rem;
+    background: #fff;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+}
+
+.mcp-upload h1 {
+    margin-top: 0;
+    font-size: 1.5rem;
+}
+
+.mcp-upload h2 {
+    font-size: 1.15rem;
+    margin-bottom: 0.25rem;
+}
+
+.mcp-upload-intro,
+.mcp-upload-expires,
+.mcp-upload-hint {
+    color: #57606a;
+}
+
+.mcp-upload-message:empty {
+    display: none;
+}
+
+.mcp-upload-message {
+    padding: 0.75rem 1rem;
+    border-radius: 6px;
+    background: #ddf4ff;
+}
+
+.mcp-upload-message.is-error {
+    background: #ffebe9;
+    color: #82071e;
+}
+
+.mcp-upload-message.is-success {
+    background: #dafbe1;
+    color: #116329;
+}
+
+.mcp-upload-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 1rem 0;
+}
+
+.mcp-upload-field label {
+    font-weight: 600;
+}
+
+.mcp-upload-field small {
+    font-weight: normal;
+}
+
+.mcp-upload-form button {
+    padding: 0.6rem 1.2rem;
+    font: inherit;
+    color: #fff;
+    background: #1f6feb;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.mcp-upload-form button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}
+
+@media (prefers-color-scheme: dark) {
+    body {
+        color: #e6edf3;
+        background: #0d1117;
+    }
+
+    .mcp-upload {
+        background: #161b22;
+        border-color: #30363d;
+    }
+
+    .mcp-upload-intro,
+    .mcp-upload-expires,
+    .mcp-upload-hint {
+        color: #8b949e;
+    }
+
+    .mcp-upload-message {
+        background: #0c2d6b;
+    }
+
+    .mcp-upload-message.is-error {
+        background: #490202;
+        color: #ffa198;
+    }
+
+    .mcp-upload-message.is-success {
+        background: #033a16;
+        color: #7ee787;
+    }
+}

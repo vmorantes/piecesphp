@@ -7,3 +7,42 @@
 		Allow from All
 	</IfVersion>
 </FilesMatch>
+
+#Detrás de lo que se permite, para ganarle: los scripts con cualquier extensión y en cualquier posición, y la configuración de PHP
+<FilesMatch "(?i)\.(php[0-9]?|phtml|phtm|pht|phar|phps|shtml|var|asis|cgi|pl|py)(\.|$)">
+	<IfVersion >= 2.4>
+		Require all denied
+	</IfVersion>
+	<IfVersion < 2.4>
+		Order deny,allow
+		Deny from All
+	</IfVersion>
+</FilesMatch>
+#Los mapas de fuentes de CSS y JS se sirven, solo con .map al final; cualquier otro .map, no (tampoco x.js.map.txt).
+<FilesMatch "(?i)((?<!\.css|\.js)\.map(\.|$)|\.map\.)">
+	<IfVersion >= 2.4>
+		Require all denied
+	</IfVersion>
+	<IfVersion < 2.4>
+		Order deny,allow
+		Deny from All
+	</IfVersion>
+</FilesMatch>
+<FilesMatch "(?i)\.(php_|php~|php-dist|inc)$">
+	<IfVersion >= 2.4>
+		Require all denied
+	</IfVersion>
+	<IfVersion < 2.4>
+		Order deny,allow
+		Deny from All
+	</IfVersion>
+</FilesMatch>
+<FilesMatch "^(\.user\.ini|php\.ini)$">
+	<IfVersion >= 2.4>
+		Require all denied
+	</IfVersion>
+	<IfVersion < 2.4>
+		Order deny,allow
+		Deny from All
+	</IfVersion>
+</FilesMatch>

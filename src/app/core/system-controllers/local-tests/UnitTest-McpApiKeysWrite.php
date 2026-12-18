@@ -161,6 +161,7 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         $secretos[] = $emitida['key'];
         return $emitida;
     };
+    $soloAsistente = 'zz_jtv_w_solo_asistente';
     $rechazo = function (callable $emision): ?string {
         try {
             $emision();
@@ -247,6 +248,8 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         //─── [E] issue() ────────────────────────────────────────────────────────────────────────────
         echoTerminal('[E] issue(): las reglas al emitir (DE11, DE12)');
         $antes = $contarClaves();
+        //Ninguna herramienta de fábrica escribe solo para el asistente (ADR 0102): una de la prueba, a la misma acción del alta.
+        McpToolRegistry::register(\PiecesPHP\Core\Mcp\McpTool::forRoute($soloAsistente, 'Zz', 'Zz de prueba', ['type' => 'object', 'properties' => ['title' => ['type' => 'string']], 'required' => ['title'], 'additionalProperties' => false], PublicationsMcp::ACTION_ROUTE_ADD, \PiecesPHP\Core\Mcp\McpTool::EFFECT_WRITE, [\PiecesPHP\Core\Mcp\McpTool::AUDIENCE_ASSISTANT]));
         $buscar = [PublicationsMcp::TOOL_SEARCH];
         $motivos = [
             'sin caducidad' => [$rechazo(function () use ($sinSesion, $ids, $prefijo, $buscar) {
@@ -256,8 +259,9 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
             'caducidad pasada' => [$rechazo(fn() => $emitir($ids['root'], 'e', $buscar, new \DateTimeImmutable('-1 minute'))), __(McpLang::LANG_GROUP, 'La fecha de caducidad de la clave ya pasó.')],
             'creador fuera de la política (comunicaciones)' => [$rechazo(fn() => $emitir($ids['autor'], 'e', $buscar)), __(McpLang::LANG_GROUP, 'La política de claves no deja crear claves de API a tu tipo de usuario.')],
             'dueño inservible (root inactivo)' => [$rechazo(fn() => $emitir($ids['rootInactivo'], 'e', $buscar)), __(McpLang::LANG_GROUP, 'El dueño de la clave está inactivo o eliminado.')],
-            'una que escribe sin ser externa (create_draft)' => [$rechazo(fn() => $emitir($ids['admin'], 'e', [PublicationsMcp::TOOL_CREATE_DRAFT])), strReplaceTemplate(__(McpLang::LANG_GROUP, 'La herramienta «%tool%» no existe o no es para programas externos.'), ['%tool%' => PublicationsMcp::TOOL_CREATE_DRAFT])],
+            'una que escribe sin ser externa (zz_jtv_w_solo_asistente)' => [$rechazo(fn() => $emitir($ids['admin'], 'e', [$soloAsistente])), strReplaceTemplate(__(McpLang::LANG_GROUP, 'La herramienta «%tool%» no existe o no es para programas externos.'), ['%tool%' => $soloAsistente])],
         ];
+        McpToolRegistry::remove($soloAsistente);
         //Con una sesión abierta (con su fila), la de otro: el dueño es quien la crea.
         $hashSesion = new \ReflectionProperty(UserSessions::class, 'currentHash');
         $hashAntes = $hashSesion->getValue();
@@ -283,7 +287,9 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
             $check($obtenido === $esperado, "E DISCRIMINANTE: issue() rechaza {$caso}, con su mensaje", 'obtenido: ' . var_export($obtenido, true) . " · esperado: {$esperado}");
         }
         $check($soloBuscar === null, 'E.1 CANARIO: con esa política, el administrador sí emite una clave con publications_search', (string) $soloBuscar);
-        $check($contarClaves() === $antes + 1, 'E.2 los rechazos no dejan fila (solo la del canario)', ($contarClaves() - $antes) . ' filas nuevas');
+        $borradorExterno = $emitir($ids['admin'], 'e-borrador', [PublicationsMcp::TOOL_CREATE_DRAFT]);
+        $check((McpApiKeys::verify($borradorExterno['key'])['tools'] ?? null) === [PublicationsMcp::TOOL_CREATE_DRAFT], 'E.5 (ADR 0102) publications_create_draft ya es de la entrada externa: el administrador emite una clave con ella');
+        $check($contarClaves() === $antes + 2, 'E.2 los rechazos no dejan fila (solo las del canario y de E.5)', ($contarClaves() - $antes) . ' filas nuevas');
         $cincuenta = new \DateTimeImmutable('+50 years');
         $kLarga = $emitir($ids['root'], 'cincuenta-anios', $buscar, $cincuenta);
         $filaLarga = $filaClave($kLarga['id']);
@@ -411,8 +417,10 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         //─── [P] La política ────────────────────────────────────────────────────────────────────────
         echoTerminal('');
         echoTerminal('[P] La política falla cerrada: solo sin nada guardado rige lo de fábrica (DE13, DE20)');
-        $deFabrica = ['factory' => true, 'creators' => McpApiKeysPolicy::DEFAULT_CREATORS, 'grantable' => []];
-        $cerrada = ['factory' => false, 'creators' => [], 'grantable' => []];
+        //ADR 0102 §3: los dos topes de las subidas van en toda política; sin guardarlos, los de omisión (el MB, recortado a PHP).
+        $limitesFabrica = ['maxUploadMegabytes' => min(McpApiKeysPolicy::DEFAULT_MAX_UPLOAD_MEGABYTES, McpApiKeysPolicy::phpUploadCeilingMegabytes()), 'ticketTtlMinutes' => McpApiKeysPolicy::DEFAULT_TICKET_TTL_MINUTES];
+        $deFabrica = ['factory' => true, 'creators' => McpApiKeysPolicy::DEFAULT_CREATORS, 'grantable' => []] + $limitesFabrica;
+        $cerrada = ['factory' => false, 'creators' => [], 'grantable' => []] + $limitesFabrica;
         $check(McpApiKeysPolicy::current() === $deFabrica && McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_ROOT) && McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_ADMIN_GRAL) && !McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_COMUNICACIONES) && McpApiKeysPolicy::allowsTool(UsersModel::TYPE_USER_ADMIN_GRAL, PublicationsMcp::TOOL_EDIT), 'P0 sin nada guardado: lo de fábrica (crean root y el administrador general, y cada tipo lleva lo que sus permisos le den)', (string) json_encode(McpApiKeysPolicy::current()));
         $avisosPolitica->setValue(null, []);
         $vacias = [];
@@ -456,15 +464,75 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         $anotados = array_keys($avisosPolitica->getValue());
         sort($anotados);
         $check($basura === [$cerrada, false, false], 'P1 DISCRIMINANTE: un texto que no es JSON → nadie crea y nada se concede', (string) json_encode($basura));
-        $check($creadoresMalos === ['factory' => false, 'creators' => [], 'grantable' => [UsersModel::TYPE_USER_COMUNICACIONES => [PublicationsMcp::TOOL_GET]]], 'P2 DISCRIMINANTE: «creators» con algo que no es un tipo → nadie crea; «grantable», que vale, se queda', (string) json_encode($creadoresMalos));
-        $check($parcial === ['factory' => false, 'creators' => [UsersModel::TYPE_USER_ROOT], 'grantable' => [UsersModel::TYPE_USER_COMUNICACIONES => [PublicationsMcp::TOOL_GET]]] && $permiteParcial === [false, false, true], 'P3 DISCRIMINANTE: en «grantable», un tipo que no existe y una lista que no es lista se descartan y ese tipo no lleva NADA; la entrada buena manda', (string) json_encode([$parcial, $permiteParcial]));
+        $check($creadoresMalos === ['factory' => false, 'creators' => [], 'grantable' => [UsersModel::TYPE_USER_COMUNICACIONES => [PublicationsMcp::TOOL_GET]]] + $limitesFabrica, 'P2 DISCRIMINANTE: «creators» con algo que no es un tipo → nadie crea; «grantable», que vale, se queda', (string) json_encode($creadoresMalos));
+        $check($parcial === ['factory' => false, 'creators' => [UsersModel::TYPE_USER_ROOT], 'grantable' => [UsersModel::TYPE_USER_COMUNICACIONES => [PublicationsMcp::TOOL_GET]]] + $limitesFabrica && $permiteParcial === [false, false, true], 'P3 DISCRIMINANTE: en «grantable», un tipo que no existe y una lista que no es lista se descartan y ese tipo no lleva NADA; la entrada buena manda', (string) json_encode([$parcial, $permiteParcial]));
         $check($sinGrantable === [true, false], 'P3b DISCRIMINANTE: una política guardada sin «grantable» → nada se concede (root crea y no puede llevar publications_search)', (string) json_encode($sinGrantable));
         $check($listaVacia === [false, false, true], 'P3c DISCRIMINANTE: un tipo con la lista vacía, o ausente de «grantable», no lleva ninguna herramienta; el que la tiene, sí', (string) json_encode($listaVacia));
-        $check($grantableMalo === [['factory' => false, 'creators' => [UsersModel::TYPE_USER_ROOT], 'grantable' => []], false], 'P3d DISCRIMINANTE: «grantable» inválido entero → nada se concede', (string) json_encode($grantableMalo));
+        $check($grantableMalo === [['factory' => false, 'creators' => [UsersModel::TYPE_USER_ROOT], 'grantable' => []] + $limitesFabrica, false], 'P3d DISCRIMINANTE: «grantable» inválido entero → nada se concede', (string) json_encode($grantableMalo));
         $check($sinCreadores === false, 'P3e DISCRIMINANTE: una política guardada sin «creators» → nadie crea', var_export($sinCreadores, true));
         $check($desborda === [$cerrada, false, false] && $anotadoDesborda === [''], 'P3f DISCRIMINANTE: una política guardada que no se puede leer (un número que desborda a INF) no concede nada y se anota', (string) json_encode([$desborda, $anotadoDesborda], \JSON_PARTIAL_OUTPUT_ON_ERROR));
         $check($nadie === false, 'P4 «creators» vacía (guardada como objeto): nadie crea claves', var_export($nadie, true));
         $check($anotados === ['', 'creators', 'grantable', 'grantable.' . UsersModel::TYPE_USER_ADMIN_GRAL, 'grantable.999999'], 'P5 cada parte inválida se anota en el registro de errores una vez', (string) json_encode($anotados));
+
+        //─── [P6] Los topes de las subidas (ADR 0102 §3) ────────────────────────────────────────────
+        echoTerminal('');
+        echoTerminal('[P6] maxUploadMegabytes y ticketTtlMinutes: sus límites y el techo de PHP');
+        $techo = McpApiKeysPolicy::phpUploadCeilingMegabytes();
+        //El techo, medido aparte: lo menor de upload_max_filesize y post_max_size, en MB de 1000 × 1000 bytes.
+        $aBytes = function (string $valor): int {
+            $valor = trim($valor);
+            $unidad = mb_strtolower(substr($valor, -1));
+            $numero = (float) $valor;
+            return (int) min(\PHP_INT_MAX, $numero * match ($unidad) { 'k' => 1024, 'm' => 1024 * 1024, 'g' => 1024 * 1024 * 1024, default => 1 });
+        };
+        $topesPhp = array_filter([$aBytes((string) ini_get('upload_max_filesize')), $aBytes((string) ini_get('post_max_size'))], fn (int $b): bool => $b > 0);
+        $techoMedido = max(1, intdiv($topesPhp !== [] ? min($topesPhp) : \PHP_INT_MAX, 1000 * 1000));
+        $check($techo === $techoMedido, "P6a el techo de PHP de este proceso es {$techo} MB, lo menor de upload_max_filesize y post_max_size", (string) json_encode([ini_get('upload_max_filesize'), ini_get('post_max_size'), $techoMedido]));
+        $base = ['creators' => [UsersModel::TYPE_USER_ROOT], 'grantable' => [(string) UsersModel::TYPE_USER_ROOT => [PublicationsMcp::TOOL_SEARCH]]];
+        $bajo = min(3, $techo);
+        set_config(McpApiKeysPolicy::CONFIG_NAME, $base + ['maxUploadMegabytes' => $bajo, 'ticketTtlMinutes' => 60]);
+        $leida = McpApiKeysPolicy::current();
+        $check($leida['maxUploadMegabytes'] === $bajo && $leida['ticketTtlMinutes'] === 60 && McpApiKeysPolicy::maxUploadMegabytes() === $bajo && McpApiKeysPolicy::ticketTtlMinutes() === 60 && $leida['creators'] === [UsersModel::TYPE_USER_ROOT], "P6b los guardados mandan: {$bajo} MB y 60 minutos, junto a creators y grantable", (string) json_encode($leida));
+        set_config(McpApiKeysPolicy::CONFIG_NAME, $base + ['maxUploadMegabytes' => $techo + 100]);
+        $check(McpApiKeysPolicy::current()['maxUploadMegabytes'] === $techo, 'P6c DISCRIMINANTE: un tope guardado por encima del techo de PHP se recorta al techo', (string) McpApiKeysPolicy::current()['maxUploadMegabytes']);
+        $avisosAntesTopes = $avisosPolitica->getValue();
+        $avisosPolitica->setValue(null, []);
+        $malos = [];
+        foreach ([[0, 4], ['1.5', 1441], [-3, 'zz'], [[], null]] as [$mb, $min]) {
+            set_config(McpApiKeysPolicy::CONFIG_NAME, $base + ['maxUploadMegabytes' => $mb, 'ticketTtlMinutes' => $min]);
+            $leida = McpApiKeysPolicy::current();
+            if (array_intersect_key($leida, $limitesFabrica) !== $limitesFabrica || $leida['creators'] !== [UsersModel::TYPE_USER_ROOT]) {
+                $malos[] = json_encode([$mb, $min, $leida]);
+            }
+        }
+        $anotadosTopes = array_keys($avisosPolitica->getValue());
+        sort($anotadosTopes);
+        $avisosPolitica->setValue(null, $avisosAntesTopes + $avisosPolitica->getValue());
+        $check($malos === [] && $anotadosTopes === ['maxUploadMegabytes', 'ticketTtlMinutes'], 'P6d DISCRIMINANTE: un tope que no vale (0, «1.5», -3, una lista; 4, 1441, un texto, null) vuelve al de omisión, se anota una vez y no tumba el resto de la política', (string) json_encode([$malos, $anotadosTopes]));
+        set_config(McpApiKeysPolicy::CONFIG_NAME, $base + ['ticketTtlMinutes' => McpApiKeysPolicy::MIN_TICKET_TTL_MINUTES]);
+        $vidaMinima = McpApiKeysPolicy::ticketTtlMinutes();
+        set_config(McpApiKeysPolicy::CONFIG_NAME, $base + ['ticketTtlMinutes' => McpApiKeysPolicy::MAX_TICKET_TTL_MINUTES]);
+        $vidaMaxima = McpApiKeysPolicy::ticketTtlMinutes();
+        set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+        $check([$vidaMinima, $vidaMaxima] === [5, 1440], 'P6e la vida del ticket admite sus extremos, 5 y 1440 minutos', (string) json_encode([$vidaMinima, $vidaMaxima]));
+        $validaMb = function (mixed $valor): string {
+            try {
+                return (string) McpApiKeysPolicy::validMaxUploadMegabytes($valor);
+            } catch (\InvalidArgumentException $e) {
+                return 'rechazo';
+            }
+        };
+        $validaVida = function (mixed $valor): string {
+            try {
+                return (string) McpApiKeysPolicy::validTicketTtlMinutes($valor);
+            } catch (\InvalidArgumentException $e) {
+                return 'rechazo';
+            }
+        };
+        $mbs = array_map($validaMb, [0, $techo + 1, '2.5', null, -1, 1, $techo, '1']);
+        $check($mbs === ['rechazo', 'rechazo', 'rechazo', 'rechazo', 'rechazo', '1', (string) $techo, '1'], "P6f DISCRIMINANTE: al guardar, el tope de archivo es un entero de 1 a {$techo} (el techo de PHP); 0, techo + 1, «2.5», null o -1 se rechazan", (string) json_encode($mbs));
+        $vidas = array_map($validaVida, [4, 1441, 'zz', null, 5, 1440, '30']);
+        $check($vidas === ['rechazo', 'rechazo', 'rechazo', 'rechazo', '5', '1440', '30'], 'P6g DISCRIMINANTE: al guardar, la vida del ticket es un entero de 5 a 1440 minutos', (string) json_encode($vidas));
 
         //─── [U] La política al USAR la clave ───────────────────────────────────────────────────────
         echoTerminal('');
@@ -747,7 +815,7 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         $descripciones = array_column(is_array($lista['json']['result']['tools'] ?? null) ? $lista['json']['result']['tools'] : [], 'description', 'name');
         $dicenEnElActo = array_map(fn (string $nombre): bool => preg_match('/en el acto|right away/u', (string) ($descripciones[$nombre] ?? '')) === 1, [PublicationsMcp::TOOL_EDIT, PublicationsMcp::TOOL_DELETE]);
         $check($dicenEnElActo === [true, true], 'X1b DISCRIMINANTE: la descripción de publications_edit y publications_delete en la entrada externa dice que se ejecutan en el acto, sin confirmación', (string) json_encode($descripciones, \JSON_UNESCAPED_UNICODE));
-        $check($lista['status'] === 200 && in_array(PublicationsMcp::TOOL_EDIT, $listaNombres, true) && in_array(PublicationsMcp::TOOL_DELETE, $listaNombres, true) && !in_array(PublicationsMcp::TOOL_CREATE_DRAFT, $listaNombres, true), 'X1 tools/list trae publications_edit y publications_delete; publications_create_draft no (sigue solo del asistente)', $lista['body']);
+        $check($lista['status'] === 200 && in_array(PublicationsMcp::TOOL_EDIT, $listaNombres, true) && in_array(PublicationsMcp::TOOL_DELETE, $listaNombres, true) && !in_array(PublicationsMcp::TOOL_CREATE_DRAFT, $listaNombres, true), 'X1 tools/list trae publications_edit y publications_delete; publications_create_draft no, que esta clave no la lleva', $lista['body']);
 
         $antesX = $fila($idX);
         $r = $mcp($kX['key'], $llamada(PublicationsMcp::TOOL_EDIT, ['id' => $idX, 'title' => "{$prefijo}-pub-x-editado"]));
@@ -778,9 +846,19 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         echoTerminal('      borrar: HTTP ' . $r['status'] . ' ' . json_encode($datosX($r), \JSON_UNESCAPED_UNICODE));
         $sufijoPrivado = ProtectedUploads::suffix();
         $check($r['status'] === 200 && ($datosX($r)['ok'] ?? null) === true && (int) ($fila($idX)['status'] ?? -1) === PublicationMapper::INACTIVE && !is_file("{$carpetaX}/m.jpg") && is_file("{$carpetaX}/m.jpg{$sufijoPrivado}"), 'X6 DISCRIMINANTE: con publications_delete, la borra por HTTP: inactiva y su archivo, privado', $r['body']);
+
+        //ADR 0102: publicar es una herramienta aparte, y la clave que la lleva publica en el acto por HTTP.
+        $kPublica = $emitir($ids['admin'], 'x-publica', [PublicationsMcp::TOOL_PUBLISH]);
+        $idPublicar = $sembrar('x-publicar', $ids['autor']);
+        $antesPublicar = $fila($idPublicar);
+        $r = $mcp($kPublica['key'], $llamada(PublicationsMcp::TOOL_PUBLISH, ['id' => $idPublicar]));
+        $despuesPublicar = $fila($idPublicar);
+        echoTerminal('      publicar: HTTP ' . $r['status'] . ' ' . json_encode($datosX($r), \JSON_UNESCAPED_UNICODE));
+        $check((int) ($antesPublicar['status'] ?? -1) === PublicationMapper::DRAFT && $r['status'] === 200 && ($datosX($r)['ok'] ?? null) === true && !array_key_exists('redirect_to', (array) ($datosX($r)['values'] ?? [])) && (int) ($despuesPublicar['status'] ?? -1) === PublicationMapper::ACTIVE && ($despuesPublicar['title'] ?? null) === ($antesPublicar['title'] ?? '') && (int) ($despuesPublicar['author'] ?? 0) === $ids['autor'], 'X7 DISCRIMINANTE (ADR 0102): una clave con publications_publish publica por HTTP un borrador: pasa a publicada, el título y el autor no cambian, y la respuesta no trae redirect_to', $r['body']);
     } catch (\Throwable $e) {
         $check(false, 'la prueba corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getLine());
     } finally {
+        McpToolRegistry::remove($soloAsistente);
         if (is_resource($proceso)) {
             //RETORNO-IGNORADO: matar al servidor propio; si ya murió, no hay nada que hacer.
             proc_terminate($proceso);

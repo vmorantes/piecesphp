@@ -1,7 +1,7 @@
 <?php
 
-//bin/clonar-proyecto sobre un destino que existe (H698): solo un repositorio git vacío, cuyo .git se aparta y cuyos archivos
-//se quedan sin preparar; lo demás falla sin tocar el destino, también si el traslado se corta a mitad. Temporal propio.
+//bin/clonar-proyecto: un destino que existe solo si es un git vacío (H698); la marca, la de su etiqueta en piecesphp-dist (H745).
+//bin/entregar-al-cliente no entrega navegador, con-marca, guarda-add ni los .mcp.json (H738, H746).
 //@areas nucleo
 
 use PiecesPHP\Terminal\CliActions;
@@ -46,7 +46,13 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
         return [$codigo, implode("\n", $salida)];
     };
     $git = fn (string $repo, string $argumentos): array => $correr('git -c user.name=zz-suite -c user.email=zz-suite@example.invalid -C ' . escapeshellarg($repo) . ' ' . $argumentos);
-    $clonar = fn (string $destino): array => $correr(escapeshellarg($raiz . '/bin/clonar-proyecto') . ' ' . escapeshellarg($destino) . ' --name=ZzSuite');
+    //Una etiqueta fija y anterior al cambio de la marca (H745), si piecesphp-dist la tiene: con last-stable la prueba no cae.
+    $dist = dirname($raiz) . '/piecesphp-dist';
+    [$sinDesde] = $correr('git -C ' . escapeshellarg($dist) . ' rev-parse --verify -q refs/tags/v10.84.0');
+    [$sinHasta] = $correr('git -C ' . escapeshellarg($dist) . ' rev-parse --verify -q refs/tags/v10.85.0');
+    $conDist = $sinDesde === 0 && $sinHasta === 0;
+    $etiqueta = $conDist ? ' --tag=v10.84.0 --dist=' . escapeshellarg($dist) : '';
+    $clonar = fn (string $destino): array => $correr(escapeshellarg($raiz . '/bin/clonar-proyecto') . ' ' . escapeshellarg($destino) . ' --name=ZzSuite' . $etiqueta);
     //La foto de una carpeta, .git incluido: ruta => tipo, permisos y contenido. Lo que no cambie aquí, no se tocó.
     $foto = function (string $carpeta): array {
         $foto = [];
@@ -195,6 +201,52 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
         $antes = $foto($mitad);
         [$codigo, $salida] = $root ? [1, 'deshecho: el destino queda como estaba'] : $clonar($mitad);
         $check($root || $codigo !== 0 && str_contains($salida, 'deshecho: el destino queda como estaba') && $foto($mitad) === $antes && $restos($temporal, 'mitad') === [], '4a falla, deshace lo trasladado y devuelve su .git: el destino, igual que antes', $codigo === 0 ? 'clonó' : $salida);
+
+        echoTerminal('[5] bin/entregar-al-cliente deja fuera las herramientas de trabajo (H738)');
+        //Un proyecto mínimo y no un clon: un clon recién hecho no se entrega (sus enlaces .mcp.json apuntan a .agents/).
+        $origen = "{$temporal}/entrega-origen";
+        $carpeta("{$origen}/bin/tools/navegador");
+        if (!copy($raiz . '/bin/tools/clonar-proyecto/entregar-al-cliente', "{$origen}/bin/entregar-al-cliente")) {
+            throw new \RuntimeException("no se pudo copiar entregar-al-cliente a {$origen}");
+        }
+        $permisos("{$origen}/bin/entregar-al-cliente", 0755);
+        //El testigo lleva rastro: --heredado tiene que listarlo, y la entrega lo exime por su excepción.
+        $escribe("{$origen}/bin/entregar-al-cliente.excepciones", "ruta zz-testigo.txt\n");
+        $escribe("{$origen}/zz-testigo.txt", "zz-suite: .claude\n");
+        $escribe("{$origen}/zz-limpio.txt", "zz-suite\n");
+        $escribe("{$origen}/bin/navegador", "#!/bin/bash\n# zz-suite: .claude\n");
+        $escribe("{$origen}/bin/tools/navegador/recorrer.js", "// zz-suite: .claude\n");
+        $escribe("{$origen}/bin/tools/navegador/marca.js", "// zz-suite\n");
+        $escribe("{$origen}/bin/con-marca", "zz-suite\n");
+        $escribe("{$origen}/bin/guarda-add", "zz-suite\n");
+        $git($origen, 'init -q -b master');
+        $git($origen, 'add -A');
+        [$codigo] = $git($origen, 'commit -q -m zz-suite');
+        $check($codigo === 0, '5-00 el proyecto mínimo tiene su commit');
+        [$codigo, $salida] = $correr(escapeshellarg("{$origen}/bin/entregar-al-cliente") . ' --heredado');
+        $check($codigo === 0 && str_contains($salida, ' zz-testigo.txt') && !str_contains($salida, 'navegador'), '5a --heredado lista el testigo y no bin/navegador ni bin/tools/navegador/', $salida);
+        $entrega = "{$temporal}/entrega";
+        [$codigo, $salida] = $correr(escapeshellarg("{$origen}/bin/entregar-al-cliente") . ' ' . escapeshellarg($entrega));
+        $fuera = array_values(array_filter(['bin/navegador', 'bin/tools/navegador', 'bin/con-marca', 'bin/guarda-add', 'bin/entregar-al-cliente'], fn (string $r): bool => file_exists("{$entrega}/{$r}")));
+        $check($codigo === 0 && is_file("{$entrega}/zz-limpio.txt") && $fuera === [], '5b la entrega lleva lo del proyecto y no bin/navegador, bin/tools/navegador/, bin/con-marca ni bin/guarda-add', $codigo !== 0 ? $salida : 'viajan: ' . implode(', ', $fuera));
+
+        echoTerminal('[6] El clon de [1]: su marca, su entrega y su subida de versión (H745, H746)');
+        $nuevo = "{$temporal}/nuevo";
+        if (!$conDist) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 6: {$dist} no tiene v10.84.0 y v10.85.0.");
+        } else {
+            [$codigo, $marcaDist] = $correr('git -C ' . escapeshellarg($dist) . ' show refs/tags/v10.84.0:.piecesphp-distribution');
+            $marca = file_get_contents("{$nuevo}/.piecesphp-distribution");
+            $check($codigo === 0 && is_string($marca) && trim($marca) === trim($marcaDist), '6a la .piecesphp-distribution del clon es la de v10.84.0 en piecesphp-dist, byte a byte', is_string($marca) ? $marca : 'sin marca');
+            [$codigo] = $git($nuevo, 'commit -q -m zz-suite');
+            $check($codigo === 0, '6-00 el clon tiene su commit');
+            $entregaClon = "{$temporal}/entrega-clon";
+            [$codigo, $salida] = $correr(escapeshellarg("{$nuevo}/bin/entregar-al-cliente") . ' ' . escapeshellarg($entregaClon));
+            $enlaces = array_values(array_filter(['.mcp.json', '.cursor/mcp.json'], fn (string $r): bool => is_link("{$entregaClon}/{$r}") || file_exists("{$entregaClon}/{$r}")));
+            $check($codigo === 0 && !str_contains($salida, 'RASTRO') && $enlaces === [], '6b un clon recién hecho se entrega sin rastro y sin .mcp.json ni .cursor/mcp.json', $codigo !== 0 ? $salida : 'viajan: ' . implode(', ', $enlaces));
+            [$codigo, $salida] = $correr('cd ' . escapeshellarg($nuevo) . ' && bin/actualizar-framework v10.85.0 --dist=' . escapeshellarg($dist));
+            $check($codigo === 0 && str_contains($salida, 'Conflictos: ninguno.') && str_contains($salida, '.piecesphp-distribution dice: v10.85.0'), '6c bin/actualizar-framework sube el clon de v10.84.0 a v10.85.0 sin conflictos', $salida);
+        }
     } catch (\Throwable $e) {
         $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
     } finally {
@@ -207,4 +259,4 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
 
     return $balance();
 
-})->setDescription('bin/clonar-proyecto (H698): un destino nuevo, como siempre; un repositorio git vacío, con su .git apartado y sus archivos sin preparar; con commits, con un archivo que choca o sin git, falla sin tocar nada, y un traslado cortado se deshace.')->setEffects([CliActions::EFFECT_FILES])->register();
+})->setDescription('bin/clonar-proyecto (H698): un destino nuevo, como siempre; un repositorio git vacío, con su .git apartado y sus archivos sin preparar; con commits, con un archivo que choca o sin git, falla sin tocar nada, y un traslado cortado se deshace. Y la entrega al cliente deja fuera bin/navegador y sus .js (H738), y un clon de v10.84.0 nace con la marca de su etiqueta, se entrega sin rastro y sube a v10.85.0 (H745, H746).')->setEffects([CliActions::EFFECT_FILES])->register();

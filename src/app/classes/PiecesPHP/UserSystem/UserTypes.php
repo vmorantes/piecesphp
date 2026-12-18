@@ -168,24 +168,20 @@ final class UserTypes
     const LABEL_LANG = 'es';
 
     /**
-     * Qué módulo asigna cada tipo retirable, para avisar si se retira con el módulo encendido (ADR 0078 §3.2).
+     * Qué módulo asigna cada tipo retirable, para avisar si se retira con el módulo encendido (ADR 0078 §3.2). La
+     * constante cuenta encendida a true, salvo API_PUBLIC_SIGNUP, que además exige que el alta dé ese tipo
+     * (publicSignupGives()). Los autores de Publicaciones no van aquí: se filtran por los vigentes (authorWarnings()).
      *
      * @var array<int,array<string,string>> tipo => constante del módulo => qué hace con él
      */
     const MODULE_ASSIGNMENTS = [
         UsersModel::TYPE_USER_GENERAL => [
-            'API_MODULE' => 'el alta por API lo da por omisión',
+            'API_PUBLIC_SIGNUP' => 'el alta pública por API lo da por omisión',
             'DATA_IMPORT_EXPORT_MODULE' => 'la importación de usuarios solo crea este tipo',
         ],
         UsersModel::TYPE_USER_ADMIN_ORG => [
-            'API_MODULE' => 'el alta por API lo da a quien crea su organización',
+            'API_PUBLIC_SIGNUP' => 'el alta pública por API lo da a quien crea su organización',
             'ORGANIZATIONS_MODULE' => 'las organizaciones lo usan como administrador',
-        ],
-        UsersModel::TYPE_USER_INSTITUCIONAL => [
-            'PUBLICATIONS_MODULE' => 'es autor elegible en Publicaciones',
-        ],
-        UsersModel::TYPE_USER_COMUNICACIONES => [
-            'PUBLICATIONS_MODULE' => 'es autor elegible en Publicaciones',
         ],
     ];
 
@@ -298,7 +294,27 @@ final class UserTypes
      */
     public static function warnings(): array
     {
-        return array_merge(self::state()['warnings'], self::moduleWarnings(defined('ORGANIZATIONS_MODULE') && constant('ORGANIZATIONS_MODULE') === true));
+        $warnings = array_merge(self::state()['warnings'], self::moduleWarnings(defined('ORGANIZATIONS_MODULE') && constant('ORGANIZATIONS_MODULE') === true));
+        if (\Publications\PublicationsRoutes::ENABLE) {
+            return array_merge($warnings, self::authorWarnings(true));
+        }
+        return $warnings;
+    }
+
+    /**
+     * El aviso de Publicaciones encendido sin ningún tipo vigente que pueda ser autor: nadie podría firmar. Retirar uno
+     * de los autores no avisa mientras quede otro. Aparte de warnings() para probarlo con el módulo encendido y apagado.
+     *
+     * @param bool $publicationsModule
+     * @return string[]
+     */
+    private static function authorWarnings(bool $publicationsModule): array
+    {
+        if (!$publicationsModule || !class_exists(\Publications\Controllers\PublicationsController::class) || \Publications\Controllers\PublicationsController::authorTypes() !== []) {
+            return [];
+        }
+        $declared = implode(', ', \Publications\Controllers\PublicationsController::AUTHOR_TYPES);
+        return ["ningún tipo de autor de Publicaciones ({$declared}) está vigente y PUBLICATIONS_MODULE está encendido: nadie puede ser autor de una publicación"];
     }
 
     /**
@@ -584,12 +600,47 @@ final class UserTypes
         $conflicts = [];
         foreach (self::retired() as $code) {
             foreach (self::MODULE_ASSIGNMENTS[$code] ?? [] as $constant => $what) {
-                if (defined($constant) && constant($constant) === true) {
+                if (self::assignedBy($constant, $code)) {
                     $conflicts[] = "el tipo {$code} está retirado y {$constant} está encendido: {$what}";
                 }
             }
         }
         return $conflicts;
+    }
+
+    /**
+     * Si el módulo de MODULE_ASSIGNMENTS asigna hoy ese tipo: su constante a true; el alta pública, además, solo con las
+     * rutas de usuarios de la API (APIRoutes::ENABLE_USERS) y si da ese tipo.
+     *
+     * @param string $constant
+     * @param int $code
+     * @return bool
+     */
+    private static function assignedBy(string $constant, int $code): bool
+    {
+        if ($constant !== 'API_PUBLIC_SIGNUP') {
+            return defined($constant) && constant($constant) === true;
+        }
+        if (!(defined('API_PUBLIC_SIGNUP') && constant('API_PUBLIC_SIGNUP') === true && defined('API_USERS') && constant('API_USERS') === true)) {
+            return false;
+        }
+        return \Organizations\OrganizationsRoutes::enabled() ? self::publicSignupGives($code, true) : self::publicSignupGives($code, false);
+    }
+
+    /**
+     * Si el alta pública, encendida, puede dar ese tipo: el que da por omisión o el que acepta si se lo piden
+     * (publicSignupType()). Aparte de assignedBy() para probarlo, porque de fábrica el alta viene apagada.
+     *
+     * @param int $code
+     * @param bool $organizationsEnabled
+     * @return bool
+     */
+    private static function publicSignupGives(int $code, bool $organizationsEnabled): bool
+    {
+        if (!class_exists(\API\Controllers\APIController::class)) {
+            return false;
+        }
+        return \API\Controllers\APIController::publicSignupType(null, $organizationsEnabled) === $code || \API\Controllers\APIController::publicSignupType((string) $code, $organizationsEnabled) === $code;
     }
 
     /**

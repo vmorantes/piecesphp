@@ -20,17 +20,32 @@ namespace PiecesPHP\PublicSite;
 final class TraceScanner
 {
 
+    /** La sección de exenciones de PROJECT.md, tal cual o numerada («## 6. Exenciones de rastro»); nada más laxo. */
+    const EXEMPTIONS_HEADING_PATTERN = '/^## (?:[0-9]+\.? )?Exenciones de rastro\r*$/m';
+
+    /** Lo que no vale en un término ni en una página: no hay comodines, la exención nombra lo exacto. */
+    const WILDCARD_PATTERN = '/[*?\[\]{}]/';
+
     /**
      * Busca el rastro en nombres, destinos de enlaces y contenidos. Solo exime las rutas exactas dadas (y, para los
      * nombres, sus carpetas antecesoras).
      *
+     * Las exenciones solo valen en el contenido de esa ruta y para ese término (sin distinguir mayúsculas, como la
+     * expresión); nunca en nombres ni en destinos de enlaces.
+     *
      * @param string $folder
      * @param string[] $allowed Rutas exactas, relativas a la carpeta
+     * @param array<string,string[]> $exemptions Ruta exacta => términos eximidos en ella (de projectExemptions)
      * @return array{clean:bool,findings:string[],files:string[],output:string}
      */
-    public static function scan(string $folder, array $allowed): array
+    public static function scan(string $folder, array $allowed, array $exemptions = []): array
     {
         $folder = rtrim($folder, '/');
+        $exemptTerms = [];
+        foreach ($exemptions as $path => $terms) {
+            $exemptTerms[$path] = array_fill_keys(array_map(fn(string $t): string => mb_strtolower($t, 'UTF-8'), $terms), true);
+        }
+        $exemptedMatches = 0;
         $allowedSet = array_fill_keys($allowed, true);
         $ancestors = [];
         foreach ($allowed as $path) {
@@ -94,7 +109,9 @@ final class TraceScanner
             if (!$candidate) {
                 continue;
             }
-            $match = self::matches($pattern, $text);
+            $match = isset($exemptTerms[$relative])
+                ? self::firstNotExempted($pattern, $text, $exemptTerms[$relative], $exemptedMatches)
+                : self::matches($pattern, $text);
             if ($match === null) {
                 self::found($findings, $files, 'ilegible', $relative, ' (la expresión no pudo recorrerlo)');
             } elseif ($match !== false) {
@@ -104,6 +121,10 @@ final class TraceScanner
         }
         $lines = array_map(fn(string $f): string => "  RASTRO {$f}", $findings);
         $lines[] = "rastro ejecutado: {$looked} archivo(s) mirados, {$termCount} términos, 0 eximido(s) por nada, " . count($findings) . " rastro(s), {$allowedSeen} de " . count($allowedSet) . ' archivo(s) de agente permitidos';
+        if ($exemptions !== []) {
+            //Solo con exenciones: sin ellas, el resumen es el del guion, byte a byte (la suite los compara).
+            $lines[count($lines) - 1] .= ", {$exemptedMatches} coincidencia(s) eximida(s) por PROJECT.md";
+        }
         return ['clean' => $findings === [], 'findings' => $findings, 'files' => array_keys($files), 'output' => implode("\n", $lines)];
     }
 
@@ -112,12 +133,112 @@ final class TraceScanner
      *
      * @param string $folder
      * @param string[] $allowed Rutas exactas, relativas a la carpeta
+     * @param array<string,string[]> $exemptions Ruta exacta => términos eximidos en ella
      * @return array{0:bool,1:string}
      */
-    public static function check(string $folder, array $allowed): array
+    public static function check(string $folder, array $allowed, array $exemptions = []): array
     {
-        $scan = self::scan($folder, $allowed);
+        $scan = self::scan($folder, $allowed, $exemptions);
         return [$scan['clean'], $scan['output']];
+    }
+
+    /**
+     * Las exenciones de rastro de un PROJECT.md: la tabla bajo «## Exenciones de rastro», una fila por término, con
+     * «| Término | Páginas | Motivo |». El término, exacto y del rastro; las páginas, rutas exactas relativas a site/
+     * separadas por comas; el motivo, obligatorio. Sin comodines. Una fila que no vale es un error, nunca se salta.
+     *
+     * @param string $markdown
+     * @param string $prefix La carpeta del sitio en lo que se escanea (site)
+     * @return array{0:array<string,string[]>,1:string[]} Ruta => términos, y los errores
+     */
+    public static function projectExemptions(string $markdown, string $prefix): array
+    {
+        $count = preg_match_all(self::EXEMPTIONS_HEADING_PATTERN, $markdown, $headings, PREG_OFFSET_CAPTURE);
+        if ($count === 0 || $count === false) {
+            return [[], []];
+        }
+        if ($count > 1) {
+            return [[], ['hay más de una sección «## Exenciones de rastro»']];
+        }
+        $body = substr($markdown, $headings[0][0][1] + strlen($headings[0][0][0]));
+        //La sección acaba en el siguiente título de nivel 1 o 2.
+        $body = preg_split('/^#{1,2} /m', $body, 2)[0] ?? '';
+        [, $keys] = self::pattern();
+        $known = array_fill_keys($keys, true);
+        $exemptions = [];
+        $errors = [];
+        foreach (preg_split('/\r?\n|\r/', $body) ?: [] as $line) {
+            $line = trim($line);
+            if (!str_starts_with($line, '|')) {
+                continue;
+            }
+            $cells = array_map('trim', explode('|', trim(substr($line, 1), " \t")));
+            if (end($cells) === '') {
+                array_pop($cells);
+            }
+            //Una fila de solo «|» no deja celdas: no es una exención ni una fila mal hecha.
+            if ($cells === []) {
+                continue;
+            }
+            if (preg_match('/^:?-{3,}:?$/', $cells[0]) === 1 || in_array(mb_strtolower($cells[0], 'UTF-8'), ['término', 'termino'], true)) {
+                continue;
+            }
+            if (count($cells) !== 3) {
+                $errors[] = "la fila «{$line}» no tiene tres columnas (término | páginas | motivo)";
+                continue;
+            }
+            [$term, $pagesCell, $reason] = $cells;
+            $rowErrors = [];
+            if ($term === '') {
+                $rowErrors[] = 'no tiene término';
+            } elseif (preg_match(self::WILDCARD_PATTERN, $term) === 1) {
+                $rowErrors[] = "el término «{$term}» lleva un comodín: va exacto, uno por fila";
+            } elseif (!isset($known[mb_strtolower($term, 'UTF-8')])) {
+                $rowErrors[] = "«{$term}» no es un término del rastro";
+            }
+            $pages = array_map('trim', explode(',', $pagesCell));
+            foreach ($pages as $page) {
+                if ($page === '' || preg_match(self::WILDCARD_PATTERN, $page) === 1 || str_starts_with($page, '/') || str_contains($page, '\\')
+                    || array_intersect(explode('/', $page), ['', '.', '..']) !== []) {
+                    $rowErrors[] = "la página «{$page}» no vale: ruta exacta relativa a site/, sin comodines ni «..»";
+                }
+            }
+            //Un motivo sin una sola letra («-», «—») no es un motivo.
+            if (preg_match('/\p{L}/u', $reason) !== 1) {
+                $rowErrors[] = 'no tiene motivo';
+            }
+            if ($rowErrors !== []) {
+                $errors[] = "la fila «{$line}» " . implode(', ', $rowErrors);
+                continue;
+            }
+            foreach ($pages as $page) {
+                $exemptions["{$prefix}/{$page}"][] = $term;
+            }
+        }
+        return [array_map(fn(array $terms): array => array_values(array_unique($terms)), $exemptions), $errors];
+    }
+
+    /**
+     * La primera coincidencia que no es un término eximido, contando las eximidas; como matches().
+     *
+     * @param string $pattern
+     * @param string $text
+     * @param array<string,bool> $exempt Términos en minúsculas
+     * @param int $exempted
+     * @return array{0:string,1:int}|false|null
+     */
+    private static function firstNotExempted(string $pattern, string $text, array $exempt, int &$exempted): array|false|null
+    {
+        if (preg_match_all($pattern, $text, $all, PREG_OFFSET_CAPTURE | PREG_SET_ORDER) === false) {
+            return null;
+        }
+        foreach ($all as $match) {
+            if (!isset($exempt[mb_strtolower($match[0][0], 'UTF-8')])) {
+                return [$match[0][0], $match[0][1]];
+            }
+            $exempted++;
+        }
+        return false;
     }
 
     /**

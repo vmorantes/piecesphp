@@ -229,6 +229,8 @@ final class McpApiKeys
         if ($statement->rowCount() < 1) {
             return false;
         }
+        //RETORNO-IGNORADO: cuántos se borraron no cambia nada; un fallo ya va al registro y la subida mira la clave en vivo.
+        McpUploadTickets::discardLiveForKey($id);
         $row = self::rowBy($database, 'id', $id);
         if ($row !== null) {
             self::log(self::LOG_REVOKED, $id, (string) $row['label'], (string) (self::username($database, (int) $row['owner']) ?? $row['owner']), $byName);
@@ -256,6 +258,8 @@ final class McpApiKeys
         if ($statement->rowCount() < 1) {
             return false;
         }
+        //RETORNO-IGNORADO: cuántos se borraron no cambia nada; un fallo ya va al registro y la subida mira la clave en vivo.
+        McpUploadTickets::discardLiveForKey($id);
         $row = self::rowBy($database, 'id', $id);
         self::log(self::LOG_REVOKED, $id, $row !== null ? (string) $row['label'] : '', $ownerName, $ownerName);
         return true;
@@ -550,6 +554,39 @@ final class McpApiKeys
     }
 
     /**
+     * Lo de verify() para una clave ya conocida por su id (la de un ticket de subida): la fila si sigue viva (ni revocada
+     * ni caducada); null si no existe o no lo está. Sin el secreto: quien la llama ya probó otro (el del ticket).
+     *
+     * @param int $id
+     * @return array{id:int, owner:int, label:string, tools:list<string>, selector:string, createdAt:int|null}|null
+     */
+    public static function liveById(int $id): ?array
+    {
+        if ($id < 1 || !self::tableExists()) {
+            return null;
+        }
+        try {
+            $row = self::rowBy(self::database(), 'id', $id);
+        } catch (\Throwable $e) {
+            log_exception($e);
+            return null;
+        }
+        if ($row === null || self::status($row) !== self::STATUS_LIVE) {
+            return null;
+        }
+        $tools = json_decode((string) $row['tools'], true);
+        $createdAt = strtotime((string) $row['createdAt']);
+        return [
+            'id' => (int) $row['id'],
+            'owner' => (int) $row['owner'],
+            'label' => (string) $row['label'],
+            'tools' => is_array($tools) ? array_values(array_filter($tools, 'is_string')) : [],
+            'selector' => (string) $row['selector'],
+            'createdAt' => $createdAt !== false ? $createdAt : null,
+        ];
+    }
+
+    /**
      * Anota el último uso de una clave: la hora y la IP. Un fallo al anotar va al registro de errores y no se propaga.
      *
      * @param int $id
@@ -785,6 +822,8 @@ final class McpApiKeys
                     continue;
                 }
                 $revoked++;
+                //RETORNO-IGNORADO: cuántos se borraron no cambia nada; un fallo ya va al registro y la subida mira la clave en vivo.
+                McpUploadTickets::discardLiveForKey((int) $row['id']);
                 $ownerName = self::username($database, (int) $row['owner']) ?? (string) $row['owner'];
                 self::log(self::LOG_REVOKED_BY_SESSIONS, (int) $row['id'], (string) $row['label'], $ownerName, $actorName, mb_substr($reason, 0, 40));
             }
@@ -875,7 +914,11 @@ final class McpApiKeys
             throw new \InvalidArgumentException(strReplaceTemplate(__(McpLang::LANG_GROUP, 'La política de claves no permite la herramienta «%tool%» a tu tipo de usuario.'), ['%tool%' => $name]));
         }
         if ($valid === []) {
-            throw new \InvalidArgumentException(__(McpLang::LANG_GROUP, 'La clave tiene que permitir al menos una herramienta.'));
+            $offered = array_map(fn(McpTool $tool): string => "{$tool->title()} ({$tool->key()})", self::grantableTools($ownerType));
+            if ($offered === []) {
+                throw new \InvalidArgumentException(__(McpLang::LANG_GROUP, 'La clave tiene que permitir al menos una herramienta. Hoy tu tipo de usuario no puede dar ninguna a una clave.'));
+            }
+            throw new \InvalidArgumentException(strReplaceTemplate(__(McpLang::LANG_GROUP, 'La clave tiene que permitir al menos una herramienta. Las que tu tipo de usuario puede dar: %tools%.'), ['%tools%' => implode(', ', $offered)]));
         }
         return array_values($valid);
     }

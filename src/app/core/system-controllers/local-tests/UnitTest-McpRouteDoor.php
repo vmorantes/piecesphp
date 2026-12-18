@@ -19,6 +19,7 @@ use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\MaintenanceMode;
+use PiecesPHP\Core\Mcp\ExternalServer;
 use PiecesPHP\Core\Mcp\McpProtocol;
 use PiecesPHP\Core\Mcp\McpRouteDispatcher;
 use PiecesPHP\Core\Mcp\McpTool;
@@ -630,13 +631,15 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
             $puertaArchivos = McpTool::forRoute('zz_jrp_documento_alta', 'Zz crear documento', 'Zz', $esquemaDocumento, 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['lang' => $lang, 'documentType' => $tipo, 'documentName' => $a['documentName'], 'description' => ''], [], $camposDocumento);
             $check($puertaArchivos->fileFields()[1]['accept'] === $aceptaImagen && $puertaArchivos->fileFields()[0]['accept'] === [] && $puertaArchivos->fileFields()[0]['required'] === true && $puertaArchivos->fileFields()[1]['maxBytes'] > 0, 'G7.0 los campos salen de los tipos de la acción (' . implode(' ', $aceptaImagen) . ' para la imagen, cualquiera para el documento) y su tamaño máximo', (string) json_encode($puertaArchivos->fileFields()));
             $check($lanza(fn() => McpTool::forRoute('zz_jrp_mal', 'Zz', 'Zz', $esquemaDocumento, 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT], null, [], [McpTool::fileField('documentName', 'Zz', true, [\PiecesPHP\Core\Forms\FileValidator::TYPE_ANY])]), \InvalidArgumentException::class) && $lanza(fn() => McpTool::fileField('zz', 'Zz', true, ['zz-tipo-que-no-existe']), \InvalidArgumentException::class), 'G7.1 un campo de archivo que se llama como un argumento, o con un tipo que FileValidator no conoce, no se declara');
+            //ADR 0102: la guarda pasa de la declaración a la ejecución; la ejecución la prueba G7.1c.
+            $externaArchivos = null;
             $mensajeExterna = null;
             try {
-                McpTool::forRoute('zz_jsi_externa_archivos', 'Zz', 'Zz', $esquemaDocumento, 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL], null, [], $camposDocumento);
+                $externaArchivos = McpTool::forRoute('zz_jsi_externa_archivos', 'Zz', 'Zz', $esquemaDocumento, 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL], fn(array $a): array => ['lang' => $lang, 'documentType' => $tipo, 'documentName' => $a['documentName'], 'description' => ''], [], $camposDocumento);
             } catch (\InvalidArgumentException $e) {
                 $mensajeExterna = $e->getMessage();
             }
-            $check($mensajeExterna === 'La puerta MCP «zz_jsi_externa_archivos» pide archivos y no puede servir a programas externos: su entrada es solo JSON.' && !$lanza(fn() => McpTool::forRoute('zz_jsi_externa_sin_archivos', 'Zz', 'Zz', $esquemaDocumento, 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_EXTERNAL]), \Throwable::class), 'G7.1b DISCRIMINANTE (B5): una puerta con archivos no puede servir a programas externos; la misma sin archivos, sí', var_export($mensajeExterna, true));
+            $check($externaArchivos !== null && $externaArchivos->servesAudience(McpTool::AUDIENCE_EXTERNAL) && count($externaArchivos->fileFields()) === 2 && !$lanza(fn() => McpTool::forRoute('zz_jsi_externa_sin_archivos', 'Zz', 'Zz', $esquemaDocumento, 'documents-admin-actions-add', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_EXTERNAL]), \Throwable::class), 'G7.1b (ADR 0102): una puerta con archivos ya se declara para programas externos; la misma sin archivos, también', var_export($mensajeExterna, true));
             //RETORNO-IGNORADO: si ya existe da false; lo que importa es poder escribir dentro.
             @mkdir($temporal, 0700, true);
             $archivo = function (string $nombre, string $contenido) use ($temporal): string {
@@ -652,6 +655,18 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
             $documentos = fn(): int => (int) $database->query('SELECT COUNT(*) FROM `' . DocumentsMapper::TABLE . '` WHERE documentName LIKE ' . $database->quote("{$prefijo}-g7%"))->fetchColumn();
             $despacharArchivos = fn(string $nombre, array $archivos): array => (new \ReflectionMethod(McpRouteDispatcher::class, 'dispatch'))->invoke(null, $puertaArchivos, $root, $cuerpo($puertaArchivos, ['documentName' => "{$prefijo}-{$nombre}"]), ['documentName' => "{$prefijo}-{$nombre}"], McpRouteDispatcher::LAYER_PANEL, $archivos);
             $como($ids['root'], UsersModel::TYPE_USER_ROOT);
+            //Desde ExternalServer pero no desde completeWithFiles(): un cierre con su ámbito. La clave es ficticia: no se llega a usar.
+            $fueraDelTicket = \Closure::bind(fn(array $archivos): array => $externaArchivos->call($root, ['documentName' => "{$prefijo}-g71c"], $archivos, \PHP_INT_MAX), null, ExternalServer::class);
+            $esperadoFuera = 'La herramienta MCP «zz_jsi_externa_archivos»: con archivos, ExternalServer solo la ejecuta desde ' . ExternalServer::COMPLETING_METHOD . '().';
+            $mensajesFuera = [];
+            foreach (['con el archivo' => ['document' => $subida($pdf, 'zz.pdf')], 'sin archivos' => []] as $caso => $archivosFuera) {
+                try {
+                    $mensajesFuera[$caso] = 'no lanzó: ' . json_encode($externaArchivos !== null ? $fueraDelTicket($archivosFuera) : null, \JSON_UNESCAPED_UNICODE);
+                } catch (\LogicException $e) {
+                    $mensajesFuera[$caso] = $e->getMessage();
+                }
+            }
+            $check(array_unique(array_values($mensajesFuera)) === [$esperadoFuera] && count($mensajesFuera) === 2 && $documentos() === 0, 'G7.1c DISCRIMINANTE (ADR 0102): la capa externa no ejecuta una puerta con archivos fuera de completeWithFiles(), con el archivo ni sin él: lo para McpTool::call(), y nada guardado', (string) json_encode($mensajesFuera, \JSON_UNESCAPED_UNICODE));
             $motivo = fn(string $nombre): string => (string) json_encode($filasRegistro(McpRouteDispatcher::LOG_REJECTED, "{$prefijo}-{$nombre}"), \JSON_UNESCAPED_UNICODE);
             $r = $despacharArchivos('g7a', ['document' => $subida($pdf, 'zz.pdf'), 'zzOtroCampo' => $subida($jpg, 'zz.jpg')]);
             $check($esRechazo($r) && $deRegistro(str_contains($motivo('g7a'), 'campo no declarado')) && $documentos() === 0, 'G7a DISCRIMINANTE: un archivo en un campo no declarado → rechazo uniforme, anotado como tal, nada guardado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));

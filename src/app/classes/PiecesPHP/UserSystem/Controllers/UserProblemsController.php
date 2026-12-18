@@ -7,6 +7,7 @@
 namespace PiecesPHP\UserSystem\Controllers;
 
 use EventsLog\Mappers\LogsMapper;
+use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\ConfigHelpers\MailConfig;
 use PiecesPHP\Core\Mailer;
 use PiecesPHP\Core\Utilities\OsTicket\OsTicketAPI;
@@ -15,6 +16,7 @@ use PiecesPHP\MailCatalog\Definitions\VerificationCodeMail;
 use PiecesPHP\UserSystem\Authentication\OTPRateLimiter;
 use PiecesPHP\UserSystem\Authentication\RespondFirst;
 use PiecesPHP\UserSystem\Authentication\TokenEvents;
+use PiecesPHP\UserSystem\ORM\LoginAttemptsModel;
 use PiecesPHP\UserSystem\ORM\TicketsLogModel;
 use PiecesPHP\UserSystem\ORM\UserProblemsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
@@ -54,11 +56,27 @@ class UserProblemsController extends UsersController
     //El tipo de las filas de «otros problemas» en pcsphp_tickets_log, igual al literal de sendMailOtherProblems(): se guarda
     //traducido, y la pestaña lo busca en cada idioma.
     const OTHER_PROBLEMS_LOG_TYPE = 'Otros inconvenientes (osTicket).';
+    //Fallos de código en la última hora, de todo el sistema, a partir de los cuales ningún código pendiente vale.
+    const GLOBAL_CODE_FAILURES_PER_HOUR = 50;
+    //Pasado el tope, caducar los pendientes y anotarlo se hace una vez en este plazo, no en cada petición.
+    const GLOBAL_LIMIT_CROSSING_SECONDS = 3600;
+    //La marca de la última vez que se cruzó el tope, relativa a basepath(): guarda la hora Unix.
+    const GLOBAL_LIMIT_MARK = 'app/cache/user-problems-global-limit.mark';
 
     /**
      * @var UsersModel
      */
     protected $userMapper = null;
+
+    /**
+     * @var int|null Solo las pruebas lo ponen (swapGlobalCodeFailuresLimitForTesting); null es GLOBAL_CODE_FAILURES_PER_HOUR.
+     */
+    private static ?int $globalCodeFailuresLimitForTesting = null;
+
+    /**
+     * @var string|null Solo las pruebas lo ponen (swapGlobalLimitMarkForTesting); null es basepath(GLOBAL_LIMIT_MARK).
+     */
+    private static ?string $globalLimitMarkForTesting = null;
 
     /** @ignore */
     public function __construct()
@@ -337,6 +355,11 @@ class UserProblemsController extends UsersController
      */
     private function generateCodeAfterResponse($username, $type): void
     {
+        //Pasado el tope global no se crea ni se envía ningún código: no valdría. La respuesta ya fue la de un envío.
+        if (self::globalLimitExceeded()) {
+            return;
+        }
+
         //Los caducados ya no sirven a nadie, pero solo los de fuera de la hora: codeLimitReached() cuenta los sustituidos de
         //la última hora, y borrarlos antes dejaría pedir un código por minuto sin tope.
         $now = new \DateTime();
@@ -427,6 +450,141 @@ class UserProblemsController extends UsersController
     }
 
     /**
+     * Cuántos fallos de código de problemas de acceso hubo en la última hora (hora de la base), en todo el sistema. Lee
+     * login_attempts como OTPRateLimiter: sin la columna extraData no se sabe la vía y cuenta todo fallo (falla cerrado).
+     *
+     * @return int
+     */
+    public static function globalCodeFailuresLastHour(): int
+    {
+        $database = (new BaseModel())->getDatabase();
+        //SIN BASE NO SE PUEDE CONTAR: falla cerrado, como el freno por IP.
+        if ($database === null) {
+            throw new \RuntimeException('UserProblemsController: sin conexión a la base no se puede comprobar el tope global de fallos.');
+        }
+        $table = LoginAttemptsModel::TABLE;
+        $where = 'success = ? AND date >= DATE_SUB(NOW(), INTERVAL 1 HOUR)';
+        if (!array_key_exists('extraData', (new LoginAttemptsModel())->getFields())) {
+            $statement = $database->prepare("SELECT COUNT(*) FROM `{$table}` WHERE {$where}");
+            $statement->execute([LoginAttemptsModel::FAIL_ATTEMPT]);
+            return (int) $statement->fetchColumn();
+        }
+        $statement = $database->prepare("SELECT extraData FROM `{$table}` WHERE {$where} AND extraData LIKE ?");
+        $statement->execute([LoginAttemptsModel::FAIL_ATTEMPT, '%' . OTPRateLimiter::VIA_USER_PROBLEM_CODE . '%']);
+        $count = 0;
+        foreach ($statement->fetchAll(\PDO::FETCH_COLUMN) as $extraData) {
+            $extraData = is_string($extraData) ? json_decode($extraData, true) : null;
+            //Las respuestas frenadas (429) no miraron ningún código: no cuentan, como en el freno por IP.
+            if (is_array($extraData) && ($extraData[OTPRateLimiter::EXTRA_DATA_VIA] ?? null) === OTPRateLimiter::VIA_USER_PROBLEM_CODE && empty($extraData[OTPRateLimiter::EXTRA_DATA_LOCKED])) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
+     * El tope global de fallos por hora en vigor.
+     *
+     * @return int
+     */
+    public static function globalCodeFailuresLimit(): int
+    {
+        return self::$globalCodeFailuresLimitForTesting ?? self::GLOBAL_CODE_FAILURES_PER_HOUR;
+    }
+
+    /**
+     * Solo para las pruebas: cambia el tope global (null vuelve a GLOBAL_CODE_FAILURES_PER_HOUR) y devuelve el anterior.
+     *
+     * @param int|null $limit
+     * @return int|null
+     */
+    public static function swapGlobalCodeFailuresLimitForTesting(?int $limit): ?int
+    {
+        $previous = self::$globalCodeFailuresLimitForTesting;
+        self::$globalCodeFailuresLimitForTesting = $limit;
+        return $previous;
+    }
+
+    /**
+     * Solo para las pruebas: cambia la ruta absoluta de la marca del cruce (null vuelve a GLOBAL_LIMIT_MARK) y devuelve la
+     * anterior.
+     *
+     * @param string|null $path
+     * @return string|null
+     */
+    public static function swapGlobalLimitMarkForTesting(?string $path): ?string
+    {
+        $previous = self::$globalLimitMarkForTesting;
+        self::$globalLimitMarkForTesting = $path;
+        return $previous;
+    }
+
+    /**
+     * Si se pasó el tope global de fallos. Al cruzarlo, y luego como mucho una vez por GLOBAL_LIMIT_CROSSING_SECONDS,
+     * caduca los códigos pendientes y lo anota; el resto de las peticiones solo lo consultan.
+     *
+     * @return bool
+     */
+    public static function globalLimitExceeded(): bool
+    {
+        $failures = self::globalCodeFailuresLastHour();
+        $limit = self::globalCodeFailuresLimit();
+        if ($failures <= $limit) {
+            return false;
+        }
+
+        if (self::claimGlobalLimitCrossing()) {
+            if (!UserProblemsModel::expireAllValid()) {
+                log_exception(new \RuntimeException('No se pudieron caducar los códigos de problemas de acceso pendientes al superar el tope global de fallos.'));
+            }
+            //RETORNO-IGNORADO: si no se anota, el tope actúa igual; solo se pierde el aviso.
+            log_soft_error('Problemas de acceso: se superó el tope global de fallos de código por hora; mientras dure, ningún código vale y no se envían nuevos.', [
+                'failures' => $failures,
+                'limit' => $limit,
+            ]);
+        }
+        return true;
+    }
+
+    /**
+     * Toma el cruce del tope si la marca falta o tiene más de GLOBAL_LIMIT_CROSSING_SECONDS: la deja con la hora de ahora
+     * y devuelve true. Bajo cerrojo, para que dos peticiones a la vez no lo tomen las dos.
+     *
+     * @return bool
+     */
+    private static function claimGlobalLimitCrossing(): bool
+    {
+        $path = self::$globalLimitMarkForTesting ?? basepath(self::GLOBAL_LIMIT_MARK);
+        $handle = @fopen($path, 'c+');
+        //SIN MARCA NO SE SABE SI YA SE CRUZÓ: se toma (falla cerrado); el registro suave agrupa las repeticiones del día.
+        if ($handle === false) {
+            return true;
+        }
+        try {
+            if (!flock($handle, \LOCK_EX)) {
+                return true;
+            }
+            $now = time();
+            $last = (int) trim((string) stream_get_contents($handle));
+            //Una marca del futuro (reloj cambiado) no puede dejar el cruce sin tomar para siempre.
+            if ($last > 0 && $last <= $now && $now - $last < self::GLOBAL_LIMIT_CROSSING_SECONDS) {
+                return false;
+            }
+            //RETORNO-IGNORADO: si la marca no se reescribe, la próxima petición vuelve a tomar el cruce; falla cerrado.
+            ftruncate($handle, 0);
+            rewind($handle);
+            //RETORNO-IGNORADO: si la marca no se reescribe, la próxima petición vuelve a tomar el cruce; falla cerrado.
+            fwrite($handle, (string) $now);
+            fflush($handle);
+            return true;
+        } finally {
+            //RETORNO-IGNORADO: cerrar el descriptor suelta el cerrojo aunque flock() falle; nada más que hacer.
+            flock($handle, \LOCK_UN);
+            fclose($handle);
+        }
+    }
+
+    /**
      * Un código de problema nuevo. Aparte para que la prueba de la colisión pueda darlo fijo.
      *
      * @return string
@@ -476,9 +634,12 @@ class UserProblemsController extends UsersController
             $resolvedUser = null;
             $now = new \DateTime();
 
+            //Pasado el tope global, ningún código vale aunque no se puedan caducar: la respuesta es la de uno que no vale.
+            $overGlobalLimit = self::globalLimitExceeded();
+
             //El código se busca sin el correo (el contrato pide solo code y type): si dos solicitudes vigentes lo comparten, no se
             //sabe de quién es, y elegir una a ciegas resolvería el problema de otra persona. Se rechaza y ninguna se gasta.
-            $validIDs = UserProblemsModel::validIDsByCode($code, $now);
+            $validIDs = $overGlobalLimit ? [] : UserProblemsModel::validIDsByCode($code, $now);
 
             if (count($validIDs) > 1) {
 
@@ -506,7 +667,7 @@ class UserProblemsController extends UsersController
 
                         $expired = $problems->expired <= $now;
                         //Solo vale el último código vigente de ese correo y tipo: uno nuevo deja sin valor a los anteriores.
-                        $superseded = (int) $problems->id !== UserProblemsModel::latestValidIDFor((string) $problems->email, (string) $problems->type, $now);
+                        $superseded = $overGlobalLimit || (int) $problems->id !== UserProblemsModel::latestValidIDFor((string) $problems->email, (string) $problems->type, $now);
 
                         if ($superseded) {
                             TokenEvents::log(LogsMapper::MSG_TOKEN_REJECTED, self::tokenKind((string) $problems->type), (int) $user->id, (string) $user->username, ['%reason%' => TokenEvents::REASON_EXPIRED]);

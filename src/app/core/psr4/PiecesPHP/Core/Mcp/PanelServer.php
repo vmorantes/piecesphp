@@ -59,7 +59,8 @@ final class PanelServer
             $message,
             $serverInfo,
             fn(): array => array_values(array_map(fn(McpTool $tool): array => $tool->definition(), McpToolRegistry::visibleFor((int) $user->type, self::AUDIENCE))),
-            fn(mixed $id, string $name, ?array $arguments): array => self::call($id, $name, $arguments, $user)
+            fn(mixed $id, string $name, ?array $arguments): array => self::call($id, $name, $arguments, $user),
+            fn(): string => McpToolRegistry::instructionsFor(self::AUDIENCE, array_keys(McpToolRegistry::visibleFor((int) $user->type, self::AUDIENCE)))
         );
     }
 

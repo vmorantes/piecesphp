@@ -9,6 +9,8 @@ namespace PiecesPHP\SystemStatus;
 use API\Adapters\FfmpegAudioAdapter;
 use PiecesPHP\Core\AppEnvironment;
 use PiecesPHP\Core\AppVersion;
+use PiecesPHP\Core\Backups\BackupPolicy;
+use PiecesPHP\Core\Backups\BackupRotation;
 use PiecesPHP\Core\Crypto\AppKeyring;
 use PiecesPHP\Core\InstalledPackages;
 use PiecesPHP\Core\Statics\ProtectedUploads;
@@ -297,6 +299,29 @@ final class SystemHealth
     }
 
     /**
+     * El aviso de respaldos que aún llevan el nombre de antes, o null si no queda ninguno. Solo la cuenta: nunca los
+     * nombres.
+     *
+     * @param string $directory La carpeta de los respaldos; las pruebas pasan una temporal.
+     * @return array{group:string,label:string,value:string,state:string,origin:string,key:string}|null
+     */
+    public static function legacyBackupsRow(string $directory): ?array
+    {
+        $count = count(BackupRotation::legacyNamesIn($directory));
+        if ($count === 0) {
+            return null;
+        }
+        return self::row(
+            self::GROUP_TASKS,
+            self::t('Respaldos con el nombre antiguo'),
+            sprintf(self::t('%d respaldo(s)'), $count),
+            self::STATE_WARNING,
+            'BackupRotation::legacyNamesIn()',
+            'backup-legacy-names'
+        );
+    }
+
+    /**
      * @return array<int,array{group:string,label:string,value:string,state:string,origin:string,key:string}>
      */
     private static function taskRows(): array
@@ -314,6 +339,10 @@ final class SystemHealth
             'SettingsController::backupStatus()',
             'backup-next'
         );
+        $legacyBackups = self::legacyBackupsRow(BackupPolicy::dumpsDirectory());
+        if ($legacyBackups !== null) {
+            $rows[] = $legacyBackups;
+        }
 
         $latest = SystemStatusController::registeredRuns(TaskRunMapper::latestByTask());
         foreach (CronJobTask::getCronJobs() as $task) {
@@ -516,6 +545,11 @@ final class SystemHealth
                 'falseAlarm' => self::t('Los respaldos hechos fuera de la aplicación (por ejemplo, desde el panel del servidor) no cuentan aquí.'),
             ],
             'backup-next' => ['measures' => self::t('Cuándo toca el siguiente respaldo.'), 'ifWrong' => $info, 'falseAlarm' => $none],
+            'backup-legacy-names' => [
+                'measures' => self::t('Cuántos respaldos de la carpeta de respaldos conservan el formato de nombre anterior, sin la parte aleatoria.'),
+                'ifWrong' => self::t('Se renombran solos tras el siguiente respaldo correcto, o con bin/cli db-backup-rotate apply=yes. Si el aviso sigue, comprueba que se pueda escribir en la carpeta de respaldos.'),
+                'falseAlarm' => $none,
+            ],
             'task-run' => [
                 'measures' => self::t('La última ejecución anotada de cada tarea programada y su estado.'),
                 'ifWrong' => self::t('Sin ejecuciones o con fallo: comprueba que el cron del servidor llame a las tareas y mira su registro en Tareas programadas.'),

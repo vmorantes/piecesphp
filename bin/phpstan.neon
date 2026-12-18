@@ -43,8 +43,9 @@ parameters:
         - ../node_modules
         # phpfmt, de terceros: lo usa bin/formatear (P90).
         - ../bin/tools/phpfmt
-        # Generado en tiempo de ejecución.
+        # Generado en tiempo de ejecución (src/app/cache: las páginas compiladas del sitio por marcas, H744).
         - ../src/tmp
+        - ../src/app/cache
     treatPhpDocTypesAsCertain: false
     # Los interruptores de módulo de `src/app/config/constants.php` (regla 8 de
     # CLAUDE.md). CADA DESPLIEGUE los configura, así que su valor NO se conoce en

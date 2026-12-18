@@ -170,12 +170,13 @@ class McpController extends AdminPanelController
      * Las defensas de la confirmación en multipart/form-data: las de origen de guardedBody(), y como mucho MAX_BODY_BYTES
      * en lo que no es archivo (los archivos tienen su tope en la puerta). Devuelve el código HTTP con que rechazar, null si
      * el formulario no tiene la forma (un campo que no es texto, un archivo en una lista), o sus campos y sus archivos
-     * como en $_FILES.
+     * como en $_FILES. La usa también la subida de los tickets de la entrada externa (McpExternalController::upload()).
      *
+     * @internal
      * @param Request $request
      * @return int|array{fields:array<string,string>,files:array<string,array{name:string,type:string,tmp_name:string,error:int,size:int}>}|null
      */
-    private static function guardedForm(Request $request): int|array|null
+    public static function guardedForm(Request $request): int|array|null
     {
         $rejection = self::originRejection($request);
         if ($rejection !== null) {

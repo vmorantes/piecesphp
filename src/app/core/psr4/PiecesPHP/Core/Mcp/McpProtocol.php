@@ -46,9 +46,10 @@ final class McpProtocol
      * @param array{name:string,version:string} $serverInfo
      * @param callable():array<int,array<string,mixed>> $listTools La lista de tools/list.
      * @param callable(mixed,string,array<mixed>|null):array<string,mixed> $callTool La respuesta entera de tools/call: recibe el id, el nombre y los argumentos (null si no eran un objeto: badArguments()).
+     * @param (callable():string)|null $instructions El texto de `instructions` de initialize (MCP 2025-06-18); vacío o null, no se manda
      * @return array<string,mixed>|null
      */
-    public static function handle(array $message, array $serverInfo, callable $listTools, callable $callTool): ?array
+    public static function handle(array $message, array $serverInfo, callable $listTools, callable $callTool, ?callable $instructions = null): ?array
     {
         $isNotification = !array_key_exists('id', $message);
         $id = $message['id'] ?? null;
@@ -74,7 +75,7 @@ final class McpProtocol
             return ($callTool)($id, $name, is_array($arguments) ? $arguments : null);
         }
         return match ($message['method']) {
-            'initialize' => self::result($id, self::initialize($params, $serverInfo)),
+            'initialize' => self::result($id, self::initialize($params, $serverInfo, $instructions)),
             'ping' => self::result($id, (object) []),
             'tools/list' => self::result($id, ['tools' => ($listTools)()]),
             default => self::error($id, self::METHOD_NOT_FOUND, self::text('Método desconocido: ${method}.', ['${method}' => $message['method']])),
@@ -189,6 +190,10 @@ final class McpProtocol
             return 'el esquema tiene que declarar additionalProperties false';
         }
         $properties = $schema['properties'] ?? [];
+        //El {} de wireSchema() de vuelta: un objeto vacío es «sin propiedades».
+        if ($properties instanceof \stdClass && get_object_vars($properties) === []) {
+            $properties = [];
+        }
         if (!is_array($properties) || ($properties !== [] && array_is_list($properties))) {
             return 'properties tiene que ser un objeto';
         }
@@ -286,17 +291,39 @@ final class McpProtocol
     }
 
     /**
-     * @param array<mixed> $params
-     * @param array{name:string,version:string} $serverInfo
+     * Un inputSchema como viaja a un cliente: `properties` vacío sale como objeto JSON ({}), no como lista ([]), que un
+     * cliente estricto rechaza. Lo demás, tal cual.
+     *
+     * @param array<string,mixed> $schema
      * @return array<string,mixed>
      */
-    private static function initialize(array $params, array $serverInfo): array
+    public static function wireSchema(array $schema): array
+    {
+        $properties = $schema['properties'] ?? null;
+        if ($properties === [] || ($properties instanceof \stdClass && get_object_vars($properties) === [])) {
+            $schema['properties'] = new \stdClass();
+        }
+        return $schema;
+    }
+
+    /**
+     * @param array<mixed> $params
+     * @param array{name:string,version:string} $serverInfo
+     * @param (callable():string)|null $instructions
+     * @return array<string,mixed>
+     */
+    private static function initialize(array $params, array $serverInfo, ?callable $instructions = null): array
     {
         $requested = $params['protocolVersion'] ?? null;
-        return [
+        $result = [
             'protocolVersion' => is_string($requested) && in_array($requested, self::SUPPORTED_PROTOCOL_VERSIONS, true) ? $requested : self::PROTOCOL_VERSION,
             'capabilities' => ['tools' => (object) []],
             'serverInfo' => $serverInfo,
         ];
+        $text = $instructions !== null ? ($instructions)() : ''; //@pcsphp-llama \PiecesPHP\Core\Mcp\McpToolRegistry::instructionsFor
+        if (is_string($text) && trim($text) !== '') {
+            $result['instructions'] = $text;
+        }
+        return $result;
     }
 }

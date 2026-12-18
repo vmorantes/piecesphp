@@ -99,6 +99,14 @@ CliActions::make('unit-tests:core/backup-policy', function ($args) {
     $check(BackupPolicy::normalize(array_merge($defaults, ['data_excluded_tables' => ['no_existe_esta_tabla']]), $existing) === null, 'a17 una tabla que no existe en la base se rechaza');
     $check(BackupPolicy::normalize(array_merge($defaults, ['data_excluded_tables' => ['no_existe_esta_tabla']])) !== null, 'a18 sin la lista de tablas no se comprueba la existencia: eso es del guardado');
 
+    //──── a′) El nombre lleva un sufijo al azar y la fecha se sigue leyendo ───────────────────────
+    echoTerminal('');
+    echoTerminal("\e[36m a′) el nombre con sufijo aleatorio y el de antes, sin él\e[39m");
+    $withSuffix = BackupRotation::dateFromName('17-12-2026_14-05-09-PM-0123456789abcdef.sql.gz');
+    $check($withSuffix !== null && $withSuffix->format('Y-m-d H:i:s') === '2026-12-17 14:05:09', 'a19 con sufijo de 16 hexadecimales, la fecha se lee', $withSuffix?->format('c') ?? 'null');
+    $check(BackupRotation::dateFromName('17-12-2026_14-05-09-PM.sql') !== null, 'a20 los de antes, sin sufijo, siguen contando');
+    $check(BackupRotation::dateFromName('17-12-2026_14-05-09-PM-0123.sql.gz') === null && BackupRotation::dateFromName('17-12-2026_14-05-09-PM-0123456789ABCDEF.sql.gz') === null && BackupRotation::dateFromName('17-12-2026_14-05-09-PM-0123456789abcdefg.sql.gz') === null, 'a21 un sufijo de otra longitud o en mayúsculas no es nuestro');
+
     //──── b) La conservación sobre tres años de respaldos ───────────────────────────────────────
     echoTerminal('');
     echoTerminal("\e[36m b) plan() sobre tres años de respaldos diarios, con el conjunto conservado calculado aparte\e[39m");
@@ -226,6 +234,60 @@ CliActions::make('unit-tests:core/backup-policy', function ($args) {
     $resultProtecting = BackupRotation::apply($justWrittenDirectory, $forgetful, "/cualquier/ruta/{$oldest}");
     $check(is_file("{$justWrittenDirectory}/{$oldest}"), 'e9 pero pasado como recién escrito, NO se borra');
     $check($resultProtecting['deleted'] === [], 'e10 y no se borra nada más en su lugar');
+
+    //──── e′) apply() pone el sufijo aleatorio a los de antes ─────────────────────────────────────
+    echoTerminal('');
+    echoTerminal("\e[36m e′) apply() renombra los de antes con el sufijo, sin cambiar qué se conserva\e[39m");
+
+    $renameDirectory = $makeDirectory('rename');
+    $legacyNames = array_merge(array_slice($synthetic, 0, 60), ['14-06-2026_02-00-00-AM.sql']);
+    $suffixed = array_map(static fn (DateTimeImmutable $date): string => $date->format('d-m-Y_H-i-s-A') . '-' . bin2hex(random_bytes(8)) . '.sql.gz', [$reference->modify('-400 days'), $reference->modify('-30 minutes')]);
+    $touchAll($renameDirectory, array_merge($legacyNames, $suffixed, $strangers));
+    $datesOf = static function (array $names): array {
+        $dates = array_map(static fn (string $name): string => (string) BackupRotation::dateFromName($name)?->format('c'), $names);
+        sort($dates);
+        return $dates;
+    };
+    $renamePlanBefore = BackupRotation::plan(BackupRotation::namesIn($renameDirectory), $policy);
+    $renameResult = BackupRotation::apply($renameDirectory, $policy);
+    $renameAfter = BackupRotation::namesIn($renameDirectory);
+    $renamePlanAfter = BackupRotation::plan($renameAfter, $policy);
+
+    $check(BackupRotation::legacyNamesIn($renameDirectory) === [] && count($renameResult['renamed']) > 0 && $renameResult['renameFailed'] === [], 'e11 tras apply() ningún respaldo queda con el nombre de antes: ' . count($renameResult['renamed']) . ' renombrados', implode(', ', BackupRotation::legacyNamesIn($renameDirectory)));
+    $legacyKept = array_values(array_filter($renamePlanBefore['keep'], [BackupRotation::class, 'isLegacyName']));
+    $check(count($renameResult['renamed']) === count($legacyKept) && count(array_filter($renameAfter, static fn (string $name): bool => preg_match('/-(?:AM|PM)-[0-9a-f]{16}\.sql(?:\.gz)?$/', $name) === 1)) === count($renamePlanBefore['keep']), 'e12 cada conservado lleva 16 hexadecimales, con su extensión', implode(', ', array_slice($renameAfter, 0, 3)));
+    $check($datesOf($renamePlanAfter['keep']) === $datesOf($renamePlanBefore['keep']) && $renamePlanAfter['delete'] === [], 'e13 la fecha se lee igual y el plan conserva los mismos respaldos que antes de renombrar');
+    $check(in_array('14-06-2026_02-00-00-AM.sql', $renamePlanBefore['keep'], true) && count(array_filter($renameAfter, static fn (string $name): bool => str_starts_with($name, '14-06-2026_02-00-00-AM-') && str_ends_with($name, '.sql') && !str_ends_with($name, '.gz'))) === 1, 'e14 un .sql sigue siendo .sql');
+    foreach ($strangers as $stranger) {
+        $check(is_file("{$renameDirectory}/{$stranger}"), "e15 el archivo ajeno {$stranger} no se renombra");
+    }
+    foreach ($suffixed as $already) {
+        $check(!in_array($already, $renamePlanBefore['keep'], true) || is_file("{$renameDirectory}/{$already}"), "e16 el que ya llevaba sufijo conserva su nombre: {$already}");
+    }
+    $check(BackupRotation::withRandomSuffix($suffixed[1]) === $suffixed[1] && BackupRotation::withRandomSuffix('manual.sql') === 'manual.sql', 'e17 withRandomSuffix() no toca un nombre con sufijo ni uno ajeno');
+
+    //Una carpeta sin escritura: el renombrado falla, se cuenta y no corta nada. Root escribe igual, así que no se mide.
+    $lockedDirectory = $makeDirectory('locked');
+    $lockedNames = [$nameOf($reference), $nameOf($reference->modify('-1 days'))];
+    $touchAll($lockedDirectory, $lockedNames);
+    if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+        echoTerminal('   (como root no se puede quitar la escritura: e18 no se mide)');
+    } else {
+        //RETORNO-IGNORADO: si chmod no quita la escritura, e18 falla, que es lo que debe pasar.
+        chmod($lockedDirectory, 0555);
+        clearstatcache();
+        try {
+            $lockedResult = BackupRotation::afterBackup(true, null, $lockedDirectory, array_merge($policy, ['rotate' => false]));
+        } finally {
+            //RETORNO-IGNORADO: la limpieza final (z3) comprueba que la carpeta se pudo borrar.
+            chmod($lockedDirectory, 0775);
+        }
+        $lockedAfter = BackupRotation::namesIn($lockedDirectory);
+        sort($lockedAfter);
+        $lockedSorted = $lockedNames;
+        sort($lockedSorted);
+        $check(count($lockedResult['renameFailed']) === 2 && $lockedResult['renamed'] === [] && $lockedAfter === $lockedSorted && str_contains($lockedResult['message'], 'No se pudieron renombrar 2.'), 'e18 sin escritura en la carpeta, los dos que no se pudieron renombrar se cuentan y quedan como estaban', $lockedResult['message']);
+    }
 
     //──── f) El respaldo que falla no rota ──────────────────────────────────────────────────────
     echoTerminal('');

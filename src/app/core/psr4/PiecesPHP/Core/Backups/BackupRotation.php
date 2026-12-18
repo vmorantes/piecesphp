@@ -24,11 +24,15 @@ class BackupRotation
 {
 
     /**
-     * El nombre que escribe `DbBackupTask`: `date('d-m-Y_H-i-s-A')` más `.sql` o `.sql.gz`.
-     *
-     * La hora va en 24 horas y el AM/PM es redundante, así que la hora llega hasta 23.
+     * El nombre de `DbBackupTask`: `date('d-m-Y_H-i-s-A')`, 16 hexadecimales al azar (opcionales: los de antes no los
+     * llevan) y `.sql` o `.sql.gz`. La hora va en 24 horas y el AM/PM es redundante, así que la hora llega hasta 23.
      */
-    const FILE_PATTERN = '/^(\d{2})-(\d{2})-(\d{4})_(\d{2})-(\d{2})-(\d{2})-(?:AM|PM)\.sql(?:\.gz)?$/';
+    const FILE_PATTERN = '/^(\d{2})-(\d{2})-(\d{4})_(\d{2})-(\d{2})-(\d{2})-(?:AM|PM)(?:-[0-9a-f]{16})?\.sql(?:\.gz)?$/';
+
+    /**
+     * El final de un nombre de antes, sin los 16 hexadecimales: lo que la rotación renombra.
+     */
+    const LEGACY_SUFFIX_PATTERN = '/-(?:AM|PM)\.sql(?:\.gz)?$/';
 
     /**
      * El formato con el que se vuelve a escribir la marca de tiempo para comprobar el parseo.
@@ -82,6 +86,44 @@ class BackupRotation
             $names[] = $entry;
         }
         return $names;
+    }
+
+    /**
+     * Si es un respaldo nuestro con el nombre de antes, sin el sufijo aleatorio.
+     *
+     * @param string $name Nombre del archivo, sin carpeta.
+     * @return bool
+     */
+    public static function isLegacyName(string $name): bool
+    {
+        return self::dateFromName($name) !== null && preg_match(self::LEGACY_SUFFIX_PATTERN, $name) === 1;
+    }
+
+    /**
+     * Los respaldos de la raíz de la carpeta que aún llevan el nombre de antes.
+     *
+     * @param string $directory
+     * @return string[]
+     */
+    public static function legacyNamesIn(string $directory): array
+    {
+        return array_values(array_filter(self::namesIn($directory), [self::class, 'isLegacyName']));
+    }
+
+    /**
+     * El nombre de antes con 16 hexadecimales al azar antes de la extensión; la fecha se lee igual. Cualquier otro
+     * nombre vuelve tal cual.
+     *
+     * @param string $name
+     * @return string
+     */
+    public static function withRandomSuffix(string $name): string
+    {
+        if (!self::isLegacyName($name)) {
+            return $name;
+        }
+        $extension = str_ends_with($name, '.sql.gz') ? '.sql.gz' : '.sql';
+        return substr($name, 0, -strlen($extension)) . '-' . bin2hex(random_bytes(8)) . $extension;
     }
 
     /**
@@ -206,7 +248,7 @@ class BackupRotation
      * @param string|null $writtenFile El archivo que escribió, si lo escribió.
      * @param string $directory La carpeta de los respaldos.
      * @param array{rotate:bool,keep_recent:int,keep_daily:int,keep_weekly:int,keep_monthly:int} $policy
-     * @return array{rotated:bool,message:string,kept:int,deleted:string[],failed:string[]}
+     * @return array{rotated:bool,message:string,kept:int,deleted:string[],failed:string[],renamed:string[],renameFailed:string[]}
      */
     public static function afterBackup(bool $backupSucceeded, ?string $writtenFile, string $directory, array $policy): array
     {
@@ -218,6 +260,8 @@ class BackupRotation
                 'kept' => 0,
                 'deleted' => [],
                 'failed' => [],
+                'renamed' => [],
+                'renameFailed' => [],
             ];
         }
 
@@ -227,6 +271,9 @@ class BackupRotation
         if (count($rotation['failed']) > 0) {
             $message .= ' No se pudieron borrar ' . count($rotation['failed']) . '.';
         }
+        if (count($rotation['renameFailed']) > 0) {
+            $message .= ' No se pudieron renombrar ' . count($rotation['renameFailed']) . '.';
+        }
 
         return [
             'rotated' => true,
@@ -234,19 +281,23 @@ class BackupRotation
             'kept' => $rotation['kept'],
             'deleted' => $rotation['deleted'],
             'failed' => $rotation['failed'],
+            'renamed' => $rotation['renamed'],
+            'renameFailed' => $rotation['renameFailed'],
         ];
     }
 
     /**
-     * Aplica la conservación a una carpeta: borra lo que sobra, uno a uno.
+     * Aplica la conservación a una carpeta: borra lo que sobra, uno a uno, y después pone el sufijo aleatorio a los
+     * que quedan con el nombre de antes.
      *
-     * Un borrado que falla va a `failed` y no corta el resto: un archivo sin permisos no
-     * puede dejar la carpeta a medio limpiar para siempre.
+     * Un borrado o un renombrado que falla va a `failed` o a `renameFailed` y no corta el resto: un archivo sin
+     * permisos no puede dejar la carpeta a medio limpiar para siempre. Se renombra DESPUÉS de planear y borrar, así
+     * que el renombrado no cambia qué se conserva.
      *
      * @param string $directory
      * @param array{rotate:bool,keep_recent:int,keep_daily:int,keep_weekly:int,keep_monthly:int} $policy
-     * @param string|null $justWritten El respaldo de esta misma pasada, que nunca se borra.
-     * @return array{kept:int,deleted:string[],failed:string[]}
+     * @param string|null $justWritten El respaldo de esta misma pasada, que nunca se borra ni se renombra.
+     * @return array{kept:int,deleted:string[],failed:string[],renamed:string[],renameFailed:string[]}
      */
     public static function apply(string $directory, array $policy, ?string $justWritten = null): array
     {
@@ -271,11 +322,45 @@ class BackupRotation
             }
         }
 
+        $renamed = [];
+        $renameFailed = [];
+        foreach (array_merge($plan['keep'], $failed) as $name) {
+            if ($name === $justWritten || !self::isLegacyName($name)) {
+                continue;
+            }
+            if (self::renameWithSuffix($directory, $name)) {
+                $renamed[] = $name;
+            } else {
+                $renameFailed[] = $name;
+            }
+        }
+
         return [
             'kept' => count($plan['keep']),
             'deleted' => $deleted,
             'failed' => $failed,
+            'renamed' => $renamed,
+            'renameFailed' => $renameFailed,
         ];
+    }
+
+    /**
+     * Renombra un respaldo de antes con el sufijo aleatorio, sin pisar nunca un archivo que exista.
+     *
+     * @param string $directory Sin barra final.
+     * @param string $name
+     * @return bool
+     */
+    private static function renameWithSuffix(string $directory, string $name): bool
+    {
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $target = self::withRandomSuffix($name);
+            if ($target === $name || file_exists("{$directory}/{$target}")) {
+                continue;
+            }
+            return @rename("{$directory}/{$name}", "{$directory}/{$target}");
+        }
+        return false;
     }
 
 }

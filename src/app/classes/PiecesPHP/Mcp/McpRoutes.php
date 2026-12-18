@@ -12,6 +12,7 @@ use PiecesPHP\AdminPanel\PanelSearchSource;
 use PiecesPHP\AI\AICapability;
 use PiecesPHP\AI\AICapabilityRegistry;
 use PiecesPHP\Core\ConfigHelpers\ConfigOptions;
+use PiecesPHP\Core\Mcp\ExternalServer;
 use PiecesPHP\Core\Mcp\McpRouteDispatcher;
 use PiecesPHP\Core\Mcp\McpTool;
 use PiecesPHP\Core\Mcp\McpToolRegistry;
@@ -50,6 +51,16 @@ class McpRoutes
     const ASSISTANT_DEFAULT_QUOTA = 200000;
 
     /**
+     * El id del texto de la plataforma en las instrucciones de la entrada externa (ADR 0102 §5): va siempre, el primero.
+     */
+    const PLATFORM_INSTRUCTIONS_ID = 'platform';
+
+    /**
+     * @var bool
+     */
+    private static $instructionsRegistered = false;
+
+    /**
      * @param RouteGroup $groupAdministration
      * @param RouteGroup|null $groupPublic La zona pública, para la entrada externa (`POST mcp/`); sin ella no se registra
      * @return RouteGroup
@@ -66,11 +77,13 @@ class McpRoutes
             //Sin ProjectStart::publicData() a propósito: es una API con clave, como la de las tareas, no el sitio público.
             if ($groupPublic !== null) {
                 McpExternalController::routes($groupPublic);
+                self::registerPlatformInstructions();
             }
             self::staticResolver($groupAdministration);
             self::registerLogMessages();
             //Cada escritura de un programa externo queda referida a su clave: así se lee la actividad de cada una.
             McpRouteDispatcher::useApiKeyReference(McpApiKeys::TABLE);
+            //Solo del asistente (ADR 0102 §4): lee los menús que se construyen al arrancar para la sesión del panel (get_config('menus')) y el rol actual, que en la entrada externa no se fijan al dueño.
             if (McpToolRegistry::get(self::TOOL_PANEL_FIND) === null) {
                 McpToolRegistry::register(self::panelFindTool());
             }
@@ -109,6 +122,39 @@ class McpRoutes
         McpRouteDispatcher::registerLogMessages();
         //Los de las claves de API de la entrada externa.
         McpApiKeys::registerLogMessages();
+    }
+
+    /**
+     * Registra el texto de la plataforma para la entrada externa, una vez por proceso: el registro lanza con un id repetido.
+     *
+     * @return void
+     */
+    public static function registerPlatformInstructions(): void
+    {
+        if (self::$instructionsRegistered) {
+            return;
+        }
+        self::$instructionsRegistered = true;
+        McpToolRegistry::registerInstructions(self::PLATFORM_INSTRUCTIONS_ID, McpTool::AUDIENCE_EXTERNAL, [self::class, 'platformInstructions'], []);
+    }
+
+    /**
+     * Lo que todo programa externo tiene que saber de la entrada (ADR 0102 §5): que escribe sin confirmación, las cuotas,
+     * nunca base64, y los dos usos del ticket de subida. Cuenta para el tope de 4.000 caracteres del total.
+     *
+     * @return string
+     */
+    public static function platformInstructions(): string
+    {
+        return strtr(__(McpLang::LANG_GROUP, 'Entrada MCP de la plataforma para programas externos. Actúas en nombre del dueño de la clave y solo con las herramientas que la clave lleva. Lo que escribe se hace EN EL ACTO, sin que ninguna persona lo confirme: comprueba los datos antes de llamar. Cada clave admite ${minute} peticiones por minuto y ${day} al día; pasado un tope, la respuesta es 429 con Retry-After. NUNCA mandes archivos en base64 ni dentro de los argumentos. Una herramienta que lleva archivos no se ejecuta al llamarla: responde status «${awaiting}» con un ticket de un solo uso (ticketId, uploadUrl, uploadPage, fields y expiresAt). Se completa de una de dos formas: 1) tú mismo, con un POST multipart a uploadUrl que lleve el secreto del ticket (lo que va tras «#» en uploadPage) en el campo «${field}» y un archivo por cada campo de fields, por ejemplo: curl -F "${field}=<secreto>" -F "<campo>=@<archivo>" <uploadUrl>; 2) pasándole uploadPage a una persona, que sube los archivos desde su navegador. Al llegar los archivos se ejecuta la acción, y la respuesta de la subida trae su resultado. Cada archivo, como mucho ${mb} MB (el campo puede pedir menos); el ticket caduca a los ${ttl} minutos. Para saber en qué quedó un ticket, ${status} con su ticketId.'), [
+            '${minute}' => (string) McpApiKeys::MAX_CALLS_PER_MINUTE,
+            '${day}' => (string) McpApiKeys::MAX_CALLS_PER_DAY,
+            '${awaiting}' => ExternalServer::AWAITING_FILES,
+            '${field}' => McpExternalController::TICKET_FIELD,
+            '${mb}' => (string) McpApiKeysPolicy::maxUploadMegabytes(),
+            '${ttl}' => (string) McpApiKeysPolicy::ticketTtlMinutes(),
+            '${status}' => ExternalServer::UPLOAD_STATUS_TOOL,
+        ]);
     }
 
     /**

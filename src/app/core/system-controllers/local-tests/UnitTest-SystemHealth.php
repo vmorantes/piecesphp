@@ -111,6 +111,38 @@ CliActions::make('unit-tests:core/system-health', function ($args) {
         $check(!in_array($vista, SystemHealth::databaseViews(), true), 's8 la vista de la prueba ya no está');
         echoTerminal(' ');
 
+        //Respaldos con el nombre de antes: se avisa con la cuenta, sin los nombres. Carpeta temporal propia, nunca dumps/.
+        $backupsDirectory = rtrim(sys_get_temp_dir(), '/') . '/zz-salud-respaldos-' . bin2hex(random_bytes(4));
+        $legacyNames = ['01-02-2026_03-04-05-AM.sql.gz', '02-02-2026_13-04-05-PM.sql'];
+        $currentName = '03-02-2026_03-04-05-AM-0123456789abcdef.sql.gz';
+        try {
+            //RETORNO-IGNORADO: si la carpeta o los archivos no se crean, n1 falla.
+            mkdir($backupsDirectory, 0775, true);
+            foreach (array_merge($legacyNames, [$currentName, 'manual.sql']) as $name) {
+                //RETORNO-IGNORADO: lo mismo; n1 cuenta lo que hay.
+                file_put_contents("{$backupsDirectory}/{$name}", '');
+            }
+            $legacyRow = SystemHealth::legacyBackupsRow($backupsDirectory);
+            $check($legacyRow !== null && $legacyRow['state'] === SystemHealth::STATE_WARNING && $legacyRow['group'] === SystemHealth::GROUP_TASKS && str_contains($legacyRow['value'], '2') && isset(SystemHealth::explanations()[$legacyRow['key']]), 'n1 con dos respaldos de nombre antiguo, aviso con la cuenta y su explicación', (string) json_encode($legacyRow, \JSON_UNESCAPED_UNICODE));
+            $check($legacyRow !== null && !str_contains((string) json_encode($legacyRow), '2026'), 'n2 el aviso no nombra ningún respaldo');
+            foreach ($legacyNames as $name) {
+                //RETORNO-IGNORADO: n3 comprueba que ya no quedan.
+                unlink("{$backupsDirectory}/{$name}");
+            }
+            $check(SystemHealth::legacyBackupsRow($backupsDirectory) === null, 'n3 sin respaldos de nombre antiguo (con uno nuevo y uno ajeno), no hay aviso');
+        } finally {
+            foreach (glob("{$backupsDirectory}/*") ?: [] as $file) {
+                //RETORNO-IGNORADO: n4 comprueba que la carpeta ya no está.
+                unlink($file);
+            }
+            if (is_dir($backupsDirectory)) {
+                //RETORNO-IGNORADO: lo mismo; n4 manda.
+                rmdir($backupsDirectory);
+            }
+        }
+        $check(!is_dir($backupsDirectory), 'n4 la carpeta temporal de respaldos se borró');
+        echoTerminal(' ');
+
         echoTerminal('[2/4] El HTML no deja ver ningún secreto');
         $langGroup = SystemStatusController::LANG_GROUP;
         $title = 'Salud de la instalación';

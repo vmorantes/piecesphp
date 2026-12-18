@@ -79,6 +79,11 @@ class CleanCacheTask extends TerminalTaskAbstract
 
             $message[] = "\e[34m{$responseMessage}\e[39m";
 
+            if (($responseJSON['success'] ?? false) === true && !($responseJSON['values']['staticsStampRenewed'] ?? true)) {
+                $stampFile = (string) ($responseJSON['values']['staticsStampFile'] ?? '');
+                $message[] = "\e[33mEl sello de los estáticos ({$stampFile}) no se pudo reescribir: su carpeta no admite escritura para este usuario; lo demás se limpió\e[39m";
+            }
+
             if ($responseJSON['values']['serverDelegatedSymLinksRemoved'] ?? false) {
                 $message[] = "\e[34mCaché de enlaces simbólicos eliminada\e[39m";
             }

@@ -30,6 +30,9 @@ class Test
     public function __construct()
     {}
 
+    /** Tope de ancho y de alto de img-gen: la ruta es pública y cada imagen se genera en memoria. */
+    public const MAX_DIMENSION = 4000;
+
     /** Si se incluyen las suites de local-tests/: solo en terminal o en una instalación local (P432). */
     public static function shouldLoadLocalTests(bool $isTerminal, bool $isLocal): bool
     {
@@ -53,11 +56,11 @@ class Test
             return $this->generateErrorResponse($response, 'Dimensiones no especificadas');
         }
 
-        // Validar que las dimensiones sean números positivos
-        $width = (int) $args['w'];
-        $height = (int) $args['h'];
-        $width = $width > 0 ? $width : 100;
-        $height = $height > 0 ? $height : 100;
+        $width = self::parseDimension($args['w']);
+        $height = self::parseDimension($args['h']);
+        if ($width === null || $height === null) {
+            return $this->generateErrorResponse($response, 'Dimensiones inválidas: cada una debe ser un entero entre 1 y ' . self::MAX_DIMENSION);
+        }
 
         try {
             // Generar la imagen de placeholder
@@ -75,10 +78,26 @@ class Test
     }
 
     /**
+     * Dimensión de img-gen: solo dígitos y entre 1 y MAX_DIMENSION; si no, null (y la ruta responde 400).
+     *
+     * @param mixed $value
+     * @return int<1, 4000>|null
+     */
+    public static function parseDimension(mixed $value): ?int
+    {
+        //La longitud se mira antes del cast: un número enorme desborda el entero y daría otro valor.
+        if (!is_string($value) || preg_match('/^[0-9]{1,4}\z/', $value) !== 1) {
+            return null;
+        }
+        $number = (int) $value;
+        return $number >= 1 && $number <= self::MAX_DIMENSION ? $number : null;
+    }
+
+    /**
      * Crea una imagen de placeholder con texto centrado
      *
-     * @param int $width Ancho de la imagen
-     * @param int $height Alto de la imagen
+     * @param int<1, 4000> $width Ancho de la imagen
+     * @param int<1, 4000> $height Alto de la imagen
      * @return string Datos binarios de la imagen JPEG
      * @throws \Exception Si hay errores en la creación de la imagen
      */

@@ -706,6 +706,83 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
         $check(($r['ok'] ?? null) === false && ($r['error'] ?? null) === __(PublicationsController::LANG_GROUP, 'La publicación que intenta eliminar no existe.'), '10d3.1 y eliminarla otra vez, lo mismo que una inexistente', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
 
         echoTerminal('');
+        echoTerminal('[12] publications_categories: las categorías del formulario de alta (ADR 0102)');
+        $categorias = McpToolRegistry::get(PublicationsMcp::TOOL_CATEGORIES);
+        $esquemaCategorias = $categorias?->inputSchema() ?? [];
+        $check($categorias !== null && !$categorias->writes() && !$categorias->isRouteDoor() && $categorias->permissionRoute() === PublicationsMcp::PERMISSION_ROUTE_CATEGORIES && is_array(get_route_info(PublicationsMcp::PERMISSION_ROUTE_CATEGORIES)) && $categorias->audiences() === [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL], '12a está registrada, es de lectura, para el asistente y para programas externos, y su permiso es la ruta del listado de categorías, que existe');
+        $check(($esquemaCategorias['properties']['limit']['minimum'] ?? null) === 1 && ($esquemaCategorias['properties']['limit']['maximum'] ?? null) === 100 && ($esquemaCategorias['properties']['limit']['default'] ?? null) === 50 && !isset($esquemaCategorias['required']), '12b su único argumento es limit, opcional, de 1 a 100 y 50 por omisión', (string) json_encode($esquemaCategorias));
+        //Dos categorías propias, en orden inverso de alta: la respuesta va por nombre, no por id.
+        $insertarCategoria = $database->prepare('INSERT INTO `' . PublicationCategoryMapper::TABLE . '` (name, meta) VALUES (?, ?)');
+        $insertarCategoria->execute(["{$prefijo}-cat-b", json_encode(['baseLang' => $lang, 'langData' => new \stdClass])]);
+        $categoriaB = (int) $database->lastInsertId();
+        $insertarCategoria->execute(["{$prefijo}-cat-a", json_encode(['baseLang' => $lang, 'langData' => new \stdClass])]);
+        $categoriaA = (int) $database->lastInsertId();
+        $todasCategorias = array_map('intval', $database->query('SELECT id FROM `' . PublicationCategoryMapper::TABLE . '`')->fetchAll(\PDO::FETCH_COLUMN));
+        sort($todasCategorias);
+        $r = $llamar($como($ids['root']), PublicationsMcp::TOOL_CATEGORIES, ['limit' => PublicationsMcp::CATEGORIES_LIMIT_MAX]);
+        $d = $datos($r);
+        $itemsCategorias = is_array($d) ? (array) ($d['items'] ?? []) : [];
+        $propiasCategorias = array_values(array_filter($itemsCategorias, fn ($i): bool => is_array($i) && str_starts_with((string) ($i['name'] ?? ''), "{$prefijo}-cat-")));
+        $vistasCategorias = array_map('intval', array_column($itemsCategorias, 'id'));
+        sort($vistasCategorias);
+        $check(($r['result']['isError'] ?? null) === false && $propiasCategorias === [['id' => $categoriaA, 'name' => "{$prefijo}-cat-a"], ['id' => $categoriaB, 'name' => "{$prefijo}-cat-b"]] && ($d['lang'] ?? null) === Config::get_lang(), '12c root ve las categorías con su id y su nombre, ordenadas por nombre, y el idioma de la respuesta', (string) json_encode($propiasCategorias, \JSON_UNESCAPED_UNICODE));
+        $check(count($todasCategorias) > PublicationsMcp::CATEGORIES_LIMIT_MAX || ($vistasCategorias === $todasCategorias && ($d['more'] ?? null) === false), '12d DISCRIMINANTE: son todas las de la tabla, sin filtro (las que ofrece el formulario de alta)', (string) json_encode([count($vistasCategorias), count($todasCategorias)]));
+        $r = $llamar($como($ids['autorX']), PublicationsMcp::TOOL_CATEGORIES, ['limit' => 1]);
+        $d = $datos($r);
+        $check(is_array($d) && count((array) ($d['items'] ?? [])) === 1 && ($d['total'] ?? null) === 1 && ($d['more'] ?? null) === true, '12e comunicaciones, con limit 1: una sola, y dice que hay más', (string) json_encode($d, \JSON_UNESCAPED_UNICODE));
+        $fueraDeRango = [];
+        foreach ([0, PublicationsMcp::CATEGORIES_LIMIT_MAX + 1, 'zz'] as $malo) {
+            $r = $llamar($como($ids['root']), PublicationsMcp::TOOL_CATEGORIES, ['limit' => $malo]);
+            if (($r['error']['code'] ?? null) !== McpProtocol::INVALID_PARAMS) {
+                $fueraDeRango[] = json_encode($malo) . ': ' . json_encode($r, \JSON_UNESCAPED_UNICODE);
+            }
+        }
+        $check($fueraDeRango === [], '12f DISCRIMINANTE: limit 0, 101 o un texto → -32602', implode(' | ', $fueraDeRango));
+        $check(count(PublicationsMcp::categories(0)['items']) === 1 && count(PublicationsMcp::categories(PublicationsMcp::CATEGORIES_LIMIT_MAX + 50)['items']) <= PublicationsMcp::CATEGORIES_LIMIT_MAX, '12g DISCRIMINANTE: categories() acota el límite entre 1 y 100 aunque la llamen sin el esquema');
+        $rolesPropiedad = new \ReflectionProperty(Roles::class, 'roles');
+        $rolesAntes = $rolesPropiedad->getValue();
+        $check(Roles::hasPermissions(PublicationsMcp::PERMISSION_ROUTE_CATEGORIES, UsersModel::TYPE_USER_COMUNICACIONES, true) && in_array(PublicationsMcp::TOOL_CATEGORIES, $nombres($como($ids['autorX'])), true) && in_array(PublicationsMcp::TOOL_CATEGORIES, $nombres($como($ids['root'])), true), '12h.0 CANARIO: comunicaciones (con el listado de categorías) y root la ven');
+        try {
+            $rolesPropiedad->setValue(null, array_map(fn (array $rol): array => $rol['code'] === UsersModel::TYPE_USER_COMUNICACIONES ? array_merge($rol, ['allowed_routes' => array_values(array_diff($rol['allowed_routes'], [PublicationsMcp::PERMISSION_ROUTE_CATEGORIES]))]) : $rol, $rolesAntes));
+            $autorSinRuta = $como($ids['autorX']);
+            $r = $llamar($autorSinRuta, PublicationsMcp::TOOL_CATEGORIES, []);
+            $check(!in_array(PublicationsMcp::TOOL_CATEGORIES, $nombres($autorSinRuta), true) && $r === McpProtocol::unknownTool(1, PublicationsMcp::TOOL_CATEGORIES), '12h DISCRIMINANTE: sin la ruta del listado de categorías no la ve, y tools/call le responde como a una herramienta inexistente', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        } finally {
+            $rolesPropiedad->setValue(null, $rolesAntes);
+        }
+
+        echoTerminal('');
+        echoTerminal('[13] publications_publish: quita «Borrador», como el formulario de edición del panel (ADR 0102)');
+        $publicar = McpToolRegistry::get(PublicationsMcp::TOOL_PUBLISH);
+        $check($publicar !== null && $publicar->isDestructive() && $publicar->isRouteDoor() && $publicar->routeDoorProblem() === null && $publicar->permissionRoute() === PublicationsMcp::ACTION_ROUTE_EDIT && $publicar->actionRoute() === PublicationsMcp::ACTION_ROUTE_EDIT && $publicar->fileFields() === [] && $publicar->audiences() === [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL] && $publicar->summarizer() === [PublicationsMcp::class, 'publishSummary'], '13a existe, es destructiva, es una puerta válida a la acción de editar (también su permiso), sin archivos, para el asistente y para programas externos, con su resumen', (string) $publicar?->routeDoorProblem());
+        $idPublicar = $sembrarCompleta('p-borrador', $ids['autorX'], PublicationMapper::DRAFT, null, null, PublicationMapper::FEATURED);
+        $como($ids['autorX']);
+        $cuerpoPublicar = PublicationsMcp::publishBody(['id' => $idPublicar]);
+        $cuerpoEditar = PublicationsMcp::editBody(['id' => $idPublicar]);
+        $check(!array_key_exists('draft', $cuerpoPublicar) && ($cuerpoEditar['draft'] ?? null) === 'yes' && $cuerpoPublicar === array_diff_key($cuerpoEditar, ['draft' => true]), '13b DISCRIMINANTE: el cuerpo es el de la edición sin «draft» (lo que en el formulario es quitar «Borrador»); lo demás, idéntico', (string) json_encode($cuerpoPublicar, \JSON_UNESCAPED_UNICODE));
+        $huellaAntes = $huellaFila($idPublicar);
+        $r = $llamar($como($ids['autorX']), PublicationsMcp::TOOL_PUBLISH, ['id' => $idPublicar]);
+        $check(($r['result']['structuredContent']->confirmationRequired ?? null) === true && $huellaFila($idPublicar) === $huellaAntes, '13c por tools/call del asistente (sin el «sí») no publica: pide la confirmación', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $r = $confirmado(PublicationsMcp::TOOL_PUBLISH, ['id' => $idPublicar], $como($ids['autorY']));
+        $check(($r['ok'] ?? null) === false && ($r['error'] ?? null) === $rechazo && $huellaFila($idPublicar) === $huellaAntes, '13d DISCRIMINANTE: comunicaciones de otra organización, sin permiso de edición sobre ella → rechazo uniforme y sigue en borrador, intacta', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $r = $llamar($como($ids['general']), PublicationsMcp::TOOL_PUBLISH, ['id' => $idPublicar]);
+        $check(!in_array(PublicationsMcp::TOOL_PUBLISH, $nombres($como($ids['general'])), true) && $r === McpProtocol::unknownTool(1, PublicationsMcp::TOOL_PUBLISH) && $huellaFila($idPublicar) === $huellaAntes, '13e el general (sin la ruta de edición) no la ve, y tools/call le responde como a una inexistente', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $resumenPublicar = PublicationsMcp::publishSummary(['id' => $idPublicar], $como($ids['autorX']));
+        $resumenPublicarAjeno = PublicationsMcp::publishSummary(['id' => $idPublicar], $como($ids['autorY']));
+        $check(str_contains($resumenPublicar[0] ?? '', "«{$prefijo}-pub-p-borrador» (id {$idPublicar})") && ($resumenPublicar[1] ?? null) === __(PublicationsMcp::LANG_GROUP, 'Pasa de borrador a publicada; se verá dentro de sus fechas, si tiene.') && count($resumenPublicarAjeno) === 1 && !str_contains($resumenPublicarAjeno[0], "{$prefijo}-pub-p-borrador"), '13f el resumen dice qué publicación y que pasa a publicada; a quien no puede editarla, sin el título', (string) json_encode([$resumenPublicar, $resumenPublicarAjeno], \JSON_UNESCAPED_UNICODE));
+        $antes = $fila($idPublicar);
+        $r = $confirmado(PublicationsMcp::TOOL_PUBLISH, ['id' => $idPublicar], $como($ids['autorX']));
+        $despues = $fila($idPublicar);
+        $distintas = $diferencias($antes, $despues, ['status']);
+        $check(($r['ok'] ?? null) === true && ($r['result']['message'] ?? null) === $guardado && (int) ($despues['status'] ?? -1) === PublicationMapper::ACTIVE, '13g DISCRIMINANTE: con el «sí», su autor la publica: «' . $guardado . '» y pasa de borrador a publicada', (string) json_encode([$r, $despues['status'] ?? null], \JSON_UNESCAPED_UNICODE));
+        $check($distintas === [], '13h y todo lo demás de la fila es IDÉNTICO (título, contenido, autor, categoría, fechas, destacada, imágenes, SEO, la traducción)', 'distintas: ' . implode(', ', $distintas));
+        $huellaAntes = $huellaFila($idPublicar);
+        $r = $confirmado(PublicationsMcp::TOOL_PUBLISH, ['id' => $idPublicar], $como($ids['autorX']));
+        $check(($r['ok'] ?? null) === true && (int) ($fila($idPublicar)['status'] ?? -1) === PublicationMapper::ACTIVE && $diferencias($antes, $fila($idPublicar), ['status']) === [], '13i publicarla otra vez: sigue publicada y nada más cambia', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $r = $confirmado(PublicationsMcp::TOOL_PUBLISH, ['id' => $inexistente], $como($ids['autorX']));
+        $check(($r['ok'] ?? null) === false && ($r['error'] ?? null) === __(PublicationsController::LANG_GROUP, 'La publicación que intenta modificar no existe.'), '13j una inexistente → no se hace, con el mensaje de la acción', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+
+        echoTerminal('');
         echoTerminal('[11] De punta a punta: la tarjeta, la confirmación por la ruta y la fila (servidor php -S propio)');
         $rootPaquete = $como($ids['root']);
         $motivoIa = \PiecesPHP\AI\AIGateway::denialReason(\PiecesPHP\Mcp\Assistant::CAPABILITY, $rootPaquete);
@@ -892,6 +969,7 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
                 $database->prepare('DELETE FROM `' . UserSessionsModel::TABLE . '` WHERE userID = ?')->execute([$id]);
                 $database->prepare('DELETE FROM `' . UserProfileMapper::TABLE . '` WHERE belongsTo = ?')->execute([$id]);
             }
+            $database->prepare('DELETE FROM `' . PublicationCategoryMapper::TABLE . '` WHERE name LIKE ?')->execute([$patron]);
             $database->prepare('DELETE FROM `' . UsersModel::TABLE . '` WHERE username LIKE ?')->execute([$patron]);
             foreach ($organizaciones as $id) {
                 $database->prepare('DELETE FROM `' . OrganizationMapper::TABLE . '` WHERE id = ?')->execute([$id]);
@@ -924,6 +1002,7 @@ CliActions::make('unit-tests:core/publications-mcp-tools', function ($args) {
             }
         }
         $restos += (int) $database->query('SELECT COUNT(*) FROM `' . UsersModel::TABLE . '` WHERE username LIKE ' . $database->quote($patron))->fetchColumn();
+        $restos += (int) $database->query('SELECT COUNT(*) FROM `' . PublicationCategoryMapper::TABLE . '` WHERE name LIKE ' . $database->quote($patron))->fetchColumn();
         $restos += (int) $database->query('SELECT COUNT(*) FROM `' . LogsMapper::TABLE . '` WHERE id > ' . $maxLog . ' AND textMessageVariables LIKE ' . $database->quote("%{$familia}%"))->fetchColumn();
         foreach ($usuarios as $id) {
             $restos += (int) $database->query('SELECT COUNT(*) FROM `' . UserSessionsModel::TABLE . '` WHERE userID = ' . (int) $id)->fetchColumn();

@@ -270,9 +270,7 @@ final class SiteExporter
     {
         $problems = [];
         $fail = function (string $file, string $message, string $fix, string $trace = '') use (&$problems): array {
-            //Sin órdenes de terminal: el nombre o un archivo pueden venir del diseñador (su pcs.json).
-            $problems[] = ['level' => 'error', 'file' => MarkRules::printable($file), 'line' => 0, 'message' => MarkRules::printable($message), 'fix' => MarkRules::printable($fix)];
-            return ['ok' => false, 'problems' => $problems, 'files' => 0, 'zip' => null, 'trace' => MarkRules::printable($trace), 'origin' => ''];
+            return self::failed($problems, $file, $message, $fix, $trace);
         };
         $repository = rtrim($this->repositoryRoot ?? dirname(rtrim(basepath(), '/')), '/');
         $resolve = fn (string $path): string => self::fromRoot($path, $repository);
@@ -371,6 +369,24 @@ final class SiteExporter
                 return $fail($projectFile, 'PROJECT.md no tiene la línea «' . self::PENDING_HEADING . '».', 'Añádela tal cual (o numerada, «## 5. Pendientes conocidos»), con lo que queda pendiente debajo (o «Ninguno»): sin ella no se exporta.');
             }
             $projectFile = $realProject;
+        }
+        //Las exenciones de rastro de PROJECT.md (H743): del paquete, el exigido; hacia files/design/, el que haya.
+        $exemptionsFile = $projectFile;
+        $exemptionsBytes = $projectBytes;
+        if ($inDesign) {
+            $candidate = self::fromRoot($this->projectFile ?? self::DESIGN_DIRECTORY . '/' . self::PROJECT_FILE, $repository);
+            $realCandidate = is_link($candidate) ? false : realpath($candidate);
+            if ($realCandidate !== false && is_file($realCandidate) && $realRepository !== false && str_starts_with($realCandidate, $realRepository . '/')) {
+                $exemptionsFile = $realCandidate;
+                $exemptionsBytes = file_get_contents($realCandidate);
+            }
+        }
+        $exemptions = [];
+        if (is_string($exemptionsBytes)) {
+            [$exemptions, $exemptionErrors] = TraceScanner::projectExemptions($exemptionsBytes, DesignerKit::SITE_DIRECTORY);
+            if ($exemptionErrors !== []) {
+                return self::failed($problems, (string) $exemptionsFile, 'PROJECT.md tiene exenciones de rastro que no valen: ' . implode('; ', $exemptionErrors) . '.', 'Cada fila de «## Exenciones de rastro»: «| término | páginas | motivo |», con un término exacto del rastro, las páginas relativas a site/ separadas por comas y el motivo.');
+            }
         }
 
         try {
@@ -488,7 +504,7 @@ final class SiteExporter
             //Exentos: el andamiaje, pcs.json (lista sus rutas en protected), el lector, que comprueba esas rutas, y las notas
             //del diseño y del proyecto, que pueden nombrar AGENTS.md sin ser rastro de la metodología.
             $exempt = array_merge(array_keys($protected), [PublicSite::MANIFEST, self::DESIGN_FILE, self::PROJECT_FILE]);
-            [$clean, $trace] = self::traceCheck($staging, $exempt);
+            [$clean, $trace] = self::traceCheck($staging, $exempt, $exemptions);
             if (!$clean) {
                 SiteImporter::removeTree($staging);
                 return $fail('', 'El paquete lleva rastro de la metodología del proyecto: no se deja nada.', 'Revisa lo que señala la comprobación (abajo) y quítalo del kit o del sitio.', $trace);
@@ -554,15 +570,33 @@ final class SiteExporter
     }
 
     /**
+     * Añade el error a los problemas y devuelve el resultado fallido de export().
+     *
+     * @param array<int,array{level:string,file:string,line:int,message:string,fix:string}> $problems
+     * @param string $file
+     * @param string $message
+     * @param string $fix
+     * @param string $trace
+     * @return array{ok:false,problems:array<int,array{level:string,file:string,line:int,message:string,fix:string}>,files:int,zip:null,trace:string,origin:string}
+     */
+    private static function failed(array &$problems, string $file, string $message, string $fix, string $trace = ''): array
+    {
+        //Sin órdenes de terminal: el nombre o un archivo pueden venir del diseñador (su pcs.json).
+        $problems[] = ['level' => 'error', 'file' => MarkRules::printable($file), 'line' => 0, 'message' => MarkRules::printable($message), 'fix' => MarkRules::printable($fix)];
+        return ['ok' => false, 'problems' => $problems, 'files' => 0, 'zip' => null, 'trace' => MarkRules::printable($trace), 'origin' => ''];
+    }
+
+    /**
      * La comprobación de rastro (TraceScanner, en PHP) sobre una carpeta, con esos archivos como únicas excepciones.
      *
      * @param string $folder
      * @param string[] $allowed Rutas exactas, relativas a la carpeta
+     * @param array<string,string[]> $exemptions Ruta exacta => términos eximidos en su contenido (PROJECT.md)
      * @return array{0:bool,1:string} Si está limpia, y su salida
      */
-    public static function traceCheck(string $folder, array $allowed): array
+    public static function traceCheck(string $folder, array $allowed, array $exemptions = []): array
     {
-        return TraceScanner::check($folder, $allowed);
+        return TraceScanner::check($folder, $allowed, $exemptions);
     }
 
     /**

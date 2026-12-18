@@ -19,7 +19,8 @@ use PiecesPHP\UserSystem\UserDataPackage;
  * Su efecto dice si cambia datos: una `read` se ejecuta al pedirla; una `write` o `destructive` nunca se ejecuta por
  * tools/call del panel, solo cuando la persona la confirma en el asistente (PanelServer::executeConfirmed(), ADR 0083).
  * En la entrada externa, una puerta que está en la lista de la clave se ejecuta sin tarjeta: esa lista es el alcance
- * expreso de escritura que dio el dueño (ADR 0097, P469). Sus públicos
+ * expreso de escritura que dio el dueño (ADR 0097, P469); si pide archivos, solo con la subida que completa su ticket
+ * (ExternalServer::completeWithFiles(), ADR 0102). Sus públicos
  * dicen quién la ve: el asistente del panel, los programas externos, o varios (una lista). Por omisión, `read` y el asistente: una
  * herramienta declarada sin esos dos argumentos es de solo lectura y del asistente.
  *
@@ -195,6 +196,10 @@ final class McpTool
         $this->key = $key;
         $this->title = $title;
         $this->description = $description;
+        //Un {} vacío se guarda como []: quien lee el esquema lo trata como arreglo; definition() lo vuelve a emitir como {}.
+        if (($inputSchema['properties'] ?? null) instanceof \stdClass) {
+            $inputSchema['properties'] = [];
+        }
         $this->inputSchema = $inputSchema;
         $this->permissionRoute = $permissionRoute;
         $this->handler = $handler;
@@ -291,8 +296,8 @@ final class McpTool
      * Ejecuta la función; en una puerta, su adaptador y después McpRouteDispatcher::run(). Solo la llaman PanelServer, que
      * antes comprueba público, permiso y argumentos, y que no ejecuta lo que escribe sin la confirmación de la persona (H8),
      * y ExternalServer, que lo comprueba con la lista de la clave: llamada desde fuera lanza, para que nadie se salte esos
-     * flujos. Desde ExternalServer, lo que escribe solo si es una puerta y con la clave que la pide (capa externa, sin
-     * archivos: la entrada es solo JSON).
+     * flujos. Desde ExternalServer, lo que escribe solo si es una puerta y con la clave que la pide; archivos, o una puerta
+     * que los pide, solo desde ExternalServer::completeWithFiles() (ADR 0102: la subida que completa su ticket).
      *
      * @internal
      * @param UserDataPackage $user
@@ -301,7 +306,8 @@ final class McpTool
      * @param int|null $apiKeyId Solo desde ExternalServer: la clave con que se pide, para el registro
      * @return array<mixed>
      * @throws \LogicException si no la llama PanelServer o ExternalServer, si ExternalServer pide una que escribe sin ser
-     * una puerta, sin clave o con archivos, o si PanelServer pasa una clave
+     * una puerta o sin clave, si pasa archivos o pide una puerta con archivos fuera de completeWithFiles(), o si
+     * PanelServer pasa una clave
      */
     public function call(UserDataPackage $user, array $arguments, array $files = [], ?int $apiKeyId = null): array
     {
@@ -311,12 +317,17 @@ final class McpTool
             throw new \LogicException("La herramienta MCP «{$this->key}» solo se ejecuta desde PanelServer o ExternalServer.");
         }
         $external = $callerClass === ExternalServer::class;
+        //Por clase Y función: otro método de ExternalServer (o un cierre con su ámbito) no completa un ticket.
+        $completing = $external && ($caller['function'] ?? null) === ExternalServer::COMPLETING_METHOD;
         if (!$external && $apiKeyId !== null) {
             throw new \LogicException("La herramienta MCP «{$this->key}»: una clave de API solo la pasa ExternalServer.");
         }
-        //Desde fuera solo escribe una puerta (con su despachador detrás), con la clave que la pide y sin archivos.
-        if ($external && $this->writes() && (!$this->isRouteDoor() || $apiKeyId === null || $apiKeyId < 1 || $files !== [])) {
-            throw new \LogicException("La herramienta MCP «{$this->key}» escribe: ExternalServer solo ejecuta una puerta, con su clave y sin archivos.");
+        //Desde fuera solo escribe una puerta (con su despachador detrás) y con la clave que la pide.
+        if ($external && $this->writes() && (!$this->isRouteDoor() || $apiKeyId === null || $apiKeyId < 1)) {
+            throw new \LogicException("La herramienta MCP «{$this->key}» escribe: ExternalServer solo ejecuta una puerta, con su clave.");
+        }
+        if ($external && !$completing && ($files !== [] || $this->fileFields !== [])) {
+            throw new \LogicException("La herramienta MCP «{$this->key}»: con archivos, ExternalServer solo la ejecuta desde " . ExternalServer::COMPLETING_METHOD . '().');
         }
         //Una sola llamada a la función: en una puerta es su adaptador, que recibe solo los argumentos.
         $output = ($this->handler)(...($this->actionRoute === null ? [$user, $arguments] : [$arguments]));
@@ -324,7 +335,7 @@ final class McpTool
             return $output;
         }
         if ($external) {
-            return McpRouteDispatcher::run($this, $user, $this->checkedBody($output), $arguments, McpRouteDispatcher::LAYER_EXTERNAL, [], $apiKeyId);
+            return McpRouteDispatcher::run($this, $user, $this->checkedBody($output), $arguments, McpRouteDispatcher::LAYER_EXTERNAL, $files, $apiKeyId);
         }
         return McpRouteDispatcher::run($this, $user, $this->checkedBody($output), $arguments, McpRouteDispatcher::LAYER_PANEL, $files);
     }
@@ -345,7 +356,7 @@ final class McpTool
             return null;
         }
         try {
-            $problem = call_user_func($check, $arguments, $user); //@pcsphp-llama \Publications\PublicationsMcp::editCheck
+            $problem = call_user_func($check, $arguments, $user); //@pcsphp-llama \Publications\PublicationsMcp::editCheck, \Publications\PublicationsMcp::createDraftCheck, \Documents\DocumentsMcp::editCheck, \Documents\DocumentsMcp::createCheck
         } catch (\Throwable $e) {
             log_exception($e);
             return McpProtocol::text('La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.');
@@ -380,13 +391,13 @@ final class McpTool
      * la acción; sin él, el cuerpo son los argumentos
      * @param list<string> $sensitiveArguments Argumentos que no van al registro sin ser secretos (un dato personal)
      * @param list<array{name:string,label:string,required:bool,accept:list<string>,maxBytes:int,types:list<string>}> $fileFields Los
-     * archivos que la acción recibe, de fileField(): los pide la tarjeta de confirmación y solo esos llegan a la acción
+     * archivos que la acción recibe, de fileField(): en el panel los pide la tarjeta de confirmación; en la entrada externa,
+     * el ticket de subida (ADR 0102). Solo esos llegan a la acción
      * @param list<string> $multilineArguments Propiedades de texto del esquema cuyo resumen conserva los saltos de línea
      * @return McpTool
      * @throws \InvalidArgumentException si el efecto es read, o write sobre una ruta que no da de alta, ni marca ni envía
-     * (WRITE_ROUTE_SEGMENT_PATTERN), una propiedad parece un secreto, un campo de archivo no vale, la puerta pide archivos
-     * y sirve a programas externos (su entrada es solo JSON), una propiedad de varias líneas no es de texto, la ruta no
-     * vale o lo demás no vale (como el constructor)
+     * (WRITE_ROUTE_SEGMENT_PATTERN), una propiedad parece un secreto, un campo de archivo no vale, una propiedad de
+     * varias líneas no es de texto, la ruta no vale o lo demás no vale (como el constructor)
      */
     public static function forRoute(string $key, string $title, string $description, array $inputSchema, string $actionRoute, string $effect, array $audiences, ?callable $adapter = null, array $sensitiveArguments = [], array $fileFields = [], array $multilineArguments = []): McpTool
     {
@@ -412,9 +423,6 @@ final class McpTool
                 throw new \InvalidArgumentException("La puerta MCP «{$key}» tiene un campo de archivo que no vale: {$problem}.");
             }
             $fieldNames[] = $field['name'];
-        }
-        if ($fileFields !== [] && in_array(self::AUDIENCE_EXTERNAL, $audiences, true)) {
-            throw new \InvalidArgumentException("La puerta MCP «{$key}» pide archivos y no puede servir a programas externos: su entrada es solo JSON.");
         }
         foreach ($sensitiveArguments as $name) {
             if (!is_string($name) || !array_key_exists($name, $properties)) {
@@ -734,7 +742,7 @@ final class McpTool
             'name' => $this->key,
             'title' => $this->title,
             'description' => $this->description,
-            'inputSchema' => $this->inputSchema,
+            'inputSchema' => McpProtocol::wireSchema($this->inputSchema),
             'annotations' => $annotations,
         ];
     }

@@ -58,6 +58,8 @@ CliActions::make('unit-tests:core/db-restore', function ($args) {
         usort($candidatos, fn ($a, $b) => filemtime($b) <=> filemtime($a));
         $gz = $candidatos[0] ?? null;
         $check(is_string($gz) && is_file($gz), 'y queda en disco donde se espera', (string) $gz);
+        $nombre = is_string($gz) ? basename($gz) : '';
+        $check(preg_match('/-[0-9a-f]{16}\.sql\.gz$/', $nombre) === 1 && \PiecesPHP\Core\Backups\BackupRotation::dateFromName($nombre) !== null, 'su nombre lleva el sufijo al azar y la rotación lee su fecha', $nombre);
 
         if (!is_string($gz)) {
             throw new \RuntimeException('sin volcado con el que seguir');

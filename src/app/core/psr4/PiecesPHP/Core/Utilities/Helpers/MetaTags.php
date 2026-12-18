@@ -85,6 +85,11 @@ class MetaTags
      * @var bool
      */
     protected static $descriptionSetByPage = false;
+    /**
+     * Con la marca, el `<title>` es el de set_title() tal cual, sin « - title_app»: el sitio por marcas ya lo trae (H747).
+     * @var bool
+     */
+    protected static $titleIsFinal = false;
 
     /**
      * La omisión de una propiedad, calculada y SIN asignar: los lectores la usan para no congelar lo que la página aún
@@ -103,6 +108,10 @@ class MetaTags
                 $sitename = get_config('title_app');
                 return $sitename !== false ? $sitename : '';
             case 'title':
+                $own = get_config('title');
+                if (self::$titleIsFinal && is_string($own) && $own !== '') {
+                    return $own;
+                }
                 $title = get_title(true, null, false);
                 return $title !== false ? $title : '';
             case 'description':
@@ -316,6 +325,17 @@ class MetaTags
     {
         self::$title = $value;
         self::$titleSetByPage = true;
+    }
+
+    /**
+     * Marca el título de set_title() como final: el `<title>` sale sin el sufijo del nombre del sitio.
+     *
+     * @param bool $value
+     * @return void
+     */
+    public static function setTitleIsFinal(bool $value = true)
+    {
+        self::$titleIsFinal = $value;
     }
 
     /**

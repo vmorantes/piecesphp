@@ -459,6 +459,8 @@ final class PublicSite
         if ($record === null) {
             if ($info['title'] !== '') {
                 set_title(__(self::langGroup($site), $info['title']));
+                //El título del diseño ya lleva el nombre del sitio: sin la marca saldría duplicado (H747).
+                MetaTags::setTitleIsFinal();
             }
             if ($info['description'] !== '') {
                 MetaTags::setDescription(__(self::langGroup($site), $info['description']));

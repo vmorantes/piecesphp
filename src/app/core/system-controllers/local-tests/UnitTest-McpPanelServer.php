@@ -31,6 +31,7 @@ use PiecesPHP\UserSystem\Authentication\UserSessions;
 use PiecesPHP\UserSystem\ORM\LoginAttemptsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserDataPackage;
+use PiecesPHP\UserSystem\UserTypes;
 use SystemApprovals\Mappers\SystemApprovalsMapper;
 
 CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
@@ -64,7 +65,7 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
     $llamar = fn(UserDataPackage $usuario, string $tool, array $arguments): ?array => $pedir($usuario, 'tools/call', ['name' => $tool, 'arguments' => $arguments]);
     $datos = fn(?array $respuesta): mixed => json_decode((string) ($respuesta['result']['content'][0]['text'] ?? ''), true);
 
-    //Un root y un usuario general de la base, solo para leer.
+    //Un root y otro usuario activos de la base, solo para leer.
     $primero = function (int $tipo): int {
         $modelo = UsersModel::model();
         $modelo->resetAll();
@@ -72,12 +73,29 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         return (int) (((array) (((array) $modelo->result())[0] ?? []))['id'] ?? 0);
     };
     $idRoot = $primero(UsersModel::TYPE_USER_ROOT);
-    $idGeneral = $primero(UsersModel::TYPE_USER_GENERAL);
-    if (!$check($idRoot > 0 && $idGeneral > 0, 'c0 hay un root y un usuario general activos en la base', "root {$idRoot}, general {$idGeneral}")) {
+    //El otro (H756): un tipo asignable, no root, con el panel, las dos de fábrica y sin system-status-health, que tenga un
+    //usuario activo; el general primero. Sin ninguno, lo que lo necesita se omite con su motivo.
+    $aptoComoOtro = fn(int $tipo): bool => $tipo !== UsersModel::TYPE_USER_ROOT && Roles::hasPermissions('admin', $tipo, true) && !Roles::hasPermissions('system-status-health', $tipo, true) && (!NotificationsRoutes::ENABLE || Roles::hasPermissions('notifications-list', $tipo, true));
+    $candidatos = array_values(array_filter(UserTypes::assignableCodes(), $aptoComoOtro));
+    usort($candidatos, fn(int $a, int $b): int => [$a !== UsersModel::TYPE_USER_GENERAL, $a] <=> [$b !== UsersModel::TYPE_USER_GENERAL, $b]);
+    $tipoOtro = null;
+    $idGeneral = 0;
+    foreach ($candidatos as $candidato) {
+        $idGeneral = $primero($candidato);
+        if ($idGeneral > 0) {
+            $tipoOtro = $candidato;
+            break;
+        }
+    }
+    $omitida = function (string $casos) use ($candidatos): void {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m {$casos}: ningún tipo asignable que no sea root, con el panel y sin system-status-health, tiene un usuario activo en esta instalación (aptos: " . implode(', ', $candidatos) . ').');
+    };
+    echoTerminal('   [INFO] el otro usuario: ' . ($tipoOtro !== null ? "{$idGeneral}, de tipo {$tipoOtro}" : 'ninguno'));
+    if (!$check($idRoot > 0, 'c0 hay un root activo en la base', "root {$idRoot}, otro {$idGeneral}")) {
         return ['success' => false, 'message' => "{$passed}/" . ($passed + $failed)];
     }
     $root = new UserDataPackage($idRoot);
-    $general = new UserDataPackage($idGeneral);
+    $general = $tipoOtro !== null ? new UserDataPackage($idGeneral) : null;
     $usuarioAntes = [get_config('current_user'), get_config('pcsphp_current_user_stored'), get_config('menus')];
     $rolActual = new \ReflectionProperty(Roles::class, 'currentRole');
     $rolAntes = $rolActual->getValue();
@@ -127,13 +145,17 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         McpToolRegistry::register($herramienta('zz_prueba_solo_root', 'system-status-health', fn() => ['secreto' => 'zz-solo-root']));
         $nombres = fn(UserDataPackage $u): array => array_column($pedir($u, 'tools/list')['result']['tools'] ?? [], 'name');
         $check(in_array('zz_prueba_solo_root', $nombres($root), true), '2a root ve la herramienta de una ruta que solo concede root', implode(', ', $nombres($root)));
-        $check(!in_array('zz_prueba_solo_root', $nombres($general), true), '2b DISCRIMINANTE: el general no la ve', implode(', ', $nombres($general)));
+        if ($general === null) {
+            $omitida('2b');
+        } else {
+            $check(!in_array('zz_prueba_solo_root', $nombres($general), true), '2b DISCRIMINANTE: el otro usuario no la ve', implode(', ', $nombres($general)));
+        }
         //panel_find es del módulo MCP; notifications_mine, de Notificaciones.
         if (!McpRoutes::ENABLE) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m 2c y D1: esta instalación tiene MCP apagado y no hay panel_find.");
         } else {
             $definicion = array_values(array_filter($pedir($root, 'tools/list')['result']['tools'] ?? [], fn(array $t): bool => $t['name'] === 'panel_find'))[0] ?? [];
-            $check(array_keys($definicion) === ['name', 'title', 'description', 'inputSchema', 'annotations'] && (!NotificationsRoutes::ENABLE || in_array('notifications_mine', $nombres($general), true)) && in_array('panel_find', $nombres($general), true), '2c las dos herramientas de fábrica, con name, title, description, inputSchema y annotations; el general las ve');
+            $check(array_keys($definicion) === ['name', 'title', 'description', 'inputSchema', 'annotations'] && ($general === null || ((!NotificationsRoutes::ENABLE || in_array('notifications_mine', $nombres($general), true)) && in_array('panel_find', $nombres($general), true))), '2c las dos herramientas de fábrica, con name, title, description, inputSchema y annotations; el otro usuario las ve' . ($general === null ? ' (sin otro usuario: solo la definición)' : ''));
             //Las anotaciones dicen el efecto registrado: una de lectura, solo readOnlyHint true; una que escribe, false y destructiveHint.
             $esperadas = fn(string $efecto): array => match ($efecto) {
                 McpTool::EFFECT_READ => ['readOnlyHint' => true],
@@ -147,11 +169,15 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
 
         //─── 3 · tools/call sin permiso = herramienta que no existe ───────────────────────────────
         echoTerminal('[3] tools/call: sin permiso responde igual que lo que no existe');
-        $sinPermiso = $llamar($general, 'zz_prueba_solo_root', []);
+        $sinPermiso = $general !== null ? $llamar($general, 'zz_prueba_solo_root', []) : null;
         $check(($llamar($root, 'zz_prueba_solo_root', [])['result']['isError'] ?? null) === false, '3a root la llama');
         McpToolRegistry::remove('zz_prueba_solo_root');
-        $inexistente = $llamar($general, 'zz_prueba_solo_root', []);
-        $check($sinPermiso === $inexistente && ($sinPermiso['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && !str_contains((string) json_encode($sinPermiso), 'zz-solo-root'), '3b DISCRIMINANTE: el general recibe EXACTAMENTE lo mismo que con una herramienta que no existe (-32602), sin el dato', (string) json_encode($sinPermiso));
+        if ($general === null) {
+            $omitida('3b');
+        } else {
+            $inexistente = $llamar($general, 'zz_prueba_solo_root', []);
+            $check($sinPermiso === $inexistente && ($sinPermiso['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && !str_contains((string) json_encode($sinPermiso), 'zz-solo-root'), '3b DISCRIMINANTE: el otro usuario recibe EXACTAMENTE lo mismo que con una herramienta que no existe (-32602), sin el dato', (string) json_encode($sinPermiso));
+        }
         echoTerminal(' ');
 
         //─── 4 · Argumentos ─────────────────────────────────────────────────────────────────────────
@@ -209,16 +235,20 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
             $como($idRoot, UsersModel::TYPE_USER_ROOT);
             $deRoot = array_map($clave, PanelSearchSource::entries($root));
             $halladoRoot = $datos($llamar($root, 'panel_find', ['query' => 'a', 'limit' => 50]))['results'] ?? [];
-            $como($idGeneral, UsersModel::TYPE_USER_GENERAL);
-            $deGeneral = array_map($clave, PanelSearchSource::entries($general));
-            $halladoGeneral = $datos($llamar($general, 'panel_find', ['query' => 'a', 'limit' => 50]))['results'] ?? [];
             $check($halladoRoot !== [] && array_diff(array_map($clave, $halladoRoot), $deRoot) === [], '7a root: cada resultado está en su lista de Ctrl K', count($halladoRoot) . ' de ' . count($deRoot));
-            $check($halladoGeneral !== [] && array_diff(array_map($clave, $halladoGeneral), $deGeneral) === [], '7b el general: cada resultado está en su lista de Ctrl K', count($halladoGeneral) . ' de ' . count($deGeneral));
-            $soloRoot = array_values(array_diff($deRoot, $deGeneral));
-            $titulo = $soloRoot !== [] ? explode("\x1f", $soloRoot[0])[1] : '';
-            $buscado = $titulo !== '' ? mb_substr($titulo, 0, 100) : 'zz';
-            $deEseTitulo = array_map($clave, $datos($llamar($general, 'panel_find', ['query' => $buscado, 'limit' => 50]))['results'] ?? []);
-            $check($soloRoot !== [] && !in_array($soloRoot[0], $deEseTitulo, true), '7c DISCRIMINANTE: el general no recibe una entrada que solo ve root, ni buscándola por su título', "«{$titulo}»; " . count($soloRoot) . ' solo de root');
+            if ($general === null || $tipoOtro === null) {
+                $omitida('7b y 7c');
+            } else {
+                $como($idGeneral, $tipoOtro);
+                $deGeneral = array_map($clave, PanelSearchSource::entries($general));
+                $halladoGeneral = $datos($llamar($general, 'panel_find', ['query' => 'a', 'limit' => 50]))['results'] ?? [];
+                $check($halladoGeneral !== [] && array_diff(array_map($clave, $halladoGeneral), $deGeneral) === [], '7b el otro usuario: cada resultado está en su lista de Ctrl K', count($halladoGeneral) . ' de ' . count($deGeneral));
+                $soloRoot = array_values(array_diff($deRoot, $deGeneral));
+                $titulo = $soloRoot !== [] ? explode("\x1f", $soloRoot[0])[1] : '';
+                $buscado = $titulo !== '' ? mb_substr($titulo, 0, 100) : 'zz';
+                $deEseTitulo = array_map($clave, $datos($llamar($general, 'panel_find', ['query' => $buscado, 'limit' => 50]))['results'] ?? []);
+                $check($soloRoot !== [] && !in_array($soloRoot[0], $deEseTitulo, true), '7c DISCRIMINANTE: el otro usuario no recibe una entrada que solo ve root, ni buscándola por su título', "«{$titulo}»; " . count($soloRoot) . ' solo de root');
+            }
             $check(array_filter($halladoRoot, fn(array $e): bool => !preg_match('#^[a-z]+://#', (string) $e['url'])) === [], '7d las direcciones son absolutas');
         }
         $como($idRoot, UsersModel::TYPE_USER_ROOT);
@@ -273,15 +303,18 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
             $m9 = $buscar($root, 'logo');
             $check($m9 !== [] && array_filter($m9, fn(array $r): bool => array_key_exists('keywords', $r)) === [], 'm9 panel_find no devuelve las palabras clave', (string) json_encode(array_keys($m9[0] ?? [])));
         }
-        $como($idGeneral, UsersModel::TYPE_USER_GENERAL);
         $rutasCapitulo = is_array($capitulo) && is_array($capitulo['rutas']) ? $capitulo['rutas'] : [];
-        $generalSinPublicaciones = $rutasCapitulo !== [] && array_filter($rutasCapitulo, fn(string $ruta): bool => Roles::hasPermissions($ruta, UsersModel::TYPE_USER_GENERAL)) === [];
         if (!McpRoutes::ENABLE) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m m4: esta instalación tiene MCP apagado y no hay panel_find.");
+        } elseif ($general === null || $tipoOtro === null) {
+            $omitida('m4');
+        } elseif ($rutasCapitulo !== [] && array_filter($rutasCapitulo, fn(string $ruta): bool => Roles::hasPermissions($ruta, $tipoOtro)) !== []) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m m4: el tipo del otro usuario ({$tipoOtro}) tiene rutas de Publicaciones y vería ese capítulo.");
         } else {
+            $como($idGeneral, $tipoOtro);
             $m4 = $buscar($general, 'manual de publicaciones');
             $manualGeneral = array_filter(PanelSearchSource::entries($general), fn(array $e): bool => $e['category'] === $catManual);
-            $check($generalSinPublicaciones && $manualGeneral !== [] && array_filter($m4, $delCapitulo) === [], 'm4 DISCRIMINANTE: el usuario general (ve el manual, sin las rutas de Publicaciones) no recibe ese capítulo', implode(' | ', array_column($m4, 'title')));
+            $check($rutasCapitulo !== [] && $manualGeneral !== [] && array_filter($m4, $delCapitulo) === [], 'm4 DISCRIMINANTE: el otro usuario (ve el manual, sin las rutas de Publicaciones) no recibe ese capítulo', implode(' | ', array_column($m4, 'title')));
         }
         $como($idRoot, UsersModel::TYPE_USER_ROOT);
         echoTerminal(' ');
@@ -331,7 +364,17 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
             }
             return false;
         };
-        $check($lanzaLogica(fn() => PanelSearchSource::entries($general)) && $lanzaLogica(fn() => PanelSearchSource::find($general, '?', 5)) && !$lanzaLogica(fn() => PanelSearchSource::entries($root)), 'E1 DISCRIMINANTE: con la sesión de root, entries() y find() de otro usuario lanzan \\LogicException; las de root, no');
+        //E1 no necesita un tipo apto: basta cualquier usuario activo que no sea el root de la sesión.
+        $activos = UsersModel::model();
+        $activos->resetAll();
+        $activos->select(['id'])->where(new WhereSegment([WhereItem::isEqual('status', UsersModel::STATUS_USER_ACTIVE), WhereItem::isNotEqual('id', $idRoot)]))->execute(false, 1, 1);
+        $idOtroActivo = (int) (((array) (((array) $activos->result())[0] ?? []))['id'] ?? 0);
+        if ($idOtroActivo === 0) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m E1: no hay en esta instalación ningún usuario activo distinto del root {$idRoot}.");
+        } else {
+            $otroActivo = new UserDataPackage($idOtroActivo);
+            $check($lanzaLogica(fn() => PanelSearchSource::entries($otroActivo)) && $lanzaLogica(fn() => PanelSearchSource::find($otroActivo, '?', 5)) && !$lanzaLogica(fn() => PanelSearchSource::entries($root)), "E1 DISCRIMINANTE: con la sesión de root, entries() y find() de otro usuario activo ({$idOtroActivo}) lanzan \\LogicException; las de root, no");
+        }
         echoTerminal(' ');
 
         //─── G · Los textos, traducibles ───────────────────────────────────────────────────────────
@@ -372,7 +415,7 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         McpToolRegistry::register(new McpTool('zz_prueba_antigua', 'Zz', 'Zz de prueba', $esquemaVacio, 'admin', $contar('zz_prueba_antigua')));
         $antigua = McpToolRegistry::get('zz_prueba_antigua');
         $enLista = $definicionEnLista($root, 'zz_prueba_antigua');
-        $check($antigua !== null && $antigua->effect() === McpTool::EFFECT_READ && $antigua->audiences() === [McpTool::AUDIENCE_ASSISTANT] && !$antigua->writes() && $enLista === ['name' => 'zz_prueba_antigua', 'title' => 'Zz', 'description' => 'Zz de prueba', 'inputSchema' => $esquemaVacio, 'annotations' => ['readOnlyHint' => true]], 'Wa una herramienta declarada sin efecto ni público: read y asistente, y en tools/list idéntica a antes (solo readOnlyHint true, sin destructiveHint)', (string) json_encode($enLista));
+        $check($antigua !== null && $antigua->effect() === McpTool::EFFECT_READ && $antigua->audiences() === [McpTool::AUDIENCE_ASSISTANT] && !$antigua->writes() && json_encode($enLista) === json_encode(['name' => 'zz_prueba_antigua', 'title' => 'Zz', 'description' => 'Zz de prueba', 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass(), 'additionalProperties' => false], 'annotations' => ['readOnlyHint' => true]]) && str_contains((string) json_encode($enLista), '"properties":{}'), 'Wa DISCRIMINANTE (ADR 0102): una herramienta declarada sin efecto ni público: read y asistente; en tools/list, solo readOnlyHint true, y su properties vacío sale como objeto JSON ({}), no como lista', (string) json_encode($enLista));
 
         //(b) Valores que no están en sus listas.
         $malos = [
@@ -407,7 +450,10 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         //(d) Otro público.
         McpToolRegistry::register($con('zz_prueba_externa', 'admin', McpTool::EFFECT_READ, [McpTool::AUDIENCE_EXTERNAL], $esquemaVacio));
         McpToolRegistry::register($con('zz_prueba_ambos', 'admin', McpTool::EFFECT_READ, [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL], $esquemaVacio));
-        $check($definicionEnLista($root, 'zz_prueba_externa') === null && $definicionEnLista($general, 'zz_prueba_externa') === null, 'Wd1 una herramienta external no sale en tools/list del panel');
+        if ($general === null) {
+            $omitida('Wd1, la parte del otro usuario');
+        }
+        $check($definicionEnLista($root, 'zz_prueba_externa') === null && ($general === null || $definicionEnLista($general, 'zz_prueba_externa') === null), 'Wd1 una herramienta external no sale en tools/list del panel');
         $check($comoInexistente($root, 'zz_prueba_externa', []) && $corridas['zz_prueba_externa'] === 0, 'Wd2 DISCRIMINANTE: tools/call de una external responde EXACTAMENTE como una que no existe, y su función no corre', 'corridas: ' . $corridas['zz_prueba_externa']);
         $ambos = $llamar($root, 'zz_prueba_ambos', []);
         $check($definicionEnLista($root, 'zz_prueba_ambos') !== null && ($ambos['result']['isError'] ?? null) === false && $corridas['zz_prueba_ambos'] === 1, 'Wd3 una del asistente y de los externos sale en tools/list y se ejecuta por tools/call', 'corridas: ' . $corridas['zz_prueba_ambos']);
@@ -422,7 +468,11 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         $sobra = $llamar($root, 'zz_prueba_escribe', ['nombre' => 'zz', 'zz' => 1]);
         $check(($faltaNombre['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && str_contains((string) ($faltaNombre['error']['message'] ?? ''), '«nombre»') && ($sobra['error']['code'] ?? null) === McpProtocol::INVALID_PARAMS && $corridas['zz_prueba_escribe'] === 0, 'We3 con argumentos malos, el error de siempre (-32602 que nombra el argumento) y la función no corre', (string) ($faltaNombre['error']['message'] ?? ''));
         McpToolRegistry::register($con('zz_prueba_escribe_root', 'system-status-health', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_ASSISTANT]));
-        $check($comoInexistente($general, 'zz_prueba_escribe_root', ['nombre' => 'zz']) && $corridas['zz_prueba_escribe_root'] === 0, 'We4 DISCRIMINANTE: una write sin permiso responde EXACTAMENTE como una que no existe');
+        if ($general === null) {
+            $omitida('We4');
+        } else {
+            $check($comoInexistente($general, 'zz_prueba_escribe_root', ['nombre' => 'zz']) && $corridas['zz_prueba_escribe_root'] === 0, 'We4 DISCRIMINANTE: una write sin permiso responde EXACTAMENTE como una que no existe');
+        }
 
         //(f) executeConfirmed(). Solo lo llama Assistant::confirmPending() (H8; el flujo real lo prueba la suite assistant):
         //aquí se prueba su trabajo por reflexión, y Wf4 que llamarlo desde fuera lanza.
@@ -430,8 +480,7 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         $hecho = $ejecutarConfirmada('zz_prueba_escribe', ['nombre' => 'zz'], $root);
         $check(($hecho['ok'] ?? null) === true && ($hecho['result'] ?? null) === ['hecho' => 'zz_prueba_escribe'] && array_key_exists('error', $hecho) && $hecho['error'] === null && $corridas['zz_prueba_escribe'] === 1, 'Wf1 confirmada y con permiso: se ejecuta UNA vez, ok true con su result', 'corridas: ' . $corridas['zz_prueba_escribe'] . '; ' . (string) json_encode($hecho));
         McpToolRegistry::register($con('zz_prueba_externa_escribe', 'admin', McpTool::EFFECT_WRITE, [McpTool::AUDIENCE_EXTERNAL]));
-        $rechazos = [
-            'sin permiso' => [$ejecutarConfirmada('zz_prueba_escribe_root', ['nombre' => 'zz'], $general), 'zz_prueba_escribe_root'],
+        $rechazos = ($general !== null ? ['sin permiso' => [$ejecutarConfirmada('zz_prueba_escribe_root', ['nombre' => 'zz'], $general), 'zz_prueba_escribe_root']] : []) + [
             'de otro público' => [$ejecutarConfirmada('zz_prueba_externa_escribe', ['nombre' => 'zz'], $root), 'zz_prueba_externa_escribe'],
             'de lectura' => [$ejecutarConfirmada('zz_prueba_antigua', [], $root), 'zz_prueba_antigua'],
             'inexistente' => [$ejecutarConfirmada('zz_no_existe_w', ['nombre' => 'zz'], $root), null],
@@ -445,6 +494,9 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
             if (($respuesta['ok'] ?? null) !== false || !array_key_exists('result', $respuesta) || $respuesta['result'] !== null || !is_string($respuesta['error'] ?? null) || ($key !== null && $corridas[$key] !== $esperadasCorridas[$key])) {
                 $noRechazados[] = $caso;
             }
+        }
+        if ($general === null) {
+            $omitida('Wf2, el caso «sin permiso»');
         }
         $check($noRechazados === [], 'Wf2 DISCRIMINANTE: sin permiso, de otro público, de lectura, inexistente o con argumentos malos → ok false, un error y la función no corre', implode(', ', $noRechazados) . ' ' . (string) json_encode($corridas));
         McpToolRegistry::register(new McpTool('zz_prueba_escribe_lanza', 'Zz', 'Zz de prueba', $esquemaVacio, 'admin', function () use ($secreto): array {
@@ -470,10 +522,13 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
         //(g) visibleFor() por público.
         $externas = array_keys(McpToolRegistry::visibleFor(UsersModel::TYPE_USER_ROOT, McpTool::AUDIENCE_EXTERNAL));
         $delAsistente = array_keys(McpToolRegistry::visibleFor(UsersModel::TYPE_USER_ROOT));
-        $externasGeneral = array_keys(McpToolRegistry::visibleFor(UsersModel::TYPE_USER_GENERAL, McpTool::AUDIENCE_EXTERNAL));
+        $externasGeneral = $tipoOtro !== null ? array_keys(McpToolRegistry::visibleFor($tipoOtro, McpTool::AUDIENCE_EXTERNAL)) : null;
+        if ($externasGeneral === null) {
+            $omitida('Wg, la parte del otro usuario');
+        }
         $check(in_array('zz_prueba_externa', $externas, true) && in_array('zz_prueba_ambos', $externas, true) && !in_array('zz_prueba_antigua', $externas, true) && !in_array('zz_prueba_escribe', $externas, true)
             && in_array('zz_prueba_antigua', $delAsistente, true) && in_array('zz_prueba_ambos', $delAsistente, true) && !in_array('zz_prueba_externa', $delAsistente, true)
-            && in_array('zz_prueba_externa', $externasGeneral, true), 'Wg visibleFor() con external: las que tienen ese público (solas o con otro), no las solo del asistente; por omisión, al revés', implode(', ', $externas));
+            && ($externasGeneral === null || in_array('zz_prueba_externa', $externasGeneral, true)), 'Wg visibleFor() con external: las que tienen ese público (solas o con otro), no las solo del asistente; por omisión, al revés', implode(', ', $externas));
         echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'la parte en proceso corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getLine());
@@ -491,6 +546,8 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
     //─── 9 · Por HTTP ───────────────────────────────────────────────────────────────────────────────
     if (!McpRoutes::ENABLE) {
         echoTerminal("   \e[33m[OMITIDA]\e[39m 9 (la ruta por HTTP): esta instalación tiene MCP apagado y la ruta mcp-panel-server no existe.");
+    } elseif ($candidatos === []) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 9 (la ruta por HTTP): ningún tipo asignable que no sea root entra al panel sin system-status-health; no hay con qué crear el usuario de la prueba.");
     } else {
         echoTerminal('[9] La ruta, por HTTP');
         $proyecto = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
@@ -553,7 +610,8 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
                 $u->secondname = '';
                 $u->firstLastname = 'Agente';
                 $u->secondLastname = '';
-                $u->type = UsersModel::TYPE_USER_GENERAL;
+                //Un tipo apto (H756): el del otro usuario o, sin él, el primero que entra al panel.
+                $u->type = $tipoOtro ?? $candidatos[0];
                 $u->status = UsersModel::STATUS_USER_ACTIVE;
                 $u->failedAttempts = 0;
                 $u->organization = OrganizationMapper::INITIAL_ID_GLOBAL;

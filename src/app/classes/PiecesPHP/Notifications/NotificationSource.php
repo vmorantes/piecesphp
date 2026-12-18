@@ -9,6 +9,8 @@ namespace PiecesPHP\Notifications;
 /**
  * NotificationSource - Una fuente de la lista de notificaciones (ADR 0073): la tabla del canal, las noticias internas o
  * la que registre un proyecto con Notifications::register(). Cada fuente solo da y toca lo del usuario que se le pasa.
+ * items() y counts() sacan todo de $userID: corren también desde la entrada externa del MCP, con el usuario actual igual
+ * al dueño y SIN rol actual, así que no leen la sesión, las cookies ni el rol.
  *
  * @phpstan-type NotificationItem array{source:string,id:string,level:string,icon:string,title:string,body:string,createdAt:int,read:bool,url:?string,news:?array{title:string,content:string,color:string}}
  * @package     PiecesPHP\Notifications
