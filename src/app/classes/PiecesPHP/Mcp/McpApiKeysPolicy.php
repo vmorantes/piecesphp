@@ -18,7 +18,9 @@ use PiecesPHP\UserSystem\UserTypes;
  * McpApiKeysPolicy - La política de las claves de API de la entrada externa del MCP (ADR 0097, P470): qué tipos de
  * usuario pueden crearse una clave y, por tipo, qué herramientas puede llevar.
  *
- * Se guarda en la opción `mcp_api_keys_policy`, un JSON: {"creators": [tipos], "grantable": {"<tipo>": ["clave", …]}}.
+ * Se guarda en la opción `mcp_api_keys_policy`, un JSON: {"creators": [tipos], "grantable": {"<tipo>": ["clave", …]},
+ * "maxUploadMegabytes": n, "ticketTtlMinutes": n}. Los dos topes de las subidas (ADR 0102 §3) no conceden nada: sin ellos,
+ * o si no valen, rigen sus valores por omisión, recortados a lo que admite PHP.
  *
  * Falla CERRADA (DE20, DE25). Solo SIN NADA GUARDADO (la opción no existe: false, null o el texto vacío) rige lo de
  * fábrica: crean root y el administrador general, y cada tipo puede llevar lo que sus permisos le den. Guardada, manda
@@ -43,6 +45,20 @@ final class McpApiKeysPolicy
     const DEFAULT_CREATORS = [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL];
 
     const LOG_SAVED = 'MCP_API_KEYS_POLICY_SAVED';
+
+    /**
+     * El tope de cada archivo de una subida por ticket, en MB de 1000 × 1000 bytes (los de FileValidator); el campo de la
+     * puerta puede ser menor. Nunca por encima de phpUploadCeilingMegabytes().
+     */
+    const DEFAULT_MAX_UPLOAD_MEGABYTES = 64;
+    const MIN_MAX_UPLOAD_MEGABYTES = 1;
+
+    /**
+     * Cuánto vive un ticket de subida sin gastarse, en minutos.
+     */
+    const DEFAULT_TICKET_TTL_MINUTES = 30;
+    const MIN_TICKET_TTL_MINUTES = 5;
+    const MAX_TICKET_TTL_MINUTES = 1440;
     const LOG_RESET = 'MCP_API_KEYS_POLICY_RESET';
 
     /**
@@ -55,15 +71,16 @@ final class McpApiKeysPolicy
     /**
      * La política efectiva. `factory`: no hay nada guardado y rige lo de fábrica (en ella `grantable` no resta nada).
      *
-     * @return array{factory:bool, creators:list<int>, grantable:array<int,list<string>>}
+     * @return array{factory:bool, creators:list<int>, grantable:array<int,list<string>>, maxUploadMegabytes:int, ticketTtlMinutes:int}
      */
     public static function current(): array
     {
         $saved = self::normalize(get_config(self::CONFIG_NAME));
+        $limits = self::uploadLimits(is_array($saved) ? $saved : []);
         if ($saved === null) {
-            return ['factory' => true, 'creators' => self::DEFAULT_CREATORS, 'grantable' => []];
+            return ['factory' => true, 'creators' => self::DEFAULT_CREATORS, 'grantable' => []] + $limits;
         }
-        $policy = ['factory' => false, 'creators' => [], 'grantable' => []];
+        $policy = ['factory' => false, 'creators' => [], 'grantable' => []] + $limits;
         if (!is_array($saved) || ($saved !== [] && array_is_list($saved))) {
             self::logInvalid('', 'un objeto JSON con «creators» y «grantable»');
             return $policy;
@@ -98,6 +115,60 @@ final class McpApiKeysPolicy
             }
         }
         return $policy;
+    }
+
+    /**
+     * El tope de cada archivo de una subida por ticket, en MB, ya recortado a lo que admite PHP.
+     *
+     * @return int
+     */
+    public static function maxUploadMegabytes(): int
+    {
+        return self::current()['maxUploadMegabytes'];
+    }
+
+    /**
+     * Cuánto vive un ticket de subida, en minutos.
+     *
+     * @return int
+     */
+    public static function ticketTtlMinutes(): int
+    {
+        return self::current()['ticketTtlMinutes'];
+    }
+
+    /**
+     * El techo que ponen upload_max_filesize y post_max_size de ESTE proceso, en MB enteros de 1000 × 1000 bytes; el del
+     * servidor web (por ejemplo, client_max_body_size) no se ve desde PHP.
+     *
+     * @return int Al menos MIN_MAX_UPLOAD_MEGABYTES
+     */
+    public static function phpUploadCeilingMegabytes(): int
+    {
+        $limits = array_filter([self::iniBytes('upload_max_filesize'), self::iniBytes('post_max_size')], fn(int $bytes): bool => $bytes > 0);
+        $bytes = $limits !== [] ? min($limits) : \PHP_INT_MAX;
+        return max(self::MIN_MAX_UPLOAD_MEGABYTES, intdiv($bytes, 1000 * 1000));
+    }
+
+    /**
+     * Un tamaño de php.ini en bytes («64M», «1G», «0»: sin límite, 0).
+     *
+     * @param string $option
+     * @return int
+     */
+    public static function iniBytes(string $option): int
+    {
+        $value = trim((string) ini_get($option));
+        if (preg_match('/^(\d+)\s*([kmg]?)$/iD', $value, $matches) !== 1) {
+            return 0;
+        }
+        $factor = match (mb_strtolower($matches[2])) {
+            'k' => 1024,
+            'm' => 1024 * 1024,
+            'g' => 1024 * 1024 * 1024,
+            default => 1,
+        };
+        return (int) min(\PHP_INT_MAX, (float) $matches[1] * $factor);
     }
 
     /**
@@ -182,15 +253,23 @@ final class McpApiKeysPolicy
      *
      * @param array<mixed> $creators Los tipos que crean claves
      * @param array<mixed> $grantable Tipo => claves de herramientas externas del catálogo
+     * @param mixed $maxUploadMegabytes null: el que rige hoy
+     * @param mixed $ticketTtlMinutes null: el que rige hoy
      * @return void
-     * @throws \InvalidArgumentException si la opción la fija el archivo, o un tipo o una herramienta no vale
+     * @throws \InvalidArgumentException si la opción la fija el archivo, o un tipo, una herramienta o un tope no vale
      * @throws \RuntimeException si no se puede guardar
      */
-    public static function save(array $creators, array $grantable): void
+    public static function save(array $creators, array $grantable, mixed $maxUploadMegabytes = null, mixed $ticketTtlMinutes = null): void
     {
         self::assertEditable();
         $stored = self::toStore($creators, $grantable);
-        $value = (object) ['creators' => $stored['creators'], 'grantable' => (object) $stored['grantable']];
+        $current = self::current();
+        $value = (object) [
+            'creators' => $stored['creators'],
+            'grantable' => (object) $stored['grantable'],
+            'maxUploadMegabytes' => $maxUploadMegabytes === null ? $current['maxUploadMegabytes'] : self::validMaxUploadMegabytes($maxUploadMegabytes),
+            'ticketTtlMinutes' => $ticketTtlMinutes === null ? $current['ticketTtlMinutes'] : self::validTicketTtlMinutes($ticketTtlMinutes),
+        ];
         if (!SettingsModel::setConfigValue(self::CONFIG_NAME, $value, true)) {
             throw new \RuntimeException('No se pudo guardar la política de las claves de API del MCP.');
         }
@@ -240,6 +319,84 @@ final class McpApiKeysPolicy
                 LogsMapper::registerMessage($code, $text);
             }
         }
+    }
+
+    /**
+     * El tope de archivo enviado, validado: un entero de MIN_MAX_UPLOAD_MEGABYTES a phpUploadCeilingMegabytes().
+     *
+     * @param mixed $value
+     * @return int
+     * @throws \InvalidArgumentException
+     */
+    public static function validMaxUploadMegabytes(mixed $value): int
+    {
+        $ceiling = self::phpUploadCeilingMegabytes();
+        $number = self::integerValue($value);
+        if ($number === null || $number < self::MIN_MAX_UPLOAD_MEGABYTES || $number > $ceiling) {
+            throw new \InvalidArgumentException(strReplaceTemplate(__(McpLang::LANG_GROUP, 'El tamaño máximo de cada archivo tiene que ser un número entero de MB entre %min% y %max% (el límite de PHP de esta instalación).'), ['%min%' => (string) self::MIN_MAX_UPLOAD_MEGABYTES, '%max%' => (string) $ceiling]));
+        }
+        return $number;
+    }
+
+    /**
+     * La vida de un ticket enviada, validada: un entero de MIN_TICKET_TTL_MINUTES a MAX_TICKET_TTL_MINUTES.
+     *
+     * @param mixed $value
+     * @return int
+     * @throws \InvalidArgumentException
+     */
+    public static function validTicketTtlMinutes(mixed $value): int
+    {
+        $number = self::integerValue($value);
+        if ($number === null || $number < self::MIN_TICKET_TTL_MINUTES || $number > self::MAX_TICKET_TTL_MINUTES) {
+            throw new \InvalidArgumentException(strReplaceTemplate(__(McpLang::LANG_GROUP, 'La vida de un enlace de subida tiene que ser un número entero de minutos entre %min% y %max%.'), ['%min%' => (string) self::MIN_TICKET_TTL_MINUTES, '%max%' => (string) self::MAX_TICKET_TTL_MINUTES]));
+        }
+        return $number;
+    }
+
+    /**
+     * Los dos topes de las subidas de lo guardado; lo que falta o no vale, su valor por omisión (anotado una vez). El de
+     * archivo, siempre recortado al techo de PHP: un php.ini que baja después no deja un tope que PHP no cumple.
+     *
+     * @param array<mixed> $saved
+     * @return array{maxUploadMegabytes:int, ticketTtlMinutes:int}
+     */
+    private static function uploadLimits(array $saved): array
+    {
+        $ceiling = self::phpUploadCeilingMegabytes();
+        $megabytes = min(self::DEFAULT_MAX_UPLOAD_MEGABYTES, $ceiling);
+        if (array_key_exists('maxUploadMegabytes', $saved)) {
+            $number = self::integerValue($saved['maxUploadMegabytes']);
+            if ($number !== null && $number >= self::MIN_MAX_UPLOAD_MEGABYTES) {
+                $megabytes = min($number, $ceiling);
+            } else {
+                self::logInvalid('maxUploadMegabytes', 'un número entero de MB, al menos ' . self::MIN_MAX_UPLOAD_MEGABYTES);
+            }
+        }
+        $minutes = self::DEFAULT_TICKET_TTL_MINUTES;
+        if (array_key_exists('ticketTtlMinutes', $saved)) {
+            $number = self::integerValue($saved['ticketTtlMinutes']);
+            if ($number !== null && $number >= self::MIN_TICKET_TTL_MINUTES && $number <= self::MAX_TICKET_TTL_MINUTES) {
+                $minutes = $number;
+            } else {
+                self::logInvalid('ticketTtlMinutes', 'un número entero de minutos de ' . self::MIN_TICKET_TTL_MINUTES . ' a ' . self::MAX_TICKET_TTL_MINUTES);
+            }
+        }
+        return ['maxUploadMegabytes' => $megabytes, 'ticketTtlMinutes' => $minutes];
+    }
+
+    /**
+     * Un entero de un JSON o de un formulario («64»); null si no lo es.
+     *
+     * @param mixed $value
+     * @return int|null
+     */
+    private static function integerValue(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+        return is_string($value) && preg_match('/^\d{1,9}$/D', trim($value)) === 1 ? (int) trim($value) : null;
     }
 
     /**

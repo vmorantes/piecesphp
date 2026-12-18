@@ -58,6 +58,12 @@ RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 ##RewriteCond %{HTTP_HOST} ^www\.(.*)$ [NC]
 ##RewriteRule ^(.*)$ http://%1/$1 [R=301,L]
 
+# Solo el index.php de esta carpeta ejecuta PHP: cualquier otro script, en cualquier carpeta, y vendor/, se niegan
+RewriteRule ^index\.php$ - [L]
+RewriteRule ^vendor(/|$) - [F,L]
+RewriteRule (^|/)[^/]*\.(php[0-9]?|phtml|phtm|pht|phar|phps|shtml)(\.|/|$) - [F,NC,L]
+RewriteRule (^|/)(\.user\.ini|php\.ini)$ - [F,NC,L]
+
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule . index.php [L]
@@ -80,6 +86,45 @@ Options -Indexes
 	</IfVersion>
 </FilesMatch>
 
+#Prohibir los scripts con cualquier extensión ejecutable, también en medio del nombre, y la configuración de PHP
+<FilesMatch "(?i)\.(php[0-9]?|phtml|phtm|pht|phar|phps|shtml|var|asis|cgi|pl|py)(\.|$)">
+	<IfVersion >= 2.4>
+		Require all denied
+	</IfVersion>
+	<IfVersion < 2.4>
+		Order deny,allow
+		Deny from All
+	</IfVersion>
+</FilesMatch>
+#Los mapas de fuentes de CSS y JS se sirven, solo con .map al final; cualquier otro .map, no (tampoco x.js.map.txt).
+<FilesMatch "(?i)((?<!\.css|\.js)\.map(\.|$)|\.map\.)">
+	<IfVersion >= 2.4>
+		Require all denied
+	</IfVersion>
+	<IfVersion < 2.4>
+		Order deny,allow
+		Deny from All
+	</IfVersion>
+</FilesMatch>
+<FilesMatch "(?i)\.(php_|php~|php-dist|inc)$">
+	<IfVersion >= 2.4>
+		Require all denied
+	</IfVersion>
+	<IfVersion < 2.4>
+		Order deny,allow
+		Deny from All
+	</IfVersion>
+</FilesMatch>
+<FilesMatch "^(\.user\.ini|php\.ini)$">
+	<IfVersion >= 2.4>
+		Require all denied
+	</IfVersion>
+	<IfVersion < 2.4>
+		Order deny,allow
+		Deny from All
+	</IfVersion>
+</FilesMatch>
+
 #Prohibir acceso a composer.lock, composer.json y gulpfile.js
 <FilesMatch "^(composer\.lock|composer\.json|gulpfile\.js)$">
 	<IfVersion >= 2.4>
@@ -91,7 +136,7 @@ Options -Indexes
 	</IfVersion>
 </FilesMatch>
 
-#Permitir acceso php solo a index.php
+#Permitir acceso php solo a index.php; el de otra carpeta lo niega la reescritura de arriba
 <FilesMatch "^index.php$">
 	<IfVersion >= 2.4>
 		Require all granted

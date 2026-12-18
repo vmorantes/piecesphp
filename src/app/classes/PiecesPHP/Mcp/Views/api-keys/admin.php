@@ -15,6 +15,8 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
  * @var string $policyResetURL
  * @var array{factory:bool, tools:list<array{key:string,title:string}>, types:list<array{code:int,name:string,canCreate:bool,locked:bool,tools:list<array{key:string,title:string,checked:bool,allowed:bool}>}>} $policy
  * @var bool $readOnly
+ * @var list<array{tool:string,types:list<string>}> $uncovered
+ * @var array{maxUploadMegabytes:int, ticketTtlMinutes:int, ceilingMegabytes:int, minMegabytes:int, minMinutes:int, maxMinutes:int} $uploadLimits
  */
 $canSave = !$readOnly && $policyURL !== '';
 $canReset = !$readOnly && $policyResetURL !== '';
@@ -34,6 +36,17 @@ $canReset = !$readOnly && $policyResetURL !== '';
                 'description' => $description,
             ]);
         ?>
+
+        <?php if ($uncovered !== []): ?>
+        <div class="ui warning message" data-api-keys-uncovered>
+            <p><strong><?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Herramientas que hoy nadie puede usar desde fuera')); ?></strong></p>
+            <ul class="list">
+                <?php foreach ($uncovered as $item): ?>
+                <li><?= escape_html(strReplaceTemplate($policy['factory'] ? __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Ningún tipo que puede crear claves puede usar «%tool%». Para usarla, permite crear claves a %types%.') : __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Ningún tipo que puede crear claves puede usar «%tool%». Para usarla, permite crear claves a %types% y marca la herramienta en su fila.'), ['%tool%' => $item['tool'], '%types%' => implode(' ' . __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'o') . ' ', $item['types'])])); ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+        <?php endif; ?>
 
         <div class="ui secondary pointing menu tabs-controls">
             <div class="active item" data-tab="keys"><?= escape_html(__($langGroup, 'Claves')); ?></div>
@@ -115,6 +128,19 @@ $canReset = !$readOnly && $policyResetURL !== '';
                         <p><?= escape_html(__($langGroup, 'Ahora mismo no hay herramientas para programas externos.')); ?></p>
                     </div>
                     <?php endif; ?>
+
+                    <div class="form-section-title"><?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Subidas de archivos')); ?></div>
+                    <p><small class="ui muted text"><?= escape_html(strReplaceTemplate(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Cuando una herramienta lleva archivos, el programa recibe un enlace de un solo uso para subirlos. El techo lo pone PHP en esta instalación: %ceiling% MB por archivo (y el servidor web puede poner otro).'), ['%ceiling%' => (string) $uploadLimits['ceilingMegabytes']])); ?></small></p>
+                    <div class="two fields">
+                        <div class="field">
+                            <label for="api-keys-max-upload"><?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Tamaño máximo de cada archivo (MB)')); ?></label>
+                            <input type="number" id="api-keys-max-upload" name="maxUploadMegabytes" min="<?= (int) $uploadLimits['minMegabytes']; ?>" max="<?= (int) $uploadLimits['ceilingMegabytes']; ?>" step="1" value="<?= (int) $uploadLimits['maxUploadMegabytes']; ?>"<?= $readOnly ? ' disabled' : ''; ?>>
+                        </div>
+                        <div class="field">
+                            <label for="api-keys-ticket-ttl"><?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Vida del enlace de subida (minutos)')); ?></label>
+                            <input type="number" id="api-keys-ticket-ttl" name="ticketTtlMinutes" min="<?= (int) $uploadLimits['minMinutes']; ?>" max="<?= (int) $uploadLimits['maxMinutes']; ?>" step="1" value="<?= (int) $uploadLimits['ticketTtlMinutes']; ?>"<?= $readOnly ? ' disabled' : ''; ?>>
+                        </div>
+                    </div>
 
                     <?php foreach ($policy['types'] as $type): ?>
                     <?php $rowReadOnly = $readOnly || $type['locked']; ?>

@@ -96,6 +96,7 @@ class McpApiKeysAdminController extends AdminPanelController
         unset($header['breadcrumbs']);
 
         $actor = getLoggedFrameworkUserOrFail();
+        $policy = self::policyMatrix($actor);
         $this->helpController->render('panel/layout/header');
         $this->render('api-keys/admin', [
             'langGroup' => self::LANG_GROUP,
@@ -106,8 +107,17 @@ class McpApiKeysAdminController extends AdminPanelController
             'policyURL' => self::routeName('actions-policy'),
             //Reponer la política, solo root (D1): para los demás, el botón no se pinta.
             'policyResetURL' => (int) $actor->type === UsersModel::TYPE_USER_ROOT ? self::routeName('actions-policy-reset') : '',
-            'policy' => self::policyMatrix($actor),
+            'policy' => $policy,
             'readOnly' => ConfigOptions::isFixedByFile(McpApiKeysPolicy::CONFIG_NAME),
+            'uncovered' => self::uncoveredTools($policy),
+            'uploadLimits' => [
+                'maxUploadMegabytes' => McpApiKeysPolicy::maxUploadMegabytes(),
+                'ticketTtlMinutes' => McpApiKeysPolicy::ticketTtlMinutes(),
+                'ceilingMegabytes' => McpApiKeysPolicy::phpUploadCeilingMegabytes(),
+                'minMegabytes' => McpApiKeysPolicy::MIN_MAX_UPLOAD_MEGABYTES,
+                'minMinutes' => McpApiKeysPolicy::MIN_TICKET_TTL_MINUTES,
+                'maxMinutes' => McpApiKeysPolicy::MAX_TICKET_TTL_MINUTES,
+            ],
         ] + $header);
         $this->helpController->render('panel/layout/footer');
 
@@ -286,8 +296,18 @@ class McpApiKeysAdminController extends AdminPanelController
             }
         }
 
+        //Los topes de las subidas son de toda la instalación, no de un tipo: no los bloquea D1.
+        $maxUploadMegabytes = $body['maxUploadMegabytes'] ?? null;
+        $ticketTtlMinutes = $body['ticketTtlMinutes'] ?? null;
+
         if (($body['dryRun'] ?? '') === 'yes') {
             try {
+                if ($maxUploadMegabytes !== null) {
+                    McpApiKeysPolicy::validMaxUploadMegabytes($maxUploadMegabytes);
+                }
+                if ($ticketTtlMinutes !== null) {
+                    McpApiKeysPolicy::validTicketTtlMinutes($ticketTtlMinutes);
+                }
                 $candidate = McpApiKeysPolicy::candidate($creators, $grantable);
             } catch (\InvalidArgumentException $e) {
                 /** @var \InvalidArgumentException $e */
@@ -312,7 +332,7 @@ class McpApiKeysAdminController extends AdminPanelController
         }
 
         try {
-            McpApiKeysPolicy::save($creators, $grantable);
+            McpApiKeysPolicy::save($creators, $grantable, $maxUploadMegabytes, $ticketTtlMinutes);
         } catch (\InvalidArgumentException $e) {
             return $response->withStatus(400)->withJson(['success' => false, 'name' => $name, 'message' => $e->getMessage()]);
         } catch (\Throwable $e) {
@@ -389,6 +409,37 @@ class McpApiKeysAdminController extends AdminPanelController
             'tools' => array_map(fn(McpTool $tool): array => ['key' => $tool->key(), 'title' => $tool->title()], $external),
             'types' => $types,
         ];
+    }
+
+    /**
+     * Las herramientas que hoy ningún tipo que crea claves puede llevar en una, con los tipos a los que bastaría dejar crear
+     * (los que tienen permiso para ella): el aviso de la decisión 8 del ADR 0102. La que ningún tipo puede usar no sale.
+     *
+     * @param array{factory:bool, tools:list<array{key:string,title:string}>, types:list<array{code:int,name:string,canCreate:bool,locked:bool,tools:list<array{key:string,title:string,checked:bool,allowed:bool}>}>} $policy La de policyMatrix()
+     * @return list<array{tool:string,types:list<string>}>
+     */
+    protected static function uncoveredTools(array $policy): array
+    {
+        $uncovered = [];
+        foreach ($policy['tools'] as $index => $tool) {
+            $covered = false;
+            $candidates = [];
+            foreach ($policy['types'] as $type) {
+                $cell = $type['tools'][$index] ?? null;
+                if ($cell === null || $cell['key'] !== $tool['key'] || !$cell['allowed']) {
+                    continue;
+                }
+                if ($type['canCreate'] && $cell['checked']) {
+                    $covered = true;
+                    break;
+                }
+                $candidates[] = $type['name'];
+            }
+            if (!$covered && $candidates !== []) {
+                $uncovered[] = ['tool' => $tool['title'], 'types' => $candidates];
+            }
+        }
+        return $uncovered;
     }
 
     /**

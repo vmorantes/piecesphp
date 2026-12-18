@@ -167,7 +167,8 @@ class DbBackupTask extends TerminalTaskAbstract
             $exporter->setOutputPlugin($outputPlugin);
 
             // Nombre y ruta del archivo
-            $fileName = date('d-m-Y_H-i-s-A') . ($gz ? '.sql.gz' : '.sql');
+            //El sufijo aleatorio hace que el nombre no se pueda deducir de la hora; BackupRotation lee la fecha igual.
+            $fileName = date('d-m-Y_H-i-s-A') . '-' . bin2hex(random_bytes(8)) . ($gz ? '.sql.gz' : '.sql');
             $dumpDirectory = BackupPolicy::dumpsDirectory();
             $htaccess = "{$dumpDirectory}/.htaccess";
             $outputFile = "{$dumpDirectory}/{$fileName}";

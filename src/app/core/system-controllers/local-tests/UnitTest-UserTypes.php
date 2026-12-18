@@ -13,6 +13,7 @@ use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserTypes;
 use PiecesPHP\UserSystem\UserTypesAlert;
+use Publications\Controllers\PublicationsController;
 use ReportsManage\Queries\ReportsManageQueries;
 use Slim\Psr7\Factory\StreamFactory;
 use Slim\Psr7\Factory\UriFactory;
@@ -276,7 +277,7 @@ CliActions::make('unit-tests:core/user-types', function ($args) {
     ];
     $check($missing === $expectedMissing, 'h12 missingTranslations(): las que faltan, sin contar el español ni las etiquetas de fábrica sin tocar', $show($missing));
     $conflicts = UserTypes::moduleConflicts();
-    $check(defined('PUBLICATIONS_MODULE') && PUBLICATIONS_MODULE === true ? str_contains(implode(' | ', $conflicts), 'PUBLICATIONS_MODULE') : $conflicts === [], 'h13 moduleConflicts(): retirar el 4 con Publicaciones encendido avisa', $show($conflicts));
+    $check(!str_contains(implode(' | ', $conflicts), 'PUBLICATIONS_MODULE') && PublicationsController::authorTypes() === [3], 'h13 retirar el 4 con el 3 vigente: no es un conflicto y el autor que queda es el 3 (H736)', $show($conflicts));
     UserTypes::fromArray(['types' => [['id' => 50, 'label' => 'zz-Google Play']]]);
     $check(UserTypes::errors() === [] && in_array(50, UserTypes::codes(), true) && UserTypes::hasExternalLogin(50), 'h14 declarar el 50 con su etiqueta lo enciende, con lo suyo de fábrica');
     UserTypes::fromArray(['types' => [['id' => 50, 'creatable' => false]]]);
@@ -690,6 +691,26 @@ CliActions::make('unit-tests:core/user-types', function ($args) {
         }
     };
     $removeTree($logDirectory);
+
+    //──── l) Los avisos de retirar: el alta pública de verdad y los autores vigentes (H735, H736) ───
+    echoTerminal('');
+    echoTerminal("\e[36m l) Retirar el 2 avisa solo si el alta pública lo da; retirar un autor, solo si no queda ninguno\e[39m");
+
+    $publicSignupGives = new \ReflectionMethod(UserTypes::class, 'publicSignupGives');
+    $authorWarnings = new \ReflectionMethod(UserTypes::class, 'authorWarnings');
+    $applyFile($asFile(['retire' => [2, 3]]));
+    $conflictsL = UserTypes::moduleConflicts();
+    $onlyImport = array_filter($conflictsL, fn(string $conflict): bool => !str_contains($conflict, 'DATA_IMPORT_EXPORT_MODULE'));
+    $check(UserTypes::errors() === [] && UserTypes::retired() === [2, 3] && $onlyImport === [], 'l1 retire [2, 3] con el alta pública apagada: ni el 2 por la API ni el 3 por Publicaciones (solo queda la importación, si está encendida)', $show($conflictsL));
+    $check(PublicationsController::authorTypes() === [UsersModel::TYPE_USER_COMUNICACIONES] && $authorWarnings->invoke(null, true) === [] && !str_contains(implode(' | ', UserTypes::warnings()), 'tipo de autor'), 'l2 con el 3 retirado el autor es solo el 4, sin aviso', $show(PublicationsController::authorTypes()));
+    $gives = [$publicSignupGives->invoke(null, 2, false), $publicSignupGives->invoke(null, 2, true), $publicSignupGives->invoke(null, 12, true), $publicSignupGives->invoke(null, 12, false), $publicSignupGives->invoke(null, 3, true)];
+    $check($gives === [true, true, true, false, false], 'l3 publicSignupGives(), con el alta encendida: el 2 siempre, el 12 solo con Organizaciones y el 3 nunca', $show($gives));
+    $applyFile($asFile(['retire' => [3, 4]]));
+    $on = $authorWarnings->invoke(null, true);
+    $publicationsOn = defined('PUBLICATIONS_MODULE') && PUBLICATIONS_MODULE === true;
+    $check(PublicationsController::authorTypes() === [] && count($on) === 1 && str_contains($on[0], 'PUBLICATIONS_MODULE') && $authorWarnings->invoke(null, false) === [], 'l4 retire [3, 4]: ningún autor; aviso con Publicaciones encendido, ninguno con él apagado', $show($on));
+    $check(str_contains(implode(' | ', UserTypes::warnings()), 'ningún tipo de autor') === $publicationsOn && UserTypes::errors() === [], 'l5 warnings() lo suma según el módulo de esta instalación', $show(UserTypes::warnings()));
+    $applyFile($goodFile);
 
     foreach (glob($tmpDirectory . '/*') ?: [] as $leftover) {
         $removeFile($leftover);

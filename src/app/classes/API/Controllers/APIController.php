@@ -1323,6 +1323,43 @@ class APIController extends AdminPanelController
     }
 
     /**
+     * El tipo que de verdad da el alta pública: el de publicSignupType() si está en UserTypes::assignableCodes(); si no,
+     * el general si lo está; null si tampoco, y el alta se niega. publicSignupType() sigue siendo el que el alta pretende
+     * dar: de él sale el aviso de UserTypes::moduleConflicts() al retirar uno de sus tipos.
+     *
+     * @param string|null $inputUserType El que pide la petición, ya descifrado
+     * @param bool $organizationsEnabled
+     * @return int|null
+     */
+    public static function publicSignupAssignableType(?string $inputUserType, bool $organizationsEnabled): ?int
+    {
+        $assignable = UserTypes::assignableCodes();
+        $type = static::publicSignupType($inputUserType, $organizationsEnabled);
+        if (in_array($type, $assignable, true)) {
+            return $type;
+        }
+        return in_array(UsersModel::TYPE_USER_GENERAL, $assignable, true) ? UsersModel::TYPE_USER_GENERAL : null;
+    }
+
+    /**
+     * La negativa del alta pública sin tipo que dar: el mensaje genérico con su referencia, y el motivo solo al registro.
+     *
+     * @param Response $response
+     * @param string $reason El motivo para el registro, tras «Alta pública por API negada: »
+     * @return Response
+     */
+    private static function publicSignupWithoutType(Response $response, string $reason): Response
+    {
+        $reference = log_exception(new \RuntimeException('Alta pública por API negada: ' . $reason));
+        $operationName = __(self::LANG_GROUP, 'Creación de usuario');
+        $failedResult = new ResultOperations([
+            new Operation($operationName),
+        ], $operationName);
+        $failedResult->setMessage(CustomSlimErrorHandler::genericMessage($reference));
+        return $response->withJson($failedResult);
+    }
+
+    /**
      * @param Request $request
      * @param Response $response
      * @return Response
@@ -1453,6 +1490,11 @@ class APIController extends AdminPanelController
             } elseif ($organizationID == 'NONE') {
                 if (is_string($organizationName) && mb_strlen(trim($organizationName)) > 0) {
 
+                    //Antes de crear la organización: si el alta se va a negar, no queda una sin administrador.
+                    if (static::publicSignupAssignableType((string) UsersModel::TYPE_USER_ADMIN_ORG, true) !== UsersModel::TYPE_USER_ADMIN_ORG) {
+                        return self::publicSignupWithoutType($response, 'quien crea su organización sería su encargado (tipo ' . UsersModel::TYPE_USER_ADMIN_ORG . '), y ese tipo no está entre los asignables (retirado o sin rol).');
+                    }
+
                     //LLAMADA DIRECTA al alta del módulo (P37). Fabricar una petición y leer su JSON dependía del nombre
                     //de la ruta que llegara, y el `orgID` se leía sin mirar si el alta había salido bien.
                     $organizationError = null;
@@ -1503,7 +1545,12 @@ class APIController extends AdminPanelController
             //El tipo puede venir como entero: lo pone el bloque de arriba cuando esta persona crea su organización.
             //Mirando solo `is_string()` se perdía, y quien creaba su organización acababa siendo usuario general.
             $inputUserType = is_int($inputUserType) ? (string) $inputUserType : (is_string($inputUserType) ? trim($inputUserType) : null);
-            $parsedBody['type'] = (string) static::publicSignupType($inputUserType, $organizationsEnabled);
+            //Solo un tipo asignable: uno retirado o sin rol quedaría en la base sin rol ni etiqueta (H740 e).
+            $signupType = static::publicSignupAssignableType($inputUserType, $organizationsEnabled);
+            if ($signupType === null) {
+                return self::publicSignupWithoutType($response, 'ni el tipo «' . $inputUserType . '» ni el general están entre los asignables (retirados o sin rol).');
+            }
+            $parsedBody['type'] = (string) $signupType;
             $parsedBody['status'] = (string) UsersModel::STATUS_USER_APPROVED_PENDING;
 
             //P39: el -10 solo vale de defecto para los tipos sin organización (UserTypes::requiresOrganization()), y aquí no se admite ninguno

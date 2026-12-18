@@ -555,8 +555,10 @@ class DocumentsController extends AdminPanelController
 
                         $mapper->id = $mapper->getInsertIDOnSave();
 
+                        //El id lo devuelve la puerta MCP (documents_create) a quien lo pidió: sin él no puede editarlo ni borrarlo.
                         $resultOperation
                             ->setMessage($successCreateMessage)
+                            ->setValue('id', (int) $mapper->id)
                             ->setValue('redirect', true)
                             ->setValue('redirect_to', self::routeName('list'));
 

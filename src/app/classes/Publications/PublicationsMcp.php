@@ -14,13 +14,15 @@ use PiecesPHP\Core\Mcp\McpTool;
 use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\UserSystem\UserDataPackage;
 use Publications\Controllers\PublicationsController;
+use Publications\Exceptions\SafeException;
 use Publications\Mappers\AttachmentPublicationMapper;
 use Publications\Mappers\PublicationCategoryMapper;
 use Publications\Mappers\PublicationMapper;
 
 /**
- * PublicationsMcp - Las herramientas de Publicaciones para el asistente del panel (ADR 0083). Las dos de lectura sirven
- * también a los programas externos (ADR 0097, E1), con el dueño de la clave como usuario actual.
+ * PublicationsMcp - Las herramientas de Publicaciones para el asistente del panel (ADR 0083) y, todas, para los programas
+ * externos (ADR 0097, E1; ADR 0102 §4), con el dueño de la clave como usuario actual. Una que sirva solo al panel lleva
+ * escrito aquí su motivo.
  *
  * Las de lectura solo devuelven lo que el listado del panel le enseña al usuario que pregunta: el criterio es el mismo,
  * PublicationsController::listWhereString() y listHavingItems(), no uno parecido escrito aquí. Las que escriben son
@@ -38,6 +40,20 @@ final class PublicationsMcp
     const TOOL_CREATE_DRAFT = 'publications_create_draft';
     const TOOL_EDIT = 'publications_edit';
     const TOOL_DELETE = 'publications_delete';
+    const TOOL_CATEGORIES = 'publications_categories';
+    const TOOL_PUBLISH = 'publications_publish';
+
+    /**
+     * El id de su texto de instrucciones para la capa externa (McpToolRegistry::registerInstructions()).
+     */
+    const INSTRUCTIONS_ID = 'publications';
+
+    /**
+     * La ruta del listado de categorías del panel: la tienen los mismos tipos que crean publicaciones.
+     */
+    const PERMISSION_ROUTE_CATEGORIES = 'publications-category-admin-list';
+    const CATEGORIES_LIMIT_DEFAULT = 50;
+    const CATEGORIES_LIMIT_MAX = 100;
 
     /**
      * La ruta del listado del panel (publications-admin-list): quien no la tiene no ve el listado ni las herramientas.
@@ -91,6 +107,11 @@ final class PublicationsMcp
     const LANG_GROUP = PublicationsLang::LANG_GROUP;
 
     /**
+     * @var bool
+     */
+    private static bool $instructionsRegistered = false;
+
+    /**
      * Registra las herramientas del módulo en el catálogo MCP. La llama PublicationsRoutes con el módulo encendido y
      * después de sus textos: las herramientas se traducen al crearse. Un clon las quita con McpToolRegistry::remove().
      *
@@ -113,6 +134,124 @@ final class PublicationsMcp
         if (McpToolRegistry::get(self::TOOL_DELETE) === null) {
             McpToolRegistry::register(self::deleteTool());
         }
+        if (McpToolRegistry::get(self::TOOL_CATEGORIES) === null) {
+            McpToolRegistry::register(self::categoriesTool());
+        }
+        if (McpToolRegistry::get(self::TOOL_PUBLISH) === null) {
+            McpToolRegistry::register(self::publishTool());
+        }
+        //Una vez por proceso: el registro lanza con un id repetido, y un clon que las quitó no las recupera.
+        if (self::$instructionsRegistered) {
+            return;
+        }
+        self::$instructionsRegistered = true;
+        McpToolRegistry::registerInstructions(self::INSTRUCTIONS_ID, McpTool::AUDIENCE_EXTERNAL, [self::class, 'externalInstructions'], [
+            self::TOOL_CATEGORIES,
+            self::TOOL_CREATE_DRAFT,
+            self::TOOL_PUBLISH,
+            self::TOOL_EDIT,
+            self::TOOL_DELETE,
+            self::TOOL_SEARCH,
+            self::TOOL_GET,
+        ]);
+    }
+
+    /**
+     * Las instrucciones de Publicaciones para un programa externo: el flujo completo y los límites de las imágenes, que
+     * son los de createDraftTool() (IMAGE_TYPES, IMAGE_MAX_MEGABYTES). Cuentan para el tope de 4.000 caracteres del total.
+     *
+     * @return string
+     */
+    public static function externalInstructions(): string
+    {
+        return strtr(__(self::LANG_GROUP, 'Publicaciones (noticias). Para publicar una: 1) publications_categories da las categorías y su id. 2) publications_create_draft crea un BORRADOR con el título, el contenido en texto plano y la categoría; como lleva imágenes, no se crea en el acto: responde con un ticket (uploadUrl y uploadPage). 3) Sube las imágenes a ese ticket, o pasa uploadPage a una persona para que las suba; al subirlas se crea el borrador, y la respuesta trae su id en values.id. 4) publications_publish con ese id lo publica; si el sitio pide aprobación, queda pendiente y no se ve en la web hasta que alguien la apruebe en el panel. Imágenes: mainImage (principal) y thumbImage (miniatura), obligatorias; ogImage (para redes sociales), opcional. ${types}, hasta ${mb} MB cada una; medidas recomendadas, no exigidas: 800×600, 400×300 y 1200×600 píxeles. Para cambiar el texto, publications_edit (no publica); para quitar una, publications_delete; para encontrarla, publications_search y publications_get.'), [
+            '${types}' => self::imageTypesText(),
+            '${mb}' => (string) self::IMAGE_MAX_MEGABYTES,
+        ]);
+    }
+
+    /**
+     * Las extensiones de IMAGE_TYPES, para leer: «JPG, JPEG, PNG, WEBP».
+     *
+     * @return string
+     */
+    private static function imageTypesText(): string
+    {
+        $extensions = [];
+        foreach (self::IMAGE_TYPES as $type) {
+            foreach (FileValidator::extensionsFor($type) as $extension) {
+                $extensions[] = mb_strtoupper($extension);
+            }
+        }
+        return implode(', ', array_values(array_unique($extensions)));
+    }
+
+    /**
+     * La lectura de las categorías: las que ofrece el formulario de alta del panel (todas, sin filtro de estado ni de
+     * idioma), con su id y su nombre en el idioma de la respuesta.
+     *
+     * @return McpTool
+     */
+    public static function categoriesTool(): McpTool
+    {
+        return new McpTool(
+            self::TOOL_CATEGORIES,
+            __(self::LANG_GROUP, 'Ver las categorías de publicaciones'),
+            __(self::LANG_GROUP, 'Devuelve las categorías que el formulario de alta del panel deja elegir, ordenadas por nombre, con su id y su nombre en el idioma de la respuesta. El id es el que pide publications_create_draft como categoría.'),
+            [
+                'type' => 'object',
+                'properties' => [
+                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => self::CATEGORIES_LIMIT_MAX, 'default' => self::CATEGORIES_LIMIT_DEFAULT, 'description' => __(self::LANG_GROUP, 'Cuántas como mucho; por omisión, 50.')],
+                ],
+                'additionalProperties' => false,
+            ],
+            self::PERMISSION_ROUTE_CATEGORIES,
+            [self::class, 'categoriesHandler'],
+            McpTool::EFFECT_READ,
+            [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL]
+        );
+    }
+
+    /**
+     * El manejador de publications_categories: los argumentos ya validados contra el esquema.
+     *
+     * @param UserDataPackage $user
+     * @param array<string,mixed> $arguments
+     * @return array{total:int,more:bool,lang:string,items:list<array{id:int,name:string}>}
+     */
+    public static function categoriesHandler(UserDataPackage $user, array $arguments): array
+    {
+        $limit = is_int($arguments['limit'] ?? null) ? $arguments['limit'] : self::CATEGORIES_LIMIT_DEFAULT;
+        return self::categories($limit);
+    }
+
+    /**
+     * Las categorías del formulario de alta (PublicationCategoryMapper::allForSelect(): todas), en el orden de preferencia
+     * del mapper.
+     *
+     * @param int $limit
+     * @return array{total:int,more:bool,lang:string,items:list<array{id:int,name:string}>}
+     */
+    public static function categories(int $limit): array
+    {
+        $limit = max(1, min(self::CATEGORIES_LIMIT_MAX, $limit));
+        $model = PublicationCategoryMapper::model();
+        $model->resetAll();
+        $model->select([]);
+        $model->orderBy(implode(', ', PublicationCategoryMapper::ORDER_BY_PREFERENCE));
+        //Una de más: solo para saber si quedan.
+        $model->execute(false, 1, $limit + 1);
+        $result = $model->result();
+        $items = [];
+        foreach (is_array($result) ? $result : [] as $row) {
+            $mapper = $row instanceof \stdClass ? PublicationCategoryMapper::objectToMapper($row) : null;
+            if ($mapper !== null && $mapper->id !== null) {
+                $items[] = ['id' => (int) $mapper->id, 'name' => (string) $mapper->currentLangData('name')];
+            }
+        }
+        $more = count($items) > $limit;
+        $items = array_slice($items, 0, $limit);
+        return ['total' => count($items), 'more' => $more, 'lang' => Config::get_lang(), 'items' => $items];
     }
 
     /**
@@ -126,7 +265,7 @@ final class PublicationsMcp
         return McpTool::forRoute(
             self::TOOL_CREATE_DRAFT,
             __(self::LANG_GROUP, 'Crear un borrador de publicación'),
-            __(self::LANG_GROUP, 'Crea una publicación como BORRADOR, sin publicar, con el título, el contenido y, si se dice, la categoría. No se crea al pedirla: la persona tiene que confirmarla en el asistente del panel y dar allí la imagen principal y la miniatura, que son obligatorias. El autor es siempre quien pregunta: solo pueden crear borradores por el asistente las personas que pueden ser autoras (las de comunicaciones e institucionales); a las demás, la creación se les rechaza con el motivo.'),
+            __(self::LANG_GROUP, 'Crea una publicación como BORRADOR, sin publicar, con el título, el contenido y, si se dice, la categoría (su id, el que devuelve publications_categories). La imagen principal (mainImage) y la miniatura (thumbImage) son obligatorias; la de redes sociales (ogImage), opcional. No se crea al pedirla: en el asistente del panel, la persona la confirma y da allí las imágenes; por la entrada para programas, la respuesta es un ticket para subirlas, y se crea al subirlas, con su id en values.id. Para publicarla, publications_publish con ese id. El autor es siempre quien pregunta: solo pueden crear borradores las personas que pueden ser autoras; a las demás, la creación se les rechaza con el motivo.'),
             [
                 'type' => 'object',
                 'properties' => [
@@ -139,7 +278,7 @@ final class PublicationsMcp
             ],
             self::ACTION_ROUTE_ADD,
             McpTool::EFFECT_WRITE,
-            [McpTool::AUDIENCE_ASSISTANT],
+            [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL],
             [self::class, 'createDraftBody'],
             [],
             [
@@ -148,7 +287,29 @@ final class PublicationsMcp
                 McpTool::fileField('ogImage', __(self::LANG_GROUP, 'SEO: Imagen'), false, self::IMAGE_TYPES, self::IMAGE_MAX_MEGABYTES),
             ],
             ['content']
-        );
+        )->withArgumentCheck([self::class, 'createDraftCheck']);
+    }
+
+    /**
+     * Lo que la acción del alta rechazaría, dicho antes de pedir las imágenes: que quien pregunta no pueda ser el autor
+     * (PublicationsController::assertValidAuthor(), la misma regla) o que la categoría no exista.
+     *
+     * @param array<string,mixed> $arguments
+     * @param UserDataPackage $user
+     * @return string|null
+     */
+    public static function createDraftCheck(array $arguments, UserDataPackage $user): ?string
+    {
+        try {
+            PublicationsController::assertValidAuthor((int) $user->id);
+        } catch (SafeException $e) {
+            return __(self::LANG_GROUP, 'Tu usuario no puede ser autor de publicaciones en esta plataforma, así que no puede crear borradores.');
+        }
+        $category = $arguments['category'] ?? null;
+        if (is_int($category) && !PublicationCategoryMapper::existsByID($category)) {
+            return sprintf(__(self::LANG_GROUP, 'No existe ninguna categoría con el id %d: publications_categories da las que hay.'), $category);
+        }
+        return null;
     }
 
     /**
@@ -444,6 +605,69 @@ final class PublicationsMcp
             sprintf(__(self::LANG_GROUP, 'Publicación «%s» (id %d).'), (string) $publication->title, $id),
             __(self::LANG_GROUP, 'Dejará de verse: pasa a inactiva y sus archivos dejan de servirse al público.'),
         ];
+    }
+
+    /**
+     * La puerta para publicar: la acción de edición del panel con el cuerpo de su formulario sin «Borrador», que es como
+     * publica el panel (el estado lo pone la acción). Aparte de publications_edit, que nunca cambia el estado, para que la
+     * clave tenga que concederla expresamente.
+     *
+     * @return McpTool
+     */
+    public static function publishTool(): McpTool
+    {
+        return McpTool::forRoute(
+            self::TOOL_PUBLISH,
+            __(self::LANG_GROUP, 'Publicar un borrador'),
+            __(self::LANG_GROUP, 'Publica una publicación que está en borrador, como quitar «Borrador» en su formulario del panel y guardar. Todo lo demás (título, contenido, autor, categoría, fechas e imágenes) se queda como está: si tiene fechas de inicio o fin, se ve dentro de ellas, y si el sitio pide aprobación, al aprobarse. Una ya publicada sigue igual. En el asistente del panel no se publica al pedirlo: la persona tiene que confirmarlo. Por la entrada para programas se publica en el acto, sin confirmación, y solo con una clave que incluya esta herramienta. Solo vale para las publicaciones que el usuario puede editar en el panel; a las demás, se les rechaza.'),
+            [
+                'type' => 'object',
+                'properties' => [
+                    'id' => ['type' => 'integer', 'minimum' => 1, 'description' => __(self::LANG_GROUP, 'El id de la publicación: el de values.id al crearla, o el que devuelve publications_search.')],
+                ],
+                'required' => ['id'],
+                'additionalProperties' => false,
+            ],
+            self::ACTION_ROUTE_EDIT,
+            McpTool::EFFECT_DESTRUCTIVE,
+            [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL],
+            [self::class, 'publishBody']
+        )->withSummarizer([self::class, 'publishSummary']);
+    }
+
+    /**
+     * El adaptador de publicar: el cuerpo de editBody() en el idioma base, sin `draft`. Con una que no existe, editBody()
+     * manda el id 0 y la acción responde «no existe».
+     *
+     * @param array<string,mixed> $arguments Ya validados contra el esquema
+     * @return array<string,mixed>
+     */
+    public static function publishBody(array $arguments): array
+    {
+        $body = self::editBody(['id' => (int) ($arguments['id'] ?? 0)]);
+        unset($body['draft']);
+        return $body;
+    }
+
+    /**
+     * El resumen de la tarjeta de publicar: qué publicación y qué estado tendrá. El título solo si quien pide puede editarla.
+     *
+     * @param array<string,mixed> $arguments
+     * @param UserDataPackage $user
+     * @return list<string>
+     */
+    public static function publishSummary(array $arguments, UserDataPackage $user): array
+    {
+        $id = (int) ($arguments['id'] ?? 0);
+        $publication = self::reachablePublication($user, $id, 'forms-edit');
+        if ($publication === null) {
+            return [sprintf(__(self::LANG_GROUP, 'No hay ninguna publicación con el id %d entre las que puedes editar: confirmar no cambiará nada.'), $id)];
+        }
+        $lines = [sprintf(__(self::LANG_GROUP, 'Publicación «%s» (id %d).'), (string) $publication->title, $id)];
+        $lines[] = $publication->isDraft()
+            ? __(self::LANG_GROUP, 'Pasa de borrador a publicada; se verá dentro de sus fechas, si tiene.')
+            : __(self::LANG_GROUP, 'Ya no es un borrador: no cambia nada.');
+        return $lines;
     }
 
     /**

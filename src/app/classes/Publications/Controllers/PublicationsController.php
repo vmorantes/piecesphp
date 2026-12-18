@@ -114,7 +114,7 @@ class PublicationsController extends AdminPanelController
     const SOLO_PROPIAS = false;
 
     /**
-     * Los tipos que pueden ser autor de una publicación: los que ofrece el selector y los únicos que acepta el guardado.
+     * Los tipos que pueden ser autor de una publicación, antes de quitar los retirados: se lee por authorTypes().
      * Ser autor concede editarla y borrarla (P431 2 a).
      */
     const AUTHOR_TYPES = [
@@ -126,6 +126,17 @@ class PublicationsController extends AdminPanelController
      * Los estados con los que nadie puede ser autor: ni el selector los ofrece ni el guardado los acepta.
      */
     const AUTHOR_EXCLUDED_STATUSES = UsersModel::STATUSES_INACTIVE_EQUIVALENT;
+
+    /**
+     * Los de AUTHOR_TYPES que siguen vigentes en esta instalación (UserTypes::codes()): retirar uno no lo deja como
+     * autor. Todo lo que decide quién es autor lee esto, no la constante.
+     *
+     * @return int[]
+     */
+    public static function authorTypes(): array
+    {
+        return array_values(array_intersect(self::AUTHOR_TYPES, UserTypes::codes()));
+    }
 
     public function __construct()
     {
@@ -690,6 +701,9 @@ class PublicationsController extends AdminPanelController
 
                     if ($saved) {
 
+                        //El id del alta: sin él, quien crea por la entrada MCP no puede publicar ni editar lo creado (ADR 0102).
+                        $resultOperation->setValue('id', (int) $mapper->id);
+
                         foreach ($attachmentsUploaded as $attachmentIndex => $attachmentUploaded) {
 
                             if (array_key_exists($attachmentIndex, $attachmentLocations)) {
@@ -1150,7 +1164,7 @@ class PublicationsController extends AdminPanelController
         $search = $request->getQueryParam('search', null);
         $search = is_string($search) && mb_strlen(trim($search)) > 0 ? trim($search) : null;
         //Lo que acepta el guardado (assertValidAuthor), por lista blanca y fijado aquí: lo que mande el cliente no amplía nada.
-        $rows = \PiecesPHP\UserSystem\Controllers\UsersController::dropdownRows(new UsersModel($this->user->id), $search, [], self::AUTHOR_EXCLUDED_STATUSES, false, self::AUTHOR_TYPES);
+        $rows = \PiecesPHP\UserSystem\Controllers\UsersController::dropdownRows(new UsersModel($this->user->id), $search, [], self::AUTHOR_EXCLUDED_STATUSES, false, self::authorTypes());
         $results = [];
         foreach ($rows as $row) {
             //Fomantic pinta `name` como HTML (preserveHTML): va escapado.
@@ -2028,7 +2042,7 @@ class PublicationsController extends AdminPanelController
                         $allowByOrg = OrganizationAdministration::administersCreatorOf($publication->createdBy, $currentUser, false);
 
                         //Figurar como autor concede mientras se siga siendo de un tipo de autor (un autor que pasa a otro tipo, no).
-                        $allow = $createdByID == $currentUserID || ($authorID == $currentUserID && in_array((int) $currentUserType, self::AUTHOR_TYPES, true));
+                        $allow = $createdByID == $currentUserID || ($authorID == $currentUserID && in_array((int) $currentUserType, self::authorTypes(), true));
 
                         if (in_array($currentUserType, PublicationMapper::CAN_DELETE_ALL) || $allowByOrg) {
                             $allow = true;
@@ -2051,7 +2065,7 @@ class PublicationsController extends AdminPanelController
                         $allowByOrg = OrganizationAdministration::administersCreatorOf($publication->createdBy, $currentUser, false);
 
                         //Figurar como autor concede mientras se siga siendo de un tipo de autor (un autor que pasa a otro tipo, no).
-                        $allow = $createdByID == $currentUserID || ($authorID == $currentUserID && in_array((int) $currentUserType, self::AUTHOR_TYPES, true));
+                        $allow = $createdByID == $currentUserID || ($authorID == $currentUserID && in_array((int) $currentUserType, self::authorTypes(), true));
 
                         if (in_array($currentUserType, PublicationMapper::CAN_EDIT_ALL) || $allowByOrg) {
                             $allow = true;
@@ -2070,7 +2084,7 @@ class PublicationsController extends AdminPanelController
 
     /**
      * El autor que se asigna a una publicación, antes de tocar nada. Ser autor concede editarla y borrarla (_allowedRoute),
-     * así que solo vale un usuario activo de AUTHOR_TYPES y, si quien guarda no puede editar todas y Organizaciones está
+     * así que solo vale un usuario activo de authorTypes() y, si quien guarda no puede editar todas y Organizaciones está
      * encendido, de la organización de quien guarda: la misma que acota el selector (P431 2 a). El mensaje no dice qué
      * falló.
      *
@@ -2078,10 +2092,10 @@ class PublicationsController extends AdminPanelController
      * @return void
      * @throws SafeException
      */
-    private static function assertValidAuthor(int $authorID): void
+    public static function assertValidAuthor(int $authorID): void
     {
         $author = UsersModel::getBy($authorID, 'id');
-        $valid = $author !== null && in_array((int) $author->type, self::AUTHOR_TYPES, true) && !in_array((int) $author->status, self::AUTHOR_EXCLUDED_STATUSES, true);
+        $valid = $author !== null && in_array((int) $author->type, self::authorTypes(), true) && !in_array((int) $author->status, self::AUTHOR_EXCLUDED_STATUSES, true);
         $saver = getLoggedFrameworkUserOrFail();
         if ($valid && OrganizationsRoutes::enabled() && !in_array((int) $saver->type, PublicationMapper::CAN_EDIT_ALL)) {
             $organizationOf = fn ($organization): ?int => is_numeric($organization) ? (int) $organization : null;

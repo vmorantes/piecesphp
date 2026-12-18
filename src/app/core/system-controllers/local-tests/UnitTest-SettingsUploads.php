@@ -54,6 +54,46 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
     if (!$check($base !== '' && $database !== null && function_exists('imagewebp'), 'banco: hay una base HTTP, conexión a la base y GD escribe WEBP', $base)) {
         return $balance();
     }
+    //H754: la marca real vive en las subidas y la suite nunca la borra ni la reescribe: cada subida que borraría la anterior
+    //apunta antes su opción a un canario propio ($apuntarCanario). Esta foto, de solo lectura, lo prueba.
+    $raiz = basepath(SettingsController::SETTINGS_UPLOADS_FOLDER);
+    $fotoSubidas = function () use ($raiz): array|string {
+        $foto = [];
+        $pendientes = [$raiz];
+        while ($pendientes !== []) {
+            $carpeta = (string) array_pop($pendientes);
+            if (is_link($carpeta)) {
+                return "enlace simbólico: {$carpeta}";
+            }
+            $nombres = is_dir($carpeta) ? scandir($carpeta) : [];
+            if ($nombres === false) {
+                return "no se puede leer: {$carpeta}";
+            }
+            foreach (array_diff($nombres, ['.', '..']) as $nombre) {
+                $ruta = "{$carpeta}/{$nombre}";
+                //filetype() no sigue enlaces; solo un archivo normal se abre, para su sha1 (un FIFO no se abre).
+                $tipo = @filetype($ruta);
+                if ($tipo === false || $tipo === 'link') {
+                    return ($tipo === false ? 'sin tipo: ' : 'enlace simbólico: ') . $ruta;
+                }
+                $huella = $tipo === 'file' ? @sha1_file($ruta) : $tipo;
+                if ($huella === false) {
+                    return "no se puede leer: {$ruta}";
+                }
+                $foto[$ruta] = $tipo === 'file' ? "file {$huella}" : $tipo;
+                if ($tipo === 'dir') {
+                    $pendientes[] = $ruta;
+                }
+            }
+        }
+        ksort($foto);
+        return $foto;
+    };
+    clearstatcache();
+    $marcaReal = $fotoSubidas();
+    if (!$check(is_array($marcaReal), 'banco: las subidas de Configuración no tienen enlaces simbólicos ni nada ilegible (foto de solo lectura: ' . (is_array($marcaReal) ? count($marcaReal) : 0) . ' entradas)', is_string($marcaReal) ? $marcaReal : '') || !is_array($marcaReal)) {
+        return $balance();
+    }
     //─── t · El tope del servidor (UPLOAD_ERR_INI_SIZE): en proceso, con un $_FILES simulado; PHP lo entrega sin archivo ───
     //En el terminal set_lang() no recarga los diccionarios: el inglés se mira en su diccionario (como g6 de login-attempts-organization).
     $check(Config::get_lang() === 'es' && SettingsController::megabytesText(2 * 1024 * 1024) === '2' && SettingsController::megabytesText(512 * 1024) === '0,5' && SettingsController::megabytesText((int) \PiecesPHP\Core\Forms\FileValidator::iniSizeToBytes('1G')) === '1024', 't1 DISCRIMINANTE: los MB del texto, con el decimal del idioma: «2M» da 2, «512K» da 0,5 en español y «1G» da 1024', SettingsController::megabytesText(512 * 1024));
@@ -194,7 +234,6 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
 
     //Las subidas que falten se crean aquí, con setgid y escritura de grupo: lo que Apache escriba dentro lo puede retirar el
     //terminal. Si ya las creó Apache (suyas, sin escritura de grupo), se retira por la aplicación: ver $retirar.
-    $raiz = basepath(SettingsController::SETTINGS_UPLOADS_FOLDER);
     $carpetasCreadas = [];
     foreach (['', '/login-backgrounds', '/brand', '/open-graph'] as $sub) {
         if (!is_dir($raiz . $sub) && is_writable(dirname($raiz . $sub))) {
@@ -233,6 +272,32 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
         return $archivo;
     };
     $patron = fn (string $tipo, string $nombre, string $extension): string => '#^' . preg_quote(SettingsController::SETTINGS_UPLOADS_FOLDER . "/{$tipo}/{$nombre}-", '#') . '[0-9a-f]{10}\.' . $extension . '$#';
+
+    //El canario: una copia de una imagen de fábrica en una ruta nueva y propia, abierta con «x» (no sigue un enlace ni pisa
+    //nada). Si no se puede crear, se lanza y la subida no se hace.
+    $canarios = [];
+    $apuntarCanario = function (string $opcion, string $tipo) use ($raiz, $poner, &$canarios): void {
+        $contenido = (string) file_get_contents(basepath('statics/images/logo.png'));
+        $carpeta = "{$raiz}/{$tipo}";
+        $relativa = SettingsController::SETTINGS_UPLOADS_FOLDER . "/{$tipo}/zz-prueba-canario-" . bin2hex(random_bytes(5)) . '.png';
+        $manejador = $contenido !== '' && is_dir($carpeta) && !is_link($carpeta) ? @fopen(basepath($relativa), 'x') : false;
+        $escrito = $manejador !== false && fwrite($manejador, $contenido) === strlen($contenido);
+        if ($manejador !== false && !fclose($manejador)) {
+            $escrito = false;
+        }
+        if (!$escrito) {
+            throw new \RuntimeException("No se pudo crear el canario de {$opcion} en {$relativa}: la subida no se hace.");
+        }
+        $poner($opcion, $relativa);
+        $canarios[$opcion] = basepath($relativa);
+    };
+    //Lo que prueba el diseño: la subida borró el canario de esa opción, y la marca real sigue igual.
+    $canarioBorrado = function (string $opcion) use (&$canarios, $fotoSubidas, $marcaReal): bool {
+        clearstatcache();
+        $ahora = $fotoSubidas();
+        $canario = $canarios[$opcion] ?? '';
+        return $canario !== '' && !file_exists($canario) && !is_link($canario) && is_array($ahora) && array_diff_assoc($marcaReal, $ahora) === [];
+    };
 
     $prefijo = 'zz-prueba-subidas-' . bin2hex(random_bytes(3));
     $ids = [];
@@ -329,10 +394,14 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
         $nuevo3 = is_array($lista) && is_string($lista[0] ?? null) ? $lista[0] : '';
         clearstatcache();
         $check(($r['data']['success'] ?? null) === true && $nuevo3 !== $nuevo1 && is_file(basepath($nuevo3)) && !is_file(basepath($nuevo1)), 'u5 DISCRIMINANTE: sustituir una subida borra la anterior, que sí es de las subidas', "{$nuevo1} → {$nuevo3}");
+        $apuntarCanario('backgoundProblems', 'login-backgrounds');
         $r = $pedir($rutaFondos, $jwt, ['problems-background' => new \CURLFile($imagen('jpg', 40), 'image/jpeg', 'zz-problemas.jpg')]);
         $problemas = $valor('backgoundProblems');
         $check(($r['data']['success'] ?? null) === true && is_string($problemas) && preg_match($patron('login-backgrounds', 'problems-background', 'jpg'), $problemas) === 1 && $huellasFabrica() === $fabricaAntes, 'u6 DISCRIMINANTE: el fondo de los problemas de inicio guarda su opción con la ruta nueva; el de fábrica intacto', var_export($problemas, true));
+        $check($canarioBorrado('backgoundProblems'), 'u6b DISCRIMINANTE: la subida borró el canario de backgoundProblems, y la marca real sigue igual', basename($canarios['backgoundProblems'] ?? ''));
+        $apuntarCanario('logo', 'brand');
         $r = $pedir($rutaMarca, $jwt, ['logo' => new \CURLFile($imagen('png', 50), 'image/png', 'zz-logo.png')]);
+        $check($canarioBorrado('logo'), 'u7b DISCRIMINANTE: la subida del logo borró su canario, y la marca real sigue igual', basename($canarios['logo'] ?? ''));
         $logo = $valor('logo');
         $check(($r['data']['success'] ?? null) === true && is_string($logo) && preg_match($patron('brand', 'logo', 'png'), $logo) === 1 && is_file(basepath($logo)) && $huellasFabrica() === $fabricaAntes, 'u7 DISCRIMINANTE: el logo, en uploads/settings/brand/; el logo.png de fábrica intacto', var_export($logo, true));
         $seo = [
@@ -341,7 +410,9 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
             'owner' => "{$prefijo}-propietario",
             'description' => "{$prefijo}-descripcion",
         ];
+        $apuntarCanario(SettingsController::seoOptionName(SettingsController::SEO_OPTION_OPEN_GRAPH_IMAGE, $lang), 'open-graph');
         $r = $pedir($rutaSeo, $jwt, $seo + ['open-graph' => new \CURLFile($imagen('jpg', 60), 'image/jpeg', 'zz-og.jpg')]);
+        $check($canarioBorrado(SettingsController::seoOptionName(SettingsController::SEO_OPTION_OPEN_GRAPH_IMAGE, $lang)), "u8b DISCRIMINANTE: la subida de la Open Graph ({$lang}) borró su canario, y la marca real sigue igual");
         $og = $valor(SettingsController::seoOptionName(SettingsController::SEO_OPTION_OPEN_GRAPH_IMAGE, $lang));
         $check(($r['data']['success'] ?? null) === true && is_string($og) && preg_match($patron('open-graph', 'open_graph', 'jpg'), $og) === 1 && is_file(basepath($og)) && $huellasFabrica() === $fabricaAntes, 'u8 DISCRIMINANTE: la imagen Open Graph, en uploads/settings/open-graph/; el open_graph.jpg de fábrica intacto', "HTTP {$r['status']} · " . var_export($og, true));
         echoTerminal(' ');
@@ -415,6 +486,7 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
         $aceptaRoot = $aceptaAnimacion($jwt);
         $check($aceptaAdmin === 'image/gif,.gif' && str_contains($aceptaRoot, 'image/svg+xml'), 'a17 el campo de la animación: sin SVG para el administrador general, con SVG para el principal', "{$aceptaAdmin} · {$aceptaRoot}");
         $oscuraAnimacion = SettingsController::BRAND_IMAGES_DARK_MODE['loaderAnimation']['image'];
+        $apuntarCanario($oscuraAnimacion, 'brand');
         $oscuraAntes = $valor($oscuraAnimacion);
         $r = $pedir($rutaMarca, $jwtAdmin, [$oscuraAnimacion => new \CURLFile($temporal($svgPermitido), 'image/svg+xml', 'zz-oscura.svg')]);
         $check(($r['data']['success'] ?? null) === false && $valor($oscuraAnimacion) === $oscuraAntes && ($r['data']['message'] ?? null) === __(SettingsController::LANG_GROUP, 'Solo el usuario principal puede subir una animación SVG; sube un GIF.'), 'a18 DISCRIMINANTE: un administrador general con un SVG permitido en loaderAnimationDark: rechazo con su motivo, y la opción no cambia', "HTTP {$r['status']} · " . (string) ($r['data']['message'] ?? ''));
@@ -423,9 +495,12 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
         $r = $pedir($rutaMarca, $jwt, [$opcionOscura => new \CURLFile($temporal((string) file_get_contents(basepath('statics/images/loader-animation-dark.svg'))), 'image/svg+xml', 'zz-oscura.svg')]);
         $oscura = $valor($opcionOscura);
         $check(($r['data']['success'] ?? null) === true && is_string($oscura) && preg_match($patron('brand', 'loader-animation-dark', 'svg'), $oscura) === 1, 'a6 la oscura, en su opción y con su nombre', var_export($oscura, true));
+        $check($canarioBorrado($opcionOscura), 'a6b DISCRIMINANTE: la oscura de la animación borró su canario, y la marca real sigue igual', basename($canarios[$opcionOscura] ?? ''));
         $check($crudo(SettingsController::BRAND_IMAGES_DARK_MODE['loaderAnimation']['mode']) === 'image', 'a8 DISCRIMINANTE: subir la oscura de la animación guarda su modo «Otra imagen» en la misma petición', var_export($crudo(SettingsController::BRAND_IMAGES_DARK_MODE['loaderAnimation']['mode']), true));
         $poner(SettingsController::BRAND_IMAGES_DARK_MODE['logo']['mode'], null);
+        $apuntarCanario(SettingsController::BRAND_IMAGES_DARK_MODE['logo']['image'], 'brand');
         $r = $pedir($rutaMarca, $jwt, [SettingsController::BRAND_IMAGES_DARK_MODE['logo']['image'] => new \CURLFile($imagen('png', 90), 'image/png', 'zz-logo-oscuro.png')]);
+        $check($canarioBorrado(SettingsController::BRAND_IMAGES_DARK_MODE['logo']['image']), 'a9b DISCRIMINANTE: el logo oscuro borró su canario, y la marca real sigue igual');
         $logoOscuro = $valor(SettingsController::BRAND_IMAGES_DARK_MODE['logo']['image']);
         $check(($r['data']['success'] ?? null) === true && is_string($logoOscuro) && preg_match($patron('brand', 'logo-dark', 'png'), $logoOscuro) === 1 && $crudo(SettingsController::BRAND_IMAGES_DARK_MODE['logo']['mode']) === 'image', 'a9 DISCRIMINANTE: subir el logo oscuro (por el recortador) lo guarda y guarda «Otra imagen»', var_export([$logoOscuro, $crudo(SettingsController::BRAND_IMAGES_DARK_MODE['logo']['mode'])], true));
         $r = $pedir($rutaMarca, $jwt, [SettingsController::BRAND_IMAGES_DARK_MODE['logo']['image'] => new \CURLFile($imagen('png', 100), 'image/png', 'zz-logo-oscuro.png')]);
@@ -912,6 +987,9 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
         $check($quedan === [] && array_filter($carpetasCreadas, 'is_dir') === [], 'z1 no queda nada de la suite en las subidas (' . count($retirados) . ' retirados)', implode(', ', $quedan));
         $check($restauradas === [], 'z2 las opciones vuelven a su valor en crudo', implode(', ', array_keys($restauradas)));
         $check($huellasFabrica() === $fabricaAntes, 'z3 ningún archivo de fábrica cambió ni desapareció');
+        $marcaDespues = $fotoSubidas();
+        $cambiadas = is_array($marcaDespues) ? array_keys(array_diff_assoc($marcaReal, $marcaDespues)) : [$marcaDespues];
+        $check(is_array($marcaDespues) && $cambiadas === [], 'z4 DISCRIMINANTE: la marca real de las subidas (' . count($marcaReal) . ' entradas) sigue igual, en ruta, tipo y sha1, sin reponer nada', implode(', ', $cambiadas));
     }
 
     return $balance();

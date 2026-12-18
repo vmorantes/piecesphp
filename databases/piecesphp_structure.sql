@@ -415,6 +415,28 @@ CREATE TABLE `pcsphp_mcp_api_keys` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 
+DROP TABLE IF EXISTS `pcsphp_mcp_upload_tickets`;
+CREATE TABLE `pcsphp_mcp_upload_tickets` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `ticketId` varchar(32) NOT NULL,
+  `tokenHash` varchar(64) NOT NULL,
+  `apiKey` bigint(20) NOT NULL,
+  `owner` bigint(20) NOT NULL,
+  `tool` varchar(64) NOT NULL,
+  `arguments` longtext NOT NULL,
+  `createdAt` datetime NOT NULL,
+  `expiresAt` datetime NOT NULL,
+  `consumedAt` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `ticketId` (`ticketId`),
+  UNIQUE KEY `tokenHash` (`tokenHash`),
+  KEY `liveByKey` (`apiKey`,`consumedAt`,`expiresAt`),
+  KEY `owner` (`owner`),
+  CONSTRAINT `pcsphp_mcp_upload_tickets_ibfk_1` FOREIGN KEY (`apiKey`) REFERENCES `pcsphp_mcp_api_keys` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `pcsphp_mcp_upload_tickets_ibfk_2` FOREIGN KEY (`owner`) REFERENCES `pcsphp_users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+
 DROP TABLE IF EXISTS `pcsphp_notifications`;
 CREATE TABLE `pcsphp_notifications` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,

@@ -198,14 +198,19 @@ CliActions::make('unit-tests:core/documents-mcp-tools', function ($args) {
         echoTerminal('[0] El registro');
         $puerta = McpToolRegistry::get(DocumentsMcp::TOOL_CREATE);
         $check($puerta !== null && $puerta->writes() && !$puerta->isDestructive() && $puerta->isRouteDoor() && $puerta->routeDoorProblem() === null, '0a documents_create está registrada, escribe sin borrar y es una puerta válida', (string) $puerta?->routeDoorProblem());
-        $check($puerta?->permissionRoute() === DocumentsMcp::ACTION_ROUTE_ADD && $puerta->actionRoute() === DocumentsMcp::ACTION_ROUTE_ADD && $puerta->audiences() === [McpTool::AUDIENCE_ASSISTANT], '0b su permiso y su acción son la ruta del alta, solo para el asistente');
+        $check($puerta?->permissionRoute() === DocumentsMcp::ACTION_ROUTE_ADD && $puerta->actionRoute() === DocumentsMcp::ACTION_ROUTE_ADD && $puerta->audiences() === [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL], '0b su permiso y su acción son la ruta del alta; para el asistente y para programas externos (ADR 0102)');
         $campos = array_column($puerta?->fileFields() ?? [], null, 'name');
         $check(array_keys($campos) === ['document', 'documentImage'] && ($campos['document']['required'] ?? null) === true && ($campos['document']['accept'] ?? null) === [] && ($campos['documentImage']['required'] ?? null) === false && $puerta?->fileTypes('documentImage') === [\PiecesPHP\Core\Forms\FileValidator::TYPE_JPEG, \PiecesPHP\Core\Forms\FileValidator::TYPE_JPG], '0c pide el documento (obligatorio, de cualquier tipo) y la imagen (opcional, solo JPEG)', (string) json_encode($puerta?->fileFields()));
-        $otras = array_filter(McpToolRegistry::all(), fn (McpTool $t): bool => !in_array($t->key(), [DocumentsMcp::TOOL_CREATE, DocumentsMcp::TOOL_TYPES], true) && (str_starts_with($t->key(), 'documents_') || in_array($t->actionRoute(), ['documents-admin-actions-edit', 'documents-admin-actions-delete'], true)));
-        $check($otras === [], '0d DISCRIMINANTE: ninguna otra herramienta de documentos que el alta y la lectura de tipos, ni puerta a editar o borrar uno', implode(', ', array_keys($otras)));
+        $propias = [DocumentsMcp::TOOL_CREATE, DocumentsMcp::TOOL_TYPES, DocumentsMcp::TOOL_EDIT, DocumentsMcp::TOOL_DELETE];
+        $otras = array_filter(McpToolRegistry::all(), fn (McpTool $t): bool => !in_array($t->key(), $propias, true) && (str_starts_with($t->key(), 'documents_') || in_array($t->actionRoute(), [DocumentsMcp::ACTION_ROUTE_ADD, DocumentsMcp::ACTION_ROUTE_EDIT, DocumentsMcp::ACTION_ROUTE_DELETE], true)));
+        $check($otras === [], '0d DISCRIMINANTE: ninguna otra herramienta de documentos que el alta, la lectura de tipos, la edición y el borrado', implode(', ', array_keys($otras)));
+        $editar = McpToolRegistry::get(DocumentsMcp::TOOL_EDIT);
+        $borrar = McpToolRegistry::get(DocumentsMcp::TOOL_DELETE);
+        $puertaSinArchivos = fn (?McpTool $t, string $ruta): bool => $t !== null && $t->isDestructive() && $t->isRouteDoor() && $t->routeDoorProblem() === null && $t->actionRoute() === $ruta && $t->permissionRoute() === $ruta && $t->fileFields() === [] && $t->audiences() === [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL];
+        $check($puertaSinArchivos($editar, DocumentsMcp::ACTION_ROUTE_EDIT) && $puertaSinArchivos($borrar, DocumentsMcp::ACTION_ROUTE_DELETE), '0d.1 (ADR 0102) documents_edit y documents_delete: puertas destructivas válidas a la edición y al borrado del panel, sin archivos, para el asistente y para programas externos', (string) json_encode([$editar?->routeDoorProblem(), $borrar?->routeDoorProblem()]));
         $lecturaTipos = McpToolRegistry::get(DocumentsMcp::TOOL_TYPES);
         $esquemaTipos = $lecturaTipos?->inputSchema() ?? [];
-        $check($lecturaTipos !== null && !$lecturaTipos->writes() && !$lecturaTipos->isRouteDoor() && $lecturaTipos->permissionRoute() === DocumentsMcp::PERMISSION_ROUTE_TYPES && $lecturaTipos->audiences() === [McpTool::AUDIENCE_ASSISTANT] && is_array(get_route_info(DocumentsMcp::PERMISSION_ROUTE_TYPES)), '0e documents_types está registrada, es de lectura, solo para el asistente, y su permiso es la ruta del listado de tipos, que existe');
+        $check($lecturaTipos !== null && !$lecturaTipos->writes() && !$lecturaTipos->isRouteDoor() && $lecturaTipos->permissionRoute() === DocumentsMcp::PERMISSION_ROUTE_TYPES && $lecturaTipos->audiences() === [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL] && is_array(get_route_info(DocumentsMcp::PERMISSION_ROUTE_TYPES)), '0e documents_types está registrada, es de lectura, para el asistente y para programas externos, y su permiso es la ruta del listado de tipos, que existe');
         $check(($esquemaTipos['properties']['limit']['minimum'] ?? null) === 1 && ($esquemaTipos['properties']['limit']['maximum'] ?? null) === 100 && ($esquemaTipos['properties']['limit']['default'] ?? null) === 50 && !isset($esquemaTipos['required']), '0f su único argumento es limit, opcional, de 1 a 100 y 50 por omisión', (string) json_encode($esquemaTipos));
         $check(str_contains((string) $puerta?->description(), DocumentsMcp::TOOL_TYPES), '0g la descripción de documents_create dice que el id del tipo sale de documents_types');
 
@@ -388,7 +393,7 @@ CliActions::make('unit-tests:core/documents-mcp-tools', function ($args) {
             ]);
             $body = curl_exec($handle);
             $datos = is_string($body) ? json_decode($body, true) : null;
-            return ['status' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'success' => is_array($datos) ? ($datos['success'] ?? null) : null, 'message' => is_array($datos) ? ($datos['message'] ?? null) : null, 'body' => is_string($body) ? mb_substr($body, 0, 300) : ''];
+            return ['status' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'success' => is_array($datos) ? ($datos['success'] ?? null) : null, 'message' => is_array($datos) ? ($datos['message'] ?? null) : null, 'values' => is_array($datos) ? ($datos['values'] ?? null) : null, 'body' => is_string($body) ? mb_substr($body, 0, 300) : ''];
         };
         $r = $alta(['documentName' => "{$prefijo}-c4", 'documentType' => $tipoInexistente], ['document' => ["{$temporal}/zz.pdf", 'application/pdf', 'zz.pdf']]);
         $tipoNoExiste = __(DocumentsMcp::LANG_GROUP, 'El tipo de documento no existe o fue eliminado.');
@@ -406,6 +411,7 @@ CliActions::make('unit-tests:core/documents-mcp-tools', function ($args) {
         [$enDiscoImagen] = $rutaImagen !== '' ? ProtectedUploads::resolve(append_to_url(basepath(), $rutaImagen)) : [null];
         $check($r['status'] === 200 && $r['success'] === true && $r['message'] === __(DocumentsMcp::LANG_GROUP, 'Documento creado.') && count($creados) === 1 && (int) ($fila['documentType'] ?? 0) === $tipo, 'c1 con el documento y la imagen (subida real) → «Documento creado.» y una fila con su tipo', (string) json_encode([$r, $creados], \JSON_UNESCAPED_UNICODE));
         $check(is_string($enDiscoDocumento) && is_file($enDiscoDocumento) && md5_file($enDiscoDocumento) === md5_file("{$temporal}/zz.pdf") && is_string($enDiscoImagen) && is_file($enDiscoImagen) && md5_file($enDiscoImagen) === md5_file("{$temporal}/zz.jpg"), 'c1b DISCRIMINANTE: el documento existe con su archivo y su imagen, idénticos a los subidos (md5)', (string) json_encode([$rutaDocumento, $rutaImagen, $enDiscoDocumento, $enDiscoImagen]));
+        $check(isset($fila['id']) && ($r['values']['id'] ?? null) === (int) $fila['id'], 'c1c DISCRIMINANTE (ADR 0102): la respuesta del alta trae el id del documento creado en values.id', (string) json_encode([$r['values'], $fila['id'] ?? null]));
         echoTerminal("      fila creada: id {$fila['id']} · carpeta {$fila['folder']} · " . basename((string) $enDiscoDocumento));
 
         echoTerminal('');
@@ -577,4 +583,4 @@ CliActions::make('unit-tests:core/documents-mcp-tools', function ($args) {
 
     return $balance();
 
-})->setDescription('ADR 0097: documents_create es una puerta al alta de documentos, solo para quien la tiene; sin el «sí» no crea; sin documento, con un ejecutable o con un tipo que no existe no crea; con el archivo (subida real a un servidor php -S propio) crea el documento con sus archivos idénticos. documents_types da los tipos del listado de tipos del panel, solo a quien lo tiene, y su id es el que usa el alta. No hay puerta a editar ni a borrar documentos.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_FILES, CliActions::EFFECT_NETWORK])->register();
+})->setDescription('ADR 0097: documents_create es una puerta al alta de documentos, solo para quien la tiene; sin el «sí» no crea; sin documento, con un ejecutable o con un tipo que no existe no crea; con el archivo (subida real a un servidor php -S propio) crea el documento con sus archivos idénticos. documents_types da los tipos del listado de tipos del panel, solo a quien lo tiene, y su id es el que usa el alta. documents_edit y documents_delete son puertas sin archivos a la edición y al borrado; las cuatro sirven también a programas externos (ADR 0102), y el alta devuelve el id en values.id.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_FILES, CliActions::EFFECT_NETWORK])->register();

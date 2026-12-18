@@ -230,10 +230,21 @@ documentada, «MCP para programas», con todas sus respuestas.
 - **Escribir es un permiso expreso de la clave** (P469). Una herramienta que escribe, en la lista de la clave, se ejecuta
   sin tarjeta de confirmación, por la misma acción del panel (`McpRouteDispatcher`, capa `external`): vuelve a mirar el
   permiso del dueño y el modo mantenimiento, y anota en el registro de eventos la herramienta, la ruta, el resultado y
-  el número de la clave. Editar y eliminar son herramientas distintas, así que se conceden por separado. De fábrica
-  escriben así `publications_edit` y `publications_delete`. **Una puerta que pide archivos no puede ofrecerse a
-  programas**: la entrada es solo JSON, y `McpTool::forRoute()` lanza si se declara con `fileFields` y
-  `AUDIENCE_EXTERNAL`; por eso `publications_create_draft` y `documents_create` son solo del asistente.
+  el número de la clave. Crear, editar, publicar y eliminar son herramientas distintas, así que se conceden por separado.
+- **Con archivos, un ticket (ADR 0102).** Una puerta que pide archivos (`fileFields`), llamada por un programa, no se
+  ejecuta: responde `{status: "awaiting_files", ticketId, uploadUrl, uploadPage, fields, expiresAt}`. El programa sube
+  los archivos a `POST mcp/upload/` con el secreto del ticket en el campo `ticket` (`curl -F ticket=… -F mainImage=@…`),
+  o se lo pasa a una persona como `uploadPage`, una página que sube desde su navegador sin sesión. En ese momento se
+  ejecuta la misma acción del panel, con subidas reales de esa petición. Los archivos se comprueban antes de gastar el
+  ticket; el ticket es de un solo uso, caduca (30 minutos por omisión), muere al revocar la clave, y el enlace es una
+  credencial al portador. El tope de tamaño y la caducidad, por proyecto, en la política (`maxUploadMegabytes`,
+  `ticketTtlMinutes`); el techo real son los límites de PHP y del servidor web. `mcp_upload_status` dice el estado de
+  los tickets de esa clave.
+- **Las instrucciones.** `initialize` devuelve `instructions`: un texto de la plataforma y uno por módulo, solo de las
+  herramientas que esa clave ve. Un módulo registra el suyo con
+  `McpToolRegistry::registerInstructions($id, $audiencia, fn(): string => …, [claves de sus herramientas])`. Que diga el
+  orden de uso (por ejemplo: categorías → crear → subir → publicar) y sus límites. Como mucho 4.000 caracteres entre
+  todos.
 - **La clave se crea con su dueño y su caducidad.** `McpApiKeys::issue($owner, $label, $tools, $expiresAt)`: la fecha es
   obligatoria y futura, sin tope (la elige quien la crea). Quien la crea es el dueño, con su sesión abierta y sin
   suplantar; sin sesión, solo desde la terminal. Si la sesión se cierra mientras se crea, la clave no queda y la
@@ -244,6 +255,8 @@ documentada, «MCP para programas», con todas sus respuestas.
   `creators` nadie crea, un tipo sin lista o con la lista vacía no concede nada, y lo que no vale no concede nada
   (queda en el registro de errores). Guardar solo `{"creators": [0]}` deja sin herramientas a todas las claves. Se mira al crear y en cada llamada:
   endurecerla apaga lo ya emitido sin revocarlo.
+  **Ojo con la de fábrica**: crean root y la administración general, y las noticias solo las firman Comunicaciones e
+  Institucional, así que, sin configurarla, ninguna clave crea noticias. La pantalla de claves lo avisa.
 - **La clave se guarda como resumen** y solo se ve al crearla. Deja de valer al revocarla, al caducar, si el dueño deja
   de poder usar el panel (inactivo, pendiente o rechazado, o su organización no lo permite), si cambia su contraseña o
   si se cierran sus otras sesiones o todas (desde Mi espacio o por un administrador), o todas las de la instalación;
@@ -262,8 +275,12 @@ documentada, «MCP para programas», con todas sus respuestas.
   no por dueño.
 - **No depende del sitio público**: funciona aunque la instalación sea solo panel. En modo mantenimiento responde como
   a un visitante.
-- **Ofrecer una herramienta a los programas**: añade `McpTool::AUDIENCE_EXTERNAL` a sus públicos. De fábrica lo tienen
-  `publications_search` y `publications_get`. Tu función recibe al dueño de la clave como usuario y
+- **Ofrecer una herramienta a los programas**: añade `McpTool::AUDIENCE_EXTERNAL` a sus públicos. **La regla** (P529, el
+  dueño de la clave puede no usar nunca el panel): lo que un módulo ofrece al asistente lo ofrece también a los
+  programas, salvo un motivo escrito en su `[Módulo]Mcp.php`. De fábrica: Publicaciones (`publications_categories`,
+  `publications_search`, `publications_get`, `publications_create_draft`, `publications_edit`, `publications_publish`,
+  `publications_delete`) y Documentos (`documents_types`, `documents_create`, `documents_edit`, `documents_delete`).
+  Las altas devuelven el `id` de lo creado. Tu función recibe al dueño de la clave como usuario y
   `getLoggedFrameworkUser()` devuelve a ese dueño mientras corre; no dependas del rol actual (`Roles::getCurrentRole()`)
   ni de los menús, que no se fijan en esta entrada.
 - **Las pantallas de las claves.** En **Configuración › Claves de API** (ruta `api-keys-admin-list`), quien administra

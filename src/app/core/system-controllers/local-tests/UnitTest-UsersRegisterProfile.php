@@ -1,6 +1,6 @@
 <?php
 
-//El alta de usuarios crea el perfil: UsersModel::save() tiene que dejar el id insertado en el mapper.
+//El alta de usuarios crea el perfil (save() deja el id en el mapper), con un tipo asignable, creable y con perfil (H737).
 //Todo dentro de una transacción de la conexión compartida que se revierte: la base queda como estaba.
 //@areas nucleo
 //@areas src/app/classes/Organizations/
@@ -12,6 +12,7 @@ use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\UserSystem\Controllers\UsersController;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
+use PiecesPHP\UserSystem\UserTypes;
 use Slim\Psr7\Factory\StreamFactory;
 use Slim\Psr7\Factory\UriFactory;
 use Slim\Psr7\Headers;
@@ -37,6 +38,9 @@ CliActions::make('unit-tests:core/users-register-profile', function ($args) {
     $previoGuardado = get_config('pcsphp_current_user_stored');
     $pdo = UsersModel::model()::getDb(Config::app_db('default')['db']);
     $marca = 'zz-prueba-reg-' . bin2hex(random_bytes(3));
+    $apto = fn (int $codigo): bool => UserTypes::isCreatable($codigo) && UserTypes::shouldHaveProfile($codigo);
+    $aptos = array_values(array_filter(UserTypes::assignableCodes(), $apto));
+    $tipo = in_array(UsersModel::TYPE_USER_GENERAL, $aptos, true) ? UsersModel::TYPE_USER_GENERAL : ($aptos[0] ?? null);
 
     $pdo->beginTransaction();
     try {
@@ -48,7 +52,8 @@ CliActions::make('unit-tests:core/users-register-profile', function ($args) {
         $usuario->password = password_hash('zz-Clave-1', \PASSWORD_DEFAULT);
         $usuario->firstname = 'Zz';
         $usuario->firstLastname = 'Prueba';
-        $usuario->type = UsersModel::TYPE_USER_GENERAL;
+        //save() no valida el tipo: sin un tipo apto, el general sirve igual para medir el id.
+        $usuario->type = $tipo ?? UsersModel::TYPE_USER_GENERAL;
         $usuario->status = UsersModel::STATUS_USER_ACTIVE;
         $usuario->failedAttempts = 0;
         $usuario->organization = \Organizations\Mappers\OrganizationMapper::INITIAL_ID_GLOBAL;
@@ -61,39 +66,42 @@ CliActions::make('unit-tests:core/users-register-profile', function ($args) {
 
         //─── 2/2 · El alta real ─────────────────────────────────────────────────────────────────────────
         echoTerminal('[2/2] UsersController::register() crea el usuario y su perfil');
-        $root = UsersModel::model();
-        $root->resetAll();
-        $root->select()->where(['type' => UsersModel::TYPE_USER_ROOT])->execute();
-        $filasRoot = (array) $root->result();
-        $idRoot = isset($filasRoot[0]->id) ? (int) $filasRoot[0]->id : 0;
-        set_config('current_user', (object) ['id' => $idRoot]);
-        set_config('pcsphp_current_user_stored', null);
-
-        $nombre = "{$marca}-alta";
-        $peticion = (new RequestRoute('POST', (new UriFactory())->createUri('http://localhost/zz-prueba'), new Headers(), [], [], (new StreamFactory())->createStream('')))->withParsedBody([
-            'username' => $nombre,
-            'email' => "{$nombre}@example.com",
-            'password' => 'zz-Clave-1',
-            'password2' => 'zz-Clave-1',
-            'firstname' => 'Zz',
-            'secondname' => '',
-            'first_lastname' => 'Prueba',
-            'second_lastname' => '',
-            'type' => (string) UsersModel::TYPE_USER_GENERAL,
-            'status' => (string) UsersModel::STATUS_USER_ACTIVE,
-            'organization' => (string) \Organizations\Mappers\OrganizationMapper::INITIAL_ID_GLOBAL,
-        ]);
-        $respuesta = (new UsersController())->register($peticion, new ResponseRoute());
-        $cuerpo = json_decode((string) $respuesta->getBody(), true);
-        $modelo = UsersModel::model();
-        $modelo->resetAll();
-        $modelo->select()->where(['username' => $nombre])->execute();
-        $fila = ((array) $modelo->result())[0] ?? null;
-        $check($idRoot > 0 && ($cuerpo['success'] ?? null) === true && $fila !== null, 'a1 el alta responde success y el usuario existe', mb_substr((string) $respuesta->getBody(), 0, 160));
-        $sinPerfil = \Terminal\ConfigConditions::unmet('general-profile');
-        if ($sinPerfil !== null) {
-            echoTerminal("   \e[33m[OMITIDA]\e[39m a2: {$sinPerfil}.");
+        if ($tipo === null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m t1, a1 y a2: en esta instalación ningún tipo asignable es creable y tiene perfil (user-types.php).");
         } else {
+            $etiqueta = UserTypes::labels()[$tipo] ?? '?';
+            $generalApto = in_array(UsersModel::TYPE_USER_GENERAL, UserTypes::assignableCodes(), true) && $apto(UsersModel::TYPE_USER_GENERAL);
+            $propiedades = in_array($tipo, UserTypes::assignableCodes(), true) && UserTypes::isCreatable($tipo) && UserTypes::shouldHaveProfile($tipo);
+            $check($propiedades && $tipo === ($generalApto ? UsersModel::TYPE_USER_GENERAL : $aptos[0]), "t1 el tipo del alta ({$tipo}, «{$etiqueta}») es asignable, creable y con perfil: el general si lo es, si no el primero", 'aptos: ' . implode(', ', $aptos));
+            $root = UsersModel::model();
+            $root->resetAll();
+            $root->select()->where(['type' => UsersModel::TYPE_USER_ROOT])->execute();
+            $filasRoot = (array) $root->result();
+            $idRoot = isset($filasRoot[0]->id) ? (int) $filasRoot[0]->id : 0;
+            set_config('current_user', (object) ['id' => $idRoot]);
+            set_config('pcsphp_current_user_stored', null);
+
+            $nombre = "{$marca}-alta";
+            $peticion = (new RequestRoute('POST', (new UriFactory())->createUri('http://localhost/zz-prueba'), new Headers(), [], [], (new StreamFactory())->createStream('')))->withParsedBody([
+                'username' => $nombre,
+                'email' => "{$nombre}@example.com",
+                'password' => 'zz-Clave-1',
+                'password2' => 'zz-Clave-1',
+                'firstname' => 'Zz',
+                'secondname' => '',
+                'first_lastname' => 'Prueba',
+                'second_lastname' => '',
+                'type' => (string) $tipo,
+                'status' => (string) UsersModel::STATUS_USER_ACTIVE,
+                'organization' => (string) \Organizations\Mappers\OrganizationMapper::INITIAL_ID_GLOBAL,
+            ]);
+            $respuesta = (new UsersController())->register($peticion, new ResponseRoute());
+            $cuerpo = json_decode((string) $respuesta->getBody(), true);
+            $modelo = UsersModel::model();
+            $modelo->resetAll();
+            $modelo->select()->where(['username' => $nombre])->execute();
+            $fila = ((array) $modelo->result())[0] ?? null;
+            $check($idRoot > 0 && ($cuerpo['success'] ?? null) === true && $fila !== null && (int) $fila->type === $tipo, 'a1 el alta responde success y el usuario existe, con ese tipo', mb_substr((string) $respuesta->getBody(), 0, 160));
             $check($fila !== null && UserProfileMapper::getProfile((int) $fila->id) !== null, 'a2 y tiene perfil');
         }
 

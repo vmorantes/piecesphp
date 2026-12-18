@@ -70,6 +70,49 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
     $opcionesAntes = [];
     $ogArchivo = null;
     $ogAntes = null;
+    $canarioOg = null;
+    $carpetaOgCreada = null;
+
+    //H754: la Open Graph de un idioma puede ser real y la subida de d borra la anterior: su opción apunta antes a un
+    //canario propio. Esta foto, de solo lectura, prueba que lo real de las subidas de Configuración queda igual.
+    $raizSettings = basepath(SettingsController::SETTINGS_UPLOADS_FOLDER);
+    $fotoSubidas = function () use ($raizSettings): array|string {
+        $foto = [];
+        $pendientes = [$raizSettings];
+        while ($pendientes !== []) {
+            $carpeta = (string) array_pop($pendientes);
+            if (is_link($carpeta)) {
+                return "enlace simbólico: {$carpeta}";
+            }
+            $nombres = is_dir($carpeta) ? scandir($carpeta) : [];
+            if ($nombres === false) {
+                return "no se puede leer: {$carpeta}";
+            }
+            foreach (array_diff($nombres, ['.', '..']) as $nombre) {
+                $ruta = "{$carpeta}/{$nombre}";
+                //filetype() no sigue enlaces; solo un archivo normal se abre, para su sha1 (un FIFO no se abre).
+                $tipo = @filetype($ruta);
+                if ($tipo === false || $tipo === 'link') {
+                    return ($tipo === false ? 'sin tipo: ' : 'enlace simbólico: ') . $ruta;
+                }
+                $huella = $tipo === 'file' ? @sha1_file($ruta) : $tipo;
+                if ($huella === false) {
+                    return "no se puede leer: {$ruta}";
+                }
+                $foto[$ruta] = $tipo === 'file' ? "file {$huella}" : $tipo;
+                if ($tipo === 'dir') {
+                    $pendientes[] = $ruta;
+                }
+            }
+        }
+        ksort($foto);
+        return $foto;
+    };
+    clearstatcache();
+    $marcaReal = $fotoSubidas();
+    if (!$check(is_array($marcaReal), 'banco: las subidas de Configuración no tienen enlaces simbólicos ni nada ilegible (foto de solo lectura: ' . (is_array($marcaReal) ? count($marcaReal) : 0) . ' entradas)', is_string($marcaReal) ? $marcaReal : '') || !is_array($marcaReal)) {
+        return $balance();
+    }
 
     try {
         //RETORNO-IGNORADO: lo comprueba a0.
@@ -264,6 +307,26 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
             }
             $ogArchivo = basepath("statics/images/open_graph_{$idioma}.jpg");
             $ogAntes = is_file($ogArchivo) ? file_get_contents($ogArchivo) : null;
+            //El canario: una copia de una imagen de fábrica en una ruta nueva, abierta con «x» (no sigue un enlace ni pisa nada).
+            $carpetaOg = "{$raizSettings}/open-graph";
+            if (!is_dir($carpetaOg) && !is_link($carpetaOg)) {
+                $carpetaOgCreada = SettingsController::makeGroupWritableFolder($carpetaOg) ? $carpetaOg : null;
+            }
+            $ogOpcion = SettingsController::SEO_OPTION_OPEN_GRAPH_IMAGE . "_{$idioma}";
+            $ogCanario = SettingsController::SETTINGS_UPLOADS_FOLDER . '/open-graph/zz-prueba-canario-' . bin2hex(random_bytes(5)) . '.png';
+            $contenidoCanario = (string) file_get_contents(basepath('statics/images/logo.png'));
+            $manejador = $contenidoCanario !== '' && is_dir($carpetaOg) && !is_link($carpetaOg) ? @fopen(basepath($ogCanario), 'x') : false;
+            $escrito = $manejador !== false && fwrite($manejador, $contenidoCanario) === strlen($contenidoCanario);
+            if ($manejador !== false && !fclose($manejador)) {
+                $escrito = false;
+            }
+            if ($manejador !== false) {
+                $canarioOg = basepath($ogCanario);
+            }
+            if (!$escrito || !array_key_exists($ogOpcion, $opcionesAntes)) {
+                throw new \RuntimeException("No se pudo crear el canario de {$ogOpcion} en {$ogCanario}: la subida no se hace.");
+            }
+            $database->prepare($opcionesAntes[$ogOpcion] === null ? "INSERT INTO `{$tablaOpciones}` (value, name) VALUES (?, ?)" : "UPDATE `{$tablaOpciones}` SET value = ? WHERE BINARY name = ?")->execute([$ogCanario, $ogOpcion]);
             $r = $peticion($relativa(SettingsController::routeName('appearance-seo', [], true)), $jwt, ['lang' => $idioma, 'titleApp' => "{$prefijo}-titulo", 'owner' => "{$prefijo}-propietario", 'description' => "{$prefijo}-descripcion", 'open-graph' => new \CURLFile($webp, 'image/jpeg', 'zz-disfraz.jpg')]);
             clearstatcache();
             echoTerminal("      - Settings responde HTTP {$r['status']} · success " . var_export($r['json']['success'] ?? null, true) . ' · ' . mb_substr((string) ($r['json']['message'] ?? ''), 0, 120));
@@ -272,6 +335,8 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
             $ogNuevo = (string) $consulta->fetchColumn();
             $versionadoIgual = is_string($ogAntes) ? (string) file_get_contents($ogArchivo) === $ogAntes : !is_file($ogArchivo);
             $check(preg_match('#^' . preg_quote(SettingsController::SETTINGS_UPLOADS_FOLDER, '#') . "/open-graph/open_graph_{$idioma}-[0-9a-f]{10}\\.webp$#", $ogNuevo) === 1 && is_file(basepath($ogNuevo)) && $versionadoIgual, 'd1 un WEBP subido como .jpg se guarda .webp, en las subidas: Settings fija la extensión del contenido y moveTo la respeta; el .jpg versionado no cambia', $ogNuevo);
+            $ahora = $fotoSubidas();
+            $check(!file_exists(basepath($ogCanario)) && !is_link(basepath($ogCanario)) && is_array($ahora) && array_diff_assoc($marcaReal, $ahora) === [], 'd1b DISCRIMINANTE: la subida borró el canario de la Open Graph, y la marca real sigue igual', $ogCanario);
             //Solo lo de DENTRO de las subidas (si falló, la opción sigue en el de fábrica). En una carpeta de Apache el
             //terminal no borra: se retira con Eliminar de Fondos, que borra lo de dentro de las subidas.
             if (SettingsController::isSettingsUploadPath($ogNuevo) && is_file(basepath($ogNuevo))) {
@@ -320,6 +385,16 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
                     rmdir($carpeta);
                 }
             }
+            //El canario, si la subida no lo borró; es propio y nuevo: unlink() quita el nombre, no sigue un enlace.
+            clearstatcache();
+            if (is_string($canarioOg) && (file_exists($canarioOg) || is_link($canarioOg))) {
+                //RETORNO-IGNORADO: lo comprueba z4.
+                unlink($canarioOg);
+            }
+            if (is_string($carpetaOgCreada) && (glob("{$carpetaOgCreada}/*") ?: []) === []) {
+                //RETORNO-IGNORADO: lo comprueba z4.
+                rmdir($carpetaOgCreada);
+            }
             //Al revés de como se crearon: el documento apunta a su tipo.
             $aprobaciones = SystemApprovalsMapper::model();
             foreach (array_merge(array_reverse($filas, true), [UsersModel::TABLE => $usuario !== null ? [$usuario] : []]) as $tabla => $ids) {
@@ -366,6 +441,11 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
         }
         $archivoIgual = !is_string($ogArchivo) || (is_string($ogAntes) ? (string) @file_get_contents($ogArchivo) === $ogAntes : !is_file($ogArchivo));
         $check($opcionesIguales && $archivoIgual, 'z3 las opciones de SEO y la imagen Open Graph de ese idioma quedan como estaban');
+        clearstatcache();
+        $marcaDespues = $fotoSubidas();
+        $cambiadas = is_array($marcaDespues) ? array_keys(array_diff_assoc($marcaReal, $marcaDespues)) : [$marcaDespues];
+        $sobran = is_array($marcaDespues) ? array_keys(array_diff_key($marcaDespues, $marcaReal)) : [];
+        $check(is_array($marcaDespues) && $cambiadas === [] && $sobran === [], 'z4 DISCRIMINANTE: las subidas de Configuración (' . count($marcaReal) . ' entradas) quedan igual, en ruta, tipo y sha1, sin el canario ni nada de la suite', implode(', ', array_merge($cambiadas, $sobran)));
     }
 
     return $balance();

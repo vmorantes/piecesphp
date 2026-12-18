@@ -1,3 +1,69 @@
+# 10.86.0 (17-12-2026)
+
+## Nuevo — el MCP para uso real
+
+- **Archivos de tamaño real por la entrada externa del MCP.** Una herramienta que lleva archivos devuelve un ticket de un
+  solo uso, y la acción se completa al subir los archivos a `mcp/upload/`: desde un programa con `curl -F`, o desde la
+  página de subida, que la persona abre en su navegador sin sesión. El tope de tamaño y la caducidad del ticket se
+  ajustan por proyecto en la política de claves (Configuración › MCP). El enlace es una credencial al portador de un solo
+  uso: quien lo tenga completa la acción con la identidad del dueño de la clave.
+- **Por la entrada externa se hace lo que el panel deja hacer al dueño de la clave**: crear, editar, publicar y borrar
+  publicaciones (con sus categorías), y crear, editar y borrar documentos (con sus tipos). Las altas devuelven el `id`.
+  Cada acción es una herramienta que la clave tiene que conceder expresamente.
+- **La plataforma se explica sola**: `initialize` devuelve instrucciones con su uso y el de cada módulo, solo de las
+  herramientas que esa clave ve. Un módulo registra las suyas con `McpToolRegistry::registerInstructions()`.
+- **La pantalla de claves avisa** cuando ningún tipo de usuario que puede crearlas puede usar una herramienta (por
+  ejemplo, si solo root y la administración general crean claves y las noticias solo las firman Comunicaciones e
+  Institucional).
+- **Al actualizar**: la tabla nueva `pcsphp_mcp_upload_tickets` llega por
+  `databases/actualizaciones/2026-12-17-mcp-tickets-de-subida.sql` (`bin/cli db-update`).
+
+## El sitio público por marcas
+
+- **El título de una página del diseño sale tal cual**, sin repetir el nombre del sitio.
+- **`files/design/PROJECT.md` admite exenciones de rastro** por término, página y motivo: una palabra que es contenido
+  del cliente (un cargo, por ejemplo) deja de bloquear la exportación.
+- **PHPStan ya no analiza las páginas compiladas** de `src/app/cache/`.
+
+## Seguridad
+
+- **El servidor web solo ejecuta el punto de entrada de la aplicación**: ningún otro script, en ninguna carpeta, ni la
+  configuración de PHP ni las dependencias. **Qué hacer**: si tu servidor no lee los `.htaccess` (por ejemplo, nginx
+  sirviendo los archivos directamente, como en algunas configuraciones de HestiaCP), configura en él las mismas
+  negaciones; una dirección con un segmento terminado en `.php` distinta de la raíz responde 403.
+- **Los nombres de los respaldos de la base ya no se pueden deducir de su hora.**
+- **La ayuda de acceso deja de aceptar códigos cuando los fallos de todo el sistema superan un tope por hora.**
+- **El generador de imágenes de prueba limita su tamaño** (hasta 4000 por lado).
+- **El servidor web tampoco procesa ni sirve otros tipos de script ni copias de código fuente.**
+- **La rotación renombra los respaldos antiguos** para que su nombre no se pueda deducir, y la Salud de la instalación avisa
+  si queda alguno.
+- **La ayuda de acceso avisa una vez y deja de enviar códigos** mientras su tope de fallos está superado.
+- **El alta pública solo crea usuarios de un tipo que tenga rol.**
+- **Se refuerzan el alta pública por API con organizaciones y la entrega de archivos estáticos**; los mapas de fuentes
+  de CSS y JS (`.css.map`, `.js.map`) vuelven a servirse.
+
+## Usuarios
+
+- **Retirar un tipo de usuario ya no avisa por la API si el alta pública está apagada, y los autores de Publicaciones
+  son los tipos vigentes**: retirar uno no deja sin autores mientras quede otro; solo se avisa si no queda ninguno.
+
+## Proyectos clonados
+
+- **La entrega al cliente deja fuera `bin/navegador` y sus archivos, y la configuración de los agentes**, como las demás
+  herramientas de trabajo.
+- **Un proyecto clonado de cualquier versión publicada nace con la marca de la distribución de su versión**, así que
+  `bin/actualizar-framework` puede subirlo. **Qué hacer**: si tu clon nació de la v10.84.0 o de la v10.85.0 antes de esta
+  versión y la actualización falla con «.piecesphp-distribution: el parche no aplica», copia sobre tu
+  `.piecesphp-distribution` la de esa etiqueta en el repositorio de distribución, commitea y vuelve a actualizar.
+- **Al actualizar un clon, el aviso de huellas heredadas caducadas nombra también las que siguen caducadas desde antes.**
+
+## Caché
+
+- **`bin/cli clean-cache` ya no se detiene si no puede reescribir el sello de los estáticos**
+  (`src/app/cache/statics-files-stamp.txt`): lo reemplaza aunque sea de otro usuario si su carpeta admite escritura, lo
+  deja reescribible por el grupo y, si no puede, avisa y termina el resto de la limpieza. **Qué hacer**: nada; si el aviso
+  aparece, da escritura de grupo a `src/app/cache`.
+
 # 10.85.1 (17-12-2026)
 
 ## ⚠ CAMBIOS INCOMPATIBLES — los guiones de permisos, solo con bash; `database.php` ya no llega al actualizar un clon

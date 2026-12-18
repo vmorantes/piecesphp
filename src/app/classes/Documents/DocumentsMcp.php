@@ -6,6 +6,8 @@
 
 namespace Documents;
 
+use Documents\Controllers\DocumentsController;
+use Documents\Mappers\DocumentsMapper;
 use Forms\DocumentTypes\Controllers\DocumentTypesController;
 use Forms\DocumentTypes\Mappers\DocumentTypesMapper;
 use PiecesPHP\Core\Config;
@@ -15,11 +17,12 @@ use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\UserSystem\UserDataPackage;
 
 /**
- * DocumentsMcp - Las herramientas de Documentos para el asistente del panel (ADR 0097).
+ * DocumentsMcp - Las herramientas de Documentos para el asistente del panel y la entrada externa (ADR 0097, ADR 0102).
  *
- * El alta: una puerta (McpTool::forRoute()) a la acción del alta del panel, con sus validaciones, sus mensajes y su
- * guardado. El archivo lo da la persona en la tarjeta de confirmación. Ni editar ni borrar documentos por aquí. Y, para
- * elegir el tipo, la lectura de los tipos: los mismos que el listado de tipos del panel (DocumentTypesController::listWhereString()).
+ * El alta, la edición y la eliminación: puertas (McpTool::forRoute()) a las acciones del panel, con sus validaciones,
+ * sus permisos, sus mensajes y su guardado. El archivo del alta lo da la persona en la tarjeta de confirmación o, desde
+ * la entrada externa, la subida del ticket. Y, para elegir el tipo, la lectura de los tipos: los mismos que el listado
+ * de tipos del panel (DocumentTypesController::listWhereString()). Todas sirven a las dos capas (ADR 0102, decisión 4).
  *
  * @package     Documents
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -29,6 +32,13 @@ final class DocumentsMcp
 {
     const TOOL_CREATE = 'documents_create';
     const TOOL_TYPES = 'documents_types';
+    const TOOL_EDIT = 'documents_edit';
+    const TOOL_DELETE = 'documents_delete';
+
+    /**
+     * El id del texto de instrucciones del módulo para la entrada externa (McpToolRegistry::registerInstructions()).
+     */
+    const INSTRUCTIONS_ID = 'documents';
 
     /**
      * La ruta del listado de tipos del panel (document-types-admin-list): quien no la tiene no ve los tipos por aquí. Es
@@ -42,6 +52,14 @@ final class DocumentsMcp
      * La acción del alta (documents-admin-actions-add): la ejecuta la puerta, y es también su permiso.
      */
     const ACTION_ROUTE_ADD = 'documents-admin-actions-add';
+    /**
+     * La acción de la edición: no cambia los archivos si no llegan, y su permiso sobre el documento lo mira la acción.
+     */
+    const ACTION_ROUTE_EDIT = 'documents-admin-actions-edit';
+    /**
+     * La acción de la eliminación (borrado lógico): el {id} de la ruta sale del cuerpo.
+     */
+    const ACTION_ROUTE_DELETE = 'documents-admin-actions-delete';
 
     const NAME_MAX_LENGTH = 255;
     const DESCRIPTION_MAX_LENGTH = 2000;
@@ -51,6 +69,11 @@ final class DocumentsMcp
     const SUMMARY_DESCRIPTION_CHARS = 150;
 
     const LANG_GROUP = DocumentsLang::LANG_GROUP;
+
+    /**
+     * @var bool
+     */
+    private static bool $instructionsRegistered = false;
 
     /**
      * Registra las herramientas del módulo en el catálogo MCP. La llama DocumentsRoutes con el módulo encendido y después
@@ -66,6 +89,29 @@ final class DocumentsMcp
         if (McpToolRegistry::get(self::TOOL_TYPES) === null) {
             McpToolRegistry::register(self::typesTool());
         }
+        if (McpToolRegistry::get(self::TOOL_EDIT) === null) {
+            McpToolRegistry::register(self::editTool());
+        }
+        if (McpToolRegistry::get(self::TOOL_DELETE) === null) {
+            McpToolRegistry::register(self::deleteTool());
+        }
+        //Una vez por proceso: el registro lanza con un id repetido, y un clon que las quitó no las recupera.
+        if (self::$instructionsRegistered) {
+            return;
+        }
+        self::$instructionsRegistered = true;
+        McpToolRegistry::registerInstructions(self::INSTRUCTIONS_ID, McpTool::AUDIENCE_EXTERNAL, [self::class, 'externalInstructions'], [self::TOOL_TYPES, self::TOOL_CREATE, self::TOOL_EDIT, self::TOOL_DELETE]);
+    }
+
+    /**
+     * Las instrucciones de Documentos para la entrada externa: el orden de uso y lo que acepta la subida. El tope de cada
+     * archivo no se escribe aquí: lo da «fields» del ticket, ya recortado a la política del proyecto.
+     *
+     * @return string
+     */
+    public static function externalInstructions(): string
+    {
+        return __(self::LANG_GROUP, 'Documentos: 1) documents_types da los tipos y su id. 2) documents_create, con el nombre, el id del tipo y, si se quiere, una descripción, no crea todavía: devuelve un ticket de subida. 3) Al subir con ese ticket el archivo (campo «document», obligatorio; cualquier tipo salvo los que el servidor ejecutaría, como .php, .phtml o .htaccess) y, si se quiere, una imagen JPEG o WEBP (campo «documentImage»), se crea el documento y la respuesta trae su id. El tamaño máximo de cada archivo lo da «fields» (maxBytes) en la respuesta del ticket. Con ese id, documents_edit cambia el nombre, el tipo o la descripción (no los archivos) y documents_delete lo elimina.');
     }
 
     /**
@@ -87,7 +133,9 @@ final class DocumentsMcp
                 'additionalProperties' => false,
             ],
             self::PERMISSION_ROUTE_TYPES,
-            [self::class, 'typesHandler']
+            [self::class, 'typesHandler'],
+            McpTool::EFFECT_READ,
+            [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL]
         );
     }
 
@@ -144,7 +192,7 @@ final class DocumentsMcp
         return McpTool::forRoute(
             self::TOOL_CREATE,
             __(self::LANG_GROUP, 'Crear un documento'),
-            __(self::LANG_GROUP, 'Crea un documento con su nombre, su tipo y, si se dice, una descripción. No se crea al pedirlo: la persona tiene que confirmarlo en el asistente del panel y dar allí el archivo, que es obligatorio, y, si quiere, una imagen JPEG. El tipo de documento es su id, el que devuelve documents_types, y tiene que existir; si no existe, la creación se rechaza con el motivo. Se crea siempre en el idioma por omisión del sitio.'),
+            __(self::LANG_GROUP, 'Crea un documento con su nombre, su tipo y, si se dice, una descripción. No se crea al pedirlo: en el asistente del panel, la persona tiene que confirmarlo y dar allí el archivo, que es obligatorio, y, si quiere, una imagen JPEG o WEBP; por la entrada para programas, devuelve un ticket de subida y el documento se crea al subir con él esos archivos. Al crearse, la respuesta trae su id. El tipo de documento es su id, el que devuelve documents_types, y tiene que existir; si no existe, la creación se rechaza con el motivo. Se crea siempre en el idioma por omisión del sitio.'),
             [
                 'type' => 'object',
                 'properties' => [
@@ -158,14 +206,31 @@ final class DocumentsMcp
             ],
             self::ACTION_ROUTE_ADD,
             McpTool::EFFECT_WRITE,
-            [McpTool::AUDIENCE_ASSISTANT],
+            [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL],
             [self::class, 'createBody'],
             [],
             [
                 McpTool::fileField('document', __(self::LANG_GROUP, 'Documento'), true, [FileValidator::TYPE_ANY]),
                 McpTool::fileField('documentImage', __(self::LANG_GROUP, 'Imagen'), false, [FileValidator::TYPE_JPEG, FileValidator::TYPE_JPG]),
             ]
-        )->withSummarizer([self::class, 'summaryLines']);
+        )->withSummarizer([self::class, 'summaryLines'])->withArgumentCheck([self::class, 'createCheck']);
+    }
+
+    /**
+     * Lo que la acción del alta rechazaría, dicho antes de pedir los archivos: un tipo de documento que no está entre los
+     * que ofrece su formulario (el mismo DocumentTypesMapper::allForSelect()).
+     *
+     * @param array<string,mixed> $arguments
+     * @param UserDataPackage $user
+     * @return string|null
+     */
+    public static function createCheck(array $arguments, UserDataPackage $user): ?string
+    {
+        $typeId = is_scalar($arguments['documentType'] ?? null) ? (string) $arguments['documentType'] : '';
+        if (!array_key_exists($typeId, DocumentTypesMapper::allForSelect('', ''))) {
+            return __(self::LANG_GROUP, 'El tipo de documento no existe o fue eliminado.');
+        }
+        return null;
     }
 
     /**
@@ -221,6 +286,224 @@ final class DocumentsMcp
             $lines[] = strtr(__(self::LANG_GROUP, 'Descripción: ${description}'), ['${description}' => $short . ($short !== $description ? '…' : '')]);
         }
         return $lines;
+    }
+
+    /**
+     * La puerta a la edición del panel: cambia el nombre, el tipo o la descripción de un documento. La acción sustituye
+     * todo lo que recibe: el adaptador reenvía lo demás tal como está. Los archivos no se tocan: sin subida, la acción
+     * conserva los que hay.
+     *
+     * @return McpTool
+     */
+    public static function editTool(): McpTool
+    {
+        return McpTool::forRoute(
+            self::TOOL_EDIT,
+            __(self::LANG_GROUP, 'Editar un documento'),
+            __(self::LANG_GROUP, 'Cambia el nombre, el tipo o la descripción de un documento; hay que dar al menos uno de los tres. Lo demás, y sus archivos, se quedan como están. En el asistente del panel no se edita al pedirlo: la persona tiene que confirmarlo. Por la entrada para programas, con una clave que incluya esta herramienta, se edita en el acto, sin confirmación. Solo vale para los documentos que el usuario puede editar en el panel; a los demás, la edición se les rechaza.'),
+            [
+                'type' => 'object',
+                'properties' => [
+                    'id' => ['type' => 'integer', 'minimum' => 1, 'description' => __(self::LANG_GROUP, 'El id del documento, el que devolvió documents_create.')],
+                    'documentName' => ['type' => 'string', 'minLength' => 1, 'maxLength' => self::NAME_MAX_LENGTH, 'description' => __(self::LANG_GROUP, 'El nombre nuevo.')],
+                    'documentType' => ['type' => 'integer', 'minimum' => 1, 'description' => __(self::LANG_GROUP, 'El id del tipo nuevo, el que devuelve documents_types.')],
+                    'description' => ['type' => 'string', 'maxLength' => self::DESCRIPTION_MAX_LENGTH, 'description' => __(self::LANG_GROUP, 'La descripción nueva, en texto plano; vacía, la quita.')],
+                ],
+                'required' => ['id'],
+                'additionalProperties' => false,
+            ],
+            self::ACTION_ROUTE_EDIT,
+            McpTool::EFFECT_DESTRUCTIVE,
+            [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL],
+            [self::class, 'editBody']
+        )->withSummarizer([self::class, 'editSummary'])->withArgumentCheck([self::class, 'editCheck']);
+    }
+
+    /**
+     * La comprobación que el esquema no puede expresar: al menos un cambio.
+     *
+     * @param array<string,mixed> $arguments
+     * @param UserDataPackage $user
+     * @return string|null
+     */
+    public static function editCheck(array $arguments, UserDataPackage $user): ?string
+    {
+        foreach (['documentName', 'documentType', 'description'] as $name) {
+            if (array_key_exists($name, $arguments)) {
+                return null;
+            }
+        }
+        return __(self::LANG_GROUP, 'Propón al menos un cambio: el nombre, el tipo o la descripción.');
+    }
+
+    /**
+     * El adaptador de la edición: el cuerpo del formulario de edición, con lo actual en todo salvo lo propuesto. Sin
+     * descripción la acción guarda '': la actual se reenvía siempre que no se proponga quitarla.
+     *
+     * @param array<string,mixed> $arguments Ya validados contra el esquema
+     * @return array<string,mixed>
+     */
+    public static function editBody(array $arguments): array
+    {
+        $id = (int) ($arguments['id'] ?? 0);
+        $document = $id > 0 ? new DocumentsMapper($id) : null;
+        $exists = $document !== null && $document->id !== null && DocumentsMapper::existsNotDeletedByID((int) $document->id);
+        $currentType = $exists ? self::idOf($document->documentType) : 0;
+        if (!$exists) {
+            //Con id 0 la acción responde «no existe»; el tipo, uno activo, o diría antes que el tipo no existe.
+            //La primera opción de allForSelect() es la vacía del selector: no es un tipo.
+            $types = array_values(array_filter(array_map('intval', array_keys(DocumentTypesMapper::allForSelect('', ''))), fn(int $type): bool => $type > 0));
+            $currentType = $types[0] ?? 0;
+        }
+        $name = array_key_exists('documentName', $arguments) ? (string) $arguments['documentName'] : ($exists ? (string) $document->documentName : '-');
+        $description = array_key_exists('description', $arguments) ? (string) $arguments['description'] : ($exists ? (string) $document->description : '');
+        $body = [
+            'id' => $exists ? (string) $document->id : '0',
+            'lang' => self::actionLang(),
+            'documentType' => (string) (array_key_exists('documentType', $arguments) ? (int) $arguments['documentType'] : $currentType),
+            'documentName' => self::isBlank($name) ? '' : $name,
+        ];
+        //Con '' la acción la rechazaría: sin descripción, no se envía.
+        if (!self::isBlank($description)) {
+            $body['description'] = $description;
+        }
+        return $body;
+    }
+
+    /**
+     * El resumen de la tarjeta de la edición: qué documento y qué cambia. El nombre actual solo si quien pide puede
+     * editarlo; si no, lo mismo que para uno que no existe.
+     *
+     * @param array<string,mixed> $arguments
+     * @param UserDataPackage $user
+     * @return list<string>
+     */
+    public static function editSummary(array $arguments, UserDataPackage $user): array
+    {
+        $id = (int) ($arguments['id'] ?? 0);
+        $document = self::reachableDocument($user, $id, 'forms-edit');
+        if ($document === null) {
+            return [sprintf(__(self::LANG_GROUP, 'No hay ningún documento con el id %d entre los que puedes editar: confirmar no cambiará nada.'), $id)];
+        }
+        $lines = [sprintf(__(self::LANG_GROUP, 'Documento «%s» (id %d).'), (string) $document->documentName, $id)];
+        if (array_key_exists('documentName', $arguments) && (string) $arguments['documentName'] !== (string) $document->documentName) {
+            $lines[] = sprintf(__(self::LANG_GROUP, 'Nombre: «%s» → «%s».'), (string) $document->documentName, (string) $arguments['documentName']);
+        }
+        $currentType = self::idOf($document->documentType);
+        if (array_key_exists('documentType', $arguments) && (int) $arguments['documentType'] !== $currentType) {
+            $lines[] = sprintf(__(self::LANG_GROUP, 'Tipo: %s → %s.'), self::typeLabel($currentType), self::typeLabel((int) $arguments['documentType']));
+        }
+        if (array_key_exists('description', $arguments) && trim((string) $arguments['description']) !== trim((string) $document->description)) {
+            $after = trim((string) $arguments['description']);
+            $short = mb_substr($after, 0, self::SUMMARY_DESCRIPTION_CHARS);
+            $lines[] = $after === '' ? __(self::LANG_GROUP, 'Se quita la descripción.') : strtr(__(self::LANG_GROUP, 'Descripción: ${description}'), ['${description}' => $short . ($short !== $after ? '…' : '')]);
+        }
+        if (count($lines) === 1) {
+            $lines[] = __(self::LANG_GROUP, 'Lo propuesto es igual a lo que ya tiene: no cambia nada.');
+        }
+        return $lines;
+    }
+
+    /**
+     * La puerta a la eliminación del panel: borrado lógico (pasa a inactivo y deja de verse en el panel).
+     *
+     * @return McpTool
+     */
+    public static function deleteTool(): McpTool
+    {
+        return McpTool::forRoute(
+            self::TOOL_DELETE,
+            __(self::LANG_GROUP, 'Eliminar un documento'),
+            __(self::LANG_GROUP, 'Elimina un documento: deja de verse en el listado y en el explorador del panel (pasa a inactivo). En el asistente del panel no se elimina al pedirlo: la persona tiene que confirmarlo. Por la entrada para programas, con una clave que incluya esta herramienta, se elimina en el acto, sin confirmación. Solo vale para los documentos que el usuario puede eliminar en el panel; a los demás, se les rechaza.'),
+            [
+                'type' => 'object',
+                'properties' => [
+                    'id' => ['type' => 'integer', 'minimum' => 1, 'description' => __(self::LANG_GROUP, 'El id del documento, el que devolvió documents_create.')],
+                ],
+                'required' => ['id'],
+                'additionalProperties' => false,
+            ],
+            self::ACTION_ROUTE_DELETE,
+            McpTool::EFFECT_DESTRUCTIVE,
+            [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL],
+            [self::class, 'deleteBody']
+        )->withSummarizer([self::class, 'deleteSummary']);
+    }
+
+    /**
+     * El adaptador de la eliminación: solo el {id} de la ruta.
+     *
+     * @param array<string,mixed> $arguments Ya validados contra el esquema
+     * @return array<string,mixed>
+     */
+    public static function deleteBody(array $arguments): array
+    {
+        return ['id' => (string) (int) ($arguments['id'] ?? 0)];
+    }
+
+    /**
+     * El resumen de la tarjeta de la eliminación. El nombre solo si quien pide puede eliminarlo.
+     *
+     * @param array<string,mixed> $arguments
+     * @param UserDataPackage $user
+     * @return list<string>
+     */
+    public static function deleteSummary(array $arguments, UserDataPackage $user): array
+    {
+        $id = (int) ($arguments['id'] ?? 0);
+        $document = self::reachableDocument($user, $id, 'actions-delete');
+        if ($document === null) {
+            return [sprintf(__(self::LANG_GROUP, 'No hay ningún documento con el id %d entre los que puedes eliminar: confirmar no cambiará nada.'), $id)];
+        }
+        return [
+            sprintf(__(self::LANG_GROUP, 'Documento «%s» (id %d).'), (string) $document->documentName, $id),
+            __(self::LANG_GROUP, 'Dejará de verse: pasa a inactivo.'),
+        ];
+    }
+
+    /**
+     * El documento, si existe, no está eliminado y quien pide (el de la sesión) tiene esa ruta sobre él; si no, null.
+     *
+     * @param UserDataPackage $user
+     * @param int $id
+     * @param string $routeSuffix forms-edit o actions-delete
+     * @return DocumentsMapper|null
+     */
+    private static function reachableDocument(UserDataPackage $user, int $id, string $routeSuffix): ?DocumentsMapper
+    {
+        $logged = getLoggedFrameworkUser();
+        if ($id < 1 || $logged === null || (int) $logged->id !== (int) $user->id || !DocumentsMapper::existsNotDeletedByID($id)) {
+            return null;
+        }
+        if (!DocumentsController::allowedRoute($routeSuffix, ['id' => $id])) {
+            return null;
+        }
+        $document = new DocumentsMapper($id);
+        return $document->id !== null ? $document : null;
+    }
+
+    /**
+     * El tipo como lo nombra la tarjeta: «nombre» (id N), o que no existe.
+     *
+     * @param int $typeId
+     * @return string
+     */
+    private static function typeLabel(int $typeId): string
+    {
+        $type = $typeId > 0 ? new DocumentTypesMapper($typeId) : null;
+        $name = $type !== null && $type->id !== null ? trim((string) $type->currentLangData('documentTypeName')) : '';
+        return $name !== '' ? sprintf('«%s» (id %d)', $name, $typeId) : sprintf(__(self::LANG_GROUP, 'id %d, que no existe'), $typeId);
+    }
+
+    /**
+     * El id de una relación cargada (objeto con id) o guardada (número).
+     *
+     * @param mixed $value
+     * @return int
+     */
+    private static function idOf(mixed $value): int
+    {
+        return is_object($value) ? (int) ($value->id ?? 0) : (int) $value;
     }
 
     /**

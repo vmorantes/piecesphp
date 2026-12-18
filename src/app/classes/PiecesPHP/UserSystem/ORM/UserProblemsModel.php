@@ -218,6 +218,23 @@ class UserProblemsModel extends BaseEntityMapper
     }
 
     /**
+     * Deja caducados (expired = EXPIRED_UNSENT) todos los códigos vigentes, de cualquier correo y tipo, sin borrarlos: el tope
+     * de códigos por correo cuenta filas por su creación.
+     *
+     * @return bool
+     */
+    public static function expireAllValid(): bool
+    {
+        $instance = new UserProblemsModel();
+
+        return $instance->getModel()->update([
+            'expired' => self::EXPIRED_UNSENT,
+        ])->where(new WhereSegment([
+            WhereItem::isGreaterThan('expired', date('Y-m-d H:i:s')),
+        ]))->execute() === true;
+    }
+
+    /**
      * Deja caducado (expired = EXPIRED_UNSENT) ese código, sin borrarlo: el tope de códigos por correo cuenta filas por su
      * creación.
      *

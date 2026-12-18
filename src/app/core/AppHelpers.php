@@ -470,13 +470,44 @@ function getPreferredLanguageByHeader(array $supportedLanguages, ?string $defaul
 }
 
 /**
- * @param bool $update
+ * El archivo del sello de los estáticos. Con $override, solo para las pruebas, lo sustituye y devuelve el anterior.
+ *
+ * @param string|null $override Una ruta para las pruebas; '' quita la sustitución
  * @return string
  */
-function static_files_cache_stamp(bool $update = false)
+function static_files_cache_stamp_file(?string $override = null): string
 {
+    static $current = null;
+    if ($override !== null) {
+        $previous = $current ?? '';
+        $current = $override === '' ? null : $override;
+        return $previous;
+    }
+    return $current ?? basepath('app/cache/statics-files-stamp.txt');
+}
+
+/**
+ * El archivo del sello, relativo a src/ cuando está dentro: para los mensajes, sin la ruta del servidor.
+ *
+ * @return string
+ */
+function static_files_cache_stamp_relative(): string
+{
+    $file = static_files_cache_stamp_file();
+    $base = rtrim(str_replace('\\', '/', basepath('')), '/') . '/';
+    return str_starts_with($file, $base) ? substr($file, strlen($base)) : $file;
+}
+
+/**
+ * @param bool $update
+ * @param bool|null $written Sale con si se escribió el archivo; null si solo se leyó
+ * @return string
+ */
+function static_files_cache_stamp(bool $update = false, ?bool &$written = null)
+{
+    $written = null;
     $stamp = 'none';
-    $fileCache = basepath('app/cache/statics-files-stamp.txt');
+    $fileCache = static_files_cache_stamp_file();
     $fileCacheDir = dirname($fileCache);
     if (!is_dir($fileCacheDir)) {
         mkdir($fileCacheDir, 0755, true);
@@ -491,7 +522,24 @@ function static_files_cache_stamp(bool $update = false)
         }
     } else {
         $stamp = sha1(uniqid());
-        file_put_contents($fileCache, $stamp);
+        //Un temporal y rename(): reemplaza también un sello de otro dueño en 644 si la carpeta admite escritura (H727), y
+        //sin permiso no se intenta, porque en local el aviso aborta. El 0664 lo deja reescribible por el grupo.
+        $written = false;
+        if (is_writable($fileCacheDir)) {
+            $temporary = $fileCache . '.' . bin2hex(random_bytes(6)) . '.tmp';
+            if (file_put_contents($temporary, $stamp) !== false) {
+                //RETORNO-IGNORADO: sin el 0664 el sello sirve igual; solo otro usuario no podría reescribirlo.
+                chmod($temporary, 0664);
+                $written = rename($temporary, $fileCache);
+            }
+            if (!$written && is_file($temporary)) {
+                //RETORNO-IGNORADO: un temporal que no se pudo borrar no cambia el sello; lo barre la carpeta de caché.
+                @unlink($temporary);
+            }
+        }
+        if (!$written && function_exists('log_soft_error')) {
+            log_soft_error('El sello de los estáticos (' . static_files_cache_stamp_relative() . ') no se pudo escribir: la carpeta no admite escritura para este usuario; vale solo en memoria.');
+        }
     }
     set_config('cacheStamp', $stamp);
     return $stamp;

@@ -204,7 +204,7 @@ final class Assistant
             'function' => [
                 'name' => $tool->key(),
                 'description' => $tool->description(),
-                'parameters' => $tool->inputSchema(),
+                'parameters' => McpProtocol::wireSchema($tool->inputSchema()),
             ],
         ], McpToolRegistry::visibleFor((int) $user->type)));
 
@@ -630,7 +630,7 @@ final class Assistant
             return null;
         }
         try {
-            $lines = call_user_func($summarizer, $arguments, $user); //@pcsphp-llama \Publications\PublicationsMcp::editSummary, \Publications\PublicationsMcp::deleteSummary, \Documents\DocumentsMcp::summaryLines
+            $lines = call_user_func($summarizer, $arguments, $user); //@pcsphp-llama \Publications\PublicationsMcp::editSummary, \Publications\PublicationsMcp::deleteSummary, \Publications\PublicationsMcp::publishSummary, \Documents\DocumentsMcp::summaryLines, \Documents\DocumentsMcp::editSummary, \Documents\DocumentsMcp::deleteSummary
         } catch (\Throwable $e) {
             log_exception($e);
             return null;

@@ -186,6 +186,42 @@ CliActions::make('unit-tests:public-site/trace-scanner', function ($args) {
         $check($api === [false, $c10['output']], 'a1 check() devuelve [false, salida], igual que scan()', (string) json_encode($api, JSON_UNESCAPED_UNICODE));
         $check(TraceScanner::check("{$root}/c01", [])[0] === true, 'a2 check() sobre una carpeta limpia da true');
 
+        //Las exenciones de PROJECT.md (H743): un término exacto, en páginas exactas, con motivo; nada más.
+        $title = ucfirst($architect);
+        $project = fn(string $rows, string $heading = '## Exenciones de rastro'): string => "# Reglas\n\n{$heading}\n\nLo que es contenido legítimo.\n\n| Término | Páginas | Motivo |\n| --- | --- | --- |\n{$rows}\n## Pendientes conocidos\n\n| {$title} | otra.html | fuera de la sección |\n";
+        [$exemptions, $errors] = TraceScanner::projectExemptions($project("| {$title} | x.html | Cargo de un funcionario en el directorio |"), 'site');
+        $check($exemptions === ['site/x.html' => [$title]] && $errors === [], 'e1 la tabla se lee: término, páginas bajo site/ y motivo; lo de después de la sección no cuenta', (string) json_encode([$exemptions, $errors], JSON_UNESCAPED_UNICODE));
+        $exemptFolder = "{$root}/exenciones";
+        $write("{$exemptFolder}/site/x.html", "<p>Directora:</p>\n<p>{$title} jefe y " . strtoupper($architect) . "</p>\n");
+        $scanExempt = TraceScanner::scan($exemptFolder, [], $exemptions);
+        $check($scanExempt['clean'] && str_ends_with($scanExempt['output'], '2 coincidencia(s) eximida(s) por PROJECT.md'), 'e2 con la exención, el término en esa página pasa (y el resumen cuenta lo eximido)', $scanExempt['output']);
+        $write("{$exemptFolder}/site/y.html", "<p>{$title}</p>\n");
+        $scanOther = TraceScanner::scan($exemptFolder, [], $exemptions);
+        $check(!$scanOther['clean'] && $scanOther['files'] === ['site/y.html'], 'e3 en otra página, el mismo término sigue siendo rastro', $scanOther['output']);
+        $write("{$exemptFolder}/site/y.html", "<p>nada</p>\n");
+        $write("{$exemptFolder}/site/x.html", "<p>{$title}</p>\n<p>{$agentsMd}</p>\n");
+        $scanTerm = TraceScanner::scan($exemptFolder, [], $exemptions);
+        $check(!$scanTerm['clean'] && $scanTerm['findings'] === ["contenido: site/x.html:2: «{$agentsMd}»"], 'e4 en esa página, otro término sigue siendo rastro', $scanTerm['output']);
+        $write("{$exemptFolder}/site/{$architect}.html", "nada\n");
+        $scanName = TraceScanner::scan($exemptFolder, [], ['site/x.html' => [$title], "site/{$architect}.html" => [$title]]);
+        $check(in_array("nombre: site/{$architect}.html", $scanName['findings'], true), 'e5 la exención no cubre nombres de archivo, solo contenido', $scanName['output']);
+        $rejected = [
+            'e6 sin motivo, se rechaza' => ["| {$title} | x.html | |", 'no tiene motivo'],
+            'e7 un motivo sin letras («—»), se rechaza' => ["| {$title} | x.html | — |", 'no tiene motivo'],
+            'e8 un comodín de término, se rechaza' => ['| ' . substr($title, 0, 5) . '* | x.html | Cargo |', 'comodín'],
+            'e9 un término que no es del rastro, se rechaza' => ['| Director | x.html | Cargo |', 'no es un término del rastro'],
+            'e10 un comodín de página, se rechaza' => ["| {$title} | *.html | Cargo |", 'no vale'],
+            'e11 una página con «..», se rechaza' => ["| {$title} | ../x.html | Cargo |", 'no vale'],
+            'e12 dos columnas, se rechaza' => ["| {$title} | x.html |", 'tres columnas'],
+        ];
+        foreach ($rejected as $label => [$row, $reason]) {
+            [$got, $gotErrors] = TraceScanner::projectExemptions($project($row), 'site');
+            $check($got === [] && count($gotErrors) === 1 && str_contains($gotErrors[0], $reason), $label, (string) json_encode([$got, $gotErrors], JSON_UNESCAPED_UNICODE));
+        }
+        [$numbered] = TraceScanner::projectExemptions($project("| {$title} | x.html, dir/y.html | Cargo |", '## 6. Exenciones de rastro'), 'site');
+        $check($numbered === ['site/x.html' => [$title], 'site/dir/y.html' => [$title]], 'e13 la sección numerada vale, y varias páginas separadas por comas', (string) json_encode($numbered, JSON_UNESCAPED_UNICODE));
+        $check(TraceScanner::projectExemptions("# Reglas\n\n## Pendientes conocidos\n\nNinguno.\n", 'site') === [[], []], 'e14 sin la sección, ninguna exención y ningún error');
+
         //Lo que el guion no puede comparar: veredicto igual, o diferencia declarada.
         $missing = "{$root}/no-existe";
         $scanMissing = TraceScanner::scan($missing, []);

@@ -4048,8 +4048,12 @@ class SettingsController extends AdminPanelController
 
             $endTime = microtime(true);
 
-            //Actualizar marca de caché de estáticos js/css
-            static_files_cache_stamp(true);
+            //La marca de caché de los estáticos; sin permiso para reescribirla se avisa y la limpieza sigue (H727).
+            static_files_cache_stamp(true, $stampWritten);
+            $result->setValue('staticsStampRenewed', $stampWritten === true);
+            if ($stampWritten !== true) {
+                $result->setValue('staticsStampFile', static_files_cache_stamp_relative());
+            }
 
             $publicationsCache = new DirectoryObject(basepath('app/cache/Publications'));
             $publicationsCache->process();
