@@ -106,19 +106,23 @@ $this->helpController->_render('panel/built-in/content/page-header.php', [
     <div class="ui tab<?= $activeClass('sessions-container'); ?>" data-tab="sessions-container">
 
         <?php //Primero cerrar todas, luego la tabla (vistas-referencia.md §3.46). ?>
-        <section class="ui segment" aria-labelledby="user-sessions-title">
-            <div class="ui stackable middle aligned wide flex" data-user-sessions-close-all>
-                <div class="fluid ui vertical tight flex">
-                    <h2 class="ui small header" id="user-sessions-title"><?= __($langGroup, 'Cerrar todas sus sesiones'); ?></h2>
-                    <p class="ui muted text"><?= __($langGroup, 'Expulsa a este usuario de todos los dispositivos de una sola vez, en lugar de cerrarlas una a una. Tendrá que volver a iniciar sesión en cada uno.'); ?></p>
-                </div>
-                <form action="<?= UsersController::routeName('revoke-sessions-request'); ?>" method="POST" class="ui form" revoke-user-sessions data-confirmation-title="<?= __($langGroup, 'Cerrar sesiones'); ?>" data-confirmation-message="<?= htmlspecialchars(strReplaceTemplate(__($langGroup, 'Se cerrarán todas las sesiones de %s.'), ['%s' => $edit_user->username])); ?>">
-                    <input type="hidden" name="id" value="<?= $edit_user->id; ?>">
-                    <button type="submit" class="mobile stretched ui negative basic labeled icon button"><i class="sign out alternate icon" aria-hidden="true"></i><?= __($langGroup, 'Cerrar todas sus sesiones'); ?></button>
-                </form>
-            </div>
-
-            <div class="ui section divider"></div>
+        <?php //Sin segmento: la pieza ya lo es, y la tabla va en su tarjeta. ?>
+        <section aria-labelledby="user-sessions-title">
+            <?php //El botón tiene que quedar DENTRO del form: genericFormHandler solo pide la confirmación si lo encuentra ahí. ?>
+            <form action="<?= UsersController::routeName('revoke-sessions-request'); ?>" method="POST" revoke-user-sessions data-user-sessions-close-all data-confirmation-title="<?= escape_html(__($langGroup, 'Cerrar sesiones')); ?>" data-confirmation-message="<?= escape_html(strReplaceTemplate(__($langGroup, 'Se cerrarán todas las sesiones de %s.'), ['%s' => $edit_user->username])); ?>">
+                <input type="hidden" name="id" value="<?= (int) $edit_user->id; ?>">
+                <?php
+                    $this->helpController->_render('panel/built-in/content/main-action.php', [
+                        'title' => __($langGroup, 'Cerrar todas sus sesiones'),
+                        'titleId' => 'user-sessions-title',
+                        'description' => __($langGroup, 'Expulsa a este usuario de todos los dispositivos de una sola vez, en lugar de cerrarlas una a una. Tendrá que volver a iniciar sesión en cada uno.'),
+                        'buttonText' => __($langGroup, 'Cerrar todas sus sesiones'),
+                        'variant' => 'negative',
+                        'icon' => 'sign out alternate',
+                        'buttonType' => 'submit',
+                    ]);
+                ?>
+            </form>
 
             <?= UserSessionsController::userSessionsTableHTML((int) $edit_user->id); ?>
         </section>

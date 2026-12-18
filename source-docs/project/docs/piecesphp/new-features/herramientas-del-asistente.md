@@ -279,7 +279,10 @@ documentada, «MCP para programas», con todas sus respuestas.
   dueño de la clave puede no usar nunca el panel): lo que un módulo ofrece al asistente lo ofrece también a los
   programas, salvo un motivo escrito en su `[Módulo]Mcp.php`. De fábrica: Publicaciones (`publications_categories`,
   `publications_search`, `publications_get`, `publications_create_draft`, `publications_edit`, `publications_publish`,
-  `publications_delete`) y Documentos (`documents_types`, `documents_create`, `documents_edit`, `documents_delete`).
+  `publications_delete`), Documentos (`documents_types`, `documents_create`, `documents_edit`, `documents_delete`) y
+  Notificaciones (`notifications_mine`: las del dueño de la clave). `panel_find` es solo del asistente: lee los menús que
+  se construyen al arrancar para la sesión del panel y el rol actual, y en esta entrada ninguno de los dos se fija al
+  dueño (el motivo está en `McpRoutes.php`).
   Las altas devuelven el `id` de lo creado. Tu función recibe al dueño de la clave como usuario y
   `getLoggedFrameworkUser()` devuelve a ese dueño mientras corre; no dependas del rol actual (`Roles::getCurrentRole()`)
   ni de los menús, que no se fijan en esta entrada.
@@ -358,8 +361,8 @@ móvil, un elemento del menú de usuario) y el diseño del panel (el contenedor 
 
 | Herramienta | Permiso | Argumentos | Qué devuelve |
 | :-- | :-- | :-- | :-- |
-| `panel_find` | `admin` (el inicio del panel) | `query` (1-100 caracteres: palabras clave), `limit` (1-50, por omisión 20) | `{total, results: [{title, category, url}]}`: lo que ofrece el buscador de la barra (Ctrl K) a ese usuario, con los capítulos y secciones del manual que ve (categoría «Manual», `url` con `#sección`). Busca por palabras (fuera las de menos de 3 letras y unas comunes, `PanelSearchSource::STOP_WORDS`) en el título, la categoría y las palabras clave de la entrada, y devuelve las que casan con más palabras; sin palabras útiles, la consulta entera como subcadena |
-| `notifications_mine` | `notifications-list` | `filter` (`all`, `unread`, `read` o, con noticias internas, `news`; por omisión `unread`), `limit` (1-50, por omisión 10) | Lo de `Notifications::page()`: `items`, `counts` y `hasMore` |
+| `panel_find` | `admin` (el inicio del panel) | `query` (1-100 caracteres: palabras clave), `limit` (1-50, por omisión 20) | `{total, results: [{title, category, url}]}`: lo que ofrece el buscador de la barra (Ctrl K) a ese usuario, con los capítulos y secciones del manual que ve (categoría «Manual», `url` con `#sección`). Busca por palabras (fuera las de menos de 3 letras y unas comunes, `PanelSearchSource::STOP_WORDS`) en el título, la categoría y las palabras clave de la entrada, y devuelve las que casan con más palabras; sin palabras útiles, la consulta entera como subcadena. Solo del asistente |
+| `notifications_mine` | `notifications-list` | `filter` (`all`, `unread`, `read` o, con noticias internas, `news`; por omisión `unread`), `limit` (1-50, por omisión 10) | Lo de `Notifications::page()`: `items`, `counts` y `hasMore`. También para programas; sus `url` son del panel |
 
 Y las de los módulos que las traen, cada una en su `[Módulo]Mcp.php`:
 

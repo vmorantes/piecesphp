@@ -47,15 +47,50 @@ window.addEventListener('DOMContentLoaded', function () {
 
 	let fields = []
 
+	//Una fila del resumen, como la tarjeta del panel: la etiqueta aparte y el valor en su bloque con borde, para que un
+	//«etiqueta: valor» escrito dentro de un valor no se confunda con otra fila. Lo recortado lo dice: nada en silencio.
+	const summaryItem = function (row) {
+		const item = document.createElement('li')
+		const label = typeof row.label === 'string' ? row.label : ''
+		if (label !== '') {
+			const labelBox = document.createElement('strong')
+			labelBox.className = 'mcp-upload-summary-label'
+			labelBox.setAttribute('data-mcp-upload-summary-label', '')
+			labelBox.textContent = label
+			item.appendChild(labelBox)
+		}
+		const value = document.createElement('span')
+		value.className = 'mcp-upload-summary-value'
+		value.setAttribute('data-mcp-upload-summary-value', '')
+		value.textContent = typeof row.value === 'string' ? row.value : ''
+		const omitted = Number.isInteger(row.omitted) && row.omitted > 0 ? row.omitted : 0
+		if (omitted > 0) {
+			const more = document.createElement('small')
+			more.className = 'mcp-upload-summary-omitted'
+			more.setAttribute('data-mcp-upload-summary-omitted', '')
+			more.textContent = text('omitted').replace('${n}', String(omitted))
+			value.appendChild(more)
+		}
+		item.appendChild(value)
+		return item
+	}
+
 	const paint = function (info) {
 		root.querySelector('[data-mcp-upload-title]').textContent = info.tool && typeof info.tool.title === 'string' ? info.tool.title : ''
 		const expires = new Date(info.expiresAt)
 		root.querySelector('[data-mcp-upload-expires]').textContent = isNaN(expires.getTime()) ? '' : text('expires').replace('%date%', expires.toLocaleString().replace(/\.$/, ''))
 		summaryBox.textContent = ''
-		for (const line of Array.isArray(info.summary) ? info.summary : []) {
-			const item = document.createElement('li')
-			item.textContent = typeof line === 'string' ? line : ''
-			summaryBox.appendChild(item)
+		if (Array.isArray(info.summaryRows)) {
+			for (const row of info.summaryRows) {
+				summaryBox.appendChild(summaryItem(row !== null && typeof row === 'object' ? row : {}))
+			}
+		} else {
+			//Un servidor anterior a summaryRows: solo «etiqueta: valor» en texto.
+			for (const line of Array.isArray(info.summary) ? info.summary : []) {
+				const item = document.createElement('li')
+				item.textContent = typeof line === 'string' ? line : ''
+				summaryBox.appendChild(item)
+			}
 		}
 		summaryBox.hidden = summaryBox.childElementCount === 0
 		fields = Array.isArray(info.fields) ? info.fields : []

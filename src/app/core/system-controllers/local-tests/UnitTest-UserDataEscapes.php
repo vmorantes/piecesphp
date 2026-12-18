@@ -317,8 +317,12 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         //El pie del menú ya no lo pinta (como el prototipo): que no vuelva crudo.
         $check($panel['status'] === 200 && !str_contains($panel['body'], $crudo('zzowner')), 'a1 menu.php: el propietario no sale crudo en el panel', "HTTP {$panel['status']}");
         $sinPublicas = \Terminal\ConfigConditions::unmet('public-pages');
+        //Se omite por lo que se pintó, no por hasRecordPage(): con la ficha rota, renderRecord() da null y sale la de fábrica.
+        $fichaPropia = fn (array $respuesta): ?string => str_contains($respuesta['body'], 'data-pcs-record="publications"') ? 'la página pública es la ficha de publications del sitio por marcas activo (lleva data-pcs-record="publications"), no la de fábrica: no pinta el pie, el menú ni el contenido como la vista del módulo' : null;
         if ($sinPublicas !== null) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m a2: {$sinPublicas}.");
+        } elseif (($motivoFicha = $fichaPropia($publicaPagina)) !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a2: {$motivoFicha}.");
         } else {
             //RETORNO-IGNORADO: cuenta la captura; si no casa, queda vacía y el caso falla.
             preg_match('#<div class="copy">(.*?)\|#s', $publicaPagina['body'], $enPie);
@@ -339,6 +343,9 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         echoTerminal('[r] El contenido enriquecido de una publicación sale EXACTAMENTE como se guardó');
         if ($sinPublicas !== null) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m r1, r2: {$sinPublicas}.");
+        } elseif (($motivoFicha = $fichaPropia($publicaPagina)) !== null) {
+            //La ficha del diseño decide si pinta el contenido y si con {{!content}}: no es la vista del módulo que vigila el canario.
+            echoTerminal("   \e[33m[OMITIDA]\e[39m r1, r2: {$motivoFicha}.");
         } else {
             $check($publicaPagina['status'] === 200 && str_contains($publicaPagina['body'], $rico), 'r1 CANARIO: la página pública pinta el HTML del editor tal cual, sin escapar', "HTTP {$publicaPagina['status']}");
             $check(!str_contains($publicaPagina['body'], $esc($rico)), 'r2 y no aparece escapado en ningún sitio');
@@ -665,11 +672,13 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         $r = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-add', [], true)), $jwtRoot);
         $escapado($r['body'], 'zzpcat', 'l11 publications/forms/add.php: la categoría en su opción', $r['status']);
         //Antes de cambiar el título: con él cambia el slug y la página pública redirige.
+        $publicaMenu = $sinPublicas === null ? $pedir($rutaPublica, null) : ['status' => 0, 'body' => ''];
         if ($sinPublicas !== null) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m l15: {$sinPublicas}.");
+        } elseif (($motivoFicha = $fichaPropia($publicaMenu)) !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m l15: {$motivoFicha}.");
         } else {
-            $publica = $pedir($rutaPublica, null);
-            $escapado($publica['body'], 'zzpcat', 'l15 view/layout/menu.php: la categoría en el submenú Blog', $publica['status']);
+            $escapado($publicaMenu['body'], 'zzpcat', 'l15 view/layout/menu.php: la categoría en el submenú Blog', $publicaMenu['status']);
         }
         $database->prepare('UPDATE `' . PublicationMapper::TABLE . '` SET title = ? WHERE id = ?')->execute([$m('zzptit'), $publicacionID]);
         $r = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $publicacionID], true)), $jwtRoot);

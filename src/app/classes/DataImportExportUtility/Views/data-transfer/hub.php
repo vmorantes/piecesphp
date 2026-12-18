@@ -39,7 +39,7 @@ $toggle = function (string $kind, array $row) use ($escape, $langGroup): string 
             <div class="item" data-tab="exportar"><?= __($langGroup, 'Exportar'); ?></div>
         </div>
 
-        <div class="ui tab tab-element active" data-tab="importar">
+        <div class="ui tab active" data-tab="importar">
             <p><?= __($langGroup, 'Descarga la plantilla, llénala y súbela. Puedes validarla antes de guardar.'); ?></p>
             <?php if (count($importers) === 0): ?>
             <p><?= __($langGroup, 'No hay importadores disponibles para tu usuario.'); ?></p>
@@ -83,7 +83,7 @@ $toggle = function (string $kind, array $row) use ($escape, $langGroup): string 
             <?php endif; ?>
         </div>
 
-        <div class="ui tab tab-element" data-tab="exportar">
+        <div class="ui tab" data-tab="exportar">
             <p><?= __($langGroup, 'Elige qué exportar y en qué formato, y descarga el archivo.'); ?></p>
             <?php if (count($exporters) === 0): ?>
             <p><?= __($langGroup, 'No hay exportadores disponibles para tu usuario.'); ?></p>

@@ -73,6 +73,23 @@ CliActions::make('unit-tests:core/composer-tasks-manager', function ($args) {
         $output = (string) ob_get_clean();
         $check(!str_contains($output, 'La tarea') && str_contains($output, 'Sin modo desarrollo'), '4b un evento sin getArguments() no ejecuta ninguna tarea', $output);
         echoTerminal(' ');
+
+        //H716 B5: params() y task() son públicos, y method_exists() los daba por tareas (TypeError); php-binary, interno.
+        echoTerminal('[5] La maquinaria no es una tarea: params, task y los métodos internos se rechazan');
+        foreach (['a' => ['params', 'params'], 'b' => ['task', 'task'], 'c' => ['php-binary', 'phpBinary']] as $letra => [$argumento, $convertido]) {
+            $output = '';
+            $error = '';
+            ob_start();
+            try {
+                TasksManager::task($eventWith(["task={$argumento}"]));
+            } catch (\Throwable $e) {
+                $error = get_class($e) . ': ' . $e->getMessage();
+            } finally {
+                $output = (string) ob_get_clean();
+            }
+            $check($error === '' && str_contains($output, "La tarea {$convertido} no existe"), "5{$letra} task={$argumento} se anuncia como inexistente, sin ejecutarse", $error !== '' ? $error : $output);
+        }
+        echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
     } finally {

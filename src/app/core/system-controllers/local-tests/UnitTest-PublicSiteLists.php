@@ -6,6 +6,7 @@
 
 use PiecesPHP\PublicSite\DesignerKit;
 use PiecesPHP\PublicSite\MarkContext;
+use PiecesPHP\PublicSite\MarkRegistry;
 use PiecesPHP\PublicSite\MarkRules;
 use PiecesPHP\PublicSite\PublicSite;
 use PiecesPHP\PublicSite\ResourceContract;
@@ -41,10 +42,14 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
     $row = fn (int $i): array => ['title' => "ZZ fila {$i}", 'url' => "/zz/fila-{$i}"];
     $all = array_map($row, range(0, 119));
 
-    //Un paquete con una sola página (más una parte vacía), y los data/<recurso>.js de los recursos registrados.
-    $makePackage = function (string $name, string $body) use ($root, $page): string {
+    //Un paquete con una sola página (más una parte vacía), y los data/<recurso>.js de los recursos registrados. Con
+    //$record, también la ficha de ese recurso: una lista con {{url}} sin ficha en el paquete da aviso (H763).
+    $makePackage = function (string $name, string $body, string $record = '') use ($root, $page): string {
         $folder = "{$root}/{$name}";
         SiteImporter::write("{$folder}/site/index.html", $page($body));
+        if ($record !== '') {
+            SiteImporter::write("{$folder}/site/ficha.html", str_replace('<head>', "<head><meta name=\"pcs-record\" content=\"{$record}\">", $page("<article data-pcs-record=\"{$record}\"><template><h1>{{title}}</h1></template></article>")));
+        }
         SiteImporter::write("{$folder}/site/parts/vacia.html", "<p>ZZ</p>\n");
         //Formato 1 a propósito: un paquete anterior al formato 2 se sigue importando.
         SiteImporter::write("{$folder}/pcs.json", '{"name":"zz-lists","formatVersion":1,"files":{}}');
@@ -103,22 +108,23 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
             . '<template><a class="zz-card" href="{{url}}">{{title}}</a></template><template data-pcs-empty><p>ZZ vacía</p></template></div>'
             . '<a href="#" data-pcs-more="zz-l">Más</a><form data-pcs-search="zz-l"><input type="search" name="q"></form>';
         $cases = [
-            'buena' => [$good, 'bien'],
+            'buena' => [$good, 'bien', 'zz-paged'],
             'sin-molde' => ['<div id="zz-l" data-pcs-list="zz-paged"><p>sin molde</p></div>', 'error'],
             'campo-que-no-existe' => ['<div id="zz-l" data-pcs-list="zz-paged"><template><a href="{{url}}">{{titulo}}</a></template></div>', 'error'],
             'mas-a-id-que-no-existe' => ['<div id="zz-l" data-pcs-list="zz-paged"><template><b>{{title}}</b></template></div><a href="#" data-pcs-more="zz-otra">Más</a>', 'error'],
             'recurso-sin-paginador' => ['<div id="zz-l" data-pcs-list="zz-flat"><template><b>{{title}}</b></template></div><a href="#" data-pcs-more="zz-l">Más</a>', 'aviso'],
-            'tabla' => ['<table><tbody id="zz-l" data-pcs-list="zz-paged" data-pcs-count="2"><template><tr><td><a href="{{url}}">{{title}}</a></td></tr></template></tbody></table>', 'bien'],
+            'tabla' => ['<table><tbody id="zz-l" data-pcs-list="zz-paged" data-pcs-count="2"><template><tr><td><a href="{{url}}">{{title}}</a></td></tr></template></tbody></table>', 'bien', 'zz-paged'],
             'molde-anidado' => ['<div id="zz-l" data-pcs-list="zz-paged"><template><b>{{title}}</b><template><a onclick="{{title}}">x</a></template></template></div>', 'error'],
             'vacio-con-noscript' => ['<div id="zz-l" data-pcs-list="zz-paged"><template><b>{{title}}</b></template><template data-pcs-empty><noscript><p>ZZ sin JavaScript</p></noscript></template></div>', 'bien'],
             'anidada' => ['<div id="zz-l" data-pcs-list="zz-paged"><template><b>{{title}}</b><div data-pcs-list="zz-paged"><template><i>{{title}}</i></template></div></template></div>', 'error'],
         ];
 
-        echoTerminal('[1/4] El mismo veredicto en la importación y en CHECK.html');
+        echoTerminal('[1/5] El mismo veredicto en la importación y en CHECK.html');
         $check($checkJs !== '' && trim((string) shell_exec('node --version 2>/dev/null')) !== '', 'a0 hay check.js y node para ejecutarlo');
         $folders = [];
-        foreach ($cases as $name => [$body, $expected]) {
-            $folders[$name] = $makePackage($name, $body);
+        foreach ($cases as $name => $case) {
+            [$body, $expected] = $case;
+            $folders[$name] = $makePackage($name, $body, $case[2] ?? '');
             $php = $phpProblems($folders[$name]);
             $js = $jsProblems($folders[$name], $checkJs);
             $check($js !== null && $verdict($php) === $expected && $verdict($js) === $expected, "a-{$name}: «{$expected}» en las dos", (string) json_encode(['php' => $of($php, 'error') ?: $of($php, 'aviso'), 'js' => $of($js, 'error') ?: $of($js, 'aviso')], JSON_UNESCAPED_UNICODE));
@@ -128,7 +134,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $check($placeholders === [], 'a6 un {{campo}} en el molde de una lista por atributo no da el aviso «fuera de una lista»');
         echoTerminal(' ');
 
-        echoTerminal('[2/4] La primera página la pinta el servidor, con el contenedor y el molde');
+        echoTerminal('[2/5] La primera página la pinta el servidor, con el contenedor y el molde');
         $import = (new SiteImporter($folder('buena'), $site, "{$root}/view", "{$root}/statics", "{$root}/backups"))->import();
         $html = $import['ok'] ? (new SiteRenderer($site, "{$root}/view/{$site}", "{$root}/cache"))->renderPage('index') : '';
         $items = preg_match_all('/<a class="zz-card" href="[^"]*" data-pcs-item="">ZZ fila (\d+)<\/a>/', $html, $matches);
@@ -151,7 +157,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $check(!$again['ok'] && str_contains((string) json_encode($again['problems'], JSON_UNESCAPED_UNICODE), 'cambia formatVersion') && ($installed['formatVersion'] ?? null) === MarkRules::formatVersion(), 'b4 el instalado guarda el formato vigente; el mismo paquete de formato 1 otra vez falla diciendo por qué (cambia formatVersion)', (string) json_encode($again['problems'], JSON_UNESCAPED_UNICODE));
         echoTerminal(' ');
 
-        echoTerminal('[3/4] La ruta de datos');
+        echoTerminal('[3/5] La ruta de datos');
         $context = new MarkContext($site, 'site-lists', null, 'https://zz.invalid/zz/otra');
         $ok = SiteLists::data('zz-paged', ['offset' => '4', 'limit' => '3'], $context);
         $check($ok['status'] === 200 && array_column($ok['body']['items'], 'title') === ['ZZ fila 4', 'ZZ fila 5', 'ZZ fila 6'] && $ok['body']['isFinal'] === false, 'c1 200 con el recurso bueno: las filas siguientes, solo con los campos del contrato', (string) json_encode($ok));
@@ -223,7 +229,99 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $check(count($title['body']['items']) === 11, 'b7 y el paginador del servidor, con la misma consulta, también busca en el título', (string) count($title['body']['items']));
         echoTerminal(' ');
 
-        echoTerminal('[4/4] Canarios');
+        //H771: con un total múltiplo exacto de la página, «Cargar más» no puede salir si el siguiente clic no trae nada.
+        echoTerminal('[4/5] La última página cuando el total es múltiplo de la página');
+        $sized = function (int $total) use ($all, $fields): string {
+            $name = "zz-total-{$total}";
+            $rows = array_slice($all, 0, $total);
+            if (ResourceRegistry::get($name) === null) {
+                ResourceRegistry::register(new ResourceContract($name, $fields, fn (int $count): array => array_slice($rows, 0, $count), [], fn (int $offset, int $limit): array => array_slice($rows, $offset, $limit)));
+            }
+            return $name;
+        };
+        //La primera página del servidor: las filas pintadas y el estado que el compilador deja en el molde.
+        $first = function (int $total, string $here, bool $exclude) use ($sized, $site): array {
+            $attributes = ['data-pcs-count' => '3'] + ($exclude ? ['data-pcs-exclude-current' => ''] : []);
+            $key = "zz-h771-{$total}-" . md5($here . (int) $exclude);
+            $html = MarkRegistry::renderAttributeList($sized($total), $attributes, '<b>{{title}}</b>', '<i>ZZ vacía</i>', $key, new MarkContext($site, 'zz', null, "https://zz.invalid{$here}"));
+            //RETORNO-IGNORADO: lo que cuenta son las filas en $shown, que comprueban e1-e6.
+            preg_match_all('/<b>ZZ fila (\d+)<\/b>/', $html, $shown);
+            $state = MarkRegistry::listState($key);
+            return ['shown' => array_map('intval', $shown[1]), 'next' => $state['next'], 'final' => $state['final']];
+        };
+        $titles = fn (array $data): array => array_map(fn (string $t): int => (int) substr($t, 8), array_column($data['body']['items'], 'title'));
+        $e1 = $first(3, '/zz/otra', false);
+        $check($e1 === ['shown' => [0, 1, 2], 'next' => 3, 'final' => true], 'e1 total = página (3 de 3): la primera página ya es la última', (string) json_encode($e1));
+        $e2 = $first(4, '/zz/otra', false);
+        $e2b = SiteLists::data($sized(4), ['offset' => (string) $e2['next'], 'limit' => '3'], $context);
+        $check($e2 === ['shown' => [0, 1, 2], 'next' => 3, 'final' => false] && $titles($e2b) === [3] && $e2b['body']['isFinal'] === true, 'e2 total = página + 1: la primera no es la última (sigue en 3, no en 4) y la segunda trae 1 y lo es', (string) json_encode([$e2, $e2b['body']]));
+        $e3 = $first(4, '/zz/fila-1', true);
+        $check($e3 === ['shown' => [0, 2, 3], 'next' => 4, 'final' => true], 'e3 excluyendo la ficha actual (1), 4 filas dan 3 y la página es la última', (string) json_encode($e3));
+        $e4 = $first(4, '/zz/fila-3', true);
+        $check($e4 === ['shown' => [0, 1, 2], 'next' => 3, 'final' => true], 'e4 si la fila de más es la ficha excluida, no hay siguiente', (string) json_encode($e4));
+        $e5 = $first(5, '/zz/fila-1', true);
+        $e5b = SiteLists::data($sized(5), ['offset' => (string) $e5['next'], 'limit' => '3', 'exclude' => '/zz/fila-1'], $context);
+        $check($e5 === ['shown' => [0, 2, 3], 'next' => 4, 'final' => false] && $titles($e5b) === [4] && $e5b['body']['isFinal'] === true, 'e5 excluyendo la ficha, total = página + 2: la primera no es la última y la segunda trae 1 y lo es', (string) json_encode([$e5, $e5b['body']]));
+        $e6 = $first(4, '/zz/otra', true);
+        $check($e6 === ['shown' => [0, 1, 2], 'next' => 3, 'final' => false], 'e6 con exclusión pero sin la ficha en la lista, la fila de más sigue contando', (string) json_encode($e6));
+        $f1 = SiteLists::data($sized(3), ['offset' => '0', 'limit' => '3'], $context);
+        $check($titles($f1) === [0, 1, 2] && $f1['body']['isFinal'] === true, 'f1 la ruta de datos: 3 de 3 es la última', (string) json_encode($f1['body']));
+        $f2 = SiteLists::data($sized(6), ['offset' => '3', 'limit' => '3'], $context);
+        $check($titles($f2) === [3, 4, 5] && $f2['body']['isFinal'] === true, 'f2 la ruta de datos: la segunda página de 6 con páginas de 3 es la última', (string) json_encode($f2['body']));
+        $f3 = SiteLists::data($sized(4), ['offset' => '0', 'limit' => '3', 'exclude' => '/zz/fila-3'], $context);
+        $check($titles($f3) === [0, 1, 2] && $f3['body']['isFinal'] === true, 'f3 la ruta de datos: si la fila de más es la excluida, es la última', (string) json_encode($f3['body']));
+        $f4 = SiteLists::data($sized(5), ['offset' => '0', 'limit' => '3', 'exclude' => '/zz/fila-1'], $context);
+        $check($titles($f4) === [0, 2, 3] && $f4['body']['isFinal'] === false, 'f4 la ruta de datos: excluyendo una, 5 filas no caben en 3 y no es la última', (string) json_encode($f4['body']));
+        echoTerminal(' ');
+
+        //H774: con exclude dentro de una página, el siguiente desplazamiento cuenta la fila descartada (next).
+        echoTerminal('[4b/5] El desplazamiento que sigue (next) con la ficha excluida dentro de la página');
+        $g1 = SiteLists::data($sized(30), ['offset' => '9', 'limit' => '9', 'exclude' => '/zz/fila-12'], $context);
+        $check($titles($g1) === [9, 10, 11, 13, 14, 15, 16, 17, 18] && ($g1['body']['next'] ?? null) === 19 && $g1['body']['isFinal'] === false, 'g1 offset 9, límite 9, la ficha excluida en la 12: nueve filas hasta la 18 y next 19 (no 18)', (string) json_encode($g1['body']));
+        //Encadenando con next hasta la última: cada fila una vez y ninguna falta (salvo la excluida).
+        $chain = function (bool $useNext) use ($sized, $context, $titles): array {
+            $seen = [];
+            $offset = 0;
+            for ($round = 0; $round < 20; $round++) {
+                $data = SiteLists::data($sized(30), ['offset' => (string) $offset, 'limit' => '9', 'exclude' => '/zz/fila-12'], $context);
+                $seen = array_merge($seen, $titles($data));
+                if ($data['body']['isFinal'] || $data['body']['items'] === []) {
+                    break;
+                }
+                $offset = $useNext ? (int) ($data['body']['next'] ?? -1) : $offset + count($data['body']['items']);
+            }
+            return $seen;
+        };
+        $expectedChain = array_values(array_diff(range(0, 29), [12]));
+        $withNext = $chain(true);
+        $withoutNext = $chain(false);
+        $check($withNext === $expectedChain && $withoutNext !== $expectedChain, 'g2 de 30 filas, páginas de 9 excluyendo la 12: con next salen las 29 una vez y en orden; sumando lo recibido (lo de antes), alguna se repite', (string) json_encode(['next' => $withNext, 'suma' => $withoutNext]));
+        $g3 = SiteLists::data('zz-paged', ['offset' => '4', 'limit' => '3'], $context);
+        $g3b = SiteLists::data('zz-paged', ['offset' => '117', 'limit' => '9'], $context);
+        $check(($g3['body']['next'] ?? null) === 4 + count($g3['body']['items']) && ($g3b['body']['next'] ?? null) === 117 + count($g3b['body']['items']) && $g3b['body']['next'] === 120, 'g3 sin exclude, next = offset + las filas devueltas (7; y 120 en la última)', (string) json_encode([$g3['body']['next'] ?? null, $g3b['body']['next'] ?? null]));
+        $g4 = SiteLists::data($sized(4), ['offset' => '0', 'limit' => '3', 'exclude' => '/zz/fila-3'], $context);
+        $check(($g4['body']['next'] ?? null) === 3 && $g4['body']['isFinal'] === true, 'g4 la fila de más que se pide para saber si hay siguiente no se consume, aunque sea la excluida: next 3', (string) json_encode($g4['body']));
+        //El load() de pcs-lists.js con node, sin DOM: lo que importa es el desplazamiento que deja.
+        $listsJs = (string) @file_get_contents(basepath('app/classes/PiecesPHP/PublicSite/kit/pcs/pcs-lists.js'));
+        $jsOffset = function (string $source, int $offset, array $page): ?int {
+            if (preg_match('/\tList\.prototype\.load = function \(reset\) \{.*?\n\t\}\n/s', $source, $match) !== 1) {
+                return null;
+            }
+            $script = 'const a=JSON.parse(process.argv[1]);function List(){}'
+                . 'new Function("List","document","fillNode","CustomEvent",a.load)(List,{importNode:()=>({})},()=>{},function(){});'
+                . 'const l=Object.assign(new List(),{template:{content:{}},final:false,offset:a.offset,count:9,request:0,skip:0,container:{dispatchEvent(){}},'
+                . 'insert:()=>[],clear(){},update(){},fetch:()=>Promise.resolve(a.page)});'
+                . 'l.load(false).then(()=>process.stdout.write(JSON.stringify(l.offset)))';
+            $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['load' => $match[0], 'offset' => $offset, 'page' => $page], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+            return is_int($decoded) ? $decoded : null;
+        };
+        $legacy = $g1['body'];
+        unset($legacy['next']);
+        $check($jsOffset($listsJs, 9, $g1['body']) === 19, 'g5 pcs-lists.js usa next cuando llega: tras la página de g1 sigue en 19', (string) json_encode($jsOffset($listsJs, 9, $g1['body'])));
+        $check($jsOffset($listsJs, 9, $legacy) === 18, 'g6 sin next (un servidor anterior), pcs-lists.js sigue sumando lo recibido: 18', (string) json_encode($jsOffset($listsJs, 9, $legacy)));
+        echoTerminal(' ');
+
+        echoTerminal('[5/5] Canarios');
         $withoutControls = str_replace('checkListControls(path, controls, listIds)', '', $checkJs);
         $check($withoutControls !== $checkJs && $verdict($jsProblems($folder('mas-a-id-que-no-existe'), $withoutControls)) === 'bien', 'd1 CANARIO: check.js sin checkListControls() no ve el «Cargar más» a un id que no existe, y a-mas-a-id-que-no-existe caería');
         $withoutTemplate = str_replace("if (templates.length === 0) {", 'if (false) {', $checkJs);

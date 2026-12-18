@@ -1,7 +1,7 @@
 <?php
 
 //El apple-touch-icon de las vistas públicas (H673): 180×180, fondo blanco opaco y sale del favicon público; no se rehace
-//en cada petición. Opciones solo en memoria; la carpeta de marca vuelve EXACTA (nombres y sha1) y lo temporal se retira.
+//en cada petición. Opciones solo en memoria; trabaja en una carpeta canario propia y las subidas reales quedan EXACTAS.
 //@areas src/app/classes/PiecesPHP/Settings/
 
 use PiecesPHP\PublicSite\PublicSite;
@@ -37,45 +37,72 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
 
     $brandRelative = SettingsController::SETTINGS_UPLOADS_FOLDER . '/brand';
     $brandFolder = basepath($brandRelative);
+    //H760: makeAppleTouchIcon() retira los iconos más viejos que su favicon, sin mirar opciones. Los casos van a una
+    //carpeta canario propia; en brand/ solo entran las cabeceras, con un favicon de fecha 1970 que no retira nada real.
+    $canaryType = 'zz-apple-canario-' . bin2hex(random_bytes(3));
+    $canaryRelative = SettingsController::SETTINGS_UPLOADS_FOLDER . "/{$canaryType}";
+    $canaryFolder = basepath($canaryRelative);
+    $settingsRoot = basepath(SettingsController::SETTINGS_UPLOADS_FOLDER);
+    //Foto de solo lectura de las subidas de Configuración: ruta, tipo, sha1 y mtime (filetype() no sigue enlaces).
+    $settingsPhoto = function () use ($settingsRoot): array|string {
+        clearstatcache();
+        $photo = [];
+        $pending = [$settingsRoot];
+        while ($pending !== []) {
+            $folder = (string) array_pop($pending);
+            $names = is_dir($folder) && !is_link($folder) ? scandir($folder) : [];
+            if ($names === false) {
+                return "no se puede leer: {$folder}";
+            }
+            foreach (array_diff($names, ['.', '..']) as $name) {
+                $path = "{$folder}/{$name}";
+                $type = @filetype($path);
+                if ($type === false || $type === 'link') {
+                    return ($type === false ? 'sin tipo: ' : 'enlace simbólico: ') . $path;
+                }
+                $hash = $type === 'file' ? @sha1_file($path) : $type;
+                $mtime = $type === 'file' ? @filemtime($path) : 0;
+                if ($hash === false || $mtime === false) {
+                    return "no se puede leer: {$path}";
+                }
+                $photo[$path] = $type === 'file' ? "file {$hash} {$mtime}" : $type;
+                if ($type === 'dir') {
+                    $pending[] = $path;
+                }
+            }
+        }
+        ksort($photo);
+        return $photo;
+    };
     $hasMethod = method_exists(SettingsController::class, 'appleTouchIcon');
     if (!$check(function_exists('imagecreatetruecolor') && (is_dir($brandFolder) || SettingsController::makeGroupWritableFolder($brandFolder)) && !PublicSite::isGlobalExcluded('favicon'), 'banco: GD, la carpeta de marca y el favicon sin excluir')) {
         return $balance();
     }
+    $photoBefore = $settingsPhoto();
+    if (!$check(is_array($photoBefore), 'banco: las subidas de Configuración no tienen enlaces simbólicos ni nada ilegible (foto de solo lectura: ' . (is_array($photoBefore) ? count($photoBefore) : 0) . ' entradas)', is_string($photoBefore) ? $photoBefore : '') || !is_array($photoBefore)) {
+        return $balance();
+    }
+    if (!$check(!file_exists($canaryFolder) && !is_link($canaryFolder) && @mkdir($canaryFolder, 0775), 'banco: la carpeta canario es nueva y propia', $canaryFolder)) {
+        return $balance();
+    }
     $check($hasMethod, 'banco: existe SettingsController::appleTouchIcon()');
     //Cada llamada es una petición nueva: sin la memoria de la anterior. Sin el método, cada caso cae por su cuenta.
-    $request = function (string $type = 'brand') use ($hasMethod): ?string {
+    $request = function (?string $type = null) use ($hasMethod, $canaryType): ?string {
         SettingsController::clearBrandImageCache();
-        return $hasMethod ? SettingsController::appleTouchIcon($type) : null;
+        return $hasMethod ? SettingsController::appleTouchIcon($type ?? $canaryType) : null;
     };
 
-    $icons = function () use ($brandFolder): array {
+    $icons = function () use ($canaryFolder): array {
         clearstatcache();
-        return glob("{$brandFolder}/apple-touch-icon-*") ?: [];
+        return glob("{$canaryFolder}/apple-touch-icon-*") ?: [];
     };
-    //La carpeta de marca entera, nombre => sha1: tiene que quedar EXACTA.
-    $folderHashes = function () use ($brandFolder): array {
+    $folderMtime = function () use ($canaryFolder): int|false {
         clearstatcache();
-        $hashes = [];
-        foreach (glob("{$brandFolder}/*") ?: [] as $file) {
-            $hashes[basename($file)] = is_file($file) ? sha1_file($file) : 'dir';
-        }
-        ksort($hashes);
-        return $hashes;
+        return filemtime($canaryFolder);
     };
-    $folderMtime = function () use ($brandFolder): int|false {
-        clearstatcache();
-        return filemtime($brandFolder);
-    };
-    $hashesBefore = $folderHashes();
-    //Los iconos reales se copian: la suite genera iconos más nuevos que retiran los viejos.
-    $savedIcons = [];
-    foreach ($icons() as $file) {
-        $savedIcons[$file] = ['content' => (string) file_get_contents($file), 'mtime' => (int) filemtime($file)];
-    }
     $faviconBefore = get_config('favicon');
     $realFavicon = is_string($faviconBefore) && is_file(basepath($faviconBefore)) ? basepath($faviconBefore) : null;
     $realFaviconHash = $realFavicon !== null ? sha1_file($realFavicon) : null;
-    $written = [];
     $temporaryRoot = rtrim(sys_get_temp_dir(), '/') . '/zz-apple-touch-icon-' . getmypid() . '-' . bin2hex(random_bytes(3));
     $lockedType = 'zz-apple-locked-' . bin2hex(random_bytes(3));
     $lockedFolder = basepath(SettingsController::SETTINGS_UPLOADS_FOLDER . "/{$lockedType}");
@@ -91,14 +118,13 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
     };
 
     //Un favicon de prueba: 64×64; con $transparent, fondo transparente y un cuadro de color en el centro; si no, todo de color.
-    $makeFavicon = function (array $rgb, bool $transparent) use ($brandRelative, &$written): string {
-        $relative = $brandRelative . '/zz-favicon-apple-' . bin2hex(random_bytes(4)) . '.png';
+    $makeFavicon = function (array $rgb, bool $transparent) use ($canaryRelative): string {
+        $relative = $canaryRelative . '/zz-favicon-apple-' . bin2hex(random_bytes(4)) . '.png';
         $image = imagecreatetruecolor(64, 64);
         imagealphablending($image, false);
         imagesavealpha($image, true);
         imagefill($image, 0, 0, (int) imagecolorallocatealpha($image, 0, 0, 0, $transparent ? 127 : 0));
         imagefilledrectangle($image, $transparent ? 16 : 0, $transparent ? 16 : 0, $transparent ? 47 : 63, $transparent ? 47 : 63, (int) imagecolorallocatealpha($image, $rgb[0], $rgb[1], $rgb[2], 0));
-        $written[] = basepath($relative);
         //RETORNO-IGNORADO: lo comprueba el is_file() del caso.
         imagepng($image, basepath($relative));
         return $relative;
@@ -116,14 +142,14 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
         return [($color >> 16) & 0xFF, ($color >> 8) & 0xFF, $color & 0xFF, ($color >> 24) & 0x7F];
     };
     $white = [255, 255, 255, 0];
-    $pattern = '#^' . preg_quote($brandRelative, '#') . '/apple-touch-icon-[0-9a-f]{10}-[0-9a-f]{10}\.png$#';
+    $pattern = '#^' . preg_quote($canaryRelative, '#') . '/apple-touch-icon-[0-9a-f]{10}-[0-9a-f]{10}\.png$#';
 
     try {
         echoTerminal('[a] Un favicon opaco, todo rojo');
         $red = $makeFavicon([255, 0, 0], false);
         set_config('favicon', $red);
         $a = $request();
-        $check(is_string($a) && preg_match($pattern, $a) === 1 && is_file(basepath($a)), 'a1 se genera en las subidas de marca, apple-touch-icon-<favicon>-<huella>.png', var_export($a, true));
+        $check(is_string($a) && preg_match($pattern, $a) === 1 && is_file(basepath($a)), 'a1 se genera en las subidas (la carpeta canario), apple-touch-icon-<favicon>-<huella>.png', var_export($a, true));
         $size = is_string($a) ? @getimagesize(basepath($a)) : false;
         $check(is_array($size) && $size[0] === 180 && $size[1] === 180 && $size['mime'] === 'image/png', 'a2 PNG de 180×180', var_export($size, true));
         $corners = is_string($a) ? [$pixel($a, 0, 0), $pixel($a, 179, 0), $pixel($a, 0, 179), $pixel($a, 179, 179)] : [];
@@ -149,14 +175,13 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
             //RETORNO-IGNORADO: lo comprueban c2 y c3.
             unlink(basepath($b));
         }
-        $memorized = $hasMethod ? SettingsController::appleTouchIcon() : null;
+        $memorized = $hasMethod ? SettingsController::appleTouchIcon($canaryType) : null;
         $check($memorized === $b && is_string($b) && !is_file(basepath($b)), 'c2 en la misma petición se memoriza: sin otro glob ni otra generación', var_export($memorized, true));
         $c3 = $request();
         $check($c3 === $b && is_string($c3) && is_file(basepath($c3)), 'c3 en la petición siguiente, si falta el archivo, se rehace', var_export($c3, true));
 
         echoTerminal('[d] Un favicon que no se puede usar');
-        $svg = $brandRelative . '/zz-favicon-apple-' . bin2hex(random_bytes(4)) . '.svg';
-        $written[] = basepath($svg);
+        $svg = $canaryRelative . '/zz-favicon-apple-' . bin2hex(random_bytes(4)) . '.svg';
         //RETORNO-IGNORADO: sin el archivo, d1 y d4 dan lo mismo; d2 mira la marca.
         file_put_contents(basepath($svg), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
         set_config('favicon', $svg);
@@ -174,7 +199,7 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
         $check(count($markers) === 1 && str_ends_with($markers[0], '.failed') && $icons() === $afterFirst && filemtime($markers[0]) === $markerMtime, 'd2 DISCRIMINANTE: una marca, que la petición siguiente no reescribe (su mtime igual tras 1 s)', (string) json_encode([$markers, $markerMtime, isset($markers[0]) ? filemtime($markers[0]) : null]));
         $check($logCount($svg) - $logsBefore === 1, 'd3 y se registra una sola vez', (string) ($logCount($svg) - $logsBefore));
         $check(is_string($b) && is_file(basepath($b)), 'd4 si la generación falla no se retira nada: el icono anterior sigue', var_export($b, true));
-        set_config('favicon', $brandRelative . '/zz-favicon-apple-no-existe.png');
+        set_config('favicon', $canaryRelative . '/zz-favicon-apple-no-existe.png');
         $check($request() === null, 'd5 con un favicon que no existe, tampoco');
         $withoutIcon = SiteRenderer::faviconTag();
         $check(str_contains($withoutIcon, 'rel="icon"') && !str_contains($withoutIcon, 'apple-touch-icon'), 'd6 sin icono, faviconTag() pinta solo el favicon', $withoutIcon);
@@ -183,7 +208,7 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
         set_config('favicon', $red);
         $green = $makeFavicon([0, 160, 0], false);
         SettingsController::clearBrandImageCache();
-        $hooked = $hasMethod ? SettingsController::makeAppleTouchIcon($green) : null;
+        $hooked = $hasMethod ? SettingsController::makeAppleTouchIcon($green, $canaryType) : null;
         $check(is_string($hooked) && $pixel($hooked, 90, 90) === [0, 160, 0, 0] && get_config('favicon') === $red, 's1 DISCRIMINANTE: makeAppleTouchIcon() con la ruta nueva genera el de esa ruta aunque la opción en memoria siga con la vieja', is_string($hooked) ? (string) json_encode($pixel($hooked, 90, 90)) : var_export($hooked, true));
         $controller = (string) file_get_contents((new \ReflectionClass(SettingsController::class))->getFileName() ?: '');
         $check(str_contains($controller, 'self::makeAppleTouchIcon($relativePath);'), 's2 y la subida del favicon le pasa la ruta que acaba de guardar ($relativePath)');
@@ -196,7 +221,7 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
         set_config('favicon', $newer);
         $newerIcon = $request();
         SettingsController::clearBrandImageCache();
-        $olderIcon = $hasMethod ? SettingsController::makeAppleTouchIcon($older) : null;
+        $olderIcon = $hasMethod ? SettingsController::makeAppleTouchIcon($older, $canaryType) : null;
         clearstatcache();
         $check(is_string($newerIcon) && is_string($olderIcon) && $newerIcon !== $olderIcon && is_file(basepath($newerIcon)) && is_file(basepath($olderIcon)) && filemtime(basepath($older)) < filemtime(basepath($newerIcon)), 'o1 DISCRIMINANTE: generar el icono de un favicon más viejo no borra el del favicon más nuevo', (string) json_encode([$newerIcon, $olderIcon, is_string($newerIcon) && is_file(basepath($newerIcon))]));
 
@@ -237,10 +262,9 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
         $maxPixels = defined(SettingsController::class . '::APPLE_TOUCH_ICON_MAX_PIXELS') ? (int) constant(SettingsController::class . '::APPLE_TOUCH_ICON_MAX_PIXELS') : 2048 * 2048;
         $maxBytes = defined(SettingsController::class . '::APPLE_TOUCH_ICON_MAX_BYTES') ? (int) constant(SettingsController::class . '::APPLE_TOUCH_ICON_MAX_BYTES') : 5 * 1024 * 1024;
         //De paleta: 2049×2049 son unos 4 MiB al fabricarlo; un píxel por encima del tope de área.
-        $bigRelative = $brandRelative . '/zz-favicon-apple-big-' . bin2hex(random_bytes(4)) . '.png';
+        $bigRelative = $canaryRelative . '/zz-favicon-apple-big-' . bin2hex(random_bytes(4)) . '.png';
         $big = imagecreate(2049, 2049);
         imagecolorallocate($big, 200, 0, 0);
-        $written[] = basepath($bigRelative);
         //RETORNO-IGNORADO: lo comprueba t1 (sin archivo no hay marca nueva por tope).
         imagepng($big, basepath($bigRelative));
         unset($big);
@@ -275,8 +299,13 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
         }
 
         echoTerminal('[e] Las cabeceras');
-        set_config('favicon', $blue);
-        $e = $request();
+        //Las cabeceras piden el de brand/: su favicon, de 1970, es más viejo que todo lo real y no retira nada.
+        $tagFavicon = $makeFavicon([0, 0, 255], true);
+        if (!touch(basepath($tagFavicon), 1)) {
+            throw new \RuntimeException("No se pudo fechar {$tagFavicon}: las cabeceras no se piden.");
+        }
+        set_config('favicon', $tagFavicon);
+        $e = $request('brand');
         $tag = SiteRenderer::faviconTag();
         $check(is_string($e) && str_contains($tag, 'rel="icon"') && str_contains($tag, '<link rel="apple-touch-icon" href="' . escape_html(baseurl($e)) . '">'), 'e1 DISCRIMINANTE: faviconTag() pinta el apple-touch-icon con su URL', $tag);
         PublicSite::excludeGlobals('favicon');
@@ -323,28 +352,28 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
         set_config('favicon', $svg);
         $withoutOurs = $render();
         $check(str_contains($withoutOurs, 'zz-designer-touch') && str_contains($withoutOurs, 'zz-designer-pre') && substr_count($withoutOurs, 'rel="apple-touch-icon') === 2, 'p2 sin el nuestro (SVG), se conservan los del diseñador', (string) json_encode(array_values(array_filter(explode('<', $withoutOurs), fn ($piece) => str_contains($piece, 'apple-touch')))));
-        set_config('favicon', $blue);
+        set_config('favicon', $tagFavicon);
         $excludedRender = $render('favicon');
         $check(str_contains($excludedRender, 'zz-designer-touch') && str_contains($excludedRender, 'zz-designer-fav') && substr_count($excludedRender, 'rel="apple-touch-icon') === 2, 'p3 con el favicon excluido, se conservan los del diseñador');
     } finally {
         PublicSite::resetGlobals();
         set_config('favicon', $faviconBefore);
         SettingsController::clearBrandImageCache();
-        foreach ($written as $file) {
-            if (is_file($file)) {
+        //En brand/ solo se retira lo NUEVO de la suite (iconos y marcas de sus favicons zz-); unlink() no sigue un enlace.
+        clearstatcache();
+        foreach (array_diff(@scandir($brandFolder) ?: [], ['.', '..']) as $name) {
+            if (str_starts_with($name, 'apple-touch-icon-') && !array_key_exists("{$brandFolder}/{$name}", $photoBefore)) {
                 //RETORNO-IGNORADO: lo comprueba r1.
-                unlink($file);
+                unlink("{$brandFolder}/{$name}");
             }
         }
-        foreach ($icons() as $file) {
-            //RETORNO-IGNORADO: lo comprueba r1.
-            unlink($file);
-        }
-        foreach ($savedIcons as $file => $saved) {
-            //RETORNO-IGNORADO: lo comprueba r1.
-            file_put_contents($file, $saved['content']);
-            //RETORNO-IGNORADO: el mtime decide qué icono es más viejo que su favicon; lo comprueba r1.
-            touch($file, $saved['mtime']);
+        if (is_dir($canaryFolder) && !is_link($canaryFolder)) {
+            foreach (array_diff(@scandir($canaryFolder) ?: [], ['.', '..']) as $name) {
+                //RETORNO-IGNORADO: lo comprueba r2.
+                unlink("{$canaryFolder}/{$name}");
+            }
+            //RETORNO-IGNORADO: lo comprueba r2.
+            rmdir($canaryFolder);
         }
         if (is_dir($lockedFolder)) {
             //RETORNO-IGNORADO: lo comprueba r2.
@@ -390,11 +419,11 @@ CliActions::make('unit-tests:core/apple-touch-icon', function ($args) {
     }
 
     echoTerminal('[r] Restaurado');
-    clearstatcache();
-    $restoredMtimes = array_map(fn (string $file): int|false => filemtime($file), array_combine(array_keys($savedIcons), array_keys($savedIcons)));
-    $check(get_config('favicon') === $faviconBefore && $folderHashes() === $hashesBefore && $restoredMtimes === array_map(fn (array $saved): int => $saved['mtime'], $savedIcons), 'r1 la opción vuelve a su valor y la carpeta de marca queda EXACTA: mismos nombres, mismo sha1 y los iconos reales con su mtime (' . count($savedIcons) . ' iconos)', (string) json_encode(['antes' => $hashesBefore, 'ahora' => $folderHashes()]));
-    $check(!file_exists($lockedFolder) && !file_exists($bracketFolder) && !file_exists($outsideFolder) && !file_exists($temporaryRoot), 'r2 las carpetas zz- (la de solo lectura, la de «[g]» y la de fuera) y el sitio temporal se retiran');
+    $photoAfter = $settingsPhoto();
+    $changed = is_array($photoAfter) ? array_keys(array_diff_assoc($photoBefore, $photoAfter) + array_diff_key($photoAfter, $photoBefore)) : [$photoAfter];
+    $check(get_config('favicon') === $faviconBefore && $changed === [], 'r1 DISCRIMINANTE: la opción vuelve a su valor y las subidas de Configuración (' . count($photoBefore) . ' entradas) quedan EXACTAS en ruta, tipo, sha1 y mtime: no se borró ni se repuso nada real', implode(', ', $changed));
+    $check(!file_exists($canaryFolder) && !file_exists($lockedFolder) && !file_exists($bracketFolder) && !file_exists($outsideFolder) && !file_exists($temporaryRoot), 'r2 las carpetas zz- (el canario, la de solo lectura, la de «[g]» y la de fuera) y el sitio temporal se retiran');
     $check($realFavicon === null || sha1_file($realFavicon) === $realFaviconHash, 'r3 el archivo del favicon real tiene el mismo sha1 que antes', (string) $realFavicon);
 
     return $balance();
-})->setDescription('El apple-touch-icon de las vistas públicas (H673): PNG de 180×180 con fondo blanco opaco y el favicon público centrado con margen, en statics/uploads/settings/brand/ con su huella; cambia con el favicon (también el de la subida, que pasa la ruta nueva), no se reescribe en cada petición (tampoco con «[» en la ruta) ni falla con la carpeta sin escritura, no decodifica un favicon por encima de sus topes, no sale con un SVG ni con el favicon excluido, sustituye el del diseñador solo si hay el nuestro, y lo pintan faviconTag() y view/layout/header.php. Cambia la opción solo en memoria; escribe favicons zz-, sus iconos y una carpeta zz- en las subidas y un sitio en el temporal, y lo retira todo dejando la carpeta de marca exacta.')->setEffects([CliActions::EFFECT_FILES])->register();
+})->setDescription('El apple-touch-icon de las vistas públicas (H673): PNG de 180×180 con fondo blanco opaco y el favicon público centrado con margen, en statics/uploads/settings/brand/ con su huella; cambia con el favicon (también el de la subida, que pasa la ruta nueva), no se reescribe en cada petición (tampoco con «[» en la ruta) ni falla con la carpeta sin escritura, no decodifica un favicon por encima de sus topes, no sale con un SVG ni con el favicon excluido, sustituye el del diseñador solo si hay el nuestro, y lo pintan faviconTag() y view/layout/header.php. Cambia la opción solo en memoria; escribe favicons zz- y sus iconos en carpetas zz- propias de las subidas, en brand/ solo los iconos y marcas de sus favicons zz- (fechados en 1970: no retiran nada real), y un sitio en el temporal; lo retira todo y las subidas quedan exactas.')->setEffects([CliActions::EFFECT_FILES])->register();

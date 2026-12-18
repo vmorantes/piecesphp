@@ -40,6 +40,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
         data-text-limits-any="<?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Hasta %size%.')); ?>"
         data-text-too-big="<?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'El archivo «%label%» pasa del tamaño máximo (%size%).')); ?>"
         data-text-missing="<?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Elige el archivo «%label%».')); ?>"
+        data-text-omitted="<?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, '… (+${n} caracteres)')); ?>"
         data-text-expires="<?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'El enlace caduca el %date%.')); ?>"
         data-text-sending="<?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Subiendo los archivos… No cierres esta página.')); ?>"
         data-text-done="<?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Hecho. Ya puedes cerrar esta página.')); ?>"

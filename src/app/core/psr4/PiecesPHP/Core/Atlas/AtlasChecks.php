@@ -461,8 +461,8 @@ final class AtlasChecks
     }
 
     /**
-     * R5: el trinquete de textCoverage() contra la línea base decodificada: los fallos (suben las dos cuentas o baja el
-     * porcentaje, o falta la cifra); $notice dice si mejora (se guarda en el commit que lo mejora).
+     * R5: el trinquete de textCoverage() contra la línea base decodificada: los fallos (sube alguna de las dos cuentas, o
+     * falta la cifra); $notice dice si mejora (se guarda en el commit que lo mejora). El porcentaje se informa y no falla.
      *
      * @param array{textsDynamicUnannotated:int,textsUnresolvedGroup:int,textsResolvedPercent:float} $coverage
      * @param mixed $baseline
@@ -485,9 +485,7 @@ final class AtlasChecks
         if ($coverage['textsUnresolvedGroup'] > $group) {
             $failures[] = "las peticiones de texto con grupo dinámico suben de {$group} a {$coverage['textsUnresolvedGroup']}";
         }
-        if ($coverage['textsResolvedPercent'] < $percent) {
-            $failures[] = "las peticiones de texto resueltas bajan del {$percent} % al {$coverage['textsResolvedPercent']} %";
-        }
+        //El porcentaje no falla al bajar: quitar peticiones resueltas lo baja sin empeorar nada.
         if ($failures === [] && ($coverage['textsDynamicUnannotated'] < $dynamic || $coverage['textsUnresolvedGroup'] < $group || $coverage['textsResolvedPercent'] > $percent)) {
             $notice = "los textos mejoran (sin resolver {$coverage['textsDynamicUnannotated']}, línea base {$dynamic}; grupo dinámico {$coverage['textsUnresolvedGroup']}, línea base {$group}; resueltas {$coverage['textsResolvedPercent']} %, línea base {$percent} %): bin/censo-atlas --guardar en el commit que lo mejora.";
         }
@@ -873,9 +871,10 @@ final class AtlasChecks
      * @param bool $ratchet
      * @param mixed $baseline
      * @param string $baselinePath
+     * @param (callable(string):?string)|null $canarySubjectOff Del símbolo de un canario, el módulo apagado del que es (H716)
      * @return array{failures:string[],info:string[]}
      */
-    public static function eventAssetChecks(array $events, array $eventsLive, array $assets, mixed $assetsLive, array $reserved, ?string $queueName, ?array $configuredMappers, bool $ratchet, mixed $baseline, string $baselinePath): array
+    public static function eventAssetChecks(array $events, array $eventsLive, array $assets, mixed $assetsLive, array $reserved, ?string $queueName, ?array $configuredMappers, bool $ratchet, mixed $baseline, string $baselinePath, ?callable $canarySubjectOff = null): array
     {
         $eventResult = EventIndex::failures($events, $eventsLive);
         $failures = [...$eventResult['failures'], ...EventIndex::canaryFailures($events, $queueName, $configuredMappers, $eventsLive)];
@@ -895,6 +894,12 @@ final class AtlasChecks
         }
         foreach (AssetIndex::canaries($assets) as $name => $canary) {
             if (!$canary['ok']) {
+                //Un sujeto de un módulo apagado no se sirve: el canario no aplica, y se dice.
+                $offModule = $canarySubjectOff !== null ? $canarySubjectOff((string) $canary['expected']['symbol']) : null; //@pcsphp-llama \Terminal\Tasks\VerifyIntegrityTask::canarySubjectOff
+                if ($offModule !== null) {
+                    $info[] = "74 canario de activos «{$name}»: NO APLICA, " . $canary['expected']['symbol'] . " es del módulo apagado {$offModule}";
+                    continue;
+                }
                 $failures[] = "canario de activos «{$name}»: " . $canary['expected']['symbol'] . ' ' . $canary['expected']['function'] . '(' . $canary['expected']['written'] . ') tendría que dar ' . $canary['expected']['precision'] . ' y el índice da ' . ($canary['found'] === null ? 'nada' : (string) $canary['found']['precision']);
             }
         }

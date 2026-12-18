@@ -14,6 +14,7 @@ use PiecesPHP\Core\Mcp\McpTool;
 use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\UserSystem\UserDataPackage;
 use Publications\Controllers\PublicationsController;
+use Publications\Controllers\PublicationsPublicController;
 use Publications\Exceptions\SafeException;
 use Publications\Mappers\AttachmentPublicationMapper;
 use Publications\Mappers\PublicationCategoryMapper;
@@ -619,7 +620,7 @@ final class PublicationsMcp
         return McpTool::forRoute(
             self::TOOL_PUBLISH,
             __(self::LANG_GROUP, 'Publicar un borrador'),
-            __(self::LANG_GROUP, 'Publica una publicación que está en borrador, como quitar «Borrador» en su formulario del panel y guardar. Todo lo demás (título, contenido, autor, categoría, fechas e imágenes) se queda como está: si tiene fechas de inicio o fin, se ve dentro de ellas, y si el sitio pide aprobación, al aprobarse. Una ya publicada sigue igual. En el asistente del panel no se publica al pedirlo: la persona tiene que confirmarlo. Por la entrada para programas se publica en el acto, sin confirmación, y solo con una clave que incluya esta herramienta. Solo vale para las publicaciones que el usuario puede editar en el panel; a las demás, se les rechaza.'),
+            __(self::LANG_GROUP, 'Publica una publicación que está en borrador, como quitar «Borrador» en su formulario del panel y guardar. Todo lo demás (título, contenido, autor, categoría, fechas e imágenes) se queda como está: si tiene fechas de inicio o fin, se ve dentro de ellas, y si el sitio pide aprobación, al aprobarse. Una ya publicada sigue igual. Devuelve values.id, el id de la publicación, y values.status, su estado con el mismo texto que da publications_get. En el asistente del panel no se publica al pedirlo: la persona tiene que confirmarlo. Por la entrada para programas se publica en el acto, sin confirmación, y solo con una clave que incluya esta herramienta. Solo vale para las publicaciones que el usuario puede editar en el panel; a las demás, se les rechaza.'),
             [
                 'type' => 'object',
                 'properties' => [
@@ -778,7 +779,7 @@ final class PublicationsMcp
         return new McpTool(
             self::TOOL_GET,
             __(self::LANG_GROUP, 'Ver una publicación'),
-            __(self::LANG_GROUP, 'Devuelve una publicación por su id: título, estado, fechas, autor, categoría, el contenido en texto plano (recortado a 2000 caracteres) y la dirección para editarla en el panel (vacía si el usuario no puede editarla). Solo la encuentra si el usuario que pregunta la ve en su listado del panel; si no, responde lo mismo que si no existiera.'),
+            __(self::LANG_GROUP, 'Devuelve una publicación por su id: título, estado, fechas, autor, categoría, el contenido en texto plano con sus párrafos separados por una línea en blanco (recortado a 2000 caracteres), la dirección para editarla en el panel (vacía si el usuario no puede editarla) y la de su página pública (publicUrl; vacía si el sitio no tiene páginas públicas; la de un borrador o una programada solo la ven quienes pueden previsualizarla). Solo la encuentra si el usuario que pregunta la ve en su listado del panel; si no, responde lo mismo que si no existiera.'),
             [
                 'type' => 'object',
                 'properties' => [
@@ -833,8 +834,7 @@ final class PublicationsMcp
         if ($row === null) {
             return ['found' => false, 'message' => __(self::LANG_GROUP, 'No hay ninguna publicación con ese id entre las que puedes ver.')];
         }
-        $content = html_entity_decode(strip_tags((string) $row->content), \ENT_QUOTES | \ENT_HTML5, 'UTF-8');
-        $content = trim((string) preg_replace('/\s+/u', ' ', $content));
+        $content = self::htmlToParagraphs((string) $row->content);
         $truncated = mb_strlen($content) > self::CONTENT_MAX_LENGTH;
         return [
             'found' => true,
@@ -851,7 +851,52 @@ final class PublicationsMcp
             'content' => $truncated ? mb_substr($content, 0, self::CONTENT_MAX_LENGTH) . '…' : $content,
             'contentTruncated' => $truncated,
             'editUrl' => self::editUrl($user, (int) $row->id),
+            'publicUrl' => self::publicUrl((int) $row->id),
         ];
+    }
+
+    /**
+     * La dirección de la ficha pública, la misma que enlaza el listado público (views/publications/public/util/item.php).
+     * Vacía sin páginas públicas (headless). Un borrador o una programada solo la ven allí quienes pueden previsualizarla.
+     *
+     * @param int $id
+     * @return string
+     */
+    public static function publicUrl(int $id): string
+    {
+        $publication = new PublicationMapper($id);
+        if ($publication->id === null) {
+            return '';
+        }
+        return (string) PublicationsPublicController::routeName('single', ['slug' => $publication->getSlug()], true);
+    }
+
+    /**
+     * El HTML del contenido en texto plano con sus párrafos: cada bloque (p, div, h1-h6, li…) separado del siguiente por
+     * una línea en blanco y cada <br> en un salto simple, lo mismo que plainTextToHtml() lee al revés. Dentro de un bloque,
+     * los espacios seguidos (también los saltos del código HTML) quedan en uno; nunca más de una línea en blanco seguida.
+     *
+     * @param string $html
+     * @return string
+     */
+    public static function htmlToParagraphs(string $html): string
+    {
+        //Marcas de control que el HTML del editor no trae: \x01 salto simple, \x02 límite de bloque.
+        $html = str_replace(["\x01", "\x02"], ' ', $html);
+        $html = (string) preg_replace('/<br\b[^>]*>/i', "\x01", $html);
+        $html = (string) preg_replace('/<\/?(?:p|div|h[1-6]|li|ul|ol|dl|dt|dd|blockquote|pre|table|thead|tbody|tr|td|th|caption|section|article|header|footer|figure|figcaption|hr)\b[^>]*>/i', "\x02", $html);
+        $text = html_entity_decode(strip_tags($html), \ENT_QUOTES | \ENT_HTML5, 'UTF-8');
+        $text = (string) preg_replace('/\s+/u', ' ', $text);
+        $blocks = [];
+        foreach (explode("\x02", $text) as $block) {
+            $lines = array_map('trim', explode("\x01", $block));
+            //Dos <br> seguidos dejan una línea vacía: como mucho una, y ninguna en los bordes del bloque.
+            $block = trim((string) preg_replace('/\n{3,}/', "\n\n", implode("\n", $lines)));
+            if ($block !== '') {
+                $blocks[] = $block;
+            }
+        }
+        return implode("\n\n", $blocks);
     }
 
     /**

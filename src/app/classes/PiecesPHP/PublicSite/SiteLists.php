@@ -32,12 +32,13 @@ final class SiteLists
     const MAX_QUERY_LENGTH = 100;
 
     /**
-     * La respuesta de una petición de datos: 200 con {items, isFinal}; 404 si el recurso no existe o no tiene paginador.
+     * La respuesta de una petición de datos: 200 con {items, isFinal, next}; 404 si el recurso no existe o no tiene
+     * paginador. next es el desplazamiento de la página siguiente: offset más las filas consumidas, la excluida incluida.
      *
      * @param string $resource
      * @param array<string,mixed> $query Los parámetros de la petición (offset, limit, q, exclude)
      * @param MarkContext|null $context null, uno del sitio activo
-     * @return array{status:int,body:array{items:array<int,array<string,string>>,isFinal:bool}}
+     * @return array{status:int,body:array{items:array<int,array<string,string>>,isFinal:bool,next?:int}}
      */
     public static function data(string $resource, array $query, ?MarkContext $context = null): array
     {
@@ -57,7 +58,12 @@ final class SiteLists
         $page = $contract->page($offset, $limit + ($exclude !== '' ? 1 : 0), $text, $context);
         $items = [];
         $dropped = false;
+        //Solo las filas vistas mientras la página se llenaba: la de más, pedida para saber si hay siguiente, no se consume.
+        $consumed = 0;
         foreach ($page['rows'] as $row) {
+            if (count($items) < $limit) {
+                $consumed++;
+            }
             if ($exclude !== '' && !$dropped && MarkContext::pathOf($row['url'] ?? '') === $exclude) {
                 $dropped = true;
                 continue;
@@ -67,7 +73,7 @@ final class SiteLists
             }
         }
         $more = count($page['rows']) - ($dropped ? 1 : 0) > $limit;
-        return ['status' => 200, 'body' => ['items' => $items, 'isFinal' => $page['isFinal'] && !$more]];
+        return ['status' => 200, 'body' => ['items' => $items, 'isFinal' => $page['isFinal'] && !$more, 'next' => $offset + $consumed]];
     }
 
     /**

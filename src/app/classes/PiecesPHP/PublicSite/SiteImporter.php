@@ -206,6 +206,7 @@ final class SiteImporter
             $declared[$name] = Compiler::declaredRecords((string) file_get_contents("{$siteRoot}/{$name}.html"));
         }
         $this->checkRecordPages($declared);
+        $this->checkListsWithoutRecord($siteRoot, $pages, $parts, self::recordMap($declared));
         $compiler = new Compiler($this->site, $pages, $parts, self::recordMap($declared));
         $includes = ['' => [], 'parts/' => []];
         foreach (['' => $pages, 'parts/' => $parts] as $directory => $names) {
@@ -642,6 +643,41 @@ final class SiteImporter
         foreach ($owners as $resource => $pages) {
             foreach (array_slice($pages, 1) as $other) {
                 $this->error(DesignerKit::SITE_DIRECTORY . "/{$other}.html", 0, "Dos páginas son la ficha de «{$resource}»: «{$pages[0]}» y «{$other}».", 'Deja la meta pcs-record en una sola.');
+            }
+        }
+    }
+
+    /**
+     * Una lista cuyo molde enlaza a la ficha de cada elemento ({{url}}) sin que el paquete traiga la ficha de ese recurso:
+     * aviso, no error; el enlace abre la vista del módulo (H763). Una lista sin {{url}} no avisa.
+     *
+     * @param string $siteRoot
+     * @param string[] $pages
+     * @param string[] $parts
+     * @param array<string,string> $records Recurso => su ficha (recordMap)
+     * @return void
+     */
+    private function checkListsWithoutRecord(string $siteRoot, array $pages, array $parts, array $records): void
+    {
+        foreach (['' => $pages, PublicSite::PARTS_DIRECTORY . '/' => $parts] as $directory => $names) {
+            foreach ($names as $name) {
+                $file = "{$directory}{$name}.html";
+                $html = (string) file_get_contents("{$siteRoot}/{$file}");
+                if (!str_contains($html, 'pcs-list')) {
+                    continue;
+                }
+                $document = \Dom\HTMLDocument::createFromString(Compiler::voidMarks($html) ?? $html, \LIBXML_NOERROR);
+                foreach ($document->querySelectorAll('pcs-list[resource], [' . MarkRules::LIST_ATTRIBUTE . ']') as $list) {
+                    /** @var \Dom\Element $list */
+                    $isMark = $list->localName === 'pcs-list';
+                    $resource = trim((string) $list->getAttribute($isMark ? 'resource' : MarkRules::LIST_ATTRIBUTE));
+                    //Un recurso que no existe ya es error en su página.
+                    if ($resource === '' || array_key_exists($resource, $records) || ResourceRegistry::get($resource) === null || preg_match('/\{\{\s*+[@!]?url\s*+\}\}/', $list->innerHTML) !== 1) {
+                        continue;
+                    }
+                    $mark = $isMark ? "<pcs-list resource=\"{$resource}\">" : MarkRules::LIST_ATTRIBUTE . "=\"{$resource}\"";
+                    $this->warning(DesignerKit::SITE_DIRECTORY . "/{$file}", $list->getLineNo() + 1, "La lista {$mark} enlaza cada elemento con {{url}}, pero el paquete no trae la ficha de «{$resource}»: el enlace abrirá la página de fábrica del módulo, no una del diseño.", "Si el diseño tiene la página del detalle, ponle <meta name=\"pcs-record\" content=\"{$resource}\"> y márcala con data-pcs-record; si no, quita el enlace o déjalo así a propósito.");
+                }
             }
         }
     }

@@ -94,6 +94,10 @@ La interfaz pide su clave (`key()`), sus cuentas (`counts()`: todas, no leídas 
 (`items()`, los más nuevos primero), marcar uno (`markRead()`, falso si no es de ese usuario) y marcar todos
 (`markAllRead()`). `Notifications::remove('news')` quita una fuente, por ejemplo la de noticias.
 
+**Una fuente puede correr sin sesión ni rol**: los programas de fuera leen las notificaciones del dueño de su clave por
+el MCP (`notifications_mine`). Saca todo del `$userID` que recibe; no uses el usuario de la sesión, el rol actual ni
+los menús.
+
 ## Dónde empezar si algo falla
 
 - **Una notificación no aparece**: mira que `notify()` devolvió más de 0. Si devolvió 0, o los ids no eran de ningún

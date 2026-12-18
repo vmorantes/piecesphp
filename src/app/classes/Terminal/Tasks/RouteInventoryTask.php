@@ -64,6 +64,13 @@ class RouteInventoryTask extends TerminalTaskAbstract
         $this->middlewares = [];
     }
 
+    /**
+     * @param RequestRoute|null $requestRoute
+     * @param ResponseRoute|null $responseRoute
+     * @param array<mixed>|null $parameters
+     * @return void
+     * @throws \RuntimeException Si falla: bin/cli sale con código distinto de 0, y quien la llame dentro del proceso sigue vivo
+     */
     public static function main(?RequestRoute $requestRoute = null, ?ResponseRoute $responseRoute = null, ?array $parameters = []): void
     {
         $titleTask = 'Inventario de rutas';
@@ -75,20 +82,17 @@ class RouteInventoryTask extends TerminalTaskAbstract
 
         $inventory = self::inventory();
         if ($inventory === null) {
-            echoTerminal("\e[31mERROR:\e[39m el framework no devolvió ningún inventario.");
-            exit(1);
+            throw new \RuntimeException('El framework no devolvió ningún inventario de rutas.');
         }
 
         $json = json_encode($inventory, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);
         //En un clon files/dev no viaja: sin crearla, el inventario que pide bin/navegador no se podría escribir.
         $folder = dirname($output);
-        if (!is_dir($folder) && !mkdir($folder, 0775, true) && !is_dir($folder)) {
-            echoTerminal("\e[31mERROR:\e[39m no se pudo crear {$folder}.");
-            exit(1);
+        if (!is_dir($folder) && !@mkdir($folder, 0775, true) && !is_dir($folder)) {
+            throw new \RuntimeException("No se pudo crear {$folder}: el inventario de rutas no se escribió.");
         }
-        if (file_put_contents($output, $json . "\n") === false) {
-            echoTerminal("\e[31mERROR:\e[39m no se pudo escribir {$output}.");
-            exit(1);
+        if (@file_put_contents($output, $json . "\n") === false) {
+            throw new \RuntimeException("No se pudo escribir {$output}: el inventario de rutas no se escribió.");
         }
 
         $withUrl = count(array_filter($inventory, fn (array $r) => $r['url'] !== ''));
@@ -99,7 +103,6 @@ class RouteInventoryTask extends TerminalTaskAbstract
         echoTerminal("\e[94mINFO:\e[39m {$withoutUrl} sin URL: exigen un parámetro obligatorio o no resolvieron.");
         echoTerminal("\e[34mEscrito:\e[39m {$output}");
         echoTerminal("\e[32m*** {$titleTask}, tarea finalizada ***\e[39m");
-        exit(0);
     }
 
     /**

@@ -80,9 +80,18 @@ AYUDA
         exit 0
     fi
 done
+#--base sin valor dejaba BASE undefined en recorrer.js: se para aquí, antes de lanzar nada.
+ANTERIOR=""
+for ARGUMENTO in "$@" ""; do
+    if [ "$ANTERIOR" = "--base" ] && { [ -z "$ARGUMENTO" ] || [ "${ARGUMENTO#--}" != "$ARGUMENTO" ]; }; then
+        echo "--base necesita un valor: la dirección de la instalación (por ejemplo, --base https://mi-sitio.localhost/)." >&2
+        exit 2
+    fi
+    ANTERIOR="$ARGUMENTO"
+done
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [ ! -d "$RAIZ/node_modules/puppeteer-core" ]; then
-    echo "Falta node_modules/puppeteer-core. Se para: instalarlo es del PO." >&2
+    echo "Falta node_modules/puppeteer-core. Se para: lo declara package.json y se pone con «npm install» en $RAIZ (en el repositorio del framework, instalarlo es del PO)." >&2
     exit 2
 fi
 #El --perfil de la línea de órdenes manda: los guiones toman la PRIMERA aparición, así que el nuestro no se antepone.
@@ -97,7 +106,23 @@ if [ "$PERFIL_DADO" = "no" ]; then
     PERFIL_ARGUMENTOS=(--perfil "$PERFIL")
 fi
 cd "$RAIZ"
+PLANA=no
+GUION=bin/tools/navegador/recorrer.js
 if [ "${1:-}" = "--por-secciones" ]; then
-    exec node bin/tools/navegador/recorrido-por-secciones.js "${PERFIL_ARGUMENTOS[@]}" "${@:2}"
+    PLANA=si
+    GUION=bin/tools/navegador/recorrido-por-secciones.js
 fi
-exec node bin/tools/navegador/recorrer.js "${PERFIL_ARGUMENTOS[@]}" "$@"
+#La distribución no lleva la plana (bin/distribution-exclude.txt): sin esto, node caía con «Cannot find module».
+if [ ! -f "$GUION" ]; then
+    echo "Falta $GUION: esta copia no lo trae." >&2
+    if [ "$PLANA" = "si" ]; then
+        echo "La plana (--por-secciones) no viaja en la distribución: córrela desde el repositorio del framework, o copia de él ese archivo a $RAIZ/$GUION." >&2
+    else
+        echo "Cópialo del repositorio del framework a $RAIZ/$GUION." >&2
+    fi
+    exit 2
+fi
+if [ "$PLANA" = "si" ]; then
+    exec node "$GUION" "${PERFIL_ARGUMENTOS[@]}" "${@:2}"
+fi
+exec node "$GUION" "${PERFIL_ARGUMENTOS[@]}" "$@"

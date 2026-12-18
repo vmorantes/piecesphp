@@ -53,7 +53,7 @@ $canReset = !$readOnly && $policyResetURL !== '';
             <div class="item" data-tab="policy"><?= escape_html(__($langGroup, 'Qué puede cada tipo')); ?></div>
         </div>
 
-        <div class="ui tab tab-element active" data-tab="keys">
+        <div class="ui tab active" data-tab="keys">
 
             <?php if (!$hasTable): ?>
             <div class="ui warning message">
@@ -106,7 +106,7 @@ $canReset = !$readOnly && $policyResetURL !== '';
 
         </div>
 
-        <div class="ui tab tab-element" data-tab="policy">
+        <div class="ui tab" data-tab="policy">
 
             <?php if ($readOnly): ?>
             <div class="ui warning message">
@@ -119,7 +119,7 @@ $canReset = !$readOnly && $policyResetURL !== '';
             </div>
             <?php endif; ?>
 
-            <form class="ui form" action="<?= escape_html($policyURL); ?>" method="POST" data-api-keys-policy-form>
+            <form class="ui form initial" action="<?= escape_html($policyURL); ?>" method="POST" data-api-keys-policy-form data-content-form>
                 <input type="hidden" name="dryRun" value="no" data-api-keys-dry-run>
 
                 <div class="container-standard-form">
@@ -174,14 +174,28 @@ $canReset = !$readOnly && $policyResetURL !== '';
                     <?php endforeach; ?>
                 </div>
 
-                <?php if ($canSave || $canReset): ?>
-                <div class="field">
-                    <?php if ($canReset && !$policy['factory']): ?>
-                    <button type="button" class="ui basic button" data-api-keys-policy-reset="<?= escape_html($policyResetURL); ?>" data-confirmation-message="<?= escape_html(__($langGroup, '¿Volver a lo de fábrica? Se borra la política guardada y cada tipo vuelve a poder lo que le dan sus permisos.')); ?>"><?= escape_html(__($langGroup, 'Volver a lo de fábrica')); ?></button>
-                    <?php endif; ?>
-                    <?php if ($canSave): ?>
-                    <button type="submit" class="ui button brand-color"><?= escape_html(__($langGroup, 'Guardar')); ?></button>
-                    <?php endif; ?>
+                <?php
+                    $policySecondaryActions = $canReset && !$policy['factory'] ? [
+                        [
+                            'text' => __($langGroup, 'Volver a lo de fábrica'),
+                            'attributes' => [
+                                'data-api-keys-policy-reset' => $policyResetURL,
+                                'data-confirmation-message' => __($langGroup, '¿Volver a lo de fábrica? Se borra la política guardada y cada tipo vuelve a poder lo que le dan sus permisos.'),
+                            ],
+                        ],
+                    ] : [];
+                ?>
+                <?php if ($canSave): ?>
+                <?php
+                    $helpController->_render('panel/built-in/content/form-action-bar.php', [
+                        'saveText' => __($langGroup, 'Guardar'),
+                        'secondaryActions' => $policySecondaryActions,
+                    ]);
+                ?>
+                <?php elseif ($policySecondaryActions !== []): ?>
+                <?php //Sin guardar, la pieza no sirve: siempre pinta «Guardar». ?>
+                <div class="actions form-action-bar">
+                    <button type="button" class="ui basic button" data-api-keys-policy-reset="<?= escape_html($policyResetURL); ?>" data-confirmation-message="<?= escape_html($policySecondaryActions[0]['attributes']['data-confirmation-message']); ?>"><?= escape_html($policySecondaryActions[0]['text']); ?></button>
                 </div>
                 <?php endif; ?>
             </form>

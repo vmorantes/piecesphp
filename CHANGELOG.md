@@ -1,3 +1,71 @@
+# 10.86.1 (18-12-2026)
+
+## MCP
+
+- **Claves de API**: el «Guardar» de «Qué puede cada tipo» vuelve a ser el botón principal del panel (salía gris, por una
+  clase que ya no existía), y el «Crear clave» de «Mi espacio › Seguridad» usa la barra de guardar común.
+- **Varias subidas de archivos pedidas a la vez con la misma clave ya no fallan**: antes, alguna podía devolver un error
+  genérico aunque no se hubiera llegado al tope de subidas pendientes.
+- **Un servidor con PHP sin tope de subida** (`post_max_size` y `upload_max_filesize` a 0) **ya no da un error en todo
+  el sitio**: Documentos registraba sus herramientas con archivos sin tamaño máximo y fallaba al arrancar, también desde
+  `bin/cli`. Sin tope en PHP ni en la herramienta, rige uno de 64 MB.
+- **La página de subida dice siempre qué se va a crear**, también con las herramientas sin resumen propio, sin enseñar
+  los datos sensibles y con cada valor recortado a sus primeras líneas, diciendo cuánto se recortó. `mcp/upload/info` trae
+  además `summaryRows` (etiqueta, valor y caracteres omitidos por separado); `summary` conserva su forma.
+- **Un archivo rechazado en `mcp/upload/` ya no gasta la cuota de la clave**: los archivos se comprueban antes que la
+  cuota. Con la cuota agotada y un archivo inválido, la respuesta es ahora 422 (antes, 429).
+- **`publications_get` trae la dirección pública de la publicación (`publicUrl`) y conserva sus párrafos**; antes el
+  contenido llegaba en una sola línea y podía juntar palabras de bloques vecinos. **`publications_publish` devuelve `id`
+  y `status`**, con el mismo texto de estado que `publications_get`. La respuesta de guardar una publicación en el panel
+  lleva también esos dos campos.
+
+## Panel
+
+- **Las confirmaciones de las acciones destructivas llevan el botón en rojo**: cerrar una sesión o las demás, invalidar un
+  código o apagar el doble factor, vaciar cachés, borrar accesos rotos o temporales, renovar y reiniciar el contador de la
+  IA. Antes, el «Sí» salía como una acción normal.
+- **La pieza de la acción principal (`panel/built-in/content/main-action.php`) puede enviar su formulario**: parámetro
+  `buttonType` (`'button'` por omisión, o `'submit'`) y `titleId` para enlazar su título; lo de hoy no cambia. «Cerrar
+  todas sus sesiones», en la ficha de usuario, la usa con su confirmación.
+- **Registros › Errores**: el texto secundario de cada error vuelve a salir apagado. **Aprobaciones**: «Cualquiera» sale
+  una sola vez en cada filtro.
+- **Las pestañas del panel dejan de llevar la clase `tab-element`**, que nunca tuvo estilo; `ui tab` y `data-tab` siguen.
+  Una vista de un proyecto que la use no cambia nada.
+
+## Proyectos clonados
+
+- **La verificación de integridad del framework tiene una comprobación nueva: ninguna clase sin estilo en sus vistas.**
+  Afecta al desarrollo del framework: en un proyecto clonado no aplica, porque su lista no viaja con la distribución.
+- **En un proyecto clonado con módulos apagados, la verificación de integridad ya no falla por los canarios del mapa del
+  código cuyo sujeto es de un módulo apagado**: los da por no aplicables y dice por qué.
+- **`bin/navegador` dice qué le falta en un clon** y para si `--base` no lleva valor. Las tareas de mantenimiento ya no
+  terminan el proceso a mitad ni se pueden invocar por error.
+- **Una suite de pruebas interna deja de viajar en la distribución.**
+
+## Sitio público por marcas
+
+- **«Cargar más» ya no sale cuando no queda nada**: con un total que era múltiplo exacto de la página, el botón aparecía
+  y al pulsarlo no traía nada.
+- **«Cargar más» con un elemento excluido (la ficha en la que se está) ya no repite una fila** al pedir la página
+  siguiente: la respuesta de `site-lists` trae `next`, el desplazamiento por el que sigue, y el JavaScript de las listas lo
+  usa.
+- **El `CHECK.html` del kit da el mismo aviso que el importador** sobre las listas que enlazan una ficha que el paquete
+  no trae.
+- **`bin/cli public-site-import check=yes` avisa de una lista que enlaza cada elemento con `{{url}}` sin que el paquete
+  traiga la ficha de ese recurso**: el enlace abriría la página de fábrica del módulo, no una del diseño.
+- **`bin/cli public-site-import` admite `contract=no` junto a `check=yes`**, para comprobar un paquete sin el contrato del
+  proyecto (lo usan las pruebas). Una importación de verdad siempre aplica el contrato.
+
+## Proyectos clonados (siembra)
+
+- **Un proyecto puede tener su propio sembrador para un mapper que ya siembra el framework** (por ejemplo, noticias de
+  prueba propias además de las de fábrica): corren los dos, y lo que dependa de ese mapper espera a ambos. Antes, uno de
+  los dos se descartaba sin aviso.
+
+## Pruebas
+
+- **Las pruebas de subida y de iconos ya no tocan las imágenes de fábrica ni los iconos reales de la instalación.**
+
 # 10.86.0 (17-12-2026)
 
 ## Nuevo — el MCP para uso real
@@ -5,7 +73,7 @@
 - **Archivos de tamaño real por la entrada externa del MCP.** Una herramienta que lleva archivos devuelve un ticket de un
   solo uso, y la acción se completa al subir los archivos a `mcp/upload/`: desde un programa con `curl -F`, o desde la
   página de subida, que la persona abre en su navegador sin sesión. El tope de tamaño y la caducidad del ticket se
-  ajustan por proyecto en la política de claves (Configuración › MCP). El enlace es una credencial al portador de un solo
+  ajustan por proyecto en la política de claves (Configuración › Claves de API, pestaña «Qué puede cada tipo»). El enlace es una credencial al portador de un solo
   uso: quien lo tenga completa la acción con la identidad del dueño de la clave.
 - **Por la entrada externa se hace lo que el panel deja hacer al dueño de la clave**: crear, editar, publicar y borrar
   publicaciones (con sus categorías), y crear, editar y borrar documentos (con sus tipos). Las altas devuelven el `id`.
@@ -15,6 +83,9 @@
 - **La pantalla de claves avisa** cuando ningún tipo de usuario que puede crearlas puede usar una herramienta (por
   ejemplo, si solo root y la administración general crean claves y las noticias solo las firman Comunicaciones e
   Institucional).
+- **Los programas leen también las notificaciones del dueño de la clave** (`notifications_mine`). Si ya guardaste la
+  política de claves, añádela al tipo de usuario que quieras: una política guardada no la incluye sola.
+- **Las pruebas de la marca ya no borran las imágenes reales de la instalación** al correr la verificación.
 - **Al actualizar**: la tabla nueva `pcsphp_mcp_upload_tickets` llega por
   `databases/actualizaciones/2026-12-17-mcp-tickets-de-subida.sql` (`bin/cli db-update`).
 

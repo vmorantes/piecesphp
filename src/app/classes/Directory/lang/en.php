@@ -4,7 +4,6 @@ return [
     "Buscar" => "Search",
     "Contacto" => "Contact",
     "Editar" => "Edit",
-    "Filtrar" => "Filter",
     "Inicio" => "Start",
     "Instituciones a las que pertenece" => "Institutions to which he belongs",
     "Perfil" => "Profile",

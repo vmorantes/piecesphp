@@ -86,6 +86,11 @@ final class McpTool
     const FILE_FIELD_PATTERN = '/^[A-Za-z][A-Za-z0-9_]{0,63}$/';
 
     /**
+     * El tope de un campo de archivo sin tope en la acción ni en PHP; el mismo que McpApiKeysPolicy::DEFAULT_MAX_UPLOAD_MEGABYTES.
+     */
+    const DEFAULT_FILE_MAX_MEGABYTES = 64;
+
+    /**
      * @var string
      */
     private $key;
@@ -453,7 +458,8 @@ final class McpTool
     /**
      * Un campo de archivo para forRoute(), con los tipos de FileValidator que pasa la ACCIÓN a su subida: las extensiones
      * salen de FileValidator::extensionsFor() (TYPE_ANY, ninguna: cualquiera) y el tamaño, si la acción no fija uno, es el mismo
-     * que FileValidator toma por omisión (el menor de post_max_size y upload_max_filesize de este PHP).
+     * que FileValidator toma por omisión (el menor de post_max_size y upload_max_filesize de este PHP) y, si PHP no tiene
+     * ninguno, DEFAULT_FILE_MAX_MEGABYTES.
      *
      * @param string $name El campo en $_FILES que lee la acción
      * @param string $label Ya traducido: lo pinta la tarjeta de confirmación
@@ -461,7 +467,7 @@ final class McpTool
      * @param list<string> $validatorTypes Los mismos tipos de FileValidator que usa la acción
      * @param int|null $maxMegabytes El de la acción, si fija uno (FileValidator cuenta 1 MB = 1000 × 1000 bytes)
      * @return array{name:string,label:string,required:bool,accept:list<string>,maxBytes:int,types:list<string>}
-     * @throws \InvalidArgumentException si un tipo no existe o no hay ningún tamaño máximo
+     * @throws \InvalidArgumentException si un tipo no existe o $maxMegabytes no es positivo
      */
     public static function fileField(string $name, string $label, bool $required, array $validatorTypes, ?int $maxMegabytes = null): array
     {
@@ -484,14 +490,15 @@ final class McpTool
             }
         }
         if ($maxMegabytes !== null) {
+            if ($maxMegabytes < 1) {
+                throw new \InvalidArgumentException('El campo de archivo «' . $name . '» necesita un tamaño máximo positivo.');
+            }
             $maxBytes = $maxMegabytes * 1000 * 1000;
         } else {
             $postMax = ini_get('post_max_size');
             $uploadMax = ini_get('upload_max_filesize');
-            $maxBytes = FileValidator::defaultMaxBytes(is_string($postMax) ? $postMax : '0', is_string($uploadMax) ? $uploadMax : '0');
-        }
-        if ($maxBytes === null || $maxBytes < 1) {
-            throw new \InvalidArgumentException('El campo de archivo «' . $name . '» necesita un tamaño máximo: este PHP no tiene ninguno.');
+            //Sin tope en PHP no se lanza: los módulos declaran sus puertas al cargar las rutas, y tumbaría el arranque.
+            $maxBytes = FileValidator::defaultMaxBytes(is_string($postMax) ? $postMax : '0', is_string($uploadMax) ? $uploadMax : '0') ?? self::DEFAULT_FILE_MAX_MEGABYTES * 1000 * 1000;
         }
         return ['name' => $name, 'label' => $label, 'required' => $required, 'accept' => array_values(array_unique($accept)), 'maxBytes' => $maxBytes, 'types' => array_values($validatorTypes)];
     }

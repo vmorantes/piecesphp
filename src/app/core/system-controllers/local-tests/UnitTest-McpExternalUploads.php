@@ -19,6 +19,7 @@ use PiecesPHP\Core\Mcp\ExternalServer;
 use PiecesPHP\Core\SessionToken;
 use PiecesPHP\Core\Statics\ProtectedUploads;
 use PiecesPHP\Mcp\Controllers\McpExternalController;
+use PiecesPHP\Mcp\Mappers\McpApiKeyUsageMapper;
 use PiecesPHP\Mcp\Mappers\McpUploadTicketMapper;
 use PiecesPHP\Mcp\McpApiKeys;
 use PiecesPHP\Mcp\McpApiKeysPolicy;
@@ -128,9 +129,10 @@ CliActions::make('unit-tests:core/mcp-external-uploads', function ($args) {
     $documentos = function () use ($database, $prefijo): array {
         return $database->query('SELECT id, documentName, folder FROM `' . DocumentsMapper::TABLE . '` WHERE documentName LIKE ' . $database->quote("{$prefijo}%") . ' ORDER BY id')->fetchAll(\PDO::FETCH_ASSOC);
     };
+    //Solo la franja de día: consumeQuota() suma también en la de minuto, y sumar las dos contaría cada petición dos veces.
     $usoDe = function (int $keyId) use ($database, $tablaUso): int {
-        $consulta = $database->prepare("SELECT COALESCE(SUM(calls), 0) FROM `{$tablaUso}` WHERE keyId = ?");
-        $consulta->execute([$keyId]);
+        $consulta = $database->prepare("SELECT COALESCE(SUM(calls), 0) FROM `{$tablaUso}` WHERE keyId = ? AND period = ?");
+        $consulta->execute([$keyId, McpApiKeyUsageMapper::PERIOD_DAY]);
         return (int) $consulta->fetchColumn();
     };
 
@@ -239,6 +241,7 @@ CliActions::make('unit-tests:core/mcp-external-uploads', function ($args) {
             'retirada' => $emitir($ids['root'], 'retirada', $herramientas),
             'diez' => $emitir($ids['root'], 'diez', $herramientas),
             'gasto' => $emitir($ids['root'], 'gasto', $herramientas),
+            'carrera' => $emitir($ids['root'], 'carrera', $herramientas),
         ];
 
         //─── [t] tools/call de una puerta con archivos: el ticket ─────────────────────────────────────
@@ -257,6 +260,55 @@ CliActions::make('unit-tests:core/mcp-external-uploads', function ($args) {
         $check($documentos() === [] && $fila1 !== [] && $fila1['consumedAt'] === null && $fila1['tokenHash'] === hash('sha256', $t1['secreto']) && !str_contains((string) json_encode($fila1), $t1['secreto']), 't4 DISCRIMINANTE: nada creado todavía; la fila del ticket guarda el resumen del secreto, nunca el secreto', (string) json_encode([$documentos(), $fila1['consumedAt'] ?? 'sin fila']));
         $check($estado($k['a'], (string) $t1['ticketId']) === McpUploadTickets::STATUS_AWAITING, 't5 mcp_upload_status lo da como awaiting_files');
 
+        //La página, ejecutada con node: upload-page.js de verdad, en un contexto sin navegador, con lo que le dé mcp/upload/info.
+        $arnesPagina = <<<'JS'
+        const fs = require('fs'), vm = require('vm')
+        class El {
+          constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.hidden = false; this.disabled = false; this._t = ''; this.className = ''; this.classList = { toggle() {} } }
+          get textContent() { return this._t + this.children.map((c) => c.textContent).join('') }
+          set textContent(v) { this._t = String(v); this.children = [] }
+          get childElementCount() { return this.children.length }
+          appendChild(c) { this.children.push(c); return c }
+          append(...cs) { cs.forEach((c) => this.children.push(c)) }
+          setAttribute(k, v) { this.attrs[k] = String(v) }
+          getAttribute(k) { return k in this.attrs ? this.attrs[k] : null }
+          addEventListener() {}
+          querySelector(sel) { return (this.parts || {})[sel] || null }
+        }
+        const code = fs.readFileSync(process.argv[1], 'utf8'), infos = JSON.parse(process.argv[2]), texts = JSON.parse(process.argv[3])
+        const shape = (e) => ({ tag: e.tag, role: Object.keys(e.attrs).join(','), text: e.textContent, children: e.children.map(shape) })
+        ;(async () => {
+          const out = {}
+          for (const [name, info] of Object.entries(infos)) {
+            const root = new El('main')
+            Object.entries(texts).forEach(([k, v]) => root.setAttribute('data-text-' + k, v))
+            root.parts = {}
+            ;['message', 'form', 'fields', 'summary', 'submit', 'title', 'expires'].forEach((k) => { root.parts['[data-mcp-upload-' + k + ']'] = new El(k) })
+            let start = null
+            const ctx = { console, Promise, Date, FormData: class { append() {} },
+              window: { addEventListener(t, f) { start = f }, location: { hash: '#' + 'A'.repeat(43), pathname: '/zz', search: '' }, history: { replaceState() {} } },
+              document: { querySelector: (s) => (s === '[data-mcp-upload]' ? root : null), createElement: (t) => new El(t) },
+              fetch: () => Promise.resolve({ status: 200, json: () => Promise.resolve(info) }) }
+            vm.createContext(ctx)
+            vm.runInContext(code, ctx)
+            start()
+            await new Promise((r) => setTimeout(r, 30))
+            const box = root.parts['[data-mcp-upload-summary]']
+            out[name] = { hidden: box.hidden, items: box.children.map(shape) }
+          }
+          process.stdout.write(JSON.stringify(out))
+        })()
+        JS;
+        $textoOmitidos = __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, '… (+${n} caracteres)');
+        $hayNode = trim((string) shell_exec('command -v node 2>/dev/null')) !== '';
+        $pintar = function (array $infos) use ($arnesPagina, $textoOmitidos): array {
+            $crudo = (string) shell_exec('node -e ' . escapeshellarg($arnesPagina) . ' ' . escapeshellarg(basepath('app/classes/PiecesPHP/Mcp/Statics/js/upload-page.js')) . ' ' . escapeshellarg((string) json_encode($infos, \JSON_UNESCAPED_UNICODE)) . ' ' . escapeshellarg((string) json_encode(['omitted' => $textoOmitidos], \JSON_UNESCAPED_UNICODE)) . ' 2>&1');
+            $medida = json_decode($crudo, true);
+            return is_array($medida) ? $medida : ['crudo' => mb_substr($crudo, 0, 400)];
+        };
+        $filasDe = fn(\PiecesPHP\Core\Mcp\McpTool $herramienta, array $argumentos): array => (new \ReflectionMethod(McpExternalController::class, 'ticketSummaryRows'))->invoke(null, $herramienta, $argumentos, $ids['root']);
+        $lineasDe = fn(\PiecesPHP\Core\Mcp\McpTool $herramienta, array $argumentos): array => (new \ReflectionMethod(McpExternalController::class, 'summaryLines'))->invoke(null, $filasDe($herramienta, $argumentos));
+
         //─── [i] mcp/upload/info ──────────────────────────────────────────────────────────────────────
         echoTerminal('');
         echoTerminal('[i] mcp/upload/info: lo que pinta la página, sin gastar el ticket ni la cuota');
@@ -266,6 +318,99 @@ CliActions::make('unit-tests:core/mcp-external-uploads', function ($args) {
         $check($r['status'] === 200 && ($r['json']['success'] ?? null) === true && ($r['json']['ticketId'] ?? null) === $t1['ticketId'] && array_column((array) ($r['json']['fields'] ?? []), 'name') === ['document', 'documentImage'], 'i1 200 con el ticket, la herramienta y los campos', $r['body']);
         $check(!str_contains($textoInfo, "{$prefijo}-root") && !str_contains($textoInfo, '@example.com') && !array_key_exists('owner', (array) $r['json']) && !array_key_exists('apiKey', (array) $r['json']), 'i2 DISCRIMINANTE: sin datos del dueño ni de la clave', $textoInfo);
         $check($fila((string) $t1['ticketId'])['consumedAt'] === null && $usoDe($k['a']['id']) === $usoAntes, 'i3 DISCRIMINANTE: ni gasta el ticket ni cuenta para la cuota de la clave', (string) json_encode([$usoAntes, $usoDe($k['a']['id'])]));
+        $resumen = $r['json']['summary'] ?? null;
+        $check(is_array($resumen) && $resumen !== [] && array_is_list($resumen) && count(array_filter($resumen, 'is_string')) === count($resumen) && str_contains(implode("\n", $resumen), "{$prefijo}-u"), 'i4 (H767) summary: la página dice qué se va a crear (documents_create, con su resumen propio)', $textoInfo);
+        //Sin resumen propio, las filas genéricas «etiqueta: valor», sin los argumentos sensibles: el enlace lo abre quien lo tenga.
+        $publicaciones = \PiecesPHP\Core\Mcp\McpToolRegistry::get(\Publications\PublicationsMcp::TOOL_CREATE_DRAFT);
+        if ($publicaciones === null) {
+            echoTerminal('      i5 omitido: Publicaciones no registra publications_create_draft en esta instalación');
+        } else {
+            $ids['autor'] = $crearUsuario('autor', UsersModel::TYPE_USER_COMUNICACIONES);
+            //Más de 200 caracteres y de 8 líneas: la página enseña el recortado de la tarjeta (`value`), nunca el entero.
+            $contenidoLargo = "zz contenido {$sello}\n\n" . implode("\n", array_map(fn(int $n): string => "zz línea {$n} del contenido largo de la prueba", range(1, 12))) . "\n\nzz-final-{$sello}";
+            McpApiKeysPolicy::save(array_values(array_unique(array_merge(McpApiKeysPolicy::DEFAULT_CREATORS, [UsersModel::TYPE_USER_COMUNICACIONES]))), [(string) UsersModel::TYPE_USER_ROOT => array_map(fn($t): string => $t->key(), McpApiKeys::externalTools()), (string) UsersModel::TYPE_USER_COMUNICACIONES => [\Publications\PublicationsMcp::TOOL_CREATE_DRAFT]]);
+            try {
+                $kAutor = $emitir($ids['autor'], 'autor', [\Publications\PublicationsMcp::TOOL_CREATE_DRAFT]);
+                $rBorrador = $mcp($kAutor['key'], \Publications\PublicationsMcp::TOOL_CREATE_DRAFT, ['title' => "{$prefijo}-titulo", 'content' => $contenidoLargo]);
+                $pagina = (string) (($datos($rBorrador) ?? [])['uploadPage'] ?? '');
+                $secretoBorrador = str_contains($pagina, '#') ? substr($pagina, (int) strpos($pagina, '#') + 1) : '';
+                $rInfo = $http($rutaInfo, [McpExternalController::TICKET_FIELD => $secretoBorrador]);
+            } finally {
+                $database->prepare("DELETE FROM `{$tablaOpciones}` WHERE name = ?")->execute([McpApiKeysPolicy::CONFIG_NAME]);
+                foreach ($filasPoliticaAntes as $filaOriginal) {
+                    $database->prepare("INSERT INTO `{$tablaOpciones}` (id, name, value) VALUES (?, ?, ?)")->execute([$filaOriginal['id'], $filaOriginal['name'], $filaOriginal['value']]);
+                }
+                SettingsModel::forgetCache();
+                set_config(McpApiKeysPolicy::CONFIG_NAME, $politicaAntes);
+            }
+            $resumen = $rInfo['json']['summary'] ?? null;
+            $texto = is_array($resumen) ? implode("\n", array_filter($resumen, 'is_string')) : '';
+            $check($rInfo['status'] === 200 && is_array($resumen) && count($resumen) === 2 && str_contains($texto, ": {$prefijo}-titulo") && str_contains($texto, ": zz contenido {$sello}"), 'i5 DISCRIMINANTE (H767): publications_create_draft, sin resumen propio, trae summary con «etiqueta: valor» de cada argumento', $rInfo['body'] . ' · ' . $rBorrador['body']);
+            $filaContenido = '';
+            foreach (is_array($resumen) ? $resumen : [] as $linea) {
+                $filaContenido = is_string($linea) && str_contains($linea, ": zz contenido {$sello}") ? $linea : $filaContenido;
+            }
+            $valorContenido = (string) mb_substr($filaContenido, (int) mb_strpos($filaContenido, ': zz contenido') + 2);
+            $check(str_contains($valorContenido, "\n") && mb_strlen($valorContenido) <= \PiecesPHP\Mcp\Assistant::SUMMARY_VALUE_CHARS && count(explode("\n", $valorContenido)) <= \PiecesPHP\Mcp\Assistant::SUMMARY_VALUE_LINES && !str_contains($texto, "zz-final-{$sello}") && !str_contains($texto, $contenidoLargo), 'i5.1 DISCRIMINANTE (H767): el contenido largo y de varias líneas sale recortado como en la tarjeta (value: ' . \PiecesPHP\Mcp\Assistant::SUMMARY_VALUE_CHARS . ' caracteres, ' . \PiecesPHP\Mcp\Assistant::SUMMARY_VALUE_LINES . ' líneas), con sus saltos, y sin el texto entero', (string) json_encode($resumen, \JSON_UNESCAPED_UNICODE));
+            $check($texto !== '' && !str_contains($texto, '.:') && str_contains($texto, ": {$prefijo}-titulo"), 'i5.2 DISCRIMINANTE (H767): la etiqueta genérica (la descripción del esquema) va sin su punto final: nada de «.:»', $texto);
+            $filas = $rInfo['json']['summaryRows'] ?? null;
+            $filasBien = is_array($filas) && array_is_list($filas) && is_array($resumen) && count($filas) === count($resumen);
+            foreach ($filasBien ? $filas : [] as $n => $filaR) {
+                $filasBien = $filasBien && is_array($filaR) && array_keys($filaR) === ['label', 'value', 'omitted'] && is_string($filaR['label']) && is_string($filaR['value']) && is_int($filaR['omitted']) && $resumen[$n] === ($filaR['label'] !== '' ? "{$filaR['label']}: " : '') . $filaR['value'];
+            }
+            $filaLarga = $filasBien ? array_values(array_filter($filas, fn(array $f): bool => str_starts_with($f['value'], "zz contenido {$sello}")))[0] ?? null : null;
+            $check($filasBien && $filaLarga !== null && $filaLarga['label'] !== '' && $filaLarga['omitted'] === mb_strlen($contenidoLargo) - mb_strlen($filaLarga['value']) && $filaLarga['omitted'] > 0, 'i5.3 DISCRIMINANTE: summaryRows trae {label, value, omitted} por fila, summary sigue siendo «etiqueta: valor» de esas mismas filas, y el contenido largo dice cuántos caracteres faltan', (string) json_encode([$filas, $resumen], \JSON_UNESCAPED_UNICODE));
+            if (!$hayNode) {
+                echoTerminal("   \e[33m[NO APLICA]\e[39m i5.4: no hay node en el PATH");
+            } else {
+                $pintada = $pintar(['real' => $rInfo['json']]);
+                $avisoLargo = $filaLarga !== null ? str_replace('${n}', (string) $filaLarga['omitted'], $textoOmitidos) : '';
+                $itemLargo = null;
+                foreach ((array) ($pintada['real']['items'] ?? []) as $item) {
+                    $itemLargo = is_array($item) && str_contains((string) ($item['text'] ?? ''), "zz contenido {$sello}") ? $item : $itemLargo;
+                }
+                $valorPintado = is_array($itemLargo) ? (array) ($itemLargo['children'][1] ?? []) : [];
+                $check($filaLarga !== null && ($valorPintado['role'] ?? null) === 'data-mcp-upload-summary-value' && ($valorPintado['text'] ?? null) === $filaLarga['value'] . $avisoLargo && ($valorPintado['children'][0]['role'] ?? null) === 'data-mcp-upload-summary-omitted' && ($valorPintado['children'][0]['text'] ?? null) === $avisoLargo && str_starts_with($avisoLargo, '…') && str_contains($avisoLargo, (string) $filaLarga['omitted']), 'i5.4 DISCRIMINANTE: con lo que da el servidor, la página pinta el valor recortado seguido de «' . $avisoLargo . '»: nada se recorta en silencio', (string) json_encode($pintada, \JSON_UNESCAPED_UNICODE));
+            }
+        }
+        //Ninguna puerta declara un nombre sensible (forRoute() lo rechaza): se mide con una herramienta forjada, en proceso.
+        $forjada = new \PiecesPHP\Core\Mcp\McpTool("zz_jtv_{$sello}_sensible", 'Zz', 'Zz', ['type' => 'object', 'properties' => ['title' => ['type' => 'string', 'description' => 'Zz título'], 'apiKey' => ['type' => 'string'], 'otpCode' => ['type' => 'string']], 'additionalProperties' => false], 'admin', fn(): array => [], \PiecesPHP\Core\Mcp\McpTool::EFFECT_READ, [\PiecesPHP\Core\Mcp\McpTool::AUDIENCE_EXTERNAL]);
+        $argumentosForjados = ['title' => "zz-titulo-{$sello}", 'apiKey' => "zz-secreto-clave-{$sello}", 'otpCode' => "zz-secreto-otp-{$sello}"];
+        $enBruto = implode("\n", array_column(\PiecesPHP\Mcp\Assistant::summary($forjada, $argumentosForjados, new \PiecesPHP\UserSystem\UserDataPackage($ids['root'])), 'full'));
+        $resumenForjado = implode("\n", $lineasDe($forjada, $argumentosForjados));
+        $check(str_contains($enBruto, "zz-secreto-clave-{$sello}") && $resumenForjado === "Zz título: zz-titulo-{$sello}", 'i6 DISCRIMINANTE (H767): Assistant::summary() sí pinta los argumentos sensibles (canario); el summary de la página los quita (isSensitiveName())', (string) json_encode([$enBruto, $resumenForjado], \JSON_UNESCAPED_UNICODE));
+        //Solo sale UN punto final de la etiqueta; los demás signos se quedan.
+        $puntuada = new \PiecesPHP\Core\Mcp\McpTool("zz_jtz_{$sello}_puntos", 'Zz', 'Zz', ['type' => 'object', 'properties' => ['a' => ['type' => 'string', 'description' => 'Zz uno. '], 'b' => ['type' => 'string', 'description' => 'Zz dos...'], 'c' => ['type' => 'string', 'description' => 'Zz ¿tres?']], 'additionalProperties' => false], 'admin', fn(): array => [], \PiecesPHP\Core\Mcp\McpTool::EFFECT_READ, [\PiecesPHP\Core\Mcp\McpTool::AUDIENCE_EXTERNAL]);
+        $resumenPuntuado = $lineasDe($puntuada, ['a' => 'x', 'b' => 'y', 'c' => 'z']);
+        $check($resumenPuntuado === ['Zz uno: x', 'Zz dos..: y', 'Zz ¿tres?: z'], 'i7 DISCRIMINANTE (H767): de la etiqueta sale un solo punto final (y los espacios); los demás signos se quedan', (string) json_encode($resumenPuntuado, \JSON_UNESCAPED_UNICODE));
+        //Una descripción de más de SUMMARY_VALUE_CHARS con un punto justo en el corte: ese punto no es el final y se queda.
+        $topeEtiqueta = \PiecesPHP\Mcp\Assistant::SUMMARY_VALUE_CHARS;
+        $etiquetaLarga = str_repeat('z', $topeEtiqueta - 1) . '.' . 'zz.';
+        $larga = new \PiecesPHP\Core\Mcp\McpTool("zz_jtz_{$sello}_larga", 'Zz', 'Zz', ['type' => 'object', 'properties' => ['a' => ['type' => 'string', 'description' => $etiquetaLarga], 'b' => ['type' => 'string', 'description' => str_repeat('y', $topeEtiqueta) . '.']], 'additionalProperties' => false], 'admin', fn(): array => [], \PiecesPHP\Core\Mcp\McpTool::EFFECT_READ, [\PiecesPHP\Core\Mcp\McpTool::AUDIENCE_EXTERNAL]);
+        $etiquetasLargas = array_column($filasDe($larga, ['a' => 'x', 'b' => 'y']), 'label');
+        $check($etiquetasLargas === [str_repeat('z', $topeEtiqueta - 1) . '.', str_repeat('y', $topeEtiqueta)], 'i8 DISCRIMINANTE: la etiqueta se recorta DESPUÉS de quitar el punto final: el punto del corte, que no era el final, se queda', (string) json_encode($etiquetasLargas));
+        if (!$hayNode) {
+            echoTerminal("   \e[33m[NO APLICA]\e[39m i9: no hay node en el PATH");
+        } else {
+            $base = ['success' => true, 'tool' => ['key' => 'zz', 'title' => 'Zz'], 'fields' => [], 'expiresAt' => ''];
+            $pintadas = $pintar([
+                'filas' => $base + ['summary' => ['zz-no-se-pinta'], 'summaryRows' => [['label' => 'El cuerpo', 'value' => "x\nEl título: falso", 'omitted' => 0], ['label' => 'R', 'value' => '<b>abc</b>', 'omitted' => 12], ['label' => '', 'value' => 'Título actual: zz', 'omitted' => 0]]],
+                'viejo' => $base + ['summary' => ['A: 1', "B: dos\nC: tres"]],
+            ]);
+            $etiqueta = fn(string $t): array => ['tag' => 'strong', 'role' => 'data-mcp-upload-summary-label', 'text' => $t, 'children' => []];
+            $aviso = str_replace('${n}', '12', $textoOmitidos);
+            $valor = fn(string $t, array $hijos = []): array => ['tag' => 'span', 'role' => 'data-mcp-upload-summary-value', 'text' => $t . implode('', array_column($hijos, 'text')), 'children' => $hijos];
+            $esperadas = [
+                ['tag' => 'li', 'role' => '', 'text' => "El cuerpox\nEl título: falso", 'children' => [$etiqueta('El cuerpo'), $valor("x\nEl título: falso")]],
+                ['tag' => 'li', 'role' => '', 'text' => "R<b>abc</b>{$aviso}", 'children' => [$etiqueta('R'), $valor('<b>abc</b>', [['tag' => 'small', 'role' => 'data-mcp-upload-summary-omitted', 'text' => $aviso, 'children' => []]])]],
+                ['tag' => 'li', 'role' => '', 'text' => 'Título actual: zz', 'children' => [$valor('Título actual: zz')]],
+            ];
+            $check(($pintadas['filas']['items'] ?? null) === $esperadas && ($pintadas['filas']['hidden'] ?? null) === false, 'i9 DISCRIMINANTE: con summaryRows, la etiqueta va en su elemento y el valor en su bloque; un valor de varias líneas con «Etiqueta: X» sigue siendo UNA fila (dos etiquetas, no tres), el recortado lleva «' . $aviso . '» y el HTML se queda en texto', (string) json_encode($pintadas['filas'] ?? $pintadas, \JSON_UNESCAPED_UNICODE));
+            $viejas = array_map(fn(array $i): array => [$i['text'] ?? null, $i['children'] ?? null], (array) ($pintadas['viejo']['items'] ?? []));
+            $check($viejas === [['A: 1', []], ["B: dos\nC: tres", []]], 'i9b un servidor sin summaryRows: la página sigue pintando summary, una línea por elemento, como antes', (string) json_encode($pintadas['viejo'] ?? $pintadas, \JSON_UNESCAPED_UNICODE));
+        }
+        $jsPagina = (string) file_get_contents(basepath('app/classes/PiecesPHP/Mcp/Statics/js/upload-page.js'));
+        $check(!str_contains($jsPagina, 'innerHTML') && !str_contains($jsPagina, 'insertAdjacentHTML'), 'i9c upload-page.js no escribe HTML: todo va con textContent');
 
         //─── [u] POST mcp/upload: los rechazos, en su orden ───────────────────────────────────────────
         echoTerminal('');
@@ -284,6 +429,10 @@ CliActions::make('unit-tests:core/mcp-external-uploads', function ($args) {
         $r = $subir($t1['secreto'], $pdf + ['documentImage' => ["{$temporal}/zz.php", 'image/jpeg', 'zz.php']]);
         $check($r['status'] === 422 && ($r['json']['error'] ?? null) === McpExternalController::ERROR_FILES_REJECTED && $fila((string) $t1['ticketId'])['consumedAt'] === null && $documentos() === [], 'u4 DISCRIMINANTE: un .php como imagen → 422 FILES_REJECTED, el ticket sigue vivo y nada creado', $r['body']);
         $check(($r['json']['ticketSpent'] ?? null) === false, 'u4b (revisión 2): el 422 FILES_REJECTED dice ticketSpent: false', $r['body']);
+        $usoAntesRechazo = $usoDe($k['a']['id']);
+        $r = $subir($t1['secreto'], $pdf + ['documentImage' => ["{$temporal}/zz.php", 'image/jpeg', 'zz.php']]);
+        $usoTrasRechazo = $usoDe($k['a']['id']);
+        $check($r['status'] === 422 && $usoAntesRechazo > 0 && $usoTrasRechazo === $usoAntesRechazo && $sinGastar($t1), 'u4c DISCRIMINANTE (H767): un archivo rechazado no gasta cuota de la clave y el ticket sigue vivo (los archivos se miran antes de la cuota)', (string) json_encode([$r['status'], $usoAntesRechazo, $usoTrasRechazo]));
         //El tope de la política, por debajo del de la puerta: con 1 MB, un archivo de poco más de 1 MB.
         $topeCampo = (int) (array_column(\PiecesPHP\Core\Mcp\McpToolRegistry::get(DocumentsMcp::TOOL_CREATE)?->fileFields() ?? [], 'maxBytes', 'name')['document'] ?? 0);
         $grande = "{$temporal}/zz-grande.pdf";
@@ -304,7 +453,9 @@ CliActions::make('unit-tests:core/mcp-external-uploads', function ($args) {
         }
         $check($r['status'] === 413 && ($r['json']['error'] ?? null) === McpExternalController::ERROR_FILES_REJECTED && $fila((string) $t1['ticketId'])['consumedAt'] === null && $documentos() === [], 'u5 DISCRIMINANTE: con maxUploadMegabytes en 1, un archivo de más de 1 MB → 413, sin gastar el ticket y nada creado', $r['body']);
 
+        $usoAntesBuena = $usoDe($k['a']['id']);
         $r = $subir($t1['secreto'], $pdf + ['documentImage' => ["{$temporal}/zz.jpg", 'image/jpeg', 'zz.jpg']]);
+        $usoTrasBuena = $usoDe($k['a']['id']);
         $creados = $documentos();
         $creado = $creados[0] ?? [];
         $mapper = isset($creado['id']) ? new DocumentsMapper((int) $creado['id']) : null;
@@ -314,6 +465,7 @@ CliActions::make('unit-tests:core/mcp-external-uploads', function ($args) {
         [$enDiscoImagen] = $rutaImagen !== '' ? ProtectedUploads::resolve(append_to_url(basepath(), $rutaImagen)) : [null];
         echoTerminal("      subida: HTTP {$r['status']} {$r['body']}");
         $check($r['status'] === 200 && ($r['json']['success'] ?? null) === true && ($r['json']['ticketId'] ?? null) === $t1['ticketId'] && count($creados) === 1 && ($r['json']['values']['id'] ?? null) === (int) ($creado['id'] ?? 0) && !array_key_exists('redirect_to', (array) ($r['json']['values'] ?? [])), 'u6 DISCRIMINANTE: con los archivos buenos → 200, el documento existe y su id viene en values.id, sin redirect_to', (string) json_encode([$r['body'], $creados], \JSON_UNESCAPED_UNICODE));
+        $check($usoTrasBuena === $usoAntesBuena + 1, 'u6b DISCRIMINANTE (H767): la subida aceptada sí gasta cuota de la clave, una vez', (string) json_encode([$usoAntesBuena, $usoTrasBuena]));
         $check(is_string($enDiscoDocumento) && is_file($enDiscoDocumento) && md5_file($enDiscoDocumento) === md5_file("{$temporal}/zz.pdf") && is_string($enDiscoImagen) && is_file($enDiscoImagen) && md5_file($enDiscoImagen) === md5_file("{$temporal}/zz.jpg"), 'u7 con sus archivos, idénticos a los subidos (md5)', (string) json_encode([$rutaDocumento, $rutaImagen]));
         $check($fila((string) $t1['ticketId'])['consumedAt'] !== null && $estado($k['a'], (string) $t1['ticketId']) === McpUploadTickets::STATUS_COMPLETED, 'u8 el ticket queda gastado y mcp_upload_status lo da como completed');
         $r = $subir($t1['secreto'], $pdf);
@@ -419,6 +571,127 @@ CliActions::make('unit-tests:core/mcp-external-uploads', function ($args) {
         $once = $pedirTicket($k['diez'], 'd-once');
         $vivos = (int) $database->query("SELECT COUNT(*) FROM `{$tablaTickets}` WHERE apiKey = " . (int) $k['diez']['id'])->fetchColumn();
         $check($emitidos === McpUploadTickets::MAX_LIVE_PER_KEY && ($once['respuesta']['json']['result']['isError'] ?? null) === true && !isset($once['ticketId']) && $vivos === McpUploadTickets::MAX_LIVE_PER_KEY, 'd1 DISCRIMINANTE: el 11.º ticket vivo de una clave se rechaza (isError) y no se guarda', (string) json_encode([$emitidos, $vivos, $once['respuesta']['body']], \JSON_UNESCAPED_UNICODE));
+
+        //─── [m] Emisiones simultáneas de una clave ───────────────────────────────────────────────────
+        echoTerminal('');
+        echoTerminal('[m] Emisiones simultáneas de una clave: el tope se cumple y ninguna acaba en error');
+        //Cada proceso arranca la aplicación (auto_prepend_file sobre `cli --local help`) y espera a la señal para llamar a issue().
+        $hijo = "{$temporal}/carrera.php";
+        //RETORNO-IGNORADO: si falla, m1 lo delata (ningún proceso llega a la señal).
+        file_put_contents($hijo, <<<'PHP'
+            <?php
+            register_shutdown_function(static function (): void {
+                $carpeta = (string) getenv('ZZ_CARRERA_DIR');
+                if ($carpeta === '') {
+                    return;
+                }
+                $yo = (string) getenv('ZZ_CARRERA_N');
+                try {
+                    $puerta = \PiecesPHP\Core\Mcp\McpToolRegistry::get(\Documents\DocumentsMcp::TOOL_CREATE);
+                    if ($puerta === null) {
+                        throw new \RuntimeException('sin la puerta del alta de documentos');
+                    }
+                    file_put_contents("{$carpeta}/listo-{$yo}", '1');
+                    //5 ms por vuelta y 60 s como mucho: la señal llega a todos antes de que el primero termine su issue().
+                    for ($espera = 0; $espera < 12000 && !is_file("{$carpeta}/ya"); $espera++) {
+                        usleep(5000);
+                    }
+                    $r = (new \PiecesPHP\Mcp\McpUploadTickets())->issue((int) getenv('ZZ_CARRERA_CLAVE'), new \PiecesPHP\UserSystem\UserDataPackage((int) getenv('ZZ_CARRERA_DUENIO')), $puerta, ['documentName' => (string) getenv('ZZ_CARRERA_NOMBRE'), 'documentType' => (int) getenv('ZZ_CARRERA_TIPO')]);
+                    $texto = is_array($r) ? 'ticket' : 'tope';
+                } catch (\Throwable $e) {
+                    $texto = 'error ' . get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 200);
+                }
+                file_put_contents("{$carpeta}/resultado-{$yo}", $texto);
+            });
+            PHP);
+        $vivosDe = function (int $keyId) use ($database, $tablaTickets): int {
+            $consulta = $database->prepare("SELECT COUNT(*) FROM `{$tablaTickets}` WHERE apiKey = ? AND consumedAt IS NULL AND expiresAt > NOW()");
+            $consulta->execute([$keyId]);
+            return (int) $consulta->fetchColumn();
+        };
+        //Parte de $previos vivos y lanza $procesos emisiones a la vez; devuelve [listos, resultados, vivos al final].
+        $carrera = function (int $previos, int $procesos) use ($database, $tablaTickets, $k, $ids, $tipo, $prefijo, $temporal, $hijo, $raiz, $vivosDe): array {
+            $database->prepare("DELETE FROM `{$tablaTickets}` WHERE apiKey = ?")->execute([$k['carrera']['id']]);
+            $puerta = \PiecesPHP\Core\Mcp\McpToolRegistry::get(DocumentsMcp::TOOL_CREATE);
+            for ($n = 0; $n < $previos && $puerta !== null; $n++) {
+                //RETORNO-IGNORADO: los previos los cuenta m1 con $vivosDe().
+                (new McpUploadTickets())->issue((int) $k['carrera']['id'], new \PiecesPHP\UserSystem\UserDataPackage($ids['root']), $puerta, ['documentName' => "{$prefijo}-c", 'documentType' => $tipo]);
+            }
+            $antes = $vivosDe((int) $k['carrera']['id']);
+            $carpeta = "{$temporal}/carrera-{$previos}-{$procesos}";
+            //RETORNO-IGNORADO: si falla, ningún proceso deja su marca y m1 lo delata.
+            @mkdir($carpeta, 0700, true);
+            $hijos = [];
+            for ($n = 1; $n <= $procesos; $n++) {
+                $entorno = array_merge(getenv(), ['ZZ_CARRERA_DIR' => $carpeta, 'ZZ_CARRERA_N' => (string) $n, 'ZZ_CARRERA_CLAVE' => (string) $k['carrera']['id'], 'ZZ_CARRERA_DUENIO' => (string) $ids['root'], 'ZZ_CARRERA_NOMBRE' => "{$prefijo}-c", 'ZZ_CARRERA_TIPO' => (string) $tipo]);
+                $hijos[] = proc_open([\PHP_BINARY, '-d', "auto_prepend_file={$hijo}", 'index.php', 'cli', '--local', 'help'], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $tubos, $raiz, $entorno);
+            }
+            for ($espera = 0; $espera < 1200 && count((array) glob("{$carpeta}/listo-*")) < $procesos; $espera++) {
+                usleep(50000);
+            }
+            $listos = count((array) glob("{$carpeta}/listo-*"));
+            //RETORNO-IGNORADO: la señal; si no se escribe, los procesos esperan su tope y m2 lo delata.
+            file_put_contents("{$carpeta}/ya", '1');
+            foreach ($hijos as $proceso) {
+                if (is_resource($proceso)) {
+                    //RETORNO-IGNORADO: lo que cuenta es lo que cada proceso dejó escrito.
+                    proc_close($proceso);
+                }
+            }
+            $resultados = [];
+            foreach ((array) glob("{$carpeta}/resultado-*") as $archivo) {
+                $resultados[] = is_string($archivo) ? (string) file_get_contents($archivo) : '';
+            }
+            foreach ((array) glob("{$carpeta}/*") as $archivo) {
+                if (is_string($archivo)) {
+                    //RETORNO-IGNORADO: lo comprueba z2 (el temporal no queda).
+                    @unlink($archivo);
+                }
+            }
+            //RETORNO-IGNORADO: lo comprueba z2.
+            @rmdir($carpeta);
+            $cuenta = array_count_values($resultados);
+            ksort($cuenta);
+            return [$antes, $listos, $cuenta, $vivosDe((int) $k['carrera']['id'])];
+        };
+        $tope = McpUploadTickets::MAX_LIVE_PER_KEY;
+        [$antes, $listos, $cuenta, $vivos] = $carrera(0, $tope + 2);
+        $check($antes === 0 && $listos === $tope + 2, 'm1 CANARIO: partiendo de 0 vivos, los ' . ($tope + 2) . ' procesos llegan a la señal', (string) json_encode([$antes, $listos]));
+        $check($cuenta === ['ticket' => $tope, 'tope' => 2] && $vivos === $tope, "m2 DISCRIMINANTE: " . ($tope + 2) . " emisiones a la vez desde 0 → {$tope} tickets y 2 rechazos por el tope, ningún error (sin el bloqueo, MariaDB las interbloqueaba: error 1467)", (string) json_encode([$cuenta, $vivos], \JSON_UNESCAPED_UNICODE));
+        [$antes, $listos, $cuenta, $vivos] = $carrera($tope - 1, $tope + 2);
+        $check($antes === $tope - 1 && $listos === $tope + 2 && $cuenta === ['ticket' => 1, 'tope' => $tope + 1] && $vivos === $tope, 'm3 desde ' . ($tope - 1) . ' vivos, ' . ($tope + 2) . ' a la vez → 1 ticket y ' . ($tope + 1) . ' rechazos por el tope, ninguno de más', (string) json_encode([$antes, $listos, $cuenta, $vivos], \JSON_UNESCAPED_UNICODE));
+
+        //─── [e] issue() directo: la transacción ajena y la clave revocada ───────────────────────────
+        echoTerminal('');
+        echoTerminal('[e] issue() no se llama dentro de una transacción ni emite con una clave revocada');
+        $puertaE = \PiecesPHP\Core\Mcp\McpToolRegistry::get(DocumentsMcp::TOOL_CREATE);
+        $ticketsDe = function (int $keyId) use ($database, $tablaTickets): int {
+            $consulta = $database->prepare("SELECT COUNT(*) FROM `{$tablaTickets}` WHERE apiKey = ?");
+            $consulta->execute([$keyId]);
+            return (int) $consulta->fetchColumn();
+        };
+        $lanzada = '';
+        $ticketsAntesE = $ticketsDe((int) $k['a']['id']);
+        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o abre la transacción o lanza.
+        $database->beginTransaction();
+        try {
+            if ($puertaE !== null) {
+                //RETORNO-IGNORADO: tiene que lanzar; lo que devuelva, e1 lo da por fallo.
+                (new McpUploadTickets())->issue((int) $k['a']['id'], new \PiecesPHP\UserSystem\UserDataPackage($ids['root']), $puertaE, ['documentName' => "{$prefijo}-e-transaccion", 'documentType' => $tipo]);
+            }
+            $lanzada = 'ninguna';
+        } catch (\Throwable $e) {
+            $lanzada = get_class($e);
+        } finally {
+            if ($database->inTransaction()) {
+                //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o deshace o lanza.
+                $database->rollBack();
+            }
+        }
+        $check($lanzada === \LogicException::class && !$database->inTransaction() && $ticketsDe((int) $k['a']['id']) === $ticketsAntesE, 'e1 DISCRIMINANTE: issue() dentro de una transacción abierta lanza LogicException; la transacción de la prueba se deshace y no queda ticket', (string) json_encode([$lanzada, $ticketsAntesE, $ticketsDe((int) $k['a']['id'])]));
+        $ticketsAntesE = $ticketsDe((int) $k['revocada']['id']);
+        $rRevocada = $puertaE !== null ? (new McpUploadTickets())->issue((int) $k['revocada']['id'], new \PiecesPHP\UserSystem\UserDataPackage($ids['root']), $puertaE, ['documentName' => "{$prefijo}-e-revocada", 'documentType' => $tipo]) : [];
+        $check($rRevocada === __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'No se pudo hacer: no tienes permiso para esta acción o ahora no está disponible.') && $ticketsDe((int) $k['revocada']['id']) === $ticketsAntesE, 'e2 DISCRIMINANTE: issue() con la clave revocada (v2) devuelve el motivo de clave no válida y no crea ticket', (string) json_encode([is_array($rRevocada) ? 'ticket' : $rRevocada, $ticketsAntesE, $ticketsDe((int) $k['revocada']['id'])], \JSON_UNESCAPED_UNICODE));
 
         //─── [p] La página y la política ──────────────────────────────────────────────────────────────
         echoTerminal('');
@@ -546,4 +819,4 @@ CliActions::make('unit-tests:core/mcp-external-uploads', function ($args) {
 
     return $balance();
 
-})->setDescription('ADR 0102 §1-§3, de punta a punta con un servidor php -S propio: tools/call de una puerta con archivos emite un ticket (awaiting_files) y no crea nada; mcp/upload/info no gasta ni cuenta; POST mcp/upload rechaza sin ticket, con uno falso, con sesión del panel, con un campo no declarado, con un tipo inválido y por encima del tope de la política SIN gastar el ticket; con los archivos buenos crea el documento con ellos y su id; el segundo uso, el ticket caducado, la clave revocada o caducada y la herramienta retirada se rechazan; el 11.º ticket vivo de una clave no se emite; la página sale con CSP, no-store, no-referrer y noindex; save() conserva los topes que no recibe.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_FILES])->register();
+})->setDescription('ADR 0102 §1-§3, de punta a punta con un servidor php -S propio: tools/call de una puerta con archivos emite un ticket (awaiting_files) y no crea nada; mcp/upload/info no gasta ni cuenta; POST mcp/upload rechaza sin ticket, con uno falso, con sesión del panel, con un campo no declarado, con un tipo inválido y por encima del tope de la política SIN gastar el ticket; con los archivos buenos crea el documento con ellos y su id; el segundo uso, el ticket caducado, la clave revocada o caducada y la herramienta retirada se rechazan; el 11.º ticket vivo de una clave no se emite, tampoco con emisiones simultáneas (procesos a la vez), que acaban en ticket o en el rechazo del tope y nunca en error; la página sale con CSP, no-store, no-referrer y noindex; save() conserva los topes que no recibe.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_FILES])->register();

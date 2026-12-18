@@ -16,6 +16,9 @@ use PiecesPHP\Core\Helpers\Directories\DirectoryObject;
  */
 class TasksManager
 {
+    /** Los métodos públicos que no son tareas: los usa la propia maquinaria. */
+    const NOT_TASKS = ['task', 'params'];
+
     /**
      * @param object $event El evento de script de Composer; se tipa como object porque su clase solo existe
      *                      mientras corre Composer y el análisis no la ve.
@@ -38,12 +41,30 @@ class TasksManager
             $task = $params['task'];
             unset($params['task']);
 
-            if (method_exists(TasksManager::class, $task)) {
+            if (self::isTask($task)) {
                 call_user_func(TasksManager::class . '::' . $task, $params);
             } else {
                 echo "\r\nLa tarea $task no existe\r\n\r\n";
             }
         }
+    }
+
+    /**
+     * Si `task=<nombre>` nombra una tarea: un método público y estático de esta clase que no sea de la maquinaria.
+     * Sin esto, `task=params` o `task=task` daban un TypeError y `task=run-composer` corría un método interno.
+     *
+     * @param string $name
+     * @return bool
+     */
+    protected static function isTask(string $name): bool
+    {
+        if (!method_exists(self::class, $name)) {
+            return false;
+        }
+        //Por el nombre declarado: PHP no distingue mayúsculas en los métodos y «Params» también es params().
+        $method = new \ReflectionMethod(self::class, $name);
+        return !in_array($method->getName(), self::NOT_TASKS, true) && $method->isPublic() && $method->isStatic()
+            && $method->getDeclaringClass()->getName() === self::class;
     }
 
     /**

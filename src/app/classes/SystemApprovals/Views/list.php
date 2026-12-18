@@ -27,19 +27,16 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
                     <label><?= __($langGroup, 'Tipo de contenido'); ?></label>
                     <select name="contentType" class="ui dropdown search">
                         <?= $referencesAliasesOptions; ?>
-                        <option value="-1"><?= __($langGroup, 'Cualquiera'); ?></option>
                     </select>
                 </div>
                 <div class="eight wide field">
                     <label><?= __($langGroup, 'Tiempo'); ?></label>
                     <select name="elapsedDays" class="ui dropdown search">
                         <?= $elapsepDaysOptions; ?>
-                        <option value="-1"><?= __($langGroup, 'Cualquiera'); ?></option>
                     </select>
                 </div>
             </div>
-            <button type="submit" class="ui primary button"><i class="filter icon"></i><?= __($langGroup, 'Filtrar'); ?></button>
-            <button type="reset" class="ui basic button"><?= __($langGroup, 'Limpiar'); ?></button>
+            <?php $this->helpController->_render('panel/built-in/content/filter-actions.php'); ?>
         </form>
 
         <div class="mirror-scroll-x all" mirror-scroll-target=".container-standard-table.all">

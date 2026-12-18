@@ -130,9 +130,10 @@ class SeedTask extends TerminalTaskAbstract
                 $afterAll = [];
                 $written = SeedPlanner::write($everything, $count, new SeedContext($tables, true), $afterAll);
                 echoTerminal('== Escrito en la base LOCAL, en una transacción (los textos llevan «' . ModuleSeeder::PREFIX . '»)');
-                foreach ($everything as $seeder) {
-                    $ids = $written[$seeder->mapper()] ?? [];
-                    echoTerminal(sprintf('  %s: %d fila(s), ids %s', $tables[$seeder->mapper()] ?? $seeder->mapper(), count($ids), implode(', ', $ids) ?: '-'));
+                //Una línea por mapper: con varios sembradores de uno, `$written` ya trae la suma y se repetiría.
+                foreach (array_unique(array_map(static fn (ModuleSeeder $s): string => $s->mapper(), $everything)) as $mapper) {
+                    $ids = $written[$mapper] ?? [];
+                    echoTerminal(sprintf('  %s: %d fila(s), ids %s', $tables[$mapper] ?? $mapper, count($ids), implode(', ', $ids) ?: '-'));
                 }
                 if (count($afterAll) > 0) {
                     echoTerminal('== Al terminar');
@@ -165,8 +166,8 @@ class SeedTask extends TerminalTaskAbstract
         }
         echoTerminal('');
         echoTerminal('== Lo que se insertaría (nada se escribe; los textos llevan el prefijo «' . ModuleSeeder::PREFIX . '», y la contraseña es «<hash>»)');
-        foreach ($ordered as $seeder) {
-            $mapper = $seeder->mapper();
+        //Una línea por mapper: con varios sembradores de uno, `$rows` ya trae la suma y se repetiría.
+        foreach (array_unique(array_map(static fn (ModuleSeeder $s): string => $s->mapper(), $ordered)) as $mapper) {
             $list = $rows[$mapper] ?? [];
             echoTerminal(sprintf('  %s: %d fila(s)', $tables[$mapper] ?? $mapper, count($list)));
             if (count($list) > 0) {

@@ -20,7 +20,7 @@ use PiecesPHP\UserSystem\UserDataPackage;
  *
  * El secreto (SECRET_BYTES aleatorios, en base64url) solo sale una vez, en el fragmento de uploadPage, y del secreto solo
  * se guarda su sha256. Como mucho MAX_LIVE_PER_KEY vivos por clave. Caduca a los ticketTtlMinutes de la política, nunca
- * después que su clave; revocar la clave borra sus tickets vivos (discardLiveForKey()).
+ * después que su clave; no nace de una clave revocada o caducada, y revocarla borra sus tickets vivos (discardLiveForKey()).
  *
  * @package     PiecesPHP\Mcp
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -63,6 +63,7 @@ final class McpUploadTickets implements McpUploadTicketIssuer
 
     /**
      * @inheritDoc
+     * @throws \LogicException si se llama dentro de una transacción
      */
     public function issue(int $keyId, UserDataPackage $owner, McpTool $tool, array $arguments): array|string
     {
@@ -70,40 +71,73 @@ final class McpUploadTickets implements McpUploadTicketIssuer
             return __(McpLang::LANG_GROUP, 'Las subidas de archivos no están instaladas en esta plataforma: la acción no se puede hacer desde fuera.');
         }
         $database = self::database();
-        $now = time();
-        $expires = $now + McpApiKeysPolicy::ticketTtlMinutes() * 60;
-        //Nunca después que su clave: una clave caducada no completa nada.
-        $keyExpires = self::keyExpiresAt($database, $keyId);
-        if ($keyExpires !== null) {
-            $expires = min($expires, $keyExpires);
-        }
-        if ($expires <= $now) {
-            return __(McpLang::LANG_GROUP, 'No se pudo hacer: no tienes permiso para esta acción o ahora no está disponible.');
-        }
         $secret = self::base64url(random_bytes(self::SECRET_BYTES));
         $ticketId = self::base64url(random_bytes(self::TICKET_ID_BYTES));
         $table = self::TABLE;
-        //El tope de vivos en la misma sentencia que el alta; la cuenta va en una tabla derivada, que MySQL deja leer al INSERT.
-        $statement = $database->prepare("INSERT INTO `{$table}` (ticketId, tokenHash, apiKey, owner, tool, arguments, createdAt, expiresAt)"
-            . ' SELECT ?, ?, ?, ?, ?, ?, ?, ? FROM DUAL'
-            . " WHERE (SELECT live.total FROM (SELECT COUNT(*) AS total FROM `{$table}` WHERE apiKey = ? AND consumedAt IS NULL AND expiresAt > ?) AS live) < ?");
-        $nowText = date('Y-m-d H:i:s', $now);
-        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o hace su trabajo o lanza. Lo insertado lo dice rowCount().
-        $statement->execute([
-            $ticketId,
-            hash('sha256', $secret),
-            $keyId,
-            (int) $owner->id,
-            $tool->key(),
-            json_encode($arguments, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR),
-            $nowText,
-            date('Y-m-d H:i:s', $expires),
-            $keyId,
-            $nowText,
-            self::MAX_LIVE_PER_KEY,
-        ]);
-        if ($statement->rowCount() !== 1) {
-            return strReplaceTemplate(__(McpLang::LANG_GROUP, 'Esta clave ya tiene %max% subidas pendientes: completa o deja caducar alguna antes de pedir otra.'), ['%max%' => (string) self::MAX_LIVE_PER_KEY]);
+        //Las emisiones de una clave, en fila por el bloqueo de su fila: un INSERT … SELECT sobre la misma tabla se
+        //interbloqueaba en MariaDB con emisiones simultáneas (error 1467, JTX L4).
+        if ($database->inTransaction()) {
+            throw new \LogicException('McpUploadTickets::issue() no se llama dentro de una transacción: con REPEATABLE READ la cuenta de vivos usaría una foto vieja y pasaría el tope.');
+        }
+        $denied = __(McpLang::LANG_GROUP, 'No se pudo hacer: no tienes permiso para esta acción o ahora no está disponible.');
+        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o abre la transacción o lanza.
+        $database->beginTransaction();
+        try {
+            $now = time();
+            //Lectura con bloqueo: ve la revocación ya confirmada, y una revocación posterior espera a este commit y borra el ticket.
+            $key = self::lockKey($database, $keyId);
+            if ($key === null || McpApiKeys::status($key, $now) !== McpApiKeys::STATUS_LIVE) {
+                //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o deshace o lanza.
+                $database->rollBack();
+                return $denied;
+            }
+            $expires = $now + McpApiKeysPolicy::ticketTtlMinutes() * 60;
+            //Nunca después que su clave: una clave caducada no completa nada.
+            $keyExpires = $key['expiresAt'] !== null ? strtotime((string) $key['expiresAt']) : false;
+            if ($keyExpires !== false) {
+                $expires = min($expires, $keyExpires);
+            }
+            if ($expires <= $now) {
+                //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o deshace o lanza.
+                $database->rollBack();
+                return $denied;
+            }
+            $nowText = date('Y-m-d H:i:s', $now);
+            //Lectura consistente sin bloqueos (un bloqueo aquí se cruzaría con el de spend()): su foto se toma ya con la fila
+            //de la clave en la mano, así que ve los tickets de las emisiones anteriores ya confirmadas.
+            $count = $database->prepare("SELECT COUNT(*) FROM `{$table}` WHERE apiKey = ? AND consumedAt IS NULL AND expiresAt > ?");
+            //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o hace su trabajo o lanza. Lo que cuenta es el fetchColumn().
+            $count->execute([$keyId, $nowText]);
+            if ((int) $count->fetchColumn() >= self::MAX_LIVE_PER_KEY) {
+                //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o deshace o lanza.
+                $database->rollBack();
+                return strReplaceTemplate(__(McpLang::LANG_GROUP, 'Esta clave ya tiene %max% subidas pendientes: completa o deja caducar alguna antes de pedir otra.'), ['%max%' => (string) self::MAX_LIVE_PER_KEY]);
+            }
+            $statement = $database->prepare("INSERT INTO `{$table}` (ticketId, tokenHash, apiKey, owner, tool, arguments, createdAt, expiresAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o inserta o lanza.
+            $statement->execute([
+                $ticketId,
+                hash('sha256', $secret),
+                $keyId,
+                (int) $owner->id,
+                $tool->key(),
+                json_encode($arguments, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR),
+                $nowText,
+                date('Y-m-d H:i:s', $expires),
+            ]);
+            //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o confirma o lanza.
+            $database->commit();
+        } catch (\Throwable $e) {
+            try {
+                if ($database->inTransaction()) {
+                    //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o deshace o lanza.
+                    $database->rollBack();
+                }
+            } catch (\Throwable $rollBackError) {
+                //Lo que sube es el fallo original; el del rollBack() queda en el registro.
+                log_exception($rollBackError);
+            }
+            throw $e;
         }
         if (random_int(1, self::PRUNE_ONE_IN) === 1) {
             try {
@@ -333,20 +367,20 @@ final class McpUploadTickets implements McpUploadTicketIssuer
     }
 
     /**
-     * La caducidad de la clave como marca de tiempo; null si no caduca o no se encuentra.
+     * La fila de la clave (revokedAt y expiresAt, lo que mira McpApiKeys::status()); null si no existe. Bloquea la fila
+     * hasta el final de la transacción: es lo que pone en fila las emisiones de esa clave y las de su revocación.
      *
      * @param \PDO $database
      * @param int $keyId
-     * @return int|null
+     * @return array{revokedAt:mixed,expiresAt:mixed}|null
      */
-    private static function keyExpiresAt(\PDO $database, int $keyId): ?int
+    private static function lockKey(\PDO $database, int $keyId): ?array
     {
-        $statement = $database->prepare('SELECT expiresAt FROM `' . McpApiKeys::TABLE . '` WHERE id = ? LIMIT 1');
-        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o hace su trabajo o lanza. Lo que cuenta es el fetchColumn().
+        $statement = $database->prepare('SELECT revokedAt, expiresAt FROM `' . McpApiKeys::TABLE . '` WHERE id = ? LIMIT 1 FOR UPDATE');
+        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o hace su trabajo o lanza. Lo que cuenta es el fetch().
         $statement->execute([$keyId]);
-        $value = $statement->fetchColumn();
-        $time = is_string($value) ? strtotime($value) : false;
-        return $time !== false ? $time : null;
+        $row = $statement->fetch(\PDO::FETCH_ASSOC);
+        return is_array($row) ? ['revokedAt' => $row['revokedAt'] ?? null, 'expiresAt' => $row['expiresAt'] ?? null] : null;
     }
 
     /**

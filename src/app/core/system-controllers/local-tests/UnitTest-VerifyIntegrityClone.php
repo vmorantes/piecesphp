@@ -98,6 +98,17 @@ CliActions::make('unit-tests:core/verify-integrity-clone', function ($args) {
         $check($call('offModuleOfRoute', ['zz-vi-g-list', $classesRoot]) === null, '1i4 con `ENABLE` en verdadero, un `…_ENABLE` en falso no apaga la carpeta');
         $check($call('offModuleOfRoute', ['zz-vi-suelta', $classesRoot, ['zz-vi-suelta' => $offConstant]]) === $offConstant, '1j una ruta de la lista declarada con su constante en falso no aplica');
         $check($call('offModuleOfRoute', ['zz-vi-suelta', $classesRoot, ['zz-vi-suelta' => $onConstant]]) === null, '1k con su constante en verdadero, sí aplica');
+        //H716: el sujeto de un canario del mapa en un módulo apagado no aplica, y solo en la distribución.
+        require_once "{$classesRoot}/A/ZzAController.php";
+        $check($call('canarySubjectOff', ['zz-vi-a-list', true, $classesRoot]) === "{$namespace}\\A\\ZzSwitchRoutes", '1k1 en la distribución, el canario de una ruta de un módulo apagado no aplica');
+        $check($call('canarySubjectOff', ["{$namespace}\\A\\ZzAController::__construct", true, $classesRoot]) === "{$namespace}\\A\\ZzSwitchRoutes", '1k2 y el de un símbolo, por el $baseRouteName de su clase');
+        $check($call('canarySubjectOff', ['zz-vi-a-list', false, $classesRoot]) === null && $call('canarySubjectOff', ["{$namespace}\\A\\ZzAController::__construct", false, $classesRoot]) === null, '1k3 en el framework (sin la marca), aplica siempre: el canario que cae es un fallo');
+        $check($call('canarySubjectOff', ['zz-vi-d-list', true, $classesRoot]) === null, '1k4 en la distribución, el de un módulo encendido aplica');
+        $assetFailures = static fn (array $result): array => array_values(array_filter($result['failures'], fn (string $line): bool => str_starts_with($line, 'canario de activos')));
+        $assetsOn = \PiecesPHP\Core\Atlas\AtlasChecks::eventAssetChecks([], [], [], [], [], null, null, false, null, 'zz', static fn (string $symbol): ?string => null);
+        $assetsOff = \PiecesPHP\Core\Atlas\AtlasChecks::eventAssetChecks([], [], [], [], [], null, null, false, null, 'zz', static fn (string $symbol): ?string => 'ZzModuloApagado');
+        $offInfo = array_filter($assetsOff['info'], fn (string $line): bool => str_contains($line, 'NO APLICA') && str_contains($line, 'ZzModuloApagado'));
+        $check(count($assetFailures($assetsOn)) === count(\PiecesPHP\Core\Atlas\AssetIndex::CANARIES) && $assetFailures($assetsOff) === [] && count($offInfo) === count(\PiecesPHP\Core\Atlas\AssetIndex::CANARIES), '1k5 los canarios de activos sin sujeto caen; con su módulo apagado, no aplican y lo dicen', (string) json_encode([count($assetFailures($assetsOn)), $assetFailures($assetsOff), count($offInfo)], \JSON_UNESCAPED_UNICODE));
         echoTerminal(' ');
 
         //──── 1ter. La lista declarada sigue lo que registra el código ────────────────────────

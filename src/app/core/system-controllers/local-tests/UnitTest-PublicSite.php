@@ -93,6 +93,19 @@ CliActions::make('unit-tests:core/public-site', function ($args) {
     SiteContract::handleAttributes('data-zz-juguete-');
     $toyContract = [SiteContract::all(), ['project' => SiteContract::projectFiles(), 'starter' => SiteContract::starterFiles()], SiteContract::handledAttributes()];
     $previousContract = [SiteContract::swapForTesting(null), SiteContract::swapFilesForTesting(null), SiteContract::swapHandledForTesting(null)];
+    //ex30 y ex30b lanzan la orden real sobre el árbol: con su guarda provocada, colocan zz-relativa de verdad (H716).
+    $relativeSite = 'zz-relativa';
+    $relativePaths = fn (): array => array_values(array_filter([
+        basepath("app/view/{$relativeSite}"),
+        basepath("statics/{$relativeSite}"),
+        ...(glob(basepath("app/view/.pcs-staging-{$relativeSite}-*")) ?: []),
+        ...(glob(basepath("statics/.pcs-staging-{$relativeSite}-*")) ?: []),
+        ...(glob(basepath(SiteImporter::BACKUP_DIRECTORY . "/{$relativeSite}-*")) ?: []),
+    ], fn (string $path): bool => is_dir($path)));
+    $relativeBefore = $relativePaths();
+    if ($relativeBefore !== []) {
+        echoTerminal("   \e[33mAVISO:\e[39m restos de {$relativeSite} de antes de esta corrida, que la suite no borra: " . implode(', ', $relativeBefore));
+    }
 
     try {
         $check(SiteContract::all() === [] && SiteContract::projectFiles() === [] && SiteContract::handledAttributes() === [], 'a0 DISCRIMINANTE: el contrato que registró el proyecto (aquí, el de juguete) no se aplica dentro de la suite');
@@ -175,8 +188,10 @@ HTML;
         $check($result['ok'] && $errors === [] && $result['backup'] === null, 'b1 se importa sin errores, sin respaldo la primera vez', (string) json_encode($result['problems'], JSON_UNESCAPED_UNICODE));
         $check(is_file("{$viewRoot}/{$site}/pages/index.html") && is_file("{$viewRoot}/{$site}/parts/menu.html") && is_file("{$viewRoot}/{$site}/parts/parts.js") && is_file("{$staticsRoot}/{$site}/css/site.css") && is_file("{$viewRoot}/{$site}/pcs.json"), 'b2 páginas, partes y parts.js en view/<sitio>/; assets/ en statics/<sitio>/');
         $check(!$hasAgentFile(array_merge(array_keys($treeHashes("{$viewRoot}/{$site}")), array_keys($treeHashes("{$staticsRoot}/{$site}")))), 'b3 ni el andamiaje del agente ni el lector entran en el proyecto');
-        $manifest = json_decode((string) file_get_contents("{$viewRoot}/{$site}/pcs.json"), true);
-        $check(is_array($manifest) && isset($manifest['files']['site/index.html'], $manifest['files']['site/parts/parts.js'], $manifest['files']['site/assets/css/site.css'], $manifest['files']['site/data/zz-items.js']) && !isset($manifest['protected']), 'b4 pcs.json del proyecto: files con rutas site/…, parts.js y data/ generados; sin protected', (string) json_encode(array_keys($manifest['files'] ?? [])));
+        //Sin el manifiesto, b4 falla con su motivo en vez de leer un archivo que no está.
+        $manifestFile = "{$viewRoot}/{$site}/pcs.json";
+        $manifest = is_file($manifestFile) ? json_decode((string) file_get_contents($manifestFile), true) : null;
+        $check(is_array($manifest) && isset($manifest['files']['site/index.html'], $manifest['files']['site/parts/parts.js'], $manifest['files']['site/assets/css/site.css'], $manifest['files']['site/data/zz-items.js']) && !isset($manifest['protected']), 'b4 pcs.json del proyecto: files con rutas site/…, parts.js y data/ generados; sin protected', is_file($manifestFile) ? (string) json_encode(array_keys($manifest['files'] ?? [])) : "no está {$manifestFile}");
 
         //─── c · Compilación y pintado ───────────────────────────────────────────────────────────────────
         echoTerminal('[c] Las siete marcas, pintadas');
@@ -553,10 +568,17 @@ HTML;
         } else {
             $relativeRun = [];
             $relativeCode = 1;
+            //El proceso aparte arranca con el contrato del proyecto, que el ejemplo del kit no cumple (H716): contract=no lo aísla.
             //RETORNO-IGNORADO: la salida llega por $relativeRun y lo que decide es $relativeCode.
-            exec('cd ' . escapeshellarg(dirname(rtrim(basepath(), '/'))) . ' && bin/cli public-site-import folder=src/app/classes/PiecesPHP/PublicSite/kit/example site=zz-relativa check=yes 2>&1', $relativeRun, $relativeCode);
+            exec('cd ' . escapeshellarg(dirname(rtrim(basepath(), '/'))) . ' && bin/cli public-site-import folder=src/app/classes/PiecesPHP/PublicSite/kit/example site=zz-relativa check=yes contract=no 2>&1', $relativeRun, $relativeCode);
             $relativeText = implode("\n", $relativeRun);
-            $check($relativeCode === 0 && !str_contains($relativeText, 'No encuentro la carpeta site/') && !is_dir(basepath('app/view/zz-relativa')), 'ex30 la orden real, con folder= relativo y check=yes, encuentra el paquete y no escribe nada', mb_substr($relativeText, -400));
+            $check($relativeCode === 0 && !str_contains($relativeText, 'No encuentro la carpeta site/') && str_contains($relativeText, 'Comprobado SIN el contrato del proyecto (contract=no): sin errores.') && !is_dir(basepath('app/view/zz-relativa')), 'ex30 la orden real, con folder= relativo, check=yes y contract=no, encuentra el paquete, dice que comprobó sin el contrato y no escribe nada', mb_substr($relativeText, -400));
+            $placeRun = [];
+            $placeCode = 0;
+            //RETORNO-IGNORADO: la salida llega por $placeRun y lo que decide es $placeCode.
+            exec('cd ' . escapeshellarg(dirname(rtrim(basepath(), '/'))) . ' && bin/cli public-site-import folder=src/app/classes/PiecesPHP/PublicSite/kit/example site=zz-relativa contract=no 2>&1', $placeRun, $placeCode);
+            $placeText = implode("\n", $placeRun);
+            $check($placeCode === 1 && str_contains($placeText, 'contract=no solo vale con check=yes') && !is_dir(basepath('app/view/zz-relativa')) && !is_dir(basepath('statics/zz-relativa')), 'ex30b DISCRIMINANTE: contract=no sin check=yes se rechaza y no coloca nada (un sitio se coloca siempre con el contrato del proyecto)', mb_substr($placeText, -400));
         }
         $v1 = \PiecesPHP\SystemStatus\SystemStatusRoutes::estimatedNagVersion(['b', 'a']);
         $check($v1 === \PiecesPHP\SystemStatus\SystemStatusRoutes::estimatedNagVersion(['a', 'b']) && $v1 !== \PiecesPHP\SystemStatus\SystemStatusRoutes::estimatedNagVersion(['a']) && preg_match('/^[0-9a-f]{12}$/', $v1) === 1, 'ex31 la versión del aviso de datos estimados no depende del orden y cambia con un recurso nuevo');
@@ -1264,6 +1286,16 @@ HTML;
         }
         $appleNew = array_values(array_diff(glob("{$appleFolder}/apple-touch-icon-*") ?: [], $appleBefore));
         $check($appleNew === [], 'z2 lo que la suite añadió del apple-touch-icon a las subidas reales se retiró', (string) json_encode($appleNew));
+        $relativeNew = array_values(array_diff($relativePaths(), $relativeBefore));
+        foreach ($relativeNew as $relativeDirectory) {
+            //RETORNO-IGNORADO: si no se borra, z4 lo dice.
+            SiteImporter::removeTree($relativeDirectory);
+        }
+        if ($relativeNew !== []) {
+            (new SiteRenderer($relativeSite))->clearCache();
+        }
+        $relativeLeft = array_values(array_diff($relativePaths(), $relativeBefore));
+        $check($relativeLeft === [], "z4 lo que la orden real dejó de {$relativeSite} en el árbol (sitio, preparación o respaldo) se retiró", (string) json_encode(['dejado' => $relativeNew, 'queda' => $relativeLeft], \JSON_UNESCAPED_SLASHES));
     }
 
     $total = $passed + $failed;

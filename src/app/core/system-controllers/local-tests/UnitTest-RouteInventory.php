@@ -135,6 +135,55 @@ CliActions::make('unit-tests:core/route-inventory', function ($args) {
     $conIdConUrl = array_column(array_filter($conId, fn (array $fila): bool => $fila['url'] !== ''), 'name');
     $check(count($conId) > 0 && $conIdConUrl === [], 'e4 y una ruta con `{id}` obligatorio sigue sin URL (' . count($conId) . ' rutas)', implode(', ', array_slice($conIdConUrl, 0, 3)));
 
+    //──── f · La tarea vuelve: no hace exit, y su fallo es una excepción (H716 B9) ───────────────
+    //Con un exit dentro, esta suite moría aquí sin balance; las dos salidas van a un temporal propio.
+    echoTerminal('');
+    echoTerminal('[f] route-inventory vuelve a quien la llama, también cuando falla');
+    $terminal = \PiecesPHP\TerminalData::instance();
+    $argumentosPrevios = $terminal->arguments();
+    $argumentosPrevios = is_array($argumentosPrevios) ? $argumentosPrevios : [];
+    $temporal = tempnam(sys_get_temp_dir(), 'pcs-route-inventory-');
+    if (!$check(is_string($temporal) && unlink($temporal) && mkdir($temporal, 0700), 'f0 CANARIO: hay un temporal propio')) {
+        return $balance();
+    }
+    try {
+        $salida = "{$temporal}/inventario.json";
+        $terminal->setArgument('output', $salida);
+        ob_start();
+        try {
+            \Terminal\Tasks\RouteInventoryTask::main();
+        } finally {
+            ob_end_clean();
+        }
+        $escrito = is_file($salida) ? json_decode((string) file_get_contents($salida), true) : null;
+        $check(is_array($escrito) && count($escrito) > 300, 'f1 con éxito, main() vuelve y deja el inventario escrito', is_array($escrito) ? count($escrito) . ' filas' : 'sin archivo');
+
+        //Una carpeta que no se puede crear: su padre es un archivo.
+        $tapon = "{$temporal}/archivo";
+        $check(file_put_contents($tapon, '') !== false, 'f2a CANARIO: el tapón está puesto');
+        $terminal->setArgument('output', "{$tapon}/dentro/inventario.json");
+        $mensaje = '';
+        ob_start();
+        try {
+            \Terminal\Tasks\RouteInventoryTask::main();
+        } catch (\RuntimeException $e) {
+            $mensaje = $e->getMessage();
+        } finally {
+            ob_end_clean();
+        }
+        $check(str_contains($mensaje, 'No se pudo crear') && str_contains($mensaje, $tapon), 'f2b sin poder escribir, lanza su RuntimeException con la carpeta', $mensaje === '' ? 'no lanzó' : $mensaje);
+    } finally {
+        $terminal->arguments($argumentosPrevios);
+        $retirado = true;
+        foreach (['inventario.json', 'archivo'] as $resto) {
+            if (is_file("{$temporal}/{$resto}")) {
+                $retirado = unlink("{$temporal}/{$resto}") && $retirado;
+            }
+        }
+        $retirado = rmdir($temporal) && $retirado;
+    }
+    $check($retirado && !is_dir($temporal) && $terminal->getArgument('output') === ($argumentosPrevios['output'] ?? null), 'f3 el temporal se retira y los argumentos vuelven como estaban');
+
     return $balance();
 
-})->setDescription('El inventario de rutas refleja el router: ningún nombre repetido ni omitido, y ninguna entrada con clave distinta de su nombre, porque el mecanismo de alias se retiró.')->setEffects([CliActions::EFFECT_NONE])->register();
+})->setDescription('El inventario de rutas refleja el router: ningún nombre repetido ni omitido, y ninguna entrada con clave distinta de su nombre, porque el mecanismo de alias se retiró. Y la tarea route-inventory vuelve sin exit, también al fallar. Escribe y retira un temporal propio.')->setEffects([CliActions::EFFECT_FILES])->register();

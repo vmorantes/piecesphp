@@ -90,6 +90,22 @@ CliActions::make('unit-tests:core/mcp-core-uploads', function ($args) {
         $check(McpProtocol::schemaProblem(['type' => 'object', 'properties' => new \stdClass(), 'required' => ['x'], 'additionalProperties' => false]) !== null, 's4 con {} vacío, un required que nombra algo sigue siendo un error (sin TypeError)');
         echoTerminal(' ');
 
+        //─── f · fileField() sin tope en PHP ──────────────────────────────────────────────────────
+        echoTerminal('[f] fileField() con PHP sin tope (post_max_size y upload_max_filesize a 0) y sin maxMegabytes');
+        //En otro proceso: los dos topes no se cambian en tiempo de ejecución. Sin el tope propio lanzaba y tumbaba el arranque.
+        $codigo = 'require ' . var_export(basepath('vendor/autoload.php'), true) . '; try { echo json_encode(["topes" => [ini_get("post_max_size"), ini_get("upload_max_filesize")], "maxBytes" => \PiecesPHP\Core\Mcp\McpTool::fileField("document", "Zz", true, [\PiecesPHP\Core\Forms\FileValidator::TYPE_ANY])["maxBytes"]]); } catch (\Throwable $e) { echo json_encode(["lanza" => $e->getMessage()]); }';
+        $proceso = proc_open([PHP_BINARY, '-d', 'post_max_size=0', '-d', 'upload_max_filesize=0', '-r', $codigo], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $tuberias);
+        $salidaHijo = is_resource($proceso) ? (string) stream_get_contents($tuberias[1]) : '';
+        if (is_resource($proceso)) {
+            //RETORNO-IGNORADO: tubo propio de la prueba, ya leído.
+            fclose($tuberias[1]);
+            //RETORNO-IGNORADO: lo que cuenta es la salida, que comprueba f1.
+            proc_close($proceso);
+        }
+        $hijo = json_decode($salidaHijo, true);
+        $check(is_array($hijo) && ($hijo['topes'] ?? null) === ['0', '0'] && ($hijo['maxBytes'] ?? null) === McpTool::DEFAULT_FILE_MAX_MEGABYTES * 1000 * 1000 && McpTool::DEFAULT_FILE_MAX_MEGABYTES * 1000 * 1000 === 64000000, 'f1 DISCRIMINANTE: no lanza y el tope es el propio de McpTool (64 MB = 64000000 bytes)', $salidaHijo);
+        echoTerminal(' ');
+
         //─── i · Las instrucciones ───────────────────────────────────────────────────────────────
         echoTerminal('[i] registerInstructions() e instructionsFor(): solo lo de las herramientas visibles, con tope');
         McpToolRegistry::registerInstructions("{$marca}_general", McpTool::AUDIENCE_EXTERNAL, fn(): string => "ZZ-GENERAL-{$sello}", []);

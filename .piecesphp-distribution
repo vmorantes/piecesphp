@@ -1,10 +1,11 @@
-etiqueta: v10.86.0
-commit: cb22caef795e30315d20c5f6bf1bc75ebbaadb22
+etiqueta: v10.86.1
+commit: 900c9d40552126a8aac968de42c7e534d7aa8366
 acción excluida: assistant-bench
 acción excluida: recorridos-alcance
 acción excluida: recorridos-datos
 acción excluida: test-run-prune
 acción excluida: unit-tests:core/actualizar-framework
 acción excluida: unit-tests:core/distribution-mark
+acción excluida: unit-tests:core/permissions-script
 acción excluida: unit-tests:core/recorridos-toca
 acción excluida: unit-tests:core/retire-agents

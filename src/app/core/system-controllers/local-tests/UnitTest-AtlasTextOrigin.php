@@ -215,7 +215,15 @@ CliActions::make('unit-tests:core/atlas-text-origin', function ($args) {
         $notice = null;
         $check(AtlasChecks::textRatchet($coverage, $baseline, 'b.json', $notice) === [] && $notice === null, 'd7 igual a la línea base: nada');
         $worse = ['textsDynamicUnannotated' => 3, 'textsUnresolvedGroup' => 2, 'textsResolvedPercent' => 50.0];
-        $check(count(AtlasChecks::textRatchet($worse, $baseline, 'b.json')) === 3, 'd8 DISCRIMINANTE: suben las dos cuentas y baja el porcentaje: tres fallos');
+        $check(count(AtlasChecks::textRatchet($worse, $baseline, 'b.json')) === 2, 'd8 DISCRIMINANTE: suben las dos cuentas y baja el porcentaje: dos fallos, el porcentaje no falla');
+        $today = ['textsDynamicUnannotated' => 972, 'textsUnresolvedGroup' => 839, 'textsResolvedPercent' => 80.45];
+        $oneMore = AtlasChecks::textRatchet(['textsDynamicUnannotated' => 973, 'textsUnresolvedGroup' => 839, 'textsResolvedPercent' => 80.43], $today, 'b.json');
+        $check(count($oneMore) === 1 && str_contains($oneMore[0], 'de 972 a 973'), 'd8a DISCRIMINANTE: una petición sin resolver nueva (972 a 973) falla', $show($oneMore));
+        $groupMore = AtlasChecks::textRatchet(['textsDynamicUnannotated' => 972, 'textsUnresolvedGroup' => 840, 'textsResolvedPercent' => 80.45], $today, 'b.json');
+        $check(count($groupMore) === 1 && str_contains($groupMore[0], 'grupo dinámico suben de 839 a 840'), 'd8b DISCRIMINANTE: una de grupo dinámico nueva falla', $show($groupMore));
+        $notice = null;
+        $fewerResolved = AtlasChecks::textRatchet(['textsDynamicUnannotated' => 972, 'textsUnresolvedGroup' => 839, 'textsResolvedPercent' => 80.43], $today, 'b.json', $notice);
+        $check($fewerResolved === [] && $notice === null, 'd8c DISCRIMINANTE: quitar resueltas (baja el porcentaje, sin resolver igual) no falla ni pide guardar', $show($fewerResolved));
         $notice = null;
         $better = ['textsDynamicUnannotated' => 1, 'textsUnresolvedGroup' => 1, 'textsResolvedPercent' => 70.0];
         $check(AtlasChecks::textRatchet($better, $baseline, 'b.json', $notice) === [] && is_string($notice), 'd9 mejora: sin fallo y con el aviso de guardar');

@@ -53,7 +53,7 @@ if ($isEnabled2FA && !$wasViewedQRData) {
         <?php endif; ?>
     </div>
 
-    <div class="ui tab tab-element active" data-tab="A">
+    <div class="ui tab active" data-tab="A">
 
         <?php if(!$wasViewedQRData): ?>
         <div class="ui form segment" qr-activation-container hidden>
@@ -142,7 +142,7 @@ if ($isEnabled2FA && !$wasViewedQRData) {
     </div>
 
     <?php if($canRevokeMySessions): ?>
-    <div class="ui tab tab-element" data-tab="B">
+    <div class="ui tab" data-tab="B">
 
         <div class="ui segment">
 
@@ -156,7 +156,7 @@ if ($isEnabled2FA && !$wasViewedQRData) {
     <?php endif; ?>
 
     <?php if($showApiKeys): ?>
-    <div class="ui tab tab-element" data-tab="C">
+    <div class="ui tab" data-tab="C">
 
         <div class="ui segment">
 
