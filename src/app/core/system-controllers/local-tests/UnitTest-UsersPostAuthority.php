@@ -237,15 +237,21 @@ CliActions::make('unit-tests:core/users-post-authority', function ($args) {
         echoTerminal('[k] El núcleo del alta: ninguna ruta apunta a él, y la API pública viene apagada');
         $apuntan = array_filter(get_routes(), fn ($ruta) => is_string($ruta['controller'] ?? null) && str_ends_with((string) $ruta['controller'], ':createUserFromRequest'));
         $check(count($apuntan) === 0, 'k1 ninguna ruta apunta a createUserFromRequest', implode(', ', array_keys($apuntan)));
-        $api = $pedir($camino(APIController::routeName('users-actions', ['actionType' => 'register'], true)), null, [
-            'email' => "{$prefijo}-api@mailinator.com", 'password' => 'zz-Clave-Api-1', 'passwordConfirm' => 'zz-Clave-Api-1',
-            'firstName' => 'Zz', 'firstLastName' => 'Api', 'phoneCode' => '+57', 'phoneNumber' => '3000000000',
-            'userType' => BaseHashEncryption::encryptBidirectionalHash((string) UsersModel::TYPE_USER_GENERAL),
-        ]);
-        $check($api['status'] === 404, 'k2 sin sesión y apagada de fábrica (API_PUBLIC_SIGNUP), el alta pública responde como una ruta que no existe', "HTTP {$api['status']}: " . mb_substr($api['body'], 0, 200));
-        //Antes respondía 200 con el cuerpo vacío: k2 es su canario, la misma ruta sí llega a una acción que existe.
-        $inexistente = $pedir($camino(APIController::routeName('users-actions', ['actionType' => 'zz-no-existe'], true)), $adminGeneral, ['zz' => '1']);
-        $check($inexistente['status'] === 404, 'k3 con sesión, un POST a una acción de usuarios que no existe responde 404', "HTTP {$inexistente['status']}: " . mb_substr($inexistente['body'], 0, 80));
+        //Sin la API de usuarios la ruta no se registra: un 404 no diría nada de lo que miran k2 y k3.
+        $sinApiUsuarios = \Terminal\ConfigConditions::unmet('constant:API_USERS');
+        if ($sinApiUsuarios !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m k2 y k3 (la API de usuarios sin sesión, y una acción que no existe): {$sinApiUsuarios}.");
+        } else {
+            $api = $pedir($camino(APIController::routeName('users-actions', ['actionType' => 'register'], true)), null, [
+                'email' => "{$prefijo}-api@mailinator.com", 'password' => 'zz-Clave-Api-1', 'passwordConfirm' => 'zz-Clave-Api-1',
+                'firstName' => 'Zz', 'firstLastName' => 'Api', 'phoneCode' => '+57', 'phoneNumber' => '3000000000',
+                'userType' => BaseHashEncryption::encryptBidirectionalHash((string) UsersModel::TYPE_USER_GENERAL),
+            ]);
+            $check($api['status'] === 404, 'k2 sin sesión y apagada de fábrica (API_PUBLIC_SIGNUP), el alta pública responde como una ruta que no existe', "HTTP {$api['status']}: " . mb_substr($api['body'], 0, 200));
+            //Antes respondía 200 con el cuerpo vacío: k2 es su canario, la misma ruta sí llega a una acción que existe.
+            $inexistente = $pedir($camino(APIController::routeName('users-actions', ['actionType' => 'zz-no-existe'], true)), $adminGeneral, ['zz' => '1']);
+            $check($inexistente['status'] === 404, 'k3 con sesión, un POST a una acción de usuarios que no existe responde 404', "HTTP {$inexistente['status']}: " . mb_substr($inexistente['body'], 0, 80));
+        }
 
         echoTerminal('');
         echoTerminal('[f] Los canarios: quien SÍ tiene autoridad, edita y crea');

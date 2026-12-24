@@ -5,6 +5,7 @@
 //@areas src/app/classes/Organizations/
 //@areas src/app/classes/PiecesPHP/Settings/
 //@areas src/app/classes/SystemApprovals/
+//@requires-config type:2
 
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;

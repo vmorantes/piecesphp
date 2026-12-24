@@ -3,6 +3,7 @@
 //Las dos capas del gestor (FILE_MANAGER_MODULE y FILE_MANAGER_RICH_EDITOR_MODULE): el código sin comentarios y las rutas con las constantes de ESTA instalación.
 //Otra combinación: copia constants.php, cambia las dos constantes, corre y restaura en la misma llamada.
 //@areas src/app/classes/PiecesPHP/FileManager/
+//@requires-config type:2
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;

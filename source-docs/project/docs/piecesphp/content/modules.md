@@ -244,6 +244,26 @@ protected static function handlerUpload(?string $nameOnFiles, string $folder, ?s
 }
 ```
 
+**Con varios archivos, o si guardar la fila puede fallar después de subir**, aplaza los cambios con `deferred()`: nada de lo que
+había se borra hasta que la base confirma.
+
+```php
+$uploads = FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)->deferred();
+try {
+    $uploads->check('document', $documentTypes); //Todos se comprueban antes de mover el primero.
+    $uploads->check('image', $imageTypes);
+    //Abre la transacción y, al editar, bloquea la fila (FOR UPDATE).
+    $document = $uploads->upload('document', $folder, $currentDocument, $documentTypes);
+    $image = $uploads->upload('image', $folder, $currentImage, $imageTypes);
+    //Guarda la fila y confirma la transacción.
+    $uploads->commit(); //Ahora sí se retira lo sustituido.
+} catch (\Throwable $e) {
+    //Deshaz también la transacción, si sigue abierta (rollBack()).
+    $uploads->revert(); //Se quita lo subido y vuelve lo de antes.
+    throw $e;
+}
+```
+
 - `MODE_PRIVATE`: un archivo por campo, que nace privado; `MODE_PUBLIC`: uno público; `MODE_PRIVATE_MULTIPLE`: uno
   privado leído con `UploadedFileAdapter`, que admite el campo anidado `campo[0]` y el sufijo de idioma en
   `upload(…, $suffixName)` (Publications); dos o más archivos en un campo se rechazan.

@@ -3,6 +3,7 @@
 //La accesibilidad (H252): el tamaño de letra y el modo de color del sitio (Apariencia › Accesibilidad) y los de cada
 //persona. Por HTTP, con usuarios zz-agente- propios que se retiran al final; las opciones se reponen en crudo.
 //@areas nucleo
+//@requires-config type:2
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;

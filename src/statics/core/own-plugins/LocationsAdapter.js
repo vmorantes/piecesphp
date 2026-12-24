@@ -182,13 +182,14 @@ function LocationsAdapter(attributes = {
 	   */
 	this.fillSelectWithCountries = (region = null) => {
 
-		let countries = this.getCountries(region)
-
 		let countriesSelect = $(`[${selectAutoFilledCountryAttr}]`)
 
 		let has = true
 
 		if (countriesSelect.length > 0) {
+
+			//Se piden solo si hay dónde ponerlos: sin selector, una pantalla no paga el GET síncrono (H812).
+			let countries = this.getCountries(region)
 
 			has = countries.length > 0
 

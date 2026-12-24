@@ -93,6 +93,13 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
     private static ?array $formCensus = null;
 
     /**
+     * El documento de bin/censo-plantillas de la comprobación 36, para que la 85 no vuelva a lanzarlo.
+     *
+     * @var array<string,mixed>|null
+     */
+    private static ?array $templateCensus = null;
+
+    /**
      * Ruta absoluta de la instantánea.
      *
      * @return string
@@ -237,7 +244,13 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
     /** El trinquete de pantallas sin capítulo del manual (comprobación 61). */
     const MANUAL_COVERAGE_BASELINE_RELATIVE_PATH = 'files/dev/manual-coverage-baseline.json';
     /** Rutas sueltas que solo se registran con su constante en verdadero (H400): en falso, no aplican, como las de un módulo apagado. La suite vigila que el registro siga usándola. */
-    const OFF_ROUTES_BY_CONSTANT = ['helpers-system-generic-content-admin-forms-home-image' => 'HOME_IMAGE_BANNER'];
+    const OFF_ROUTES_BY_CONSTANT = [
+        'helpers-system-generic-content-admin-forms-home-image' => 'HOME_IMAGE_BANNER',
+        'api-admin-users-actions' => 'API_USERS',
+    ];
+
+    /** Lo que la distribución TIENE que llevar en constants.php (P551). Va aquí y no se lee de la lista: así, una entrada que desaparezca de ella se ve. */
+    const DISTRIBUTION_FACTORY_CONSTANTS = ['API_USERS' => 'false'];
 
     /** Las extensiones de PHPStan del núcleo, relativas a `src/`: cargan solo con bin/tools/vendor, así que no viajan (comprobación 47). */
     const PHPSTAN_EXTENSIONS_DIR = 'app/core/psr4/PiecesPHP/Core/PHPStan/';
@@ -292,6 +305,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         79 => [WalkthroughActions::BASELINE_RELATIVE_PATH, WalkthroughActions::PIECES_RELATIVE_DIR, '.git'],
         81 => [self::SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH],
         82 => [self::UNSTYLED_CLASSES_RELATIVE_PATH, '.git'],
+        85 => ['bin/censo-plantillas'],
+        86 => [self::MKDIR_REVIEWED_RELATIVE_PATH],
     ];
 
     /** Dónde puede ir el literal del nombre de sesión fuera de SessionToken, por archivo con su número y su motivo (comprobación 81, H427). */
@@ -299,6 +314,12 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
 
     /** Los include con ruta dinámica, revisados a mano con su motivo (comprobación 77, ADR 0094). */
     const WRITABLE_INCLUDES_RELATIVE_PATH = 'files/dev/writable-includes-reviewed.json';
+
+    /** Los mkdir() de src/app fuera de InheritedDirectory, revisados a mano (comprobación 86, ADR 0104 §6). */
+    const MKDIR_REVIEWED_RELATIVE_PATH = 'files/dev/mkdir-reviewed.json';
+
+    /** El único archivo que crea carpetas sin revisarse (comprobación 86), relativo a src/. */
+    const MKDIR_OWNER = 'app/core/psr4/PiecesPHP/Core/Helpers/Directories/InheritedDirectory.php';
 
     /** La línea base del censo de SCSS, relativa a la raíz (comprobación 71). */
     const SCSS_CENSUS_BASELINE_RELATIVE_PATH = 'files/dev/scss-census-baseline.json';
@@ -336,6 +357,54 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
 
     /** Lo que es un nombre de clase (comprobación 82). */
     const UNSTYLED_CLASS_PATTERN = '/^-?[A-Za-z_][\w-]*$/';
+
+    /** Las piezas del panel, relativas a src/: un `<input type="file">` dentro de ellas es la pieza (comprobación 83). */
+    const NATIVE_INPUTS_PIECES_DIR = 'app/view/panel/built-in/content/';
+
+    /**
+     * Los archivos, relativos a src/, donde un `<input type="file">` suelto está decidido (comprobación 83). Exime el
+     * archivo entero solo para el de archivo; uno de fecha sigue fallando. Cada entrada, con su motivo.
+     */
+    const NATIVE_INPUTS_FILE_EXCEPTIONS = [
+        'app/classes/DataImportExportUtility/Views/data-transfer/import-form.php' => 'oculto: lo abre el botón «Examinar» del tema y su nombre lo pinta un campo de texto; la plantilla de datos no es un adjunto',
+        'app/classes/PiecesPHP/AdminPanel/Views/panel/pages/test-cropper.php' => 'página de prueba del recortador: CropperAdapterComponent toma el primer input[type="file"] de su contenedor',
+        'app/classes/PiecesPHP/Settings/Views/panel/pages/app_configurations/inc/brand-image-dark-mode.php' => 'oculto, dentro de la tarjeta de imagen (data-image-card): lo abre el botón «Elegir imagen oscura»',
+        'app/core/system-views/queue-request.php' => 'página de prueba de la cola de peticiones, sin el tema: prueba nombres de campo de archivo anidados',
+        'app/view/panel/built-in/utilities/simple-cropper/workspace.php' => 'la plantilla de cropperAdapterWorkSpace(): el recortador lee su propio input',
+        'app/view/panel/built-in/utilities/simple-upload-placeholder/workspace.php' => 'la plantilla de simpleUploadPlaceholderWorkSpace(): la caja de subida es el componente',
+    ];
+
+    /** Las piezas que SON la barra de envío o su ventana, relativas a src/: su botón de envío es la pieza (comprobación 84). */
+    const LOOSE_SUBMIT_PIECES = [
+        'app/view/panel/built-in/content/form-action-bar.php',
+        'app/view/panel/built-in/content/form-modal.php',
+        'app/view/panel/built-in/content/filter-actions.php',
+    ];
+
+    /**
+     * Las zonas, relativas a src/ (carpeta acabada en `/` o archivo), donde un envío propio está decidido (comprobación 84),
+     * cada una con su motivo. Viajan con la regla: un clon las hereda sin files/dev/.
+     */
+    const LOOSE_SUBMIT_ZONES = [
+        'app/view/pages/' => 'el sitio público: no es el panel ni lleva su barra',
+        'app/view/layout/' => 'el marco del sitio público: no es el panel',
+        'app/core/system-views/' => 'las vistas del núcleo sin el tema (errores, pruebas de la cola)',
+        'app/classes/PiecesPHP/UserSystem/Views/usuarios/login.php' => 'la entrada al panel: se pinta antes de él y sin su barra',
+        'app/classes/PiecesPHP/UserSystem/Views/usuarios/problems/' => 'los problemas de acceso: se pintan sin sesión, fuera del panel',
+        'app/classes/PiecesPHP/AdminPanel/Views/panel/pages/design-sheet/examples/' => 'los ejemplos de la hoja de diseño: enseñan el marcado del tema tal cual',
+    ];
+
+    /** El marcador de un envío propio decidido, en la línea anterior a la etiqueta y con su motivo (comprobación 84). */
+    const LOOSE_SUBMIT_MARK = '@envio-propio';
+
+    /** Las piezas que tiene que pintar un formulario de alta o de edición, directa o por una plantilla incluida (comprobación 85). */
+    const FORM_ROUTE_PIECES = ['form-action-bar.php', 'form-modal.php'];
+
+    /**
+     * El marco del panel, relativo a la raíz (comprobación 85): no es el formulario ni se sigue. La barra lateral de la cuenta
+     * (topbar.php) lleva su propia barra común, y por la cabecera la tendría cualquier pantalla.
+     */
+    const FORM_ROUTE_FRAME_DIR = 'src/app/view/panel/layout/';
 
     /** Las configuraciones del editor y del compilador de TypeScript, relativas a la raíz (comprobación 64). */
     const EDITOR_CONFIG_RELATIVE_PATHS = ['jsconfig.json', 'src/statics/core/ts/tsconfig.json'];
@@ -583,7 +652,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //──── 46. El número de registro ni se recorta ni sirve para ordenar ─────────────
         $paddingFailures = self::withShell('46', fn(): array => self::checkRegisterNumberPadding());
         //──── 47. La distribución pública lleva lo decidido y nada de la campaña ────────
-        $distributionFailures = Distribution::applies('47', ['bin/make-distribution', 'bin/distribution-exclude.txt']) ? self::withShell('47', fn(): array => self::checkDistribution()) : [];
+        $distributionFailures = Distribution::applies('47', ['bin/make-distribution', 'bin/distribution-exclude.txt', Distribution::VALUES_FILE]) ? self::withShell('47', fn(): array => self::checkDistribution()) : [];
 
         //──── 48. Lo que se cifra usa un propósito declarado, y ofuscar solo donde se permite ─
         $sealedFailures = self::checkSealedPurposes();
@@ -702,6 +771,18 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //──── 82. Ninguna clase nueva sin estilo ni gancho en el marcado (L2) ────────────
         $unstyledFailures = Distribution::applies('82', self::DISTRIBUTION_REQUIREMENTS[82]) ? self::withShell('82', fn(): array => self::checkUnstyledClasses()) : [];
 
+        //──── 83. Ningún control nativo de fecha ni de archivo donde el tema tiene el suyo ──
+        $nativeInputFailures = self::checkNativeInputs();
+
+        //──── 84. Ningún «Guardar» fuera de la barra común del panel (H787) ─────────────
+        $looseSubmitFailures = self::checkLooseSubmits();
+
+        //──── 85. Cada formulario de alta y de edición pinta la barra común (H787) ──────
+        $formRouteFailures = Distribution::applies('85', self::DISTRIBUTION_REQUIREMENTS[85]) ? self::withShell('85', fn(): array => self::checkFormRoutesRender()) : [];
+
+        //──── 86. Ningún mkdir() fuera de InheritedDirectory sin revisar (ADR 0104) ──────
+        $looseMkdirFailures = Distribution::applies('86', self::DISTRIBUTION_REQUIREMENTS[86]) ? self::checkLooseMkdir() : [];
+
         //──── 56. La matriz de permisos y lo declarado dicen lo mismo ───────────────────
         $matrixFailures = Distribution::applies('56', ['files/dev/permissions-matrix.json', 'files/dev/permissions-declared.json', self::PERMISSIONS_MATRIX_EXCEPTIONS_RELATIVE_PATH])
             ? self::checkPermissionsMatrixAgainstDeclared() : [];
@@ -747,7 +828,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
          + count($structuredDataFailures) + count($formFieldFailures) + count($scssCensusFailures) + count($showcaseFailures)
          + count($deprecationGateFailures) + count($atlasFailures) + count($testingSwitchFailures)
          + count($legacyTranslationFailures) + count($writableIncludeFailures) + count($atlasMarkFailures) + count($walkthroughFailures)
-         + count($htmlLoaderFailures) + count($sessionLiteralFailures) + count($unstyledFailures);
+         + count($htmlLoaderFailures) + count($sessionLiteralFailures) + count($unstyledFailures) + count($nativeInputFailures)
+         + count($looseSubmitFailures) + count($formRouteFailures) + count($looseMkdirFailures);
 
         foreach ($cloneFailures as $line) {
             echoTerminal("\e[31mLÍNEA BASE DEL CLON:\e[39m {$line}");
@@ -832,6 +914,18 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         foreach ($unstyledFailures as $line) {
             echoTerminal("\e[31mCLASE SIN ESTILO:\e[39m {$line}");
+        }
+        foreach ($nativeInputFailures as $line) {
+            echoTerminal("\e[31mCONTROL NATIVO:\e[39m {$line}");
+        }
+        foreach ($looseSubmitFailures as $line) {
+            echoTerminal("\e[31mENVÍO SUELTO:\e[39m {$line}");
+        }
+        foreach ($formRouteFailures as $line) {
+            echoTerminal("\e[31mFORMULARIO SIN BARRA:\e[39m {$line}");
+        }
+        foreach ($looseMkdirFailures as $line) {
+            echoTerminal("\e[31mCARPETA SIN HEREDAR:\e[39m {$line}");
         }
         foreach ($looseColorFailures as $line) {
             echoTerminal("\e[31mCOLOR SUELTO:\e[39m {$line}");
@@ -1000,7 +1094,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
 
         if ($failures === 0) {
-            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, el literal del nombre de sesión, las clases sin estilo, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
+            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, el literal del nombre de sesión, las clases sin estilo, los controles nativos de fecha y de archivo, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
             if (self::$withoutShell > 0) {
                 echoTerminal("\e[33mSIN PROCESOS:\e[39m " . self::$withoutShell . ' comprobación(es) NO se hicieron, cada una con su línea «' . Shell::NOT_APPLICABLE . '» arriba: el OK solo vale para las demás.');
             }
@@ -1624,7 +1718,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
 
         //──── Registro protegido ───────────────────────────────────────────────────────
         'News\\Controllers\\NewsCategoryController::_allowedRoute' => 'actions-delete: impide borrar la categoría UNCATEGORIZED_ID, a la que caen las noticias sin categoría.',
-        'Publications\\Controllers\\PublicationsCategoryController::_allowedRoute' => 'actions-delete: impide borrar la categoría UNCATEGORIZED_ID.',
+        'Publications\\Controllers\\PublicationsCategoryController::_allowedRoute' => 'actions-delete: impide borrar la categoría UNCATEGORIZED_ID y las que el proyecto protege (publications_protected_categories).',
     ];
 
     /**
@@ -5110,6 +5204,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         if (!is_array($documento) || !isset($documento['rotas']) || !is_array($documento['medido'] ?? null)) {
             return ['el censo de plantillas no devolvió un JSON legible (código ' . $status . '): las plantillas NO se han comprobado'];
         }
+        self::$templateCensus = $documento;
 
         $medido = $documento['medido'];
         $resueltas = (int) ($medido['llamadas_resueltas'] ?? 0);
@@ -5661,9 +5756,10 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
     /**
      * 47. La distribución pública lleva lo decidido y nada de la campaña (ADR 0049 §7, ADR 0050).
      *
-     * Cuatro partes. Tres miran el PLAN: que `bin/distribution-exclude.txt` no nombre nada del universo de
-     * `.agents/capas.json` (dos autoridades sobre una ruta es la trampa del §2), que `capas.py` pase y que cada ruta de
-     * los dos mapas de «no aplica» exista aquí (la 4, que corre antes de la 3 porque la 3 puede salir pronto). **La 3
+     * Cinco partes. Cuatro miran el PLAN: que `bin/distribution-exclude.txt` no nombre nada del universo de
+     * `.agents/capas.json` (dos autoridades sobre una ruta es la trampa del §2), que `capas.py` pase, que cada ruta de
+     * los dos mapas de «no aplica» exista aquí y que cada valor de fábrica de `bin/distribution-values.txt` case una vez en
+     * el árbol (la 4 y la 5, que corren antes de la 3 porque la 3 puede salir pronto). **La 3
      * mira el RESULTADO, y es la que vale**: genera la distribución de HEAD (`bin/make-distribution --desde-arbol`), lo
      * que se va a etiquetar y no la última etiqueta, en un temporal propio; la recorre, valida su src/composer.json contra
      * su composer.lock (`composer validate`, sin red) y lo borra al terminar, también si falla.
@@ -5724,6 +5820,10 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             }
         }
 
+        //──── 5. Los valores de fábrica casan con el árbol ─────────────────────────────
+        $values = self::distributionValues($root);
+        $failures = array_merge($failures, $values['failures']);
+
         //──── 3. La distribución generada cumple lo decidido ───────────────────────────
         //HEAD, no la última etiqueta: la lista de exclusión se lee del árbol, y comparar una etiqueta vieja mezclaba dos versiones.
         $commit = trim((string) shell_exec('git -C ' . escapeshellarg($root) . ' rev-parse HEAD 2>/dev/null'));
@@ -5741,10 +5841,12 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             exec(escapeshellarg($root . '/bin/make-distribution') . ' --desde-arbol ' . escapeshellarg($dest) . ' 2>&1', $generation, $generationStatus);
             $byAuthority = array_values(array_filter($generation, fn (string $l): bool => str_starts_with($l, 'Borrados por autoridad:')));
             if ($generationStatus !== 0) {
-                $failures[] = 'bin/make-distribution --desde-arbol falló (salida ' . $generationStatus . '): ' . (string) end($generation);
+                $reason = array_values(array_filter($generation, fn (string $l): bool => str_starts_with($l, 'ERROR:')))[0] ?? (string) end($generation);
+                $failures[] = 'bin/make-distribution --desde-arbol falló (salida ' . $generationStatus . '): ' . $reason;
             } else {
                 $failures = array_merge($failures, self::distributionProblems($root, $commit, $dest, $manifest, $byAuthority[0] ?? 'sin línea de borrados', $started));
                 $failures = array_merge($failures, self::distributionComposerProblems($dest));
+                $failures = array_merge($failures, self::distributionFactoryProblems($dest, $values['entries']));
             }
         } finally {
             self::removeTree($dest);
@@ -5887,6 +5989,93 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
                 . count($listed) . ' archivo(s); capa C 0 de ' . count($layers['C']) . ', A ' . count(array_intersect_key($layers['A'], $files))
                 . ', B ' . count(array_intersect_key($layers['B'], $files)) . '; ' . count($secureKeys) . ' en ' . self::SECURE_KEYS_DIR
                 . ', 0 de PHPStan, 0 extensiones de PHPStan, ' . count($bin) . ' de bin/; con su marca; ' . $readme . '. ' . $byAuthority . '.');
+        }
+        return $failures;
+    }
+
+    /**
+     * Las entradas de `bin/distribution-values.txt` del árbol y sus fallos: mal formada, o cuya línea de origen no está
+     * exactamente una vez en su archivo. Sin entradas es un fallo: hoy hay una decidida (P551).
+     *
+     * @param string $root
+     * @return array{entries:list<array{file:string,from:string,to:string}>,failures:string[]}
+     */
+    protected static function distributionValues(string $root): array
+    {
+        $list = Distribution::VALUES_FILE;
+        $content = @file_get_contents($root . '/' . $list);
+        if (!is_string($content)) {
+            return ['entries' => [], 'failures' => ["no se pudo leer {$list}: los valores de fábrica de la distribución NO se comprobaron."]];
+        }
+        ['entries' => $entries, 'error' => $error] = Distribution::parseValues($content);
+        $failures = $error !== null ? ["{$list}: {$error}."] : [];
+        foreach ($entries as $entry) {
+            $matches = self::exactLineCountIn($root . '/' . $entry['file'], $entry['from']);
+            if ($matches !== 1) {
+                $failures[] = "{$list}: «{$entry['from']}» aparece {$matches} veces en {$entry['file']} y tiene que aparecer 1. Está muerta: corrige la lista"
+                    . ' o la línea; así, bin/make-distribution no genera nada.';
+            }
+        }
+        return ['entries' => $entries, 'failures' => $failures];
+    }
+
+    /**
+     * Cuántas líneas de un archivo son exactamente `$line`, con cualquier final de línea. Sin archivo, 0.
+     *
+     * @param string $file
+     * @param string $line
+     * @return int
+     */
+    protected static function exactLineCountIn(string $file, string $line): int
+    {
+        return is_file($file) ? Distribution::exactLineCount((string) file_get_contents($file), $line) : 0;
+    }
+
+    /**
+     * Lo que falla en los valores de fábrica de la distribución generada: las constantes de DISTRIBUTION_FACTORY_CONSTANTS,
+     * cada entrada de la lista aplicada, y la sintaxis de los PHP que cambió, con el php del proyecto.
+     *
+     * @param string $dest
+     * @param list<array{file:string,from:string,to:string}> $entries
+     * @return string[]
+     */
+    protected static function distributionFactoryProblems(string $dest, array $entries): array
+    {
+        $failures = [];
+        $constantsFile = 'src/app/config/constants.php';
+        //Sin comentarios: una definición comentada no cuenta.
+        $code = is_file($dest . '/' . $constantsFile) ? php_strip_whitespace($dest . '/' . $constantsFile) : '';
+        $values = [];
+        foreach (self::DISTRIBUTION_FACTORY_CONSTANTS as $constant => $expected) {
+            $found = [];
+            $count = preg_match_all('/\bdefine\(\s*[\'"]' . preg_quote($constant, '/') . '[\'"]\s*,\s*([^)]*?)\s*\)/', $code, $found);
+            if ($count !== 1 || $found[1] !== [$expected]) {
+                $failures[] = "la distribución tiene que llevar {$constant} en {$expected} (P551) y lleva: " . (implode(', ', $found[1]) ?: 'ninguna definición')
+                    . '. Lo cambia ' . Distribution::VALUES_FILE . ', que se lee del commit: tiene que estar commiteada.';
+            }
+            $values[] = "{$constant} en {$expected}";
+        }
+        foreach ($entries as $entry) {
+            if (self::exactLineCountIn($dest . '/' . $entry['file'], $entry['to']) !== 1 || self::exactLineCountIn($dest . '/' . $entry['file'], $entry['from']) !== 0) {
+                $failures[] = "la distribución no lleva «{$entry['to']}» en {$entry['file']}: el valor de fábrica no se aplicó.";
+            }
+        }
+        $php = trim((string) shell_exec('command -v php8.5 2>/dev/null')) ?: PHP_BINARY;
+        $changed = array_unique([$constantsFile, ...array_column($entries, 'file')]);
+        foreach ($changed as $file) {
+            if (!str_ends_with($file, '.php')) {
+                continue;
+            }
+            $output = [];
+            $status = 0;
+            //RETORNO-IGNORADO: `exec()` devuelve la última línea, y aquí lo que decide es $status.
+            exec(escapeshellarg($php) . ' -l ' . escapeshellarg($dest . '/' . $file) . ' 2>&1', $output, $status);
+            if ($status !== 0) {
+                $failures[] = "{$file} de la distribución no pasa php -l: " . trim(implode(' ', $output));
+            }
+        }
+        if (count($failures) === 0) {
+            echoTerminal("\e[94mINFO:\e[39m distribución: " . count($entries) . ' valor(es) de fábrica aplicado(s); ' . implode(', ', $values) . '; ' . count($changed) . ' archivo(s) pasan php -l.');
         }
         return $failures;
     }
@@ -9711,25 +9900,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
     {
         $fromTree = $sources === null;
         $writable ??= SystemHealth::writableDirs();
-        if ($sources === null) {
-            $base = rtrim(str_replace('\\', '/', basepath('')), '/');
-            $sources = [];
-            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base, \RecursiveDirectoryIterator::SKIP_DOTS));
-            foreach ($iterator as $file) {
-                $relative = ltrim(substr(str_replace('\\', '/', (string) $file->getPathname()), strlen($base)), '/');
-                if (!$file->isFile() || strtolower($file->getExtension()) !== 'php' || str_starts_with($relative, 'vendor/') || str_contains($relative, '/local-tests/') || str_contains('/' . $relative, '/node_modules/')) {
-                    continue;
-                }
-                //Lo que hay DENTRO de una carpeta escribible son datos (restos de pruebas, vistas compiladas): no es el código que se mira.
-                foreach ($writable as $directory) {
-                    if (str_starts_with($relative, rtrim($directory, '/') . '/')) {
-                        continue 2;
-                    }
-                }
-                $sources[$relative] = (string) @file_get_contents((string) $file->getPathname());
-            }
-            ksort($sources);
-        }
+        $sources ??= self::sourcesOutsideWritable('', $writable);
         if ($reviewed === null) {
             $json = json_decode((string) @file_get_contents(dirname(rtrim(str_replace('\\', '/', basepath('')), '/')) . '/' . self::WRITABLE_INCLUDES_RELATIVE_PATH), true);
             $reviewed = is_array($json) && is_array($json['reviewed'] ?? null) ? $json['reviewed'] : null;
@@ -9833,6 +10004,122 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             echoTerminal("\e[94mINFO:\e[39m 77 código desde carpetas escribibles: " . count($sources) . " archivo(s) PHP de src/ (sin vendor/ ni local-tests/); {$includes} include/require: {$literal} solo con literales, juzgados aquí; " . ($includes - $literal) . ' con variable o llamada, revisados a mano en ' . self::WRITABLE_INCLUDES_RELATIVE_PATH . " ({$exceptions} excepción(es) con su motivo).");
         }
         return $failures;
+    }
+
+    /**
+     * El código PHP propio bajo una carpeta de src/, sin vendor/, node_modules/ ni local-tests/, y sin lo que hay DENTRO de
+     * las carpetas escribibles: son datos (restos de pruebas, vistas compiladas), no el código que se mira.
+     *
+     * @param string $prefix Relativo a src/, con barra final; vacío, src/ entero.
+     * @param string[] $writable
+     * @return array<string,string> Ruta relativa a src/ => código
+     */
+    private static function sourcesOutsideWritable(string $prefix, array $writable): array
+    {
+        $base = rtrim(str_replace('\\', '/', basepath('')), '/');
+        $sources = [];
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(rtrim($base . '/' . $prefix, '/'), \RecursiveDirectoryIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            $relative = ltrim(substr(str_replace('\\', '/', (string) $file->getPathname()), strlen($base)), '/');
+            if (!$file->isFile() || strtolower($file->getExtension()) !== 'php' || str_starts_with($relative, 'vendor/') || str_contains($relative, '/local-tests/') || str_contains('/' . $relative, '/node_modules/')) {
+                continue;
+            }
+            foreach ($writable as $directory) {
+                if (str_starts_with($relative, rtrim($directory, '/') . '/')) {
+                    continue 2;
+                }
+            }
+            $sources[$relative] = (string) @file_get_contents((string) $file->getPathname());
+        }
+        ksort($sources);
+        return $sources;
+    }
+
+    /**
+     * 86. Ninguna llamada a mkdir() en src/app fuera de InheritedDirectory sin estar revisada (ADR 0104 §6): una carpeta que
+     * comparten la web y la terminal nace con los permisos de la que la contiene. Por tokens: `mkdir(` y `\mkdir(` como
+     * función; ni métodos, ni definiciones, ni comentarios, ni cadenas. Una llamada indirecta ('mkdir' como callable, o un
+     * alias de `use function`) no se ve. Una entrada que ya no casa falla: la lista no se pudre.
+     *
+     * @param array<string,string>|null $sources Ruta relativa a src/ => código; null lee src/app del árbol.
+     * @param array<int,array{file:string,count:int,motive:string}>|null $reviewed null lee el JSON.
+     * @param bool|null $canary El canario de la LEY 16; null: solo con el árbol.
+     * @return string[]
+     */
+    protected static function checkLooseMkdir(?array $sources = null, ?array $reviewed = null, ?bool $canary = null): array
+    {
+        $fromTree = $sources === null;
+        $canary ??= $fromTree;
+        $sources ??= self::sourcesOutsideWritable('app/', SystemHealth::writableDirs());
+        if ($reviewed === null) {
+            $json = json_decode((string) @file_get_contents(dirname(rtrim(str_replace('\\', '/', basepath('')), '/')) . '/' . self::MKDIR_REVIEWED_RELATIVE_PATH), true);
+            $reviewed = is_array($json) && is_array($json['reviewed'] ?? null) ? $json['reviewed'] : null;
+            if ($reviewed === null) {
+                return [self::MKDIR_REVIEWED_RELATIVE_PATH . ' no existe o no es JSON con «reviewed»: sin la revisión, los mkdir() no se pueden juzgar'];
+            }
+        }
+        $found = [];
+        foreach ($sources as $relative => $code) {
+            $lines = stripos($code, 'mkdir') !== false ? self::mkdirCallLines($code) : [];
+            if ($lines !== []) {
+                $found[$relative] = $lines;
+            }
+        }
+        $failures = [];
+        //El canario (LEY 16): sin ver los de InheritedDirectory, el instrumento no mide.
+        if ($canary && !isset($found[self::MKDIR_OWNER])) {
+            $failures[] = 'CANARIO: la comprobación 86 no vio ningún mkdir() en src/' . self::MKDIR_OWNER . ', que los tiene: el instrumento no mide';
+        }
+        unset($found[self::MKDIR_OWNER]);
+        $declared = [];
+        foreach ($reviewed as $entry) {
+            $declared[(string) ($entry['file'] ?? '')] = $entry;
+        }
+        foreach ($found as $relative => $lines) {
+            $entry = $declared[$relative] ?? null;
+            $where = implode(', ', $lines);
+            if ($entry === null) {
+                $failures[] = "src/{$relative}:{$where} crea una carpeta con mkdir(): usa InheritedDirectory::create(), que copia los permisos de la que la contiene, o decláralo en " . self::MKDIR_REVIEWED_RELATIVE_PATH . ' con su motivo';
+            } elseif ((int) ($entry['count'] ?? 0) !== count($lines)) {
+                $failures[] = "src/{$relative}: mkdir() aparece " . count($lines) . " vez/veces (líneas {$where}) y " . self::MKDIR_REVIEWED_RELATIVE_PATH . ' dice ' . (int) ($entry['count'] ?? 0) . ': revisa la diferencia y ajusta la cuenta';
+            } elseif (trim((string) ($entry['motive'] ?? '')) === '') {
+                $failures[] = self::MKDIR_REVIEWED_RELATIVE_PATH . ": src/{$relative} no tiene motivo";
+            }
+            unset($declared[$relative]);
+        }
+        foreach (array_keys($declared) as $relative) {
+            $failures[] = self::MKDIR_REVIEWED_RELATIVE_PATH . ": src/{$relative} ya no llama a mkdir(): quita la entrada";
+        }
+        if ($fromTree && $failures === []) {
+            echoTerminal("\e[94mINFO:\e[39m 86 carpetas que no heredan permisos: " . count($sources) . ' archivo(s) PHP de src/app (sin local-tests/); ' . array_sum(array_map('count', $found)) . ' mkdir() en ' . count($found) . ' archivo(s) fuera de InheritedDirectory, revisados en ' . self::MKDIR_REVIEWED_RELATIVE_PATH . '.');
+        }
+        return $failures;
+    }
+
+    /**
+     * Las líneas de un código donde se llama a la función mkdir() (comprobación 86).
+     *
+     * @param string $code
+     * @return int[]
+     */
+    private static function mkdirCallLines(string $code): array
+    {
+        $lines = [];
+        $tokens = array_values(array_filter(\PhpToken::tokenize($code), fn(\PhpToken $token): bool => !$token->isIgnorable()));
+        foreach ($tokens as $i => $token) {
+            if (!$token->is([T_STRING, T_NAME_FULLY_QUALIFIED]) || strcasecmp(ltrim($token->text, '\\'), 'mkdir') !== 0 || ($tokens[$i + 1]->text ?? '') !== '(') {
+                continue;
+            }
+            $previous = $tokens[$i - 1] ?? null;
+            //Una definición por referencia (function &mkdir) lleva «&» entre medias.
+            if ($previous !== null && $previous->text === '&' && isset($tokens[$i - 2]) && $tokens[$i - 2]->is(T_FUNCTION)) {
+                continue;
+            }
+            if ($previous === null || !$previous->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW])) {
+                $lines[] = $token->line;
+            }
+        }
+        return $lines;
     }
 
     /**
@@ -10811,6 +11098,530 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             }
         }
         return $result;
+    }
+
+    /**
+     * 83. Donde el tema tiene el componente, el panel no pinta el control nativo (decisión del PO): ningún `<input>` de
+     * tipo date, datetime-local, time, month o week (se usa la pieza date-field.php o el atributo calendar-js), y un
+     * `<input type="file">` solo dentro de una pieza del panel, dentro de un elemento con `attach-placeholder` o
+     * `data-dynamic-attachment`, o en un archivo de NATIVE_INPUTS_FILE_EXCEPTIONS. Universo: los .php y .html de
+     * app/ (sin las suites, el kit ni los sitios por marcas, como la 82). Viaja: recorre el disco, no git ni files/dev/.
+     *
+     * @param array<string,string>|null $sources Ruta relativa a src/ => código; null lee el árbol.
+     * @param bool|null $canary Sin ningún `<input` en el universo, falla (LEY 16); null: solo con el árbol.
+     * @return string[]
+     */
+    protected static function checkNativeInputs(?array $sources = null, ?bool $canary = null): array
+    {
+        $fromTree = $sources === null;
+        $canary ??= $fromTree;
+
+        //Canario de dos caras (LEY 16): lo nativo cae y lo del tema no.
+        $input = '<inp' . 'ut';
+        $bare = self::nativeInputProblems("{$input} type=\"date\">\n{$input} type=\"file\">\n", false);
+        $dressed = self::nativeInputProblems("<div calendar-js calendar-type=\"date\">{$input} type=\"text\"></div>\n<div class=\"attach-placeholder\">{$input} type=\"file\"></div>\n", false);
+        if (count($bare['problems']) !== 2 || $dressed['problems'] !== [] || $dressed['inputs'] !== 2) {
+            return ['canario muerto: el lector de <input> no distingue el control nativo de fecha o de archivo del que va en su componente; la comprobación no miró nada'];
+        }
+
+        if ($sources === null) {
+            $base = rtrim(str_replace('\\', '/', basepath('')), '/');
+            $sources = [];
+            if (is_dir($base . '/app')) {
+                $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base . '/app', \RecursiveDirectoryIterator::SKIP_DOTS));
+                foreach ($iterator as $file) {
+                    if (!$file->isFile() || !in_array(strtolower($file->getExtension()), ['php', 'html'], true)) {
+                        continue;
+                    }
+                    $relative = ltrim((string) str_replace($base, '', str_replace('\\', '/', (string) $file->getPathname())), '/');
+                    $sources[$relative] = (string) @file_get_contents((string) $file->getPathname());
+                }
+            }
+            ksort($sources);
+        }
+
+        $brandSites = [];
+        foreach (array_keys($sources) as $relative) {
+            if (preg_match('#^app/view/([^/]+)/' . preg_quote(PublicSite::MANIFEST, '#') . '$#', (string) $relative, $match) === 1) {
+                $brandSites[] = "app/view/{$match[1]}/";
+            }
+        }
+        if ($fromTree) {
+            $base = rtrim(str_replace('\\', '/', basepath('')), '/');
+            foreach (glob($base . '/app/view/*/' . PublicSite::MANIFEST) ?: [] as $manifest) {
+                $brandSites[] = 'app/view/' . basename(dirname($manifest)) . '/';
+            }
+        }
+        $kit = substr(self::UNSTYLED_KIT_DIR, strlen('src/'));
+        $suites = substr(self::UNSTYLED_SUITES_DIR, strlen('src/'));
+
+        $failures = [];
+        $files = 0;
+        $inputs = 0;
+        $exempted = 0;
+        foreach ($sources as $relative => $code) {
+            $relative = (string) $relative;
+            if (!preg_match('/\.(php|html)$/i', $relative) || !str_starts_with($relative, 'app/') || str_starts_with($relative, $suites) || str_starts_with($relative, $kit) || str_contains($relative, '/node_modules/')) {
+                continue;
+            }
+            foreach ($brandSites as $site) {
+                if (str_starts_with($relative, $site)) {
+                    continue 2;
+                }
+            }
+            $files++;
+            if (stripos($code, '<input') === false) {
+                continue;
+            }
+            $fileAllowed = str_starts_with($relative, self::NATIVE_INPUTS_PIECES_DIR) || isset(self::NATIVE_INPUTS_FILE_EXCEPTIONS[$relative]);
+            $result = self::nativeInputProblems($code, $fileAllowed);
+            $inputs += $result['inputs'];
+            $exempted += isset(self::NATIVE_INPUTS_FILE_EXCEPTIONS[$relative]) ? 1 : 0;
+            foreach ($result['problems'] as $problem) {
+                $failures[] = "{$relative}:{$problem['line']} {$problem['problem']}";
+            }
+        }
+        if ($canary && $inputs === 0) {
+            $failures[] = "el instrumento no ve: {$files} archivo(s) leídos y ningún <input> (tiene que haber alguno).";
+        }
+        if ($fromTree) {
+            echoTerminal("\e[94mINFO:\e[39m 83 controles nativos: {$files} archivo(s) PHP y HTML de app/ mirados (sin las suites, el kit ni " . count(array_unique($brandSites)) . " sitio(s) por marcas); {$inputs} <input>, "
+                . count(self::NATIVE_INPUTS_FILE_EXCEPTIONS) . " archivo(s) con el de archivo suelto decidido ({$exempted} con <input> en el árbol) y " . count($failures) . ' fallo(s).');
+        }
+        return $failures;
+    }
+
+    /**
+     * Los `<input>` de una plantilla y los que son el control nativo que el tema sustituye (comprobación 83).
+     *
+     * Solo cuenta el HTML literal (fuera de `<?php` y de `<!-- -->`): un `<input>` que PHP imprime desde una cadena no
+     * se ve. El tipo es el atributo `type` de la etiqueta `<input`, no `calendar-type` ni otro que acabe en `type`. Un
+     * `type="file"` vale dentro de un elemento cuya etiqueta de apertura lleva `attach-placeholder` (clase o atributo) o
+     * `data-dynamic-attachment`, o en todo el archivo si $fileAllowed.
+     *
+     * @param string $code
+     * @param bool $fileAllowed Si el archivo es una pieza o está en la lista de excepciones del de archivo.
+     * @return array{inputs:int,problems:list<array{line:int,problem:string}>}
+     */
+    public static function nativeInputProblems(string $code, bool $fileAllowed = false): array
+    {
+        //El PHP y los comentarios HTML se vuelven espacios con sus saltos: las líneas no se mueven.
+        $html = '';
+        foreach (\PhpToken::tokenize($code) as $token) {
+            $html .= $token->is(T_INLINE_HTML) ? $token->text : (string) preg_replace('/[^\n]/', ' ', $token->text);
+        }
+        $html = (string) preg_replace_callback('/<!--.*?(?:-->|\z)/s', fn(array $m): string => (string) preg_replace('/[^\n]/', ' ', $m[0]), $html);
+
+        $void = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'];
+        $dates = ['date', 'datetime-local', 'time', 'month', 'week'];
+        $result = ['inputs' => 0, 'problems' => []];
+        //Cada elemento abierto: [nombre, si es contenedor de adjunto].
+        $stack = [];
+        if (preg_match_all('/<(\/?)([a-zA-Z][\w:-]*)((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/', $html, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) === false) {
+            return $result;
+        }
+        foreach ($tags as $tag) {
+            $name = strtolower($tag[2][0]);
+            $attributes = $tag[3][0];
+            if ($tag[1][0] === '/') {
+                for ($i = count($stack) - 1; $i >= 0; $i--) {
+                    if ($stack[$i][0] === $name) {
+                        array_splice($stack, $i);
+                        break;
+                    }
+                }
+                continue;
+            }
+            if ($name !== 'input') {
+                if (!in_array($name, $void, true) && !str_ends_with(rtrim($attributes), '/')) {
+                    $stack[] = [$name, preg_match('/(?<![\w-])(?:attach-placeholder|data-dynamic-attachment)(?![\w-])/i', $attributes) === 1];
+                }
+                continue;
+            }
+            $result['inputs']++;
+            if (preg_match('/(?<![\w:.-])type\s*=\s*(?:"\s*([^"]*)"|\'\s*([^\']*)\'|([^\s>"\']+))/i', $attributes, $typeMatch) !== 1) {
+                continue;
+            }
+            $type = strtolower(trim(($typeMatch[1] ?? '') . ($typeMatch[2] ?? '') . ($typeMatch[3] ?? '')));
+            $line = substr_count($html, "\n", 0, $tag[0][1]) + 1;
+            if (in_array($type, $dates, true)) {
+                $result['problems'][] = ['line' => $line, 'problem' => "<input type=\"{$type}\">: el panel no pinta el control nativo de fecha; usa la pieza date-field.php o el atributo calendar-js"];
+            } elseif ($type === 'file' && !$fileAllowed && !in_array(true, array_column($stack, 1), true)) {
+                $result['problems'][] = ['line' => $line, 'problem' => '<input type="file"> suelto: va dentro de una pieza del panel (' . self::NATIVE_INPUTS_PIECES_DIR . ') o de un elemento con attach-placeholder o data-dynamic-attachment; si es decidido, al archivo en NATIVE_INPUTS_FILE_EXCEPTIONS de VerifyIntegrityTask, con su motivo'];
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * 84. Un «Guardar» del panel va en la barra común (H787): ningún `type="submit"` (en `<button>` o `<input>`) y ningún
+     * `<button>` sin `type` dentro de un `<form>` (envía al pulsarlo) en las vistas del panel, salvo en las piezas de
+     * LOOSE_SUBMIT_PIECES, en las zonas de LOOSE_SUBMIT_ZONES, en una etiqueta con `form="…"` (el pie de una ventana) o con
+     * `hidden`, y con el marcador `<?php //@envio-propio <motivo> ?>` en la línea anterior. Universo: los .php de
+     * app/classes/…/Views/ y de app/view/panel/. Viaja: recorre el disco y las excepciones viven en el código.
+     *
+     * @param array<string,string>|null $sources Ruta relativa a src/ => código; null lee el árbol.
+     * @param bool|null $canary Sin ningún `<button` ni `<form` en el universo, falla (LEY 16); null: solo con el árbol.
+     * @return string[]
+     */
+    protected static function checkLooseSubmits(?array $sources = null, ?bool $canary = null): array
+    {
+        $fromTree = $sources === null;
+        $canary ??= $fromTree;
+
+        //Canario de dos caras (LEY 16): el envío suelto cae y el de la barra, la ventana o el marcado no.
+        $button = '<butt' . 'on';
+        $bare = self::looseSubmitProblems("<form>\n{$button} type=\"submit\">a</button>\n{$button}>b</button>\n</form>\n");
+        $dressed = self::looseSubmitProblems("<form>\n{$button} type=\"button\">a</button>\n</form>\n{$button} type=\"submit\" form=\"f\">b</button>\n<?php //" . self::LOOSE_SUBMIT_MARK . " canario ?>\n{$button} type=\"submit\">c</button>\n");
+        if (count($bare['problems']) !== 2 || $dressed['problems'] !== [] || $dressed['buttons'] !== 3 || $dressed['marked'] !== 1) {
+            return ['canario muerto: el lector de botones no distingue el envío suelto del de la barra común, la ventana o el marcador; la comprobación no miró nada'];
+        }
+
+        if ($sources === null) {
+            $base = rtrim(str_replace('\\', '/', basepath('')), '/');
+            $sources = [];
+            foreach (['/app/classes', '/app/view/panel'] as $dir) {
+                if (!is_dir($base . $dir)) {
+                    continue;
+                }
+                foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base . $dir, \RecursiveDirectoryIterator::SKIP_DOTS)) as $path => $file) {
+                    $path = str_replace('\\', '/', (string) $path);
+                    if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'php' || !is_file($path)) {
+                        continue;
+                    }
+                    $sources[ltrim(substr($path, strlen($base)), '/')] = (string) @file_get_contents($path);
+                }
+            }
+            ksort($sources);
+        }
+        $kit = substr(self::UNSTYLED_KIT_DIR, strlen('src/'));
+
+        $failures = [];
+        $files = 0;
+        $buttons = 0;
+        $forms = 0;
+        $marked = 0;
+        $zoned = 0;
+        foreach ($sources as $relative => $code) {
+            $relative = (string) $relative;
+            $inUniverse = str_ends_with($relative, '.php') && !str_starts_with($relative, $kit) && !str_contains($relative, '/node_modules/')
+                && ((str_starts_with($relative, 'app/classes/') && str_contains($relative, '/Views/')) || str_starts_with($relative, 'app/view/panel/'));
+            if (!$inUniverse) {
+                continue;
+            }
+            $files++;
+            $inZone = in_array($relative, self::LOOSE_SUBMIT_PIECES, true);
+            foreach (array_keys(self::LOOSE_SUBMIT_ZONES) as $zone) {
+                $inZone = $inZone || $relative === $zone || (str_ends_with($zone, '/') && str_starts_with($relative, $zone));
+            }
+            if ($inZone) {
+                $zoned++;
+                continue;
+            }
+            if (stripos($code, '<button') === false && stripos($code, '<input') === false) {
+                continue;
+            }
+            $result = self::looseSubmitProblems($code);
+            $buttons += $result['buttons'];
+            $forms += $result['forms'];
+            $marked += $result['marked'];
+            foreach ($result['problems'] as $problem) {
+                $failures[] = "{$relative}:{$problem['line']} {$problem['problem']}";
+            }
+        }
+        if ($canary && ($buttons === 0 || $forms === 0)) {
+            $failures[] = "el instrumento no ve: {$files} vista(s) leídas, {$buttons} <button> y {$forms} <form> (tiene que haber de los dos).";
+        }
+        if ($fromTree) {
+            echoTerminal("\e[94mINFO:\e[39m 84 envíos fuera de la barra: {$files} vista(s) PHP del panel mirada(s) ({$zoned} en piezas o zonas exentas); {$forms} <form>, {$buttons} <button>, "
+                . "{$marked} envío(s) propio(s) marcado(s) con " . self::LOOSE_SUBMIT_MARK . ' y ' . count($failures) . ' fallo(s).');
+        }
+        return $failures;
+    }
+
+    /**
+     * Los envíos sueltos de una plantilla (comprobación 84).
+     *
+     * Solo cuenta el HTML literal (fuera de `<?php` y de `<!-- -->`), como la 83; la etiqueta se lee entera hasta su `>`,
+     * también en varias líneas, y su línea es la de su `<`. El marcador se lee en el código original, en la línea anterior.
+     *
+     * @param string $code
+     * @return array{buttons:int,forms:int,marked:int,problems:list<array{line:int,problem:string}>}
+     */
+    public static function looseSubmitProblems(string $code): array
+    {
+        $html = '';
+        foreach (\PhpToken::tokenize($code) as $token) {
+            $html .= $token->id === T_INLINE_HTML ? $token->text : (string) preg_replace('/[^\n]/', ' ', $token->text);
+        }
+        $html = (string) preg_replace_callback('/<!--.*?(?:-->|\z)/s', fn(array $m): string => (string) preg_replace('/[^\n]/', ' ', $m[0]), $html);
+        $lines = explode("\n", $code);
+
+        $result = ['buttons' => 0, 'forms' => 0, 'marked' => 0, 'problems' => []];
+        if (preg_match_all('/<(\/?)(button|input|form)\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/i', $html, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) === false) {
+            return $result;
+        }
+        $formDepth = 0;
+        foreach ($tags as $tag) {
+            $name = strtolower($tag[2][0]);
+            $attributes = $tag[3][0];
+            if ($name === 'form') {
+                if ($tag[1][0] === '/') {
+                    $formDepth = max(0, $formDepth - 1);
+                } else {
+                    $result['forms']++;
+                    $formDepth++;
+                }
+                continue;
+            }
+            if ($tag[1][0] === '/') {
+                continue;
+            }
+            $hasType = preg_match('/(?<![\w:.-])type\s*=\s*(?:"\s*([^"]*)"|\'\s*([^\']*)\'|([^\s>"\']+))/i', $attributes, $typeMatch) === 1;
+            $type = $hasType ? strtolower(trim(($typeMatch[1] ?? '') . ($typeMatch[2] ?? '') . ($typeMatch[3] ?? ''))) : '';
+            if ($name === 'button') {
+                $result['buttons']++;
+            }
+            $submit = $type === 'submit';
+            $untyped = $name === 'button' && !$hasType && $formDepth > 0;
+            if (!$submit && !$untyped) {
+                continue;
+            }
+            //Los nombres de atributo, sin los valores entre comillas: un `type="hidden"` no es el atributo `hidden`.
+            $names = (string) preg_replace('/"[^"]*"|\'[^\']*\'/', '""', $attributes);
+            if (preg_match('/(?<![\w:.-])(?:form\s*=|hidden(?![\w-]))/i', $names) === 1) {
+                continue;
+            }
+            $line = substr_count($html, "\n", 0, $tag[0][1]) + 1;
+            $previous = $lines[$line - 2] ?? '';
+            if (preg_match('/\/\/\s*' . preg_quote(self::LOOSE_SUBMIT_MARK, '/') . '(?![\w-])(.*?)(?:\?>|$)/', $previous, $mark) === 1) {
+                if (trim($mark[1]) !== '') {
+                    $result['marked']++;
+                    continue;
+                }
+                $result['problems'][] = ['line' => $line, 'problem' => 'el marcador ' . self::LOOSE_SUBMIT_MARK . ' de la línea anterior no dice su motivo: escríbelo tras el marcador (<?php //' . self::LOOSE_SUBMIT_MARK . ' <motivo> ?>)'];
+                continue;
+            }
+            $result['problems'][] = ['line' => $line, 'problem' => $submit
+                ? "<{$name} type=\"submit\"> fuera de la barra común: usa la pieza form-action-bar.php; si este envío es propio, márcalo con <?php //" . self::LOOSE_SUBMIT_MARK . ' <motivo> ?> en la línea anterior'
+                : '<button> sin type dentro de un <form> (envía el formulario al pulsarlo): ponle type="button" (o type="submit" si es el guardar, con la pieza form-action-bar.php)'];
+        }
+        return $result;
+    }
+
+    /**
+     * 85. Cada ruta `-forms-add` y `-forms-edit` registrada (H787): su `Clase:método` existe, pinta una plantilla que existe
+     * y esa plantilla pinta la barra común (FORM_ROUTE_PIECES), directa o por una plantilla que incluya. Los pintados salen
+     * del censo de la 36 (bin/censo-plantillas): una ruta cuyo método no pinta con cadena literal se cuenta «sin resolver»,
+     * con su nombre, y no falla. Las de un módulo apagado no se registran, y si apareciera alguna, no aplica.
+     *
+     * @return string[]
+     */
+    protected static function checkFormRoutesRender(): array
+    {
+        $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
+        $census = self::$templateCensus;
+        if ($census === null) {
+            $output = [];
+            $status = 0;
+            //RETORNO-IGNORADO: `exec()` devuelve la última línea, y aquí lo que se lee es $output entero.
+            exec('cd ' . escapeshellarg($root) . ' && ' . escapeshellarg($root . '/bin/censo-plantillas') . ' --json 2>/dev/null', $output, $status);
+            $decoded = json_decode(implode("\n", $output), true);
+            $census = is_array($decoded) ? $decoded : null;
+        }
+        if (!is_array($census) || !is_array($census['resueltas'] ?? null)) {
+            return ['el censo de plantillas (bin/censo-plantillas --json) no devolvió sus llamadas resueltas: los formularios de alta y edición NO se han comprobado'];
+        }
+
+        $routes = [];
+        $off = [];
+        foreach (get_routes() as $name => $route) {
+            if (!is_string($name) || preg_match('/-forms-(?:add|edit)$/', $name) !== 1) {
+                continue;
+            }
+            if (self::offModuleOfRoute($name) !== null) {
+                $off[] = $name;
+                continue;
+            }
+            $routes[$name] = is_array($route) ? $route : [];
+        }
+        $spans = [];
+        foreach ($routes as $route) {
+            $controller = $route['controller'] ?? null;
+            if (is_string($controller) && substr_count($controller, ':') === 1) {
+                [$class, $method] = explode(':', $controller);
+                $spans[$controller] = self::formRouteMethodSpan($class, $method, $root);
+            }
+        }
+        //Las plantillas que puede pintar o incluir un formulario: las vistas de los módulos y las de app/view/.
+        $templates = [];
+        foreach (['/src/app/classes', '/src/app/view'] as $dir) {
+            if (!is_dir($root . $dir)) {
+                continue;
+            }
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . $dir, \RecursiveDirectoryIterator::SKIP_DOTS)) as $path => $file) {
+                $path = str_replace('\\', '/', (string) $path);
+                if (str_ends_with($path, '.php') && is_file($path)) {
+                    $templates[ltrim(substr($path, strlen($root)), '/')] = (string) file_get_contents($path);
+                }
+            }
+        }
+
+        $result = self::formRouteProblems($routes, $census['resueltas'], $spans, $templates);
+        $failures = $result['failures'];
+        if (count($routes) === 0) {
+            $failures[] = 'el instrumento no ve: ninguna ruta -forms-add ni -forms-edit registrada (con los módulos de hoy hay más de diez).';
+        }
+        echoTerminal("\e[94mINFO:\e[39m 85 formularios de alta y edición: " . count($routes) . ' ruta(s) -forms-add|-forms-edit registrada(s)'
+            . (count($off) > 0 ? ' (y ' . count($off) . ' de módulos apagados, que no aplican)' : '') . "; {$result['checked']} con su barra común comprobada, "
+            . count($result['unresolved']) . ' sin resolver (el método no pinta con cadena literal' . (count($result['unresolved']) > 0 ? ': ' . implode(', ', $result['unresolved']) : '') . ') y '
+            . count($failures) . ' fallo(s).');
+        return $failures;
+    }
+
+    /**
+     * Dónde está el método de una ruta de formulario y cuántos pintados escribe, sin sus comentarios (comprobación 85): si
+     * son más que los que resolvió el censo, alguno es dinámico. Null si la clase o el método no existen.
+     *
+     * @param string $class
+     * @param string $method
+     * @param string $root La raíz del repositorio, para dar el archivo relativo a ella.
+     * @return array{file:string,start:int,end:int,renders:int}|null
+     */
+    protected static function formRouteMethodSpan(string $class, string $method, string $root): ?array
+    {
+        if (!class_exists($class) || !method_exists($class, $method)) {
+            return null;
+        }
+        $reflection = new \ReflectionMethod($class, $method);
+        $file = str_replace('\\', '/', (string) $reflection->getFileName());
+        $start = (int) $reflection->getStartLine();
+        $end = (int) $reflection->getEndLine();
+        $lines = is_file($file) ? (file($file) ?: []) : [];
+        $source = '';
+        foreach (\PhpToken::tokenize('<?php ' . implode('', array_slice($lines, $start - 1, $end - $start + 1))) as $token) {
+            $source .= in_array($token->id, [T_COMMENT, T_DOC_COMMENT], true) ? '' : $token->text;
+        }
+        return [
+            'file' => ltrim(str_starts_with($file, $root) ? substr($file, strlen($root)) : $file, '/'),
+            'start' => $start,
+            'end' => $end,
+            'renders' => (int) preg_match_all('/(?:->|::)(?:\w*[rR]ender|view)\s*\(/', $source),
+        ];
+    }
+
+    /**
+     * Lo que falla de cada ruta de formulario (comprobación 85), sin tocar el disco ni el registro: todo entra por argumento.
+     *
+     * @param array<string,array<string,mixed>> $routes Nombre => la ruta, con su `controller` (`Clase:método`).
+     * @param array<int,mixed> $resolved Las llamadas resueltas del censo: `archivo` y `linea` de la llamada, `resuelta` y `existe`.
+     * @param array<string,array{file:string,start:int,end:int,renders:int}|null> $spans `Clase:método` => dónde está (archivo
+     *        relativo a la raíz y sus líneas) y cuántos pintados (`render(`, `_render(`, `localRender(`, `view(`…) escribe; null o
+     *        sin clave, no existe. Lo da formRouteMethodSpan().
+     * @param array<string,string> $sources Plantilla relativa a la raíz => su código.
+     * @return array{failures:list<string>,unresolved:list<string>,checked:int}
+     */
+    public static function formRouteProblems(array $routes, array $resolved, array $spans, array $sources): array
+    {
+        $result = ['failures' => [], 'unresolved' => [], 'checked' => 0];
+        ksort($routes);
+        foreach ($routes as $name => $route) {
+            $controller = $route['controller'] ?? null;
+            if (!is_string($controller) || substr_count($controller, ':') !== 1) {
+                $result['failures'][] = "{$name}: no apunta a un Clase:método (" . (is_string($controller) ? $controller : gettype($controller)) . ')';
+                continue;
+            }
+            [$class, $method] = explode(':', $controller);
+            $span = $spans[$controller] ?? null;
+            if (!is_array($span)) {
+                $result['failures'][] = "{$name}: {$class}::{$method}() no existe";
+                continue;
+            }
+            $templates = [];
+            $calls = 0;
+            foreach ($resolved as $call) {
+                if (is_array($call) && ($call['archivo'] ?? null) === $span['file'] && (int) ($call['linea'] ?? 0) >= $span['start'] && (int) ($call['linea'] ?? 0) <= $span['end']) {
+                    $templates[(string) ($call['resuelta'] ?? '')] = ($call['existe'] ?? false) === true;
+                    $calls++;
+                }
+            }
+            //Un pintado que el censo no resolvió (cadena compuesta) puede ser el del formulario: sin resolver, no fallo.
+            $dynamic = (int) ($span['renders'] ?? 0) > $calls;
+            if ($templates === []) {
+                $result['unresolved'][] = (string) $name;
+                continue;
+            }
+            $own = array_filter($templates, static fn (string $template): bool => !str_starts_with($template, self::FORM_ROUTE_FRAME_DIR), ARRAY_FILTER_USE_KEY);
+            $existing = array_keys(array_filter($own));
+            if ($own !== [] && $existing === []) {
+                $result['failures'][] = "{$name}: {$class}::{$method}() pinta " . implode(', ', array_keys($own)) . ', que no existe(n)';
+                continue;
+            }
+            $withPiece = array_filter($existing, static fn (string $template): bool => self::templatePaintsPiece($template, $sources, 0, []));
+            if ($withPiece === [] && $dynamic) {
+                $result['unresolved'][] = (string) $name;
+                continue;
+            }
+            $result['checked']++;
+            if ($withPiece === []) {
+                $result['failures'][] = "{$name}: {$class}::{$method}() pinta " . ($existing !== [] ? implode(', ', $existing) : 'solo el marco del panel (' . self::FORM_ROUTE_FRAME_DIR . ')') . ' y ninguna lleva la barra común: el formulario de alta o edición usa la pieza '
+                    . implode(' o ', self::FORM_ROUTE_PIECES) . ' (panel/built-in/content/), directa o desde una plantilla que incluya';
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Si una plantilla (relativa a la raíz) nombra en una cadena de PHP una de FORM_ROUTE_PIECES, o una plantilla que la
+     * nombre, hasta dos saltos. Una cadena con barra se busca junto a la plantilla, en la carpeta Views/ de su módulo y en
+     * src/app/view/, con `.php` o sin él. Los comentarios no cuentan, ni el marco del panel (FORM_ROUTE_FRAME_DIR).
+     *
+     * @param string $template
+     * @param array<string,string> $templates Plantilla relativa a la raíz => su código.
+     * @param int $depth
+     * @param array<string,bool> $seen
+     * @return bool
+     */
+    protected static function templatePaintsPiece(string $template, array $templates, int $depth, array $seen): bool
+    {
+        $code = str_starts_with($template, self::FORM_ROUTE_FRAME_DIR) ? null : ($templates[$template] ?? null);
+        if (!is_string($code) || isset($seen[$template])) {
+            return false;
+        }
+        $seen[$template] = true;
+        $strings = [];
+        foreach (\PhpToken::tokenize($code) as $token) {
+            if ($token->id === T_CONSTANT_ENCAPSED_STRING) {
+                $strings[] = substr($token->text, 1, -1);
+            } elseif ($token->id === T_ENCAPSED_AND_WHITESPACE) {
+                $strings[] = $token->text;
+            }
+        }
+        foreach ($strings as $string) {
+            foreach (self::FORM_ROUTE_PIECES as $piece) {
+                if (preg_match('#(?:^|/)' . preg_quote($piece, '#') . '$#', $string) === 1) {
+                    return true;
+                }
+            }
+        }
+        if ($depth >= 2) {
+            return false;
+        }
+        $moduleViews = str_contains($template, '/Views/') ? explode('/Views/', $template, 2)[0] . '/Views/' : null;
+        foreach ($strings as $string) {
+            if (preg_match('#^/?[\w.-]+(?:/[\w.-]+)+$#', $string) !== 1) {
+                continue;
+            }
+            $relative = ltrim($string, '/');
+            foreach (array_filter([dirname($template) . '/', $moduleViews, 'src/app/view/']) as $dir) {
+                foreach (str_ends_with($relative, '.php') ? [$relative] : [$relative . '.php'] as $candidate) {
+                    if (self::templatePaintsPiece($dir . $candidate, $templates, $depth + 1, $seen)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**

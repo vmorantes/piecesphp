@@ -339,6 +339,10 @@ class NewsletterController extends AdminPanelController
             if ($isEdit !== ($id !== -1)) {
                 return self::rejectOperationMismatch($request, $response, $isEdit, $id);
             }
+            //Lo inexistente da 404 antes de guardar, como su formulario de edición (H809).
+            if ($isEdit && !NewsletterSuscriberMapper::existsByID($id)) {
+                return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
+            }
 
             try {
 
@@ -396,9 +400,8 @@ class NewsletterController extends AdminPanelController
                         }
 
                     } else {
-
-                        $resultOperation->setMessage($notExistsMessage);
-
+                        //Borrado tras la comprobación de arriba: el mismo 404.
+                        return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                     }
 
                 }
@@ -668,7 +671,8 @@ class NewsletterController extends AdminPanelController
                     }
 
                 } else {
-                    $resultOperation->setMessage($notExistsMessage);
+                    //Lo inexistente responde 404, como su formulario de edición (H809).
+                    return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                 }
 
             } catch (SafeException $e) {

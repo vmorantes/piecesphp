@@ -40,7 +40,7 @@ Cómo se llega: pulsa **«Nuevo documento»**, o **«Editar»** en la fila de un
 | --- | --- | --- |
 | Tipo de documento | Sí | El tipo con que se clasifica. Si el tipo de un documento se eliminó, su edición lo sigue ofreciendo, marcado «(eliminado)», para poder guardarlo sin cambiarlo. |
 | Nombre del documento | Sí | El nombre con el que se ve en el listado. |
-| Documento | Sí | El archivo. |
+| Documento | Sí | El archivo. Solo se admiten los tipos que el formulario enumera sobre el botón (de fábrica: PDF, documentos de oficina, texto, imágenes y archivos comprimidos). Un documento que ya tiene un archivo de otro tipo se puede seguir editando sin cambiarlo. |
 | Descripción | No | Un texto que explica el documento. |
 
 Con **«Cambiar imagen»** eliges la imagen del documento.

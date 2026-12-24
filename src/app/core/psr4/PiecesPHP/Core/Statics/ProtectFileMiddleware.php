@@ -6,6 +6,7 @@
 
 namespace PiecesPHP\Core\Statics;
 
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Routing\RequestRoute as Request;
 use PiecesPHP\Core\SessionToken;
 
@@ -48,7 +49,7 @@ class ProtectFileMiddleware
     {
         //UNA CARPETA QUE NO SE PUEDE PROTEGER NO SE DEJA SERVIBLE: si falta se crea, y si no se puede
         //crear o resolver, se lanza en vez de salir callado.
-        if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
+        if (!InheritedDirectory::create($directory)) {
             throw new \RuntimeException("No se pudo crear la carpeta protegida {$directory}.");
         }
         $realDirectory = realpath($directory);

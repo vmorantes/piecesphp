@@ -150,13 +150,33 @@ CliActions::make('unit-tests:core/verify-integrity-clone', function ($args) {
         $declared = VerifyIntegrityTask::OFF_ROUTES_BY_CONSTANT;
         $homeImage = 'helpers-system-generic-content-admin-forms-home-image';
         $genericContent = basepath('app/classes/PiecesPHP/BuiltIn/Helpers/Controllers/GenericContentController.php');
-        $check(array_keys($declared) === [$homeImage], '1l la lista declarada tiene solo las rutas que esta prueba vigila', implode(', ', array_keys($declared)));
+        $apiUsers = 'api-admin-users-actions';
+        $check(array_keys($declared) === [$homeImage, $apiUsers], '1l la lista declarada tiene solo las rutas que esta prueba vigila', implode(', ', array_keys($declared)));
         $check(defined((string) ($declared[$homeImage] ?? '')), '1m su constante existe', (string) ($declared[$homeImage] ?? ''));
         $check($registeredBehind($genericContent, (string) ($declared[$homeImage] ?? ''), $homeImage), '1n GenericContentController registra la ruta detrás de esa constante');
         $check($call('offModuleOfRoute', [$homeImage]) === (HOME_IMAGE_BANNER ? null : 'HOME_IMAGE_BANNER'), '1o offModuleOfRoute() la sigue según el valor de la constante');
         $copy = "{$directory}/GenericContentController.php";
         $written = file_put_contents($copy, str_replace('HOME_IMAGE_BANNER ?', 'OTRA_CONSTANTE ?', (string) file_get_contents($genericContent)));
         $check($written !== false && !$registeredBehind($copy, 'HOME_IMAGE_BANNER', $homeImage), '1p canario: con otra constante en la ternaria, la comprobación cae');
+        /** Si APIController mete el grupo de `users-actions` detrás de ENABLE_USERS, y ese ENABLE_USERS es la constante. */
+        $apiBehind = static function (string $controller, string $routes, string $constantName): bool {
+            $flat = static fn (string $code): string => implode(' ', array_map(fn (\PhpToken $t): string => $t->text, array_filter(
+                \PhpToken::tokenize($code),
+                fn (\PhpToken $t): bool => !$t->is([\T_WHITESPACE, \T_COMMENT, \T_DOC_COMMENT])
+            )));
+            $code = $flat($controller);
+            $group = preg_match('/\$routesUsers = \[(.*?)\$routesTranslation = \[/s', $code, $match) === 1 ? $match[1] : '';
+            return str_contains($group, "'-users-actions'") && substr_count($code, "'-users-actions'") === 1
+                && str_contains($code, 'if ( APIRoutes :: ENABLE_USERS ) { $routes = array_merge ( $routes , $routesUsers ) ;')
+                && substr_count($code, '$routesUsers') === 2
+                && str_contains($flat($routes), "const ENABLE_USERS = {$constantName} ;");
+        };
+        $apiController = (string) file_get_contents(basepath('app/classes/API/Controllers/APIController.php'));
+        $apiRoutes = (string) file_get_contents(basepath('app/classes/API/APIRoutes.php'));
+        $check($apiBehind($apiController, $apiRoutes, (string) ($declared[$apiUsers] ?? '')), '1q APIController registra users-actions detrás de esa constante');
+        $check($call('offModuleOfRoute', [$apiUsers]) === (API_USERS ? null : 'API_USERS') && array_key_exists($apiUsers, get_routes()) === (bool) API_USERS, '1r offModuleOfRoute() la sigue, y la ruta existe solo con la constante encendida');
+        $check(!$apiBehind($apiController, str_replace('ENABLE_USERS = API_USERS', 'ENABLE_USERS = API_REPORTS', $apiRoutes), 'API_USERS')
+            && !$apiBehind(str_replace('if (APIRoutes::ENABLE_USERS)', 'if (APIRoutes::ENABLE)', $apiController), $apiRoutes, 'API_USERS'), '1s canario: con otra constante, o sin su guarda, la comprobación cae');
         echoTerminal(' ');
 
         //──── 1quater. Los cuatro módulos que el clon puede apagar (H404), por tokens ──────────

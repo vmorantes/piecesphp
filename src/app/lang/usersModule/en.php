@@ -173,6 +173,8 @@ $lang = [
     "Ese tipo de usuario no se asigna desde el panel." => "That user type is not assigned from the panel.",
     "Es el único superadministrador activo y el sistema no puede quedarse sin ninguno. Da antes ese tipo a otro usuario." => "They are the only active super administrator and the system cannot be left without one. Give that type to another user first.",
     "Falta la tabla del archivo de cambios de tipo: no se puede cambiar el tipo de un usuario. Aplique «%s» en la base de datos de esta instalación." => "The user type change archive table is missing: the type of a user cannot be changed. Apply «%s» to the database of this installation.",
+    'El tipo de este usuario no está activo en esta instalación' => "This user's type is not active in this installation",
+    'Mientras no tenga un tipo activo no puede entrar ni editarse. Cámbiale el tipo.' => 'Until it has an active type it cannot sign in or be edited. Change its type.',
 ];
 
 return $lang;

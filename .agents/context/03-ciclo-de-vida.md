@@ -265,6 +265,9 @@ y por directorio**, justo antes de empezar a manejar rutas. El archivo previsto 
   firma y día en `error-soft/AAAAMMDD/<sha256>`, creado de forma atómica con `link()`: count = tamaño − 20, lastAt = mtime.
   **Trampa**: dos `log_soft_error()` distintos desde la misma línea el mismo día cuentan como uno (firma tipo+archivo+
   línea). Contadores y trazas sin retención propia: solo `clean-logs`.
+- **Quien abre, crea, vacía o rota un registro de errores es `PiecesPHP\Core\Logs\LogFile`** (P555), y nadie más: ni `chmod()` por ruta, ni `fopen()` con
+  `a`, `c` o `x` (PHP resuelve los enlaces antes de abrir). Un enlace no se usa. La carga `bootstrap.php` antes de registrar el manejador, porque corre también sin
+  autoload; quien cargue `GenericHandler.php` a mano tiene que cargar antes `LogFile.php`. **Rotar copia y vacía el mismo archivo** (el inodo no cambia); podar, en cambio, lo sustituye.
 - **La jerarquía (P133) vive en `PiecesPHP\UserSystem\UserHierarchy`** (rank, canActOn, canSee, rankSQL,
   visibilityGroup). Una acción del sistema o de un usuario borrado tiene rango de root; un intento sin usuario lo ven
   los administradores; en la suplantación cuenta `meta.actor.id`.

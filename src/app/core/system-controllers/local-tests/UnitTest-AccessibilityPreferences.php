@@ -3,6 +3,7 @@
 //La accesibilidad, fase 2 (H252): contraste, movimiento y foco del sitio y de cada persona, su ruta, el <html> y las dos
 //secciones de «Preferencias» y de Configuración › Accesibilidad. Por HTTP, con usuarios zz-agente- propios que se retiran.
 //@areas nucleo
+//@requires-config type:2
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;

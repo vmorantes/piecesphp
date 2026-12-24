@@ -11,15 +11,17 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
  * @var bool $hasTable
  * @var string $updateFile
  * @var string $processTableLink
- * @var string $policyURL
+ * @var string $policyURL Vacía: quien mira no puede cambiar la política
  * @var string $policyResetURL
- * @var array{factory:bool, tools:list<array{key:string,title:string}>, types:list<array{code:int,name:string,canCreate:bool,locked:bool,tools:list<array{key:string,title:string,checked:bool,allowed:bool}>}>} $policy
+ * @var array{factory:bool, equalsFactory:bool, tools:list<array{key:string,title:string}>, types:list<array{code:int,name:string,canCreate:bool,locked:bool,frozen:bool,tools:list<array{key:string,title:string,checked:bool,allowed:bool}>}>} $policy
  * @var bool $readOnly
  * @var list<array{tool:string,types:list<string>}> $uncovered
  * @var array{maxUploadMegabytes:int, ticketTtlMinutes:int, ceilingMegabytes:int, minMegabytes:int, minMinutes:int, maxMinutes:int} $uploadLimits
  */
 $canSave = !$readOnly && $policyURL !== '';
 $canReset = !$readOnly && $policyResetURL !== '';
+//La pestaña entera, de solo lectura: la fija el archivo, o quien mira no la administra.
+$policyReadOnly = !$canSave;
 ?>
 <section class="module-view-container api-keys-admin-view" data-api-keys-admin
     data-text-losing-title="<?= escape_html(__($langGroup, 'Claves que pierden herramientas')); ?>"
@@ -42,7 +44,7 @@ $canReset = !$readOnly && $policyResetURL !== '';
             <p><strong><?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Herramientas que hoy nadie puede usar desde fuera')); ?></strong></p>
             <ul class="list">
                 <?php foreach ($uncovered as $item): ?>
-                <li><?= escape_html(strReplaceTemplate($policy['factory'] ? __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Ningún tipo que puede crear claves puede usar «%tool%». Para usarla, permite crear claves a %types%.') : __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Ningún tipo que puede crear claves puede usar «%tool%». Para usarla, permite crear claves a %types% y marca la herramienta en su fila.'), ['%tool%' => $item['tool'], '%types%' => implode(' ' . __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'o') . ' ', $item['types'])])); ?></li>
+                <li><?= escape_html(strReplaceTemplate($policyReadOnly ? __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Ningún tipo que puede crear claves puede usar «%tool%».') : ($policy['factory'] ? __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Ningún tipo que puede crear claves puede usar «%tool%». Para usarla, permite crear claves a %types%.') : __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Ningún tipo que puede crear claves puede usar «%tool%». Para usarla, permite crear claves a %types% y marca la herramienta en su fila.')), ['%tool%' => $item['tool'], '%types%' => implode(' ' . __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'o') . ' ', $item['types'])])); ?></li>
                 <?php endforeach; ?>
             </ul>
         </div>
@@ -108,6 +110,11 @@ $canReset = !$readOnly && $policyResetURL !== '';
 
         <div class="ui tab" data-tab="policy">
 
+            <?php if ($policyURL === '' && !$readOnly): ?>
+            <div class="ui message" data-api-keys-policy-read-only>
+                <p><?= escape_html(__($langGroup, 'Qué puede cada tipo lo decide quien administra la política de claves. Aquí puedes consultarlo, no cambiarlo.')); ?></p>
+            </div>
+            <?php endif; ?>
             <?php if ($readOnly): ?>
             <div class="ui warning message">
                 <p><?= escape_html(__($langGroup, 'La política de claves la fija la configuración del servidor de esta instalación: aquí solo se puede consultar.')); ?></p>
@@ -115,7 +122,17 @@ $canReset = !$readOnly && $policyResetURL !== '';
             <?php elseif ($policy['factory']): ?>
             <div class="ui info message">
                 <p><strong><?= escape_html(__($langGroup, 'Sin guardar: rige lo de fábrica.')); ?></strong></p>
-                <p><?= escape_html(__($langGroup, 'Crean claves root y el administrador general, y cada tipo puede llevar las herramientas que le dan sus permisos. Lo marcado abajo es lo que hoy concede la fábrica.')); ?></p>
+                <p><?= escape_html(__($langGroup, 'Solo root crea claves, y cada tipo puede llevar las herramientas que le dan sus permisos. Lo marcado abajo es lo que hoy concede la fábrica.')); ?></p>
+            </div>
+            <?php elseif ($policy['equalsFactory']): ?>
+            <div class="ui info message">
+                <p><strong><?= escape_html(__($langGroup, 'Guardada: hoy concede lo mismo que la de fábrica.')); ?></strong></p>
+                <p><?= escape_html(__($langGroup, 'Manda la política guardada: una herramienta nueva o un permiso que se dé más adelante no se conceden solos, como sí haría la de fábrica.')); ?></p>
+            </div>
+            <?php else: ?>
+            <div class="ui info message">
+                <p><strong><?= escape_html(__($langGroup, 'Guardada: distinta de la de fábrica.')); ?></strong></p>
+                <p><?= escape_html(__($langGroup, 'Manda lo marcado abajo: lo que no está marcado no se concede.')); ?></p>
             </div>
             <?php endif; ?>
 
@@ -134,18 +151,20 @@ $canReset = !$readOnly && $policyResetURL !== '';
                     <div class="two fields">
                         <div class="field">
                             <label for="api-keys-max-upload"><?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Tamaño máximo de cada archivo (MB)')); ?></label>
-                            <input type="number" id="api-keys-max-upload" name="maxUploadMegabytes" min="<?= (int) $uploadLimits['minMegabytes']; ?>" max="<?= (int) $uploadLimits['ceilingMegabytes']; ?>" step="1" value="<?= (int) $uploadLimits['maxUploadMegabytes']; ?>"<?= $readOnly ? ' disabled' : ''; ?>>
+                            <input type="number" id="api-keys-max-upload" name="maxUploadMegabytes" min="<?= (int) $uploadLimits['minMegabytes']; ?>" max="<?= (int) $uploadLimits['ceilingMegabytes']; ?>" step="1" value="<?= (int) $uploadLimits['maxUploadMegabytes']; ?>"<?= $policyReadOnly ? ' disabled' : ''; ?>>
                         </div>
                         <div class="field">
                             <label for="api-keys-ticket-ttl"><?= escape_html(__(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Vida del enlace de subida (minutos)')); ?></label>
-                            <input type="number" id="api-keys-ticket-ttl" name="ticketTtlMinutes" min="<?= (int) $uploadLimits['minMinutes']; ?>" max="<?= (int) $uploadLimits['maxMinutes']; ?>" step="1" value="<?= (int) $uploadLimits['ticketTtlMinutes']; ?>"<?= $readOnly ? ' disabled' : ''; ?>>
+                            <input type="number" id="api-keys-ticket-ttl" name="ticketTtlMinutes" min="<?= (int) $uploadLimits['minMinutes']; ?>" max="<?= (int) $uploadLimits['maxMinutes']; ?>" step="1" value="<?= (int) $uploadLimits['ticketTtlMinutes']; ?>"<?= $policyReadOnly ? ' disabled' : ''; ?>>
                         </div>
                     </div>
 
                     <?php foreach ($policy['types'] as $type): ?>
-                    <?php $rowReadOnly = $readOnly || $type['locked']; ?>
+                    <?php $rowReadOnly = $policyReadOnly || $type['locked']; ?>
                     <div class="form-section-title"><?= escape_html($type['name']); ?></div>
-                    <?php if ($type['locked'] && !$readOnly): ?>
+                    <?php if ($type['frozen']): ?>
+                    <p><small class="ui muted text" data-api-keys-frozen-type><?= escape_html(__($langGroup, 'Tipo que el proyecto ya no crea: sus claves conservan lo que tienen')); ?></small></p>
+                    <?php elseif ($type['locked'] && !$policyReadOnly): ?>
                     <p><small class="ui muted text"><?= escape_html(__($langGroup, 'Solo root cambia esta fila.')); ?></small></p>
                     <?php endif; ?>
                     <input type="hidden" name="types[]" value="<?= (int) $type['code']; ?>">

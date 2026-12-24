@@ -277,6 +277,7 @@ return [
     'Cada cuánto se respalda la base de datos, cuántos respaldos se guardan y qué tablas salen sin sus filas.' => 'How often the database is backed up, how many backups are kept and which tables are saved without their rows.',
     'Quién puede traducir con IA' => 'Who can translate with AI',
     'Root siempre puede.' => 'Root always can.',
+    'Tipo que el proyecto ya no crea: conserva el acceso que tenga' => 'A type the project no longer creates: it keeps whatever access it has',
     'Quién puede traducir con IA actualizado' => 'Who can translate with AI updated',
     'El color del cliente se usa solo como acento (botones, selección, enlaces y foco). Los colores complementarios se usan únicamente en gráficas y datos.' => 'The client color is used only as an accent (buttons, selection, links and focus). The complementary colors are used only in charts and data.',
     'Color de acento' => 'Accent color',

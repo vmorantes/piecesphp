@@ -1,5 +1,7 @@
 <?php
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
+use Documents\Util\DocumentFileTypes;
+
 /**
  * @var string $langGroup
  * @var string $backLink
@@ -45,6 +47,9 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 
                     <div class="field required" document>
                         <label><?= __($langGroup, 'Documento'); ?></label>
+                        <?php if (DocumentFileTypes::extensionsText() !== null): ?>
+                        <div class="description ui muted text" document-file-types><?= escape_html(sprintf(__($langGroup, 'Tipos de archivo admitidos: %s.'), DocumentFileTypes::extensionsText())); ?></div>
+                        <?php endif; ?>
                         <?php simpleUploadPlaceholderWorkSpace([
                                 'onlyButton' => false,
                                 'inputNameAttr' => 'document',
@@ -52,6 +57,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
                                 'required' => true,
                                 'multiple' => false,
                                 'icon' => 'file outline',
+                                'accept' => DocumentFileTypes::acceptAttribute(),
                         ]); ?>
                     </div>
 

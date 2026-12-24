@@ -90,6 +90,13 @@ class MaintenanceMode
     ];
 
     /**
+     * Las rutas que siempre responden datos, por nombre: con el modo encendido reciben el 503 en JSON, no la página.
+     *
+     * @var array<string,true>
+     */
+    private static array $dataRoutes = [];
+
+    /**
      * @var bool Si ya se anotó una configuración inválida: se dice UNA vez por proceso.
      */
     private static bool $invalidEnabledLogged = false;
@@ -97,6 +104,29 @@ class MaintenanceMode
     private static bool $invalidRolesLogged = false;
 
     private static bool $invalidRetryAfterLogged = false;
+
+    /**
+     * Declara una ruta que siempre responde datos, pida lo que pida su `Accept`. Lo llama el módulo donde registra sus
+     * rutas. No la deja pasar: sigue detenida, y solo cambia el formato de su 503.
+     *
+     * @param string $routeName
+     * @return void
+     */
+    public static function registerDataRoute(string $routeName): void
+    {
+        self::$dataRoutes[$routeName] = true;
+    }
+
+    /**
+     * Si la ruta se declaró con registerDataRoute(). Una sin nombre, no.
+     *
+     * @param string|null $routeName
+     * @return bool
+     */
+    public static function answersData(?string $routeName): bool
+    {
+        return $routeName !== null && isset(self::$dataRoutes[$routeName]);
+    }
 
     /**
      * Si el modo está encendido. Por omisión NO.
@@ -344,7 +374,7 @@ class MaintenanceMode
      * @param int|null $roleCode El código del rol con sesión viva, o `null` sin ella.
      * @param bool $controlAccessLogin La configuración `control_access_login`.
      * @param bool $requireLogin Si la ruta declara `require_login`.
-     * @param bool $wantsData Si la petición pide datos (XHR o `Accept: application/json`).
+     * @param bool $wantsData Si la petición recibe datos (XHR, `Accept: application/json` o `answersData()`).
      * @param bool $isTerminal Si la petición viene del terminal.
      * @return bool
      */

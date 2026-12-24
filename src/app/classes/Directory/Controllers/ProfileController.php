@@ -95,6 +95,7 @@ class ProfileController extends AdminPanelController
 
         if ($userOfProfile !== null) {
 
+            //Sin el inicio automático del panel (autoInit): esta pantalla pinta su mapa con su propio JS.
             remove_imported_asset('locations');
             import_locations([], false, true);
             set_custom_assets([

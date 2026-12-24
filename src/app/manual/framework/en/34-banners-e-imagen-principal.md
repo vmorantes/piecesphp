@@ -1,11 +1,11 @@
 ---
-titulo: Banners and main image
-rutas: [built-in-banner-admin-list, built-in-banner-admin-forms-add, built-in-banner-admin-forms-edit, helpers-system-generic-content-admin-forms-home-image]
+titulo: Banners
+rutas: [built-in-banner-admin-list, built-in-banner-admin-forms-add, built-in-banner-admin-forms-edit]
 ---
 
-# Banners and main image
+# Banners
 
-Here you manage the site's banners and main image.
+Here you manage the site's banners.
 
 ## The banners list
 <!-- ve: built-in-banner-admin-list -->
@@ -45,12 +45,3 @@ There are two images, each with its own **“Change image”**: **Image** (requi
 Buttons: **“Save”** and, when editing, **“Delete”**.
 
 When editing, the **“Languages”** selector chooses the language you write in.
-
-## The main image
-<!-- ve: helpers-system-generic-content-admin-forms-home-image -->
-
-How to get there: **“Main image”**, in the side menu.
-
-![The main image](img/helpers-system-generic-content-admin-forms-home-image.webp)
-
-The screen shows the current image. With **“Change image”** you choose another one, with **“Download / view”** you open the current one and with **“Save”** you confirm the change.

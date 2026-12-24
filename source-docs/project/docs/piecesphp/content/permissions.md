@@ -45,6 +45,28 @@ Los dos guiones de permisos (`permissions-and-property.sh` y `src/permissions.sh
 la de un proyecto PiecesPHP, y si no lo es, o si se lanzan de otra forma (con `sh`, por ejemplo), se detienen sin
 cambiar nada.
 
+### Las carpetas que crea la aplicación
+
+El guion decide quién escribe, y la aplicación copia lo que ve: una carpeta nueva nace con los permisos de la que la
+contiene, sin escritura para otros. Dentro de una en `2775`, nace en `2775` y con su mismo grupo; dentro de una en `755`, en
+`755` y con el grupo de quien la crea: el grupo solo se hereda si la de arriba lleva setgid (el `2` de `2775`). Una que ya
+existe no se toca.
+
+- **Tras actualizar desde una versión en la que nacían en `755`**, pasa una vez el guion de permisos: las viejas no cambian
+  solas, y lo nuevo de dentro las copia.
+- **Una orden de la terminal lanzada como root crea sus archivos como el dueño de la aplicación** (ver
+  [Lanzada como root](terminal.md#lanzada-como-root)). Lo que ya dejó root en una versión anterior no cambia solo: devuélvelo al
+  usuario del sitio.
+- **En un módulo propio**, en vez de `mkdir()`:
+
+```php
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
+
+if (!InheritedDirectory::create(basepath('statics/uploads/mi-modulo/123'))) {
+    //No se pudo crear: decide qué hacer.
+}
+```
+
 ---
 
 ## Script de Ajuste Automatizado (Ejemplo para HestiaCP)

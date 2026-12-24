@@ -3,6 +3,7 @@
 //La sesión de una app (ADR 0092, R2): el acceso con la clave del dispositivo y la renovación con la llave de un solo uso.
 //El acceso, la ruta y index.php por HTTP; la renovación también en proceso. Siembra zz-agente-jph- y al acabar lo borra.
 //@areas nucleo
+//@requires-config constant:API_USERS
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;

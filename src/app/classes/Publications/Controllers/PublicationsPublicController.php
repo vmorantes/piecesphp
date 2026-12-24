@@ -69,6 +69,9 @@ class PublicationsPublicController extends BaseController
     const LANG_GROUP = PublicationsLang::LANG_GROUP;
     const LANG_GROUP_PUBLIC = PublicationsLang::LANG_GROUP_PUBLIC;
 
+    /** El recurso de las publicaciones en el sitio por marcas (ResourceRegistry): sus listas y su ficha. */
+    const SITE_RESOURCE = 'publications';
+
     public function __construct()
     {
         parent::__construct(false); //No cargar ningún modelo automáticamente.
@@ -95,6 +98,17 @@ class PublicationsPublicController extends BaseController
      */
     public function listView(Request $request, Response $response)
     {
+
+        //Con un sitio por marcas activo, el listado de fábrica no se pinta: lleva a la página del sitio que lista las
+        //publicaciones, y sin una sola, 404 (H788).
+        if (PublicSite::activeSite() !== null) {
+            $listingPage = PublicSite::listingPage(self::SITE_RESOURCE);
+            $listingURL = $listingPage !== null ? PublicSite::pageURL($listingPage) : '';
+            if ($listingURL === '') {
+                throw new NotFoundException($request, $response);
+            }
+            return $response->withRedirect($listingURL, 302);
+        }
 
         try {
 
@@ -258,7 +272,7 @@ class PublicationsPublicController extends BaseController
             Config::set_config('alternatives_url', $element->getURLAlternatives());
 
             //Con un sitio por marcas que tenga la ficha de publicaciones, la pinta su página; el título y las metas ya están.
-            $sitePage = PublicSite::hasRecordPage('publications') ? PublicSite::renderRecord('publications', ResourceRegistry::publicationRow(ResourceRegistry::publicationItem($element)), $response) : null;
+            $sitePage = PublicSite::hasRecordPage(self::SITE_RESOURCE) ? PublicSite::renderRecord(self::SITE_RESOURCE, ResourceRegistry::publicationRow(ResourceRegistry::publicationItem($element)), $response) : null;
             if ($sitePage !== null) {
                 return $sitePage;
             }
@@ -317,12 +331,15 @@ class PublicationsPublicController extends BaseController
             return is_array($rows) ? $rows : [];
         };
         $items = [];
+        //Con un sitio por marcas activo, el listado y las categorías de fábrica redirigen o dan 404 (H788): su página la
+        //anuncia el sitio.
+        $factoryListings = PublicSite::activeSite() === null;
 
-        foreach ($langs as $lang) {
+        foreach ($factoryListings ? $langs : [] as $lang) {
             $items[] = new SitemapItem($canonical((string) self::routeName('list', [], true), $lang));
         }
 
-        foreach ($allRows(PublicationCategoryMapper::model()) as $row) {
+        foreach ($factoryListings ? $allRows(PublicationCategoryMapper::model()) : [] as $row) {
             try {
                 $category = $row instanceof \stdClass ? PublicationCategoryMapper::objectToMapper($row) : null;
                 //«Sin categoría» es la de reserva de las publicaciones sin la suya: no es una sección del sitio.
@@ -471,10 +488,13 @@ class PublicationsPublicController extends BaseController
         }
 
         if ($this->user instanceof \stdClass) {
-            $view_data['user'] = $this->user;
-            $this->user->avatar = AvatarModel::getAvatar((int) $this->user->id);
-            $this->user->hasAvatar = !is_null($this->user->avatar);
-            unset($this->user->password, $this->user->meta, $this->user->failedAttempts, $this->user->sessionsValidFrom);
+            //La vista recibe una copia: el usuario de la petición es compartido y otros controladores leen después su id.
+            //El id no viaja a la zona pública: ninguna vista lo usa (ADR 0061 §10).
+            $viewUser = clone $this->user;
+            $viewUser->avatar = AvatarModel::getAvatar((int) $this->user->id);
+            $viewUser->hasAvatar = !is_null($viewUser->avatar);
+            unset($viewUser->id, $viewUser->password, $viewUser->meta, $viewUser->failedAttempts, $viewUser->sessionsValidFrom);
+            $view_data['user'] = $viewUser;
         }
 
         $this->setVariables($view_data);

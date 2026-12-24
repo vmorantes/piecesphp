@@ -644,11 +644,13 @@ class PublicAreaController extends BaseController
         }
 
         if ($this->user instanceof \stdClass) {
-            $view_data['user'] = $this->user;
-            $this->user->avatar = AvatarModel::getAvatar($this->user->id);
-            $this->user->hasAvatar = !is_null($this->user->avatar);
+            //La vista recibe una copia: el usuario de la petición es compartido y otros controladores leen después su id.
             //El id no viaja a la zona pública: ninguna vista lo usa (ADR 0061 §10).
-            unset($this->user->id, $this->user->password, $this->user->meta, $this->user->failedAttempts, $this->user->sessionsValidFrom);
+            $viewUser = clone $this->user;
+            $viewUser->avatar = AvatarModel::getAvatar($this->user->id);
+            $viewUser->hasAvatar = !is_null($viewUser->avatar);
+            unset($viewUser->id, $viewUser->password, $viewUser->meta, $viewUser->failedAttempts, $viewUser->sessionsValidFrom);
+            $view_data['user'] = $viewUser;
         }
 
         $this->setVariables($view_data);

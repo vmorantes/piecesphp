@@ -23,6 +23,7 @@ return [
     "La noticia que intenta eliminar no existe." => "The news you are trying to delete does not exist.",
     "Noticia eliminada." => "News deleted.",
     "No pudo conectarse a la base de datos" => "Could not connect to the database",
+    "El icono admite estas imágenes: %s." => "The icon accepts these images: %s.",
     "Ya existe la categoría." => "The category already exists.",
     "Categorías" => "Categories",
     "Listado" => "List",

@@ -136,7 +136,8 @@ cambia.
 - **Entrar**: `POST /users/login/` con la cabecera `isExternalLogin: yes`, un tipo de usuario con el acceso externo
   habilitado y el campo `deviceKey`: la clave pública P-256 que la app generó en el almacén seguro del móvil (no
   exportable), en SPKI y base64. La respuesta trae además `refreshToken`, `accessTokenExpiresAt` y
-  `accessTokenExpiresIn`. Hace falta la API de usuarios (`API_USERS`) y la migración `2026-11-26-sesiones-de-app.sql`
+  `accessTokenExpiresIn`. Hace falta la API de usuarios (`API_USERS`, **apagada de fábrica**: enciéndela en
+  `src/app/config/constants.php`) y la migración `2026-11-26-sesiones-de-app.sql`
   aplicada; sin la API, o si el llavero de claves no se puede leer, `deviceKey` se ignora y la sesión es la de siempre.
 - **El token de acceso**: no lleva `aud` (no se ata a la red, porque un móvil cambia de wifi a datos) y vive
   `session_app_access_lifetime` (una hora de fábrica). El acceso de una app nunca pone la cookie.

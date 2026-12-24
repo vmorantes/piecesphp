@@ -29,6 +29,7 @@ use PiecesPHP\Core\Email\MailDelivery;
 use PiecesPHP\Core\Forms\FileUpload;
 use PiecesPHP\Core\Forms\FileValidator;
 use PiecesPHP\Core\Helpers\Directories\DirectoryObject;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\RouteGroup;
@@ -65,6 +66,7 @@ use PiecesPHP\UserSystem\Controllers\UserSessionsController;
 use PiecesPHP\UserSystem\Controllers\UserTokensController;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserTypes;
+use PiecesPHP\UserSystem\UserTypesInUse;
 use \PiecesPHP\Core\Routing\RequestRoute as Request;
 use \PiecesPHP\Core\Routing\ResponseRoute as Response;
 
@@ -976,26 +978,15 @@ class SettingsController extends AdminPanelController
     }
 
     /**
-     * Crea la carpeta, y las que falten hasta ella, con escritura de grupo: la crea el servidor web y la tiene que poder
-     * escribir también la terminal. El umask de Apache quita la del grupo, así que se pone con chmod.
+     * Crea la carpeta, y las que falten hasta ella, con los permisos de la que las contiene: InheritedDirectory. Se conserva
+     * por quien la llame desde un proyecto.
      *
      * @param string $folder Ruta absoluta
      * @return bool Si la carpeta existe al terminar
      */
     public static function makeGroupWritableFolder(string $folder): bool
     {
-        $missing = [];
-        for ($current = $folder; !is_dir($current) && $current !== dirname($current); $current = dirname($current)) {
-            $missing[] = $current;
-        }
-        if (!is_dir($folder) && !mkdir($folder, 02775, true) && !is_dir($folder)) {
-            return false;
-        }
-        foreach ($missing as $created) {
-            //RETORNO-IGNORADO: sin el chmod la carpeta sigue sirviendo al servidor web; solo la terminal se queda fuera.
-            chmod($created, 02775);
-        }
-        return true;
+        return InheritedDirectory::createOrWarn($folder);
     }
 
     /**
@@ -1850,6 +1841,13 @@ class SettingsController extends AdminPanelController
                         self::SEO_OPTION_SHARE_DESCRIPTION => $shareDescription,
                     ];
 
+                    //Antes de escribir nada: con la imagen rechazada no se guarda el resto, y se dice por qué.
+                    $hasImage = $fileHandler->hasInput();
+                    if ($hasImage && !$fileHandler->validate()) {
+                        $resultOperation->setMessage(implode('<br>', $fileHandler->getErrorMessages()));
+                        return $res->withJson($resultOperation);
+                    }
+
                     //Solo se escribe lo que cambia (comparado por su JSON, como se guarda), y cada opción se intenta aunque
                     //otra falle: el resultado es falso si alguna falló.
                     $success = true;
@@ -1880,39 +1878,33 @@ class SettingsController extends AdminPanelController
 
                     }
 
-                    if ($fileHandler->hasInput()) {
+                    if ($hasImage) {
 
-                        if ($fileHandler->validate()) {
+                        $nameOptionOG = self::seoOptionName('open_graph_image', $lang);
+                        $openGraphMapper = new SettingsModel($nameOptionOG);
+                        $oldImage = is_string($openGraphMapper->value) ? $openGraphMapper->value : '';
 
-                            $nameOptionOG = self::seoOptionName('open_graph_image', $lang);
-                            $openGraphMapper = new SettingsModel($nameOptionOG);
-                            $oldImage = is_string($openGraphMapper->value) ? $openGraphMapper->value : '';
+                        $relativePath = self::storeSettingsUpload($fileHandler, $nameImageUploaded, 'open-graph', self::seoOptionName('open_graph', $lang), $storeError);
 
-                            $relativePath = self::storeSettingsUpload($fileHandler, $nameImageUploaded, 'open-graph', self::seoOptionName('open_graph', $lang), $storeError);
+                        if ($relativePath !== null) {
 
-                            if ($relativePath !== null) {
-
-                                $openGraphMapper->value = $relativePath;
-                                if ($openGraphMapper->id !== null) {
-                                    $saved = $openGraphMapper->update();
-                                } else {
-                                    $openGraphMapper->name = $nameOptionOG;
-                                    $saved = $openGraphMapper->save();
-                                }
-                                $success = $success && $saved;
-
-                                //Solo se borra una subida anterior: la imagen de fábrica no está en la carpeta de subidas.
-                                if ($saved && $oldImage !== '' && $oldImage !== $relativePath) {
-                                    self::deleteSettingsImage($oldImage);
-                                }
-
+                            $openGraphMapper->value = $relativePath;
+                            if ($openGraphMapper->id !== null) {
+                                $saved = $openGraphMapper->update();
                             } else {
-                                $success = false;
-                                $unknowErrorMessage = $storeError ?? $unknowErrorMessage;
+                                $openGraphMapper->name = $nameOptionOG;
+                                $saved = $openGraphMapper->save();
+                            }
+                            $success = $success && $saved;
+
+                            //Solo se borra una subida anterior: la imagen de fábrica no está en la carpeta de subidas.
+                            if ($saved && $oldImage !== '' && $oldImage !== $relativePath) {
+                                self::deleteSettingsImage($oldImage);
                             }
 
                         } else {
-                            $unknowErrorMessage = implode('<br>', $fileHandler->getErrorMessages());
+                            $success = false;
+                            $unknowErrorMessage = $storeError ?? $unknowErrorMessage;
                         }
 
                     }
@@ -5343,6 +5335,8 @@ class SettingsController extends AdminPanelController
         $capabilities = is_array($center['capabilities'] ?? null) ? $center['capabilities'] : [];
         $sent = is_array($input['capabilities'] ?? null) ? $input['capabilities'] : [];
         $known = UserTypes::codes();
+        //«Quién la usa» manda la lista entera: lo de los tipos que no pinta (ocultos o de solo lectura, H784) se conserva.
+        $typeRows = UserTypesInUse::rows(UsersModel::getTypesUser());
 
         foreach (AICapabilityRegistry::all() as $key => $capability) {
             $fields = is_array($sent[$key] ?? null) ? $sent[$key] : [];
@@ -5365,7 +5359,7 @@ class SettingsController extends AdminPanelController
                 }
                 $userTypes[] = (int) $type;
             }
-            $entry['userTypes'] = array_values(array_unique($userTypes));
+            $entry['userTypes'] = UserTypesInUse::keepProtected($userTypes, self::aiGoverningUserTypes($capability, $entry), $typeRows);
 
             $quota = $fields['quota'] ?? 0;
             if (!(is_int($quota) || (is_string($quota) && preg_match('/^\d+$/', trim($quota)) === 1)) || (int) $quota < 0) {
@@ -5496,6 +5490,40 @@ class SettingsController extends AdminPanelController
             $center['providers'] = array_values($byId);
         }
         return $center;
+    }
+
+    /**
+     * Una lista de tipos que rige: una lista de enteros, todos tipos que existen (UserTypes::codes()).
+     *
+     * @param mixed $list
+     * @return bool
+     */
+    protected static function aiUserTypeListIsValid($list): bool
+    {
+        $known = UserTypes::codes();
+        return is_array($list) && array_is_list($list) && count(array_filter($list, fn($type): bool => !is_int($type) || !in_array($type, $known, true))) === 0;
+    }
+
+    /**
+     * «Quién la usa» como rige con lo guardado en $entry, con la misma precedencia que AIGateway::settingsFor(): lo de
+     * fábrica, pisado por lo heredado del módulo y esto por lo guardado; una lista con un tipo que no existe no pisa. Es
+     * lo que conservan los tipos que la pantalla no deja cambiar (H784).
+     *
+     * @param AICapability $capability
+     * @param array<string,mixed> $entry Lo guardado de la capacidad
+     * @return int[]
+     */
+    protected static function aiGoverningUserTypes(AICapability $capability, array $entry): array
+    {
+        $governing = $capability->defaultUserTypes();
+        $legacy = $capability->legacySettings();
+        if (array_key_exists('userTypes', $legacy) && self::aiUserTypeListIsValid($legacy['userTypes'])) {
+            $governing = array_values(array_map('intval', (array) $legacy['userTypes']));
+        }
+        if (array_key_exists('userTypes', $entry) && self::aiUserTypeListIsValid($entry['userTypes'])) {
+            $governing = array_values(array_map('intval', (array) $entry['userTypes']));
+        }
+        return $governing;
     }
 
     /**

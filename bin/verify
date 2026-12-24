@@ -7,7 +7,7 @@
 #    declare el clon), la sintaxis de PHP (`php -l`) de lo cambiado desde el último commit, verify-integrity, PHPStan si
 #    está instalado (opcional: `bin/phpstan` y `bin/tools/vendor`) y gates solo en local, con base HTTP y tras un
 #    `bin/cli db-backup` que salió bien. Lo que no puede correr lo dice con «NO CORRE: <motivo>» y sigue; lo que falla
-#    para la cadena con su código. Termina con una línea que dice lo que corrió y lo que no. No admite argumentos.
+#    para la cadena con su código. Termina con una línea que dice lo que corrió y lo que no. Solo admite --help.
 #    Sin src/vendor no corren check-routes, verify-integrity, PHPStan ni gates; sin node_modules, el formato deja fuera
 #    el JS (su formateador necesita el TypeScript de package.json) y mira PHP, SCSS y CSS.
 #
@@ -27,14 +27,31 @@ unset PCSPHP_FORMAT_ROOT
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT="$SCRIPT_DIR/.."
 
+# Las opciones se miran antes que nada: una mal escrita no puede arrancar una verificación entera.
+ayuda() {
+    echo "La verificación de producto. Uso:"
+    echo "  bin/verify                           entera"
+    if [ ! -f "$ROOT/.piecesphp-distribution" ]; then
+        echo "  bin/verify --changed-since=<commit>  parcial: las suites y los recorridos de lo tocado desde ese commit"
+    fi
+    echo "  bin/verify --help                    esta ayuda"
+}
+for ARG in "$@"; do
+    case "$ARG" in
+        --help | -h) ayuda; exit 0 ;;
+    esac
+done
+for ARG in "$@"; do
+    case "$ARG" in
+        --changed-since=?*) [ -f "$ROOT/.piecesphp-distribution" ] || continue ;;
+    esac
+    { echo "bin/verify: no se entiende «$ARG». No se ha ejecutado nada."; ayuda; } >&2
+    exit 2
+done
+
 # CAMINO DE CLON (ADR 0085 §3). Va entero aquí y sale con exit: el camino del repositorio de desarrollo, debajo, no se
 # toca, y aquí no llama a nada que la distribución no lleve (bin/artefactos, nuestra línea base de PHPStan).
 if [ -f "$ROOT/.piecesphp-distribution" ]; then
-    if [ $# -gt 0 ]; then
-        echo "bin/verify: en un clon no admite argumentos (recibió: $*)."
-        exit 2
-    fi
-
     # Mismo PHP que bin/cli.
     if [ -n "$PCSPHP_PHP_BIN" ]; then
         PHP_BIN="$PCSPHP_PHP_BIN"
@@ -365,6 +382,8 @@ formato_junta() {
 }
 
 al_salir() {
+    # Si quien leía la salida ya no está, el primer echo mataría esta limpieza (SIGPIPE) y dejaría huérfanos los recorridos.
+    trap '' PIPE
     if [ -n "$FORMATO_PID" ]; then
         kill -TERM -- "-$FORMATO_PID" 2>/dev/null
         local espera=0

@@ -24,6 +24,10 @@ use PiecesPHP\Core\Validation\Parameters\Parameters;
 use PiecesPHP\GoogleReCaptchaV3\Controllers\GoogleReCaptchaV3Controller;
 use PiecesPHP\GoogleReCaptchaV3\GoogleReCaptchaV3Routes;
 use PiecesPHP\MailCatalog\Definitions\ContactFormMail;
+use PiecesPHP\MailCatalog\MailCatalogLang;
+use PiecesPHP\SystemStatus\SystemAlert;
+use PiecesPHP\SystemStatus\SystemAlertRegistry;
+use PiecesPHP\UserSystem\ORM\UsersModel;
 use \PiecesPHP\Core\Routing\RequestRoute as Request;
 use \PiecesPHP\Core\Routing\ResponseRoute as Response;
 
@@ -53,6 +57,16 @@ class ContactFormsController extends PublicAreaController
      * @var string
      */
     private static $startSegmentRoutes = 'contact';
+
+    /**
+     * El aviso del panel: el formulario está encendido y `contact_form_recipients` no da ningún destinatario (H788).
+     */
+    public const ALERT_WITHOUT_RECIPIENTS = 'contact-form-without-recipients';
+
+    /**
+     * @var bool
+     */
+    private static $alertRegistered = false;
 
     /**
      * Cuántos campos de más entran en el cuerpo del correo como máximo; el resto se descarta.
@@ -331,6 +345,7 @@ class ContactFormsController extends PublicAreaController
                 if ($captchaSuccess) {
 
                     $recipients = self::recipients();
+                    $sent = false;
 
                     if (count($recipients) === 0) {
 
@@ -375,6 +390,7 @@ class ContactFormsController extends PublicAreaController
                         $success = $mailer->send();
 
                         if ($success) {
+                            $sent = true;
                             $resultOperation->setMessage($successMessage);
                             $resultOperation->setSuccessOnSingleOperation($success);
                         } else {
@@ -383,15 +399,15 @@ class ContactFormsController extends PublicAreaController
 
                     }
 
-                    //Solo con el CAPTCHA superado: un envío rechazado no suscribe a nadie. Y solo un correo válido: el
-                    //contacto se envía igual, pero un texto cualquiera no entra en la tabla del boletín.
-                    if (NewsletterRoutes::ENABLE && filter_var(trim($email), \FILTER_VALIDATE_EMAIL) !== false) {
+                    //Solo un mensaje enviado suscribe, y solo con un correo válido. Uno ya suscrito no se toca: save(true) sobre él
+                    //actualizaría un mapper sin id y el visitante vería un error interno con su mensaje ya enviado.
+                    if ($sent && NewsletterRoutes::ENABLE && filter_var(trim($email), \FILTER_VALIDATE_EMAIL) !== false && !NewsletterSuscriberMapper::existByEmail(trim($email))) {
                         //Agregar a suscriptores
                         $suscriber = new NewsletterSuscriberMapper();
                         $suscriber->name = $name;
                         $suscriber->email = trim($email);
                         $suscriber->acceptUpdates = $updates ? NewsletterSuscriberMapper::ACCEPT_UPDATES_YES : NewsletterSuscriberMapper::ACCEPT_UPDATES_NO;
-                        $suscriber->save(true);
+                        $suscriber->save();
                     }
 
                 } else {
@@ -439,6 +455,7 @@ class ContactFormsController extends PublicAreaController
      */
     public static function routes(RouteGroup $group)
     {
+        self::registerAlert();
 
         $groupSegmentURL = $group->getGroupSegment();
 
@@ -469,6 +486,29 @@ class ContactFormsController extends PublicAreaController
         //──── POST ─────────────────────────────────────────────────────────────────────────
 
         return $group;
+    }
+
+    /**
+     * El aviso de un formulario encendido sin destinatarios, una sola vez; root lo ve en el panel: cada mensaje se pierde
+     * con un error para quien escribe y una línea en el registro de errores.
+     *
+     * @return void
+     */
+    public static function registerAlert(): void
+    {
+        if (self::$alertRegistered) {
+            return;
+        }
+        self::$alertRegistered = true;
+        SystemAlertRegistry::register(new SystemAlert(
+            self::ALERT_WITHOUT_RECIPIENTS,
+            SystemAlert::SEVERITY_WARNING,
+            fn(): string => __(MailCatalogLang::LANG_GROUP, 'El formulario de contacto está encendido y no tiene destinatarios: cada mensaje se pierde. Pon al menos una dirección en $config[\'contact_form_recipients\'] (src/app/config/config.php).'),
+            fn(): bool => self::recipients() === [],
+            false,
+            [UsersModel::TYPE_USER_ROOT],
+            true
+        ));
     }
 
     /**

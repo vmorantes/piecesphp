@@ -25,6 +25,9 @@ autoriza: la regla es esta, la guarda es una red.
 - Ningún agente se conecta a un servidor: nada de `ssh`, `scp`, `sftp`, `rsync` remoto. Si hace
   falta un dato de un servidor, se pide al PO el comando exacto de solo lectura y se espera su
   salida.
+- **Excepción del ADR 0105 (PO, 2026-12-23):** la máquina virtual LOCAL `maquina-de-pruebas`, de pruebas y común a varios
+  proyectos, se usa con `virsh` y `ga.py`, sin `ssh`. No se restaura, no se crean instantáneas, cada proyecto trabaja en su
+  usuario de Hestia y nada real entra en ella. No vale para ninguna otra máquina ni para ningún servidor.
 
 ## 2. Bases de datos
 

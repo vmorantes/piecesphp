@@ -459,6 +459,10 @@ class BuiltInBannerController extends AdminPanelController
             if ($isEdit !== ($id !== -1)) {
                 return self::rejectOperationMismatch($request, $response, $isEdit, $id);
             }
+            //Lo no vivo da 404 aquí, antes de subir ni guardar (H809); lo eliminado después lo cubre el bloqueo de abajo.
+            if ($isEdit && !BuiltInBannerMapper::existsNotDeletedByID((int) $id)) {
+                return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
+            }
 
             try {
 
@@ -470,6 +474,14 @@ class BuiltInBannerController extends AdminPanelController
                     }
                 } else {
                     $lang = get_config('default_lang');
+                }
+
+                //Nada se mueve, se sustituye ni se guarda hasta que TODO lo que llega pase su validación.
+                /** @var FormUploadHandler $uploads */
+                $uploads = FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PUBLIC)->deferred();
+                $uploadFields = ['desktopImage', 'mobileImage'];
+                foreach ($uploadFields as $uploadField) {
+                    self::validateUploadOrFail($uploadField, [FileValidator::TYPE_ALL_IMAGES]);
                 }
 
                 if (!$isEdit) {
@@ -485,13 +497,13 @@ class BuiltInBannerController extends AdminPanelController
                     $mapper->setLangData($lang, 'link', $link);
                     $mapper->setLangData($lang, 'folder', str_replace('.', '', uniqid()));
 
-                    $desktopImage = self::handlerUpload('desktopImage', $mapper->folder);
-                    $mobileImage = self::handlerUpload('mobileImage', $mapper->folder);
-
-                    $mapper->setLangData($lang, 'desktopImage', $desktopImage);
-                    $mapper->setLangData($lang, 'mobileImage', $mobileImage);
-
-                    $saved = $mapper->save();
+                    $saved = $uploads->store($mapper->getModel()->getDatabase(), function () use ($mapper, $lang, $uploadFields): bool {
+                        /** @var BuiltInBannerMapper $mapper */
+                        foreach ($uploadFields as $uploadField) {
+                            $mapper->setLangData($lang, $uploadField, self::handlerUpload($uploadField, $mapper->folder));
+                        }
+                        return $mapper->save();
+                    });
                     $resultOperation->setSuccessOnSingleOperation($saved);
 
                     if ($saved) {
@@ -514,59 +526,38 @@ class BuiltInBannerController extends AdminPanelController
 
                     if ($exists) {
 
-                        $mapper->setLangData($lang, 'title', $title);
-                        $mapper->setLangData($lang, 'content', $content);
-                        $mapper->setLangData($lang, 'startDate', $startDate);
-                        $mapper->setLangData($lang, 'endDate', $endDate);
-                        $mapper->setLangData($lang, 'orderPosition', $orderPosition);
-                        $mapper->setLangData($lang, 'link', $link);
-                        $mapper->status = BuiltInBannerMapper::ACTIVE;
-
-                        $desktopImageSetted = $mapper->getLangData($lang, 'desktopImage', false, null);
-                        $mobileImageSetted = $mapper->getLangData($lang, 'mobileImage', false, null);
-
-                        if (is_string($mobileImageSetted) && mb_strlen(trim($mobileImageSetted)) < 1) {
-                            $mobileImageSetted = null;
-                        }
-
-                        if ($desktopImageSetted !== null) {
-                            $desktopImage = self::handlerUpload('desktopImage', $mapper->folder, $desktopImageSetted);
-                        } else {
-                            $desktopImage = self::handlerUpload('desktopImage', $mapper->folder, null);
-                        }
-
-                        if ($mobileImageSetted !== null) {
-                            $mobileImage = self::handlerUpload('mobileImage', $mapper->folder, $mobileImageSetted);
-                        } else {
-                            $mobileImage = self::handlerUpload('mobileImage', $mapper->folder, null);
-                        }
-
-                        if (mb_strlen($desktopImage) > 0) {
-                            $mapper->setLangData($lang, 'desktopImage', $desktopImage);
-                        }
-                        if (mb_strlen($mobileImage) > 0) {
-                            $mapper->setLangData($lang, 'mobileImage', $mobileImage);
-                        }
-
-                        $defaultLang = Config::get_default_lang();
-
-                        //Entre comprobar y guardar median las subidas: se bloquea la fila y se vuelve a mirar, o uno eliminado
+                        //Entre comprobar y guardar puede cambiar la fila: se bloquea y se vuelve a mirar, o uno eliminado
                         //entretanto volvería a ACTIVE (P380).
+                        $stillExists = false;
                         $connection = $mapper->getModel()->getDatabase();
                         if ($connection === null) {
                             throw new SafeException(__(self::LANG_GROUP, 'No pudo conectarse a la base de datos'));
                         }
-                        $connection->beginTransaction();
-                        try {
+                        $updated = $uploads->store($connection, function (\PDO $connection) use ($id, $lang, $title, $content, $startDate, $endDate, $orderPosition, $link, $uploadFields, &$stillExists): bool {
                             $lock = $connection->prepare('SELECT status FROM `' . BuiltInBannerMapper::TABLE . '` WHERE id = :id FOR UPDATE');
-                            $currentStatus = $lock->execute([':id' => $mapper->id]) ? $lock->fetchColumn() : false;
+                            $currentStatus = $lock->execute([':id' => $id]) ? $lock->fetchColumn() : false;
                             $stillExists = $currentStatus !== false && (int) $currentStatus !== BuiltInBannerMapper::INACTIVE;
-                            $updated = $stillExists && $mapper->update();
-                            $updated = $connection->commit() && $updated;
-                        } catch (\Throwable $e) {
-                            $connection->rollBack();
-                            throw $e;
-                        }
+                            if (!$stillExists) {
+                                return false;
+                            }
+                            //Se relee ya bloqueada: la imagen que se sustituye es la que la fila tiene ahora, no la de antes de esperar.
+                            $mapper = new BuiltInBannerMapper((int) $id);
+                            $mapper->setLangData($lang, 'title', $title);
+                            $mapper->setLangData($lang, 'content', $content);
+                            $mapper->setLangData($lang, 'startDate', $startDate);
+                            $mapper->setLangData($lang, 'endDate', $endDate);
+                            $mapper->setLangData($lang, 'orderPosition', $orderPosition);
+                            $mapper->setLangData($lang, 'link', $link);
+                            $mapper->status = BuiltInBannerMapper::ACTIVE;
+                            foreach ($uploadFields as $uploadField) {
+                                $current = FormUploadHandler::replaceableRoute($mapper, $mapper->getLangData($lang, $uploadField, false, null), $uploadFields);
+                                $stored = self::handlerUpload($uploadField, $mapper->folder, $current);
+                                if (mb_strlen($stored) > 0) {
+                                    $mapper->setLangData($lang, $uploadField, $stored);
+                                }
+                            }
+                            return $mapper->update();
+                        });
                         $resultOperation->setSuccessOnSingleOperation($updated);
 
                         if ($updated) {
@@ -576,15 +567,19 @@ class BuiltInBannerController extends AdminPanelController
                                 ->setValue('redirect', true)
                                 ->setValue('redirect_to', self::routeName('list'));
 
+                        } elseif ($stillExists) {
+
+                            $resultOperation->setMessage($unknowErrorMessage);
+
                         } else {
 
-                            $resultOperation->setMessage($stillExists ? $unknowErrorMessage : $notExistsMessage);
+                            return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
 
                         }
 
                     } else {
 
-                        $resultOperation->setMessage($notExistsMessage);
+                        return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
 
                     }
 
@@ -750,7 +745,7 @@ class BuiltInBannerController extends AdminPanelController
 
                 } else {
                     //Lo inexistente y lo eliminado responden 404, como su formulario de edición (H489).
-                    return $response->withStatus(404)->withJson($resultOperation->setMessage($notExistsMessage));
+                    return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                 }
 
             } catch (HttpForbiddenException $e) {
@@ -1169,6 +1164,7 @@ class BuiltInBannerController extends AdminPanelController
                 if ($name == 'actions-delete') {
 
                     $id = ($getParam)('id');
+                    $id = $id === null ? null : (Validator::isInteger($id) ? (int) $id : -1);
                     $builtInBanner = BuiltInBannerMapper::getBy($id, 'id');
                     //Lo inexistente y lo eliminado no se deciden aquí: el método responde 404 (P380, H489).
                     $builtInBanner = $builtInBanner !== null && (int) $builtInBanner->status !== BuiltInBannerMapper::INACTIVE ? $builtInBanner : null;
@@ -1212,6 +1208,26 @@ class BuiltInBannerController extends AdminPanelController
     }
 
     /**
+     * Lo que comprueba la subida antes de mover, sin mover nada. Sin archivo en el campo, no hace nada.
+     *
+     * @param string $nameOnFiles El campo en $_FILES
+     * @param array $allowedTypes Los mismos que pasa su handlerUpload()
+     * @return void
+     * @throws SafeException Con el mensaje que daría la subida
+     */
+    private static function validateUploadOrFail(string $nameOnFiles, array $allowedTypes): void
+    {
+        try {
+            //RETORNO-IGNORADO: si llegó o no lo dice received(); aquí solo importa que, si llega, valga.
+            FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PUBLIC)->check($nameOnFiles, $allowedTypes);
+        } catch (FormUploadRejectedException $e) {
+            //Un tipo no permitido es culpa de quien sube: se le explica, y no es un error interno que registrar.
+            /** @var FormUploadRejectedException $e */
+            throw new SafeException($e->getMessage());
+        }
+    }
+
+    /**
      * @param string $nameOnFiles
      * @param string $folder
      * @param string $currentRoute
@@ -1224,10 +1240,10 @@ class BuiltInBannerController extends AdminPanelController
     protected static function handlerUpload(?string $nameOnFiles, string $folder, ?string $currentRoute = null, ?array $allowedTypes = null, bool $setNameByInput = true, ?string $name = null)
     {
         try {
-            return FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PUBLIC)
+            //Dentro de store(), lo subido queda en su cuenta; fuera, el anterior se borra al momento.
+            return FormUploadHandler::current(self::UPLOAD_DIR, FormUploadHandler::MODE_PUBLIC)
                 ->upload($nameOnFiles, $folder, $currentRoute, $allowedTypes ?? [FileValidator::TYPE_ALL_IMAGES], $setNameByInput, $name);
         } catch (FormUploadRejectedException $e) {
-            //Un tipo no permitido es culpa de quien sube: se le explica, y no es un error interno que registrar.
             throw new SafeException($e->getMessage());
         }
     }

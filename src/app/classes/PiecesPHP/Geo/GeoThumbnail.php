@@ -6,6 +6,7 @@
 
 namespace PiecesPHP\Geo;
 
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Geo\Controllers\GeoController;
 
 /**
@@ -144,7 +145,7 @@ final class GeoThumbnail
         //umask 0002, como la caché de WebP de ServerStatics: la carpeta la puede crear Apache y vaciarla la terminal.
         $oldUmask = umask(0002);
         try {
-            if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+            if (!InheritedDirectory::createOrWarn($directory)) {
                 return false;
             }
             $temporary = $cached . '.' . bin2hex(random_bytes(6)) . '.tmp';

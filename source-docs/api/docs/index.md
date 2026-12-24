@@ -2,7 +2,7 @@
 
 # PiecesPHP API
 
-Versión 10.86.1 · OpenAPI 3.1.0.
+Versión 10.86.2 · OpenAPI 3.1.0.
 
 [Descargar openapi.json](openapi.json)
 
@@ -63,7 +63,7 @@ Los arma el servidor para las rutas de este documento; algunas rutas del panel d
 
 ## Modo mantenimiento (503)
 
-Con el modo mantenimiento encendido, la instalación responde `503` con `Retry-After` (segundos; una hora por omisión, configurable) en todas las rutas salvo las del acceso (`/users/login/`, `/users/verify/`, la consulta de si un usuario tiene el segundo factor, `generate-otp`, el cierre de sesión, los archivos estáticos, la hoja de variables del panel y la pantalla de mantenimiento; la comprobación de un código del segundo factor, `check-totp`, SÍ responde 503), para todos los tipos de usuario salvo root y los que el administrador haya dejado pasar. Eso incluye las rutas de `/core/api/users/` (`edit`, `register`, `change-password-code`, `renew-session`…). El cuerpo es `{"error": "MAINTENANCE_MODE", "message": "…"}` **sin `success`**, y solo es JSON si la petición lleva `X-Requested-With: XMLHttpRequest` o `Accept: application/json` exacto; si no, llega la página HTML de mantenimiento. Sin XHR ni ese `Accept`, una petición sin sesión a una ruta que exige sesión no recibe la página de mantenimiento: se redirige al acceso (con `control_access_login` activo, el valor por omisión). Con `API_MODULE`, también lleva las cabeceras CORS. El propio `/users/login/` no responde 503: en mantenimiento devuelve HTTP 200 con `error: MAINTENANCE_MODE` en el cuerpo, solo cuando la contraseña (y el segundo factor, si lo hay) son buenos y el tipo de usuario está detenido.
+Con el modo mantenimiento encendido, la instalación responde `503` con `Retry-After` (segundos; una hora por omisión, configurable) en todas las rutas salvo las del acceso (`/users/login/`, `/users/verify/`, la consulta de si un usuario tiene el segundo factor, `generate-otp`, el cierre de sesión, los archivos estáticos, la hoja de variables del panel y la pantalla de mantenimiento; la comprobación de un código del segundo factor, `check-totp`, SÍ responde 503), para todos los tipos de usuario salvo root y los que el administrador haya dejado pasar. Eso incluye las rutas de `/core/api/users/` (`edit`, `register`, `change-password-code`, `renew-session`…). El cuerpo es `{"success": false, "error": "MAINTENANCE_MODE", "message": "…"}`, y solo es JSON si la petición lleva `X-Requested-With: XMLHttpRequest` o `Accept: application/json` exacto; si no, llega la página HTML de mantenimiento. La entrada para programas (`mcp/`, `mcp/upload/` por POST y `mcp/upload/info/`) responde siempre ese JSON, sin mirar las cabeceras. Sin XHR ni ese `Accept`, una petición sin sesión a una ruta que exige sesión no recibe la página de mantenimiento: se redirige al acceso (con `control_access_login` activo, el valor por omisión). Con `API_MODULE`, también lleva las cabeceras CORS. El propio `/users/login/` no responde 503: en mantenimiento devuelve HTTP 200 con `error: MAINTENANCE_MODE` en el cuerpo, solo cuando la contraseña (y el segundo factor, si lo hay) son buenos y el tipo de usuario está detenido.
 
 ## Integrar desde otro origen: lo que se configura en el sitio
 

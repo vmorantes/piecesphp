@@ -8,10 +8,12 @@ namespace Terminal\Tasks;
 
 use PiecesPHP\Core\DataStructures\IntegerArray;
 use PiecesPHP\Core\DataStructures\StringArray;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\TerminalData;
+use PiecesPHP\Terminal\FileLock;
 use PiecesPHP\Terminal\QueueHandlerResponse;
 use PiecesPHP\Terminal\QueueTask;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
@@ -72,6 +74,14 @@ class ProcessQueueTask extends TerminalTaskAbstract
         $result = self::processPending($limit, function (string $line): void {
             echoTerminal($line);
         });
+        if ($result['reason'] === self::ABORTED_NO_TURN) {
+            //No la tiene otra ejecución: no se procesará nunca hasta que alguien lo arregle.
+            if (defined('STDERR')) {
+                //RETORNO-IGNORADO: si está cerrada no hay dónde decirlo; el código de salida lo dice igual.
+                @fwrite(STDERR, 'process-queue: ' . self::turnProblem() . "\n");
+            }
+            exit(1);
+        }
         if ($result['aborted']) {
             return;
         }
@@ -82,17 +92,12 @@ class ProcessQueueTask extends TerminalTaskAbstract
         exit(0);
     }
 
-    /**
-     * Procesa lo pendiente de la cola y devuelve lo que pasó. Lo llaman la tarea process-queue y el cronjob del sistema.
-     *
-     * Las ejecuciones van de una en una y por orden de llegada (1 activa y hasta 5 esperando). Cada una mantiene su turno
-     * con flock mientras vive: el turno de un proceso muerto se suelta solo y quien espera lo borra.
-     *
-     * @param int $limit Cuántas tareas como mucho.
-     * @param (callable(string):void)|null $echo Lo que se dice mientras espera turno o al abortar; null, nada.
-     * @return array{aborted: bool, processed: int, messages: string[]}
-     */
-    //—— La constante y el método de recuperación van antes, para leerse en orden ——
+    /** Por qué no se procesó la cola: no hay dónde tomar turno, y no que otra ejecución la tuviera. */
+    const ABORTED_NO_TURN = 'no-turn';
+    const ABORTED_TOO_MANY = 'too-many';
+    const ABORTED_TIMEOUT = 'timeout';
+
+    const TURNS_DIRECTORY = 'tmp/process_queue_locks';
 
     /**
      * Minutos tras los que un trabajo «en curso» se da por abandonado.
@@ -172,27 +177,36 @@ class ProcessQueueTask extends TerminalTaskAbstract
         return $messages;
     }
 
-    public static function processPending(int $limit = 60, ?callable $echo = null): array
+    /**
+     * Procesa lo pendiente de la cola y devuelve lo que pasó. Lo llaman la tarea process-queue y el cronjob del sistema.
+     *
+     * Las ejecuciones van de una en una y por orden de llegada (1 activa y hasta 5 esperando). Cada una mantiene su turno
+     * con flock mientras vive: el turno de un proceso muerto se suelta solo y quien espera lo borra.
+     *
+     * @param int $limit Cuántas tareas como mucho.
+     * @param (callable(string):void)|null $echo Lo que se dice mientras espera turno o al abortar; null, nada.
+     * @param string|null $turnsDirectory Otra carpeta de turnos: solo para las suites.
+     * @return array{aborted: bool, reason: string|null, processed: int, messages: string[]} `reason`: ABORTED_*, si aborta
+     */
+    public static function processPending(int $limit = 60, ?callable $echo = null, ?string $turnsDirectory = null): array
     {
         $echo ??= function (string $line): void {
         };
         $processed = 0;
         $titleTask = "Procesando Cola de Tareas";
         //Gestión de cola de ejecución (Máximo 1 activa + 5 en espera, orden FIFO)
-        $lockDir = basepath('tmp/process_queue_locks');
-        if (!is_dir($lockDir)) {
-            mkdir($lockDir, 0755, true);
-            chmod($lockDir, 0755);
-        }
+        $lockDir = $turnsDirectory ?? basepath(self::TURNS_DIRECTORY);
+        //La comparten la terminal y la web (cron-jobs/run): con los permisos de la que la contiene.
+        //Un enlace a otra carpeta no se usa: se borrarían los cerrojos de otro.
+        $hasDirectory = !is_link($lockDir) && InheritedDirectory::create($lockDir);
 
         //Registrar mi intento de ejecución: el turno se mantiene con flock mientras este proceso vive.
         $myLockFile = "{$lockDir}/" . microtime(true) . "_" . getmypid() . ".lock";
-        $myLock = fopen($myLockFile, 'c');
-        if ($myLock === false || !flock($myLock, \LOCK_EX)) {
+        $myLock = $hasDirectory ? self::takeTurn($myLockFile) : null;
+        if ($myLock === null) {
             $echo("\e[31m[!] No se pudo tomar el turno en la cola ({$myLockFile}). Abortando.\e[39m");
-            return ['aborted' => true, 'processed' => 0, 'messages' => []];
+            return ['aborted' => true, 'reason' => self::ABORTED_NO_TURN, 'processed' => 0, 'messages' => []];
         }
-        chmod($myLockFile, 0664);
 
         //Comprobar posición en la cola
         $waitLimit = 30; //Segundos máximos de espera por cada avance en la cola
@@ -201,7 +215,7 @@ class ProcessQueueTask extends TerminalTaskAbstract
         $maxProcesses = 6; //1 activo + 5 en espera
 
         while (true) {
-            $locks = glob("{$lockDir}/*.lock") ?: [];
+            $locks = glob("{$lockDir}/[0-9]*_[0-9]*.lock") ?: [];
             sort($locks); // Asegura el orden FIFO por la marca de tiempo en el nombre del archivo
             $locks = self::withoutDeadTurns($locks, $myLockFile);
             $myPosition = array_search($myLockFile, $locks);
@@ -211,7 +225,7 @@ class ProcessQueueTask extends TerminalTaskAbstract
                 if ($myPosition >= $maxProcesses) {
                     self::releaseTurn($myLock, $myLockFile);
                     $echo("\e[31m[!] Hay demasiadas colas esperando (límite:" . ($maxProcesses - 1) . "en espera). Abortando ejecución.\e[39m");
-                    return ['aborted' => true, 'processed' => 0, 'messages' => []];
+                    return ['aborted' => true, 'reason' => self::ABORTED_TOO_MANY, 'processed' => 0, 'messages' => []];
                 }
             }
 
@@ -229,7 +243,7 @@ class ProcessQueueTask extends TerminalTaskAbstract
             if ($waitedOnSamePosition >= $waitLimit) {
                 self::releaseTurn($myLock, $myLockFile);
                 $echo("\e[31m[!] Tiempo agotado esperando avance de la cola ({$waitLimit}s). Abortando.\e[39m");
-                return ['aborted' => true, 'processed' => 0, 'messages' => []];
+                return ['aborted' => true, 'reason' => self::ABORTED_TIMEOUT, 'processed' => 0, 'messages' => []];
             }
 
             if ($lastPosition === null) {
@@ -297,11 +311,52 @@ class ProcessQueueTask extends TerminalTaskAbstract
         }
 
         $message[] = "\e[32m*** {$titleTask}, tarea finalizada ***\e[39m";
-        return ['aborted' => false, 'processed' => $processed, 'messages' => $message];
+        return ['aborted' => false, 'reason' => null, 'processed' => $processed, 'messages' => $message];
     }
 
     /**
-     * Los turnos sin dueño vivo fuera: si se puede tomar el flock de un turno ajeno, su proceso murió sin soltarlo.
+     * Por qué no se pudo tomar turno y qué hacer, con la ruta: para la terminal.
+     *
+     * @return string
+     */
+    public static function turnProblem(): string
+    {
+        $directory = basepath(self::TURNS_DIRECTORY);
+        $user = function_exists('posix_geteuid') && function_exists('posix_getpwuid') ? posix_getpwuid(posix_geteuid()) : false;
+        return "la cola no se procesa: no se puede tomar turno en {$directory}. Esa carpeta tiene que ser del usuario con el que corre la orden"
+            . ($user !== false ? " ({$user['name']})" : '') . '.';
+    }
+
+    /**
+     * Crea el turno ya tomado: con su nombre definitivo antes de tener el flock, otra cola lo daría por muerto, lo borraría y
+     * las dos procesarían a la vez.
+     *
+     * @param string $path
+     * @return resource|null
+     */
+    private static function takeTurn(string $path)
+    {
+        $temporary = $path . '.nuevo';
+        //Con la umask y no con chmod(), que seguiría un enlace puesto en esa ruta. El grupo escribe: la web y la terminal.
+        $previousUmask = umask(0002);
+        try {
+            $handle = FileLock::acquire($temporary)[1];
+        } finally {
+            umask($previousUmask);
+        }
+        if ($handle === null) {
+            return null;
+        }
+        if (!@rename($temporary, $path)) {
+            self::releaseTurn($handle, $temporary);
+            return null;
+        }
+        return $handle;
+    }
+
+    /**
+     * Los turnos sin dueño vivo fuera: si se puede tomar el flock de un turno ajeno, su proceso murió sin soltarlo. También el
+     * de otro usuario, que solo se abre para leer: uno muerto de root bloqueaba la cola para siempre.
      *
      * @param string[] $locks
      * @param string $mine
@@ -311,25 +366,13 @@ class ProcessQueueTask extends TerminalTaskAbstract
     {
         $alive = [];
         foreach ($locks as $lock) {
-            if ($lock === $mine) {
+            //Un turno es siempre un archivo normal: un enlace con su nombre bloquearía la cola sin nadie detrás.
+            if ($lock !== $mine && (is_link($lock) || !is_file($lock))) {
+                continue;
+            }
+            if ($lock === $mine || FileLock::removeIfFree($lock) !== FileLock::TAKEN) {
                 $alive[] = $lock;
-                continue;
             }
-            $handle = @fopen($lock, 'c');
-            if ($handle !== false && flock($handle, \LOCK_EX | \LOCK_NB)) {
-                //Nadie lo tiene: es de un proceso muerto.
-                //RETORNO-IGNORADO: si no se borra ahora, lo borra el siguiente que pase por aquí.
-                @unlink($lock);
-                //RETORNO-IGNORADO: soltar y cerrar el turno de un proceso muerto no puede fallar de forma que importe.
-                flock($handle, \LOCK_UN);
-                fclose($handle);
-                continue;
-            }
-            if ($handle !== false) {
-                //RETORNO-IGNORADO: solo se miraba el turno ajeno; cerrarlo no cambia nada.
-                fclose($handle);
-            }
-            $alive[] = $lock;
         }
         return $alive;
     }

@@ -1,5 +1,5 @@
-//«Cargar más» y búsqueda de las listas por atributo, igual en la vista previa y en el sitio. Los datos, siempre como texto
-//(nodeValue y setAttribute, nunca innerHTML).
+//«Cargar más» y búsqueda de las listas por atributo, igual en la vista previa y en el sitio; cada petición avisa (aria-busy,
+//pcs:loading, pcs:loaded). Los datos, siempre como texto (nodeValue y setAttribute, nunca innerHTML).
 ; (function () {
 	'use strict'
 
@@ -13,6 +13,7 @@
 	var ITEM = 'data-pcs-item'
 	var EMPTY = 'data-pcs-empty'
 	var MORE = 'data-pcs-more'
+	var LOADING = 'data-pcs-loading'
 	var SEARCH = 'data-pcs-search'
 	var SEARCH_INPUT = 'q'
 	var DONE = 'data-pcs-done'
@@ -86,6 +87,7 @@
 		this.query = ''
 		this.request = 0
 		this.controls = []
+		this.indicators = []
 	}
 
 	//De dónde salen las filas: los ejemplos en la vista previa, la ruta del sitio fuera de ella. Siempre {items, isFinal}, y next si el servidor lo da.
@@ -110,10 +112,10 @@
 		}
 		return fetch(url.href, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
 			.then(function (response) {
-				return response.ok ? response.json() : { items: [], isFinal: true }
+				return response.ok ? response.json() : { items: [], isFinal: true, error: true }
 			})
 			.catch(function () {
-				return { items: [], isFinal: true }
+				return { items: [], isFinal: true, error: true }
 			})
 	}
 
@@ -148,6 +150,18 @@
 		})
 	}
 
+	//Lo que ve el usuario mientras espera: aria-busy en el contenedor y los indicadores (data-pcs-loading) sin hidden.
+	List.prototype.waiting = function (busy) {
+		if (busy) {
+			this.container.setAttribute('aria-busy', 'true')
+		} else {
+			this.container.removeAttribute('aria-busy')
+		}
+		this.indicators.forEach(function (indicator) {
+			indicator.hidden = !busy
+		})
+	}
+
 	List.prototype.load = function (reset) {
 		var self = this
 		if (!self.template || (!reset && self.final)) {
@@ -158,30 +172,42 @@
 			self.final = false
 		}
 		var ticket = ++self.request
+		self.waiting(true)
+		self.container.dispatchEvent(new CustomEvent('pcs:loading', { bubbles: true, detail: { reset: !!reset } }))
 		return self.fetch(self.offset, self.count).then(function (page) {
+			//Una petición sustituida (una búsqueda tras otra) no toca nada: la espera la cierra la vigente.
 			if (ticket !== self.request) {
 				return
 			}
-			if (reset) {
-				self.clear()
-			}
-			var items = page && Array.isArray(page.items) ? page.items : []
-			var fields = page && page.fields ? page.fields : {}
+			var items = []
 			var nodes = []
-			items.forEach(function (item) {
-				var copy = document.importNode(self.template.content, true)
-				fillNode(copy, item, fields)
-				nodes = nodes.concat(self.insert(copy))
-			})
-			//next lo da el servidor contando la ficha excluida; sin él (servidor anterior), se suma lo recibido.
-			self.offset = page && typeof page.next === 'number' && page.next > self.offset ? page.next : self.offset + items.length
-			self.final = !page || page.isFinal !== false || items.length === 0
-			if (reset && items.length === 0 && self.empty) {
-				nodes = nodes.concat(self.insert(document.importNode(self.empty.content, true)))
-			}
-			self.update()
-			if (nodes.length) {
-				self.container.dispatchEvent(new CustomEvent('pcs:items', { bubbles: true, detail: { nodes: nodes } }))
+			var error = true
+			try {
+				if (reset) {
+					self.clear()
+				}
+				items = page && Array.isArray(page.items) ? page.items : []
+				var fields = page && page.fields ? page.fields : {}
+				items.forEach(function (item) {
+					var copy = document.importNode(self.template.content, true)
+					fillNode(copy, item, fields)
+					nodes = nodes.concat(self.insert(copy))
+				})
+				//next lo da el servidor contando la ficha excluida; sin él (servidor anterior), se suma lo recibido.
+				self.offset = page && typeof page.next === 'number' && page.next > self.offset ? page.next : self.offset + items.length
+				self.final = !page || page.isFinal !== false || items.length === 0
+				if (reset && items.length === 0 && self.empty) {
+					nodes = nodes.concat(self.insert(document.importNode(self.empty.content, true)))
+				}
+				self.update()
+				if (nodes.length) {
+					self.container.dispatchEvent(new CustomEvent('pcs:items', { bubbles: true, detail: { nodes: nodes } }))
+				}
+				error = !!(page && page.error === true)
+			} finally {
+				//También si algo de arriba lanza: aria-busy no se queda puesto y pcs:loaded sale con error.
+				self.waiting(false)
+				self.container.dispatchEvent(new CustomEvent('pcs:loaded', { bubbles: true, detail: { nodes: nodes, count: items.length, final: self.final, error: error } }))
 			}
 		})
 	}
@@ -217,6 +243,8 @@
 			ITEM = rules.item
 			EMPTY = rules.empty
 			MORE = rules.more
+			//Unas reglas exportadas antes del indicador no lo traen: el nombre de siempre.
+			LOADING = rules.loading || LOADING
 			SEARCH = rules.search
 			SEARCH_INPUT = rules.searchInput
 		}
@@ -241,6 +269,12 @@
 				event.preventDefault()
 				list.load(false)
 			})
+		})
+		Array.prototype.forEach.call(document.querySelectorAll('[' + LOADING + ']'), function (indicator) {
+			var list = listOf(indicator.getAttribute(LOADING))
+			if (list) {
+				list.indicators.push(indicator)
+			}
 		})
 		Array.prototype.forEach.call(document.querySelectorAll('form[' + SEARCH + ']'), function (form) {
 			var list = listOf(form.getAttribute(SEARCH))

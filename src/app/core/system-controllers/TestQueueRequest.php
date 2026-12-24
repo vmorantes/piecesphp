@@ -7,6 +7,7 @@
 namespace PiecesPHP\Core;
 
 use PiecesPHP\Core\Forms\UploadedFileAdapter;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Http\FreezeRequest;
 use PiecesPHP\Terminal\QueueTask;
 use \PiecesPHP\Core\Routing\RequestRoute as Request;
@@ -45,7 +46,8 @@ class TestQueueRequest
 
         if (file_exists($baseUploadDir) && is_dir($baseUploadDir)) {
             if (!file_exists($uploadsDirectory)) {
-                mkdir($uploadsDirectory, 0755, true);
+                //RETORNO-IGNORADO: si no se pudo, avisa, y copiar en ella falla abajo.
+                InheritedDirectory::createOrWarn($uploadsDirectory);
             }
 
             $namesOnFiles = [

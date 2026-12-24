@@ -230,7 +230,7 @@ INTERNAL_ERROR, con ticketSpent.
 
 #### 503
 
-Modo mantenimiento: hoy responde la página HTML (ADR 0102 decisión 7, pendiente).
+Modo mantenimiento: MAINTENANCE_MODE, en JSON y con Retry-After (segundos). El ticket no se gasta: reintentar después.
 
 ## Ver qué pide un ticket de subida del MCP, sin gastarlo
 

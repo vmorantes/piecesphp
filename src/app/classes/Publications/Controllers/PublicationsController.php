@@ -16,10 +16,10 @@ use PiecesPHP\Core\Config;
 use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\HavingItem;
 use PiecesPHP\Core\Database\ORM\Statements\HavingSegment;
+use PiecesPHP\Core\Forms\Attachments\AttachmentsPayload;
 use PiecesPHP\Core\Forms\FileValidator;
 use PiecesPHP\Core\Forms\FormUploadHandler;
 use PiecesPHP\Core\Forms\FormUploadRejectedException;
-use PiecesPHP\Core\Forms\UploadedFileAdapter;
 use PiecesPHP\Core\Pagination\PageQuery;
 use PiecesPHP\Core\Pagination\PaginationResult;
 use PiecesPHP\Core\Route;
@@ -51,6 +51,7 @@ use Publications\Mappers\PublicationMapper;
 use Publications\PublicationsLang;
 use Publications\PublicationsRoutes;
 use Publications\Util\AttachmentPackage;
+use Publications\Util\PublicationAttachmentStore;
 use Slim\Exception\HttpForbiddenException;
 use Spatie\Url\Url as URLManager;
 use SystemApprovals\Mappers\SystemApprovalsMapper;
@@ -175,7 +176,9 @@ class PublicationsController extends AdminPanelController
     public function addForm(Request $request, Response $response)
     {
 
+        //AttachmentsField.js solo donde se pinta la pieza: en el grupo global, add_global_asset() pisaba otro script del acceso.
         set_custom_assets([
+            'statics/core/own-plugins/AttachmentsField.js',
             PublicationsRoutes::staticRoute(self::BASE_JS_DIR . '/add-form.js'),
         ], 'js');
 
@@ -248,6 +251,7 @@ class PublicationsController extends AdminPanelController
             set_custom_assets([
                 PublicationsRoutes::staticRoute(self::BASE_JS_DIR . '/delete-config.js'),
                 PublicationsRoutes::staticRoute(self::BASE_JS_DIR . '/translation-config.js'),
+                'statics/core/own-plugins/AttachmentsField.js',
                 PublicationsRoutes::staticRoute(self::BASE_JS_DIR . '/edit-form.js'),
             ], 'js');
 
@@ -547,30 +551,21 @@ class PublicationsController extends AdminPanelController
         $categoryNotExistsMessage = __(self::LANG_GROUP, 'No hay existe la categoría.');
         $notAllowedLangMessage = __(self::LANG_GROUP, 'El idioma "%s" no está permitido.');
 
+        //Lo no vivo da 404 antes de validar y subir nada (H809). Sin id, -1 o no entero sigue: el 400 de
+        //rejectOperationMismatch() o la validación; lo eliminado después lo para el bloqueo de abajo.
+        if (self::isEditRoute($request)) {
+            $bodyID = is_array($inputData) && Validator::isInteger($inputData['id'] ?? null) ? (int) $inputData['id'] : null;
+            if ($bodyID !== null && $bodyID !== -1 && !PublicationMapper::existsNotDeletedByID($bodyID)) {
+                return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
+            }
+        }
+
         //──── Anexos ────────────────────────────────────────────────────────────────────────────
 
-        $baseAttachmentIDKey = 'attachmentsID_';
-        $baseAttachmentNameKey = 'attachmentsName_';
-        $baseAttachmentFileKey = 'attachmentsFile_';
-        $attachmentIDKeys = array_filter(array_keys($_POST), fn($e) => str_starts_with($e, $baseAttachmentIDKey));
-        $attachmentNamesKeys = array_filter(array_keys($_POST), fn($e) => str_starts_with($e, $baseAttachmentNameKey));
-        $attachmentFilesKeys = array_filter(array_keys($_FILES), fn($e) => str_starts_with($e, $baseAttachmentFileKey));
-        $attachmentExistsByIndex = function ($index) use ($baseAttachmentNameKey, $baseAttachmentFileKey, $baseAttachmentIDKey, $attachmentNamesKeys, $attachmentFilesKeys, $attachmentIDKeys) {
-            $nameIndex = "{$baseAttachmentNameKey}{$index}";
-            $fileIndex = "{$baseAttachmentFileKey}{$index}";
-            $idIndex = "{$baseAttachmentIDKey}{$index}";
-            $pairFileName = in_array($nameIndex, $attachmentNamesKeys) && in_array($fileIndex, $attachmentFilesKeys);
-            $pairIDName = in_array($nameIndex, $attachmentNamesKeys) && in_array($idIndex, $attachmentIDKeys);
-            return $pairFileName || $pairIDName;
-        };
-        $attachmentIndexes = array_map(fn($e) => explode('_', $e)[1], $attachmentNamesKeys);
-        $attachmentsUploaded = array_map(fn($e) => ($attachmentExistsByIndex)($e) ? [
-            'id' => $_POST["{$baseAttachmentIDKey}{$e}"] ?? null,
-            'nameOnFiles' => array_key_exists("{$baseAttachmentFileKey}{$e}", $_FILES) ? "{$baseAttachmentFileKey}{$e}" : null,
-            'name' => $_POST["{$baseAttachmentNameKey}{$e}"],
-            'file' => $_FILES["{$baseAttachmentFileKey}{$e}"] ?? null,
-        ] : null, $attachmentIndexes);
-        $attachmentsUploaded = array_filter($attachmentsUploaded, fn($e) => $e !== null);
+        $attachmentsPayload = new AttachmentsPayload('attachments');
+        $attachmentsUploaded = $attachmentsPayload->items();
+        //Solo la edición tiene bajas: en el alta no hay adjunto que quitar.
+        $attachmentsToDelete = $attachmentsPayload->deletedIds();
 
         //──── Acciones ──────────────────────────────────────────────────────────────────────────
         try {
@@ -631,6 +626,10 @@ class PublicationsController extends AdminPanelController
                     $lang = get_config('default_lang');
                 }
 
+                /** @var FormUploadHandler $uploads */
+                $uploads = FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE_MULTIPLE)->deferred();
+                $imageFields = ['mainImage', 'thumbImage', 'ogImage'];
+
                 if (!$isEdit) {
                     //Nuevo
 
@@ -657,53 +656,57 @@ class PublicationsController extends AdminPanelController
                         $mapper->status = PublicationMapper::DRAFT;
                     }
 
-                    //Los adjuntos van ANTES que las imágenes y que guardar: un adjunto rechazado para el alta sin haber movido nada (H5).
-                    $attachmentLocations = [];
-                    foreach ($attachmentsUploaded as $attachmentIndex => $attachmentUploaded) {
-                        if ($attachmentUploaded['file'] !== null) {
-                            $attachmentName = (new AttachmentPackage(null, -1, $attachmentUploaded['name'], false, $lang))->getDisplayName();
-                            $attachmentLocations[$attachmentIndex] = self::handlerUpload($attachmentUploaded['nameOnFiles'], $mapper->folder . '/' . 'attachments', null, [
-                                FileValidator::TYPE_ALL_IMAGES,
-                                FileValidator::TYPE_PDF,
-                                FileValidator::TYPE_DOC,
-                                FileValidator::TYPE_DOCX,
-                                FileValidator::TYPE_XLS,
-                                FileValidator::TYPE_XLSX,
-                            ], false, friendly_url($attachmentName));
+                    //Nada se mueve ni se guarda hasta que TODO lo que llega pase su validación, y estén los obligatorios.
+                    foreach ($attachmentsUploaded as $attachmentUploaded) {
+                        if ($attachmentUploaded['nameOnFiles'] !== null) {
+                            self::validateUploadOrFail($attachmentUploaded['nameOnFiles'], PublicationAttachmentStore::ALLOWED_TYPES);
                         }
                     }
-
-                    $mainImage = self::handlerUpload('mainImage', $mapper->folder);
-                    $thumbImage = self::handlerUpload('thumbImage', $mapper->folder);
-                    $ogImage = self::handlerUpload('ogImage', $mapper->folder);
-
+                    $received = [];
+                    foreach ($imageFields as $imageField) {
+                        self::validateUploadOrFail($imageField, [FileValidator::TYPE_ALL_IMAGES]);
+                        $received[$imageField] = $uploads->received($imageField);
+                    }
                     //El asterisco del formulario no llegaba aquí: sin archivo, la subida devuelve
                     //cadena vacía y el guardado la guardaba como si fuera una ruta.
-                    if (mb_strlen(trim($mainImage)) < 1) {
+                    if (!$received['mainImage']) {
                         throw new SafeException(sprintf(
                             __(self::LANG_GROUP, 'Falta un archivo obligatorio: %s.'),
                             __(self::LANG_GROUP, 'Imagen principal')
                         ));
                     }
-                    if (mb_strlen(trim($thumbImage)) < 1) {
+                    if (!$received['thumbImage']) {
                         throw new SafeException(sprintf(
                             __(self::LANG_GROUP, 'Falta un archivo obligatorio: %s.'),
                             __(self::LANG_GROUP, 'Imagen miniatura')
                         ));
                     }
 
-                    $mapper->setLangData($lang, 'mainImage', $mainImage);
-                    $mapper->setLangData($lang, 'thumbImage', $thumbImage);
-                    $mapper->setLangData($lang, 'ogImage', $ogImage);
-
-                    $saved = $mapper->save();
-                    $resultOperation->setSuccessOnSingleOperation($saved);
-
-                    if ($saved) {
-
-                        //El id del alta: sin él, quien crea por la entrada MCP no puede publicar ni editar lo creado (ADR 0102).
-                        $resultOperation->setValue('id', (int) $mapper->id);
-
+                    //La publicación, sus imágenes y sus adjuntos, con las filas de estos: todo o nada.
+                    $saved = $uploads->store($mapper->getModel()->getDatabase(), function () use ($mapper, $lang, $imageFields, $attachmentsUploaded): bool {
+                        /** @var PublicationMapper $mapper */
+                        $attachmentLocations = [];
+                        //La subida sobrescribe: dos títulos iguales en el mismo envío no comparten nombre en disco.
+                        $attachmentFileNames = [];
+                        foreach ($attachmentsUploaded as $attachmentIndex => $attachmentUploaded) {
+                            if ($attachmentUploaded['file'] !== null) {
+                                $attachmentName = (new AttachmentPackage(null, -1, $attachmentUploaded['name'], false, $lang))->getDisplayName();
+                                $attachmentFileBase = friendly_url($attachmentName);
+                                $attachmentFileBase = $attachmentFileBase !== '' ? $attachmentFileBase : 'anexo';
+                                $attachmentFileName = $attachmentFileBase;
+                                for ($attachmentSuffix = 2; isset($attachmentFileNames[$attachmentFileName]); $attachmentSuffix++) {
+                                    $attachmentFileName = "{$attachmentFileBase}-{$attachmentSuffix}";
+                                }
+                                $attachmentFileNames[$attachmentFileName] = true;
+                                $attachmentLocations[$attachmentIndex] = self::handlerUpload($attachmentUploaded['nameOnFiles'], $mapper->folder . '/' . 'attachments', null, PublicationAttachmentStore::ALLOWED_TYPES, false, $attachmentFileName);
+                            }
+                        }
+                        foreach ($imageFields as $imageField) {
+                            $mapper->setLangData($lang, $imageField, self::handlerUpload($imageField, $mapper->folder, null, null));
+                        }
+                        if (!$mapper->save()) {
+                            return false;
+                        }
                         foreach ($attachmentsUploaded as $attachmentIndex => $attachmentUploaded) {
 
                             if (array_key_exists($attachmentIndex, $attachmentLocations)) {
@@ -724,6 +727,14 @@ class PublicationsController extends AdminPanelController
                             }
 
                         }
+                        return true;
+                    });
+                    $resultOperation->setSuccessOnSingleOperation($saved);
+
+                    if ($saved) {
+
+                        //El id del alta: sin él, quien crea por la entrada MCP no puede publicar ni editar lo creado (ADR 0102).
+                        $resultOperation->setValue('id', (int) $mapper->id);
 
                         //La carpeta nace privada y queda pública solo si la publicación ya se ve sin sesión (una aprobada al
                         //crearse, por ejemplo). init() crea aquí su fila de aprobación, para que isVisibleToPublic() la vea.
@@ -775,153 +786,123 @@ class PublicationsController extends AdminPanelController
                             self::assertValidAuthor($author);
                         }
 
-                        $baseLang = $mapper->baseLang;
-                        $isBaseLang = $lang == $baseLang;
-                        //langData viene siempre como objeto (por defecto, vacío); una copia de nada sería un 500.
-                        $translationData = $mapper->langData instanceof \stdClass ? clone $mapper->langData : new \stdClass;
-                        $translationExists = !$isBaseLang ? property_exists($translationData, $lang) : true;
-
-                        $mapper->setLangData($lang, 'title', $title);
-                        $mapper->setLangData($lang, 'content', $content);
-                        $mapper->setLangData($lang, 'seoDescription', $seoDescription);
-                        $mapper->setLangData($lang, 'publicDate', $publicDate);
-                        $mapper->setLangData($lang, 'startDate', $startDate);
-                        $mapper->setLangData($lang, 'endDate', $endDate);
-                        $mapper->setLangData($lang, 'category', $category);
-                        $mapper->setLangData($lang, 'featured', $featured);
-                        $mapper->setLangData($lang, 'author', $author);
-
-                        if ($draft) {
-                            $mapper->status = PublicationMapper::DRAFT;
-                        } else {
-                            $mapper->status = PublicationMapper::ACTIVE;
-                        }
-
-                        if (!is_string($mapper->folder) || trim($mapper->folder) === '') {
-                            //Sin carpeta, las subidas irían a la raíz de publications/: se le asigna una, como en el alta.
-                            $mapper->folder = str_replace('.', '', uniqid());
-                        }
-
                         //Nada se mueve, se sustituye, se borra ni se guarda hasta que TODOS los archivos recibidos pasen su
                         //validación: un rechazo deja la publicación, sus imágenes y sus adjuntos como estaban (H80).
-                        foreach (['mainImage', 'thumbImage', 'ogImage'] as $imageField) {
+                        foreach ($imageFields as $imageField) {
                             self::validateUploadOrFail($imageField, [FileValidator::TYPE_ALL_IMAGES]);
                         }
                         foreach ($attachmentsUploaded as $attachmentUploaded) {
                             if ($attachmentUploaded['nameOnFiles'] !== null) {
-                                self::validateUploadOrFail($attachmentUploaded['nameOnFiles'], [
-                                    FileValidator::TYPE_ALL_IMAGES,
-                                    FileValidator::TYPE_PDF,
-                                    FileValidator::TYPE_DOC,
-                                    FileValidator::TYPE_DOCX,
-                                    FileValidator::TYPE_XLS,
-                                    FileValidator::TYPE_XLSX,
-                                ]);
+                                self::validateUploadOrFail($attachmentUploaded['nameOnFiles'], PublicationAttachmentStore::ALLOWED_TYPES);
                             }
                         }
 
-                        $mainImageSetted = $translationExists ? $mapper->getLangData($lang, 'mainImage', false, null) : null;
-                        $thumbImageSetted = $translationExists ? $mapper->getLangData($lang, 'thumbImage', false, null) : null;
-                        $ogImageSetted = $translationExists ? $mapper->getLangData($lang, 'ogImage', false, null) : null;
-                        $suffixLangName = !$translationExists ? $lang : '';
-
-                        if (is_string($ogImageSetted) && mb_strlen(trim($ogImageSetted)) < 1) {
-                            $ogImageSetted = null;
-                        }
-
-                        //Al reemplazar, la nueva va SIEMPRE a la carpeta de la publicación, aunque la vieja estuviera en otra.
-                        if ($mainImageSetted !== null) {
-                            $mainImage = self::handlerUpload('mainImage', $mapper->folder, $mainImageSetted);
-                        } else {
-                            $mainImage = self::handlerUpload('mainImage', $mapper->folder, null, null, true, null, $suffixLangName);
-                        }
-
-                        if ($thumbImageSetted !== null) {
-                            $thumbImage = self::handlerUpload('thumbImage', $mapper->folder, $thumbImageSetted);
-                        } else {
-                            $thumbImage = self::handlerUpload('thumbImage', $mapper->folder, null, null, true, null, $suffixLangName);
-                        }
-
-                        if ($ogImageSetted !== null) {
-                            $ogImage = self::handlerUpload('ogImage', $mapper->folder, $ogImageSetted);
-                        } else {
-                            $ogImage = self::handlerUpload('ogImage', $mapper->folder, null, null, true, null, $suffixLangName);
-                        }
-
-                        if (mb_strlen($mainImage) > 0) {
-                            $mapper->setLangData($lang, 'mainImage', $mainImage);
-                        }
-                        if (mb_strlen($thumbImage) > 0) {
-                            $mapper->setLangData($lang, 'thumbImage', $thumbImage);
-                        }
-                        if (mb_strlen($ogImage) > 0) {
-                            $mapper->setLangData($lang, 'ogImage', $ogImage);
-                        }
-
-                        foreach ($attachmentsUploaded as $attachmentUploaded) {
-
-                            $attachmentID = $attachmentUploaded['id'];
-                            $attachmentID = Validator::isInteger($attachmentID) ? (int) $attachmentID : -1;
-                            $attachmentConfig = new AttachmentPackage($mapper->id, $attachmentID, $attachmentUploaded['name'], false, $lang);
-                            $attachMapper = $attachmentConfig->getMapper();
-                            $attachMapper ??= new AttachmentPublicationMapper();
-                            $langSuffix = $baseLang != $lang ? "_{$lang}" : '';
-                            $attachMapper->publication = $mapper->id;
-                            $attachMapper->lang = $lang;
-                            $attachMapper->attachmentName = $attachmentConfig->getDisplayName();
-                            $attachMapper->folder = $mapper->folder . '/' . 'attachments';
-
-                            if ($attachMapper->id !== null) {
-                                if ($attachmentUploaded['nameOnFiles'] !== null) {
-                                    $attachFile = self::handlerUpload($attachmentUploaded['nameOnFiles'], $attachMapper->folder, $attachMapper->fileLocation, [
-                                        FileValidator::TYPE_ALL_IMAGES,
-                                        FileValidator::TYPE_PDF,
-                                        FileValidator::TYPE_DOC,
-                                        FileValidator::TYPE_DOCX,
-                                        FileValidator::TYPE_XLS,
-                                        FileValidator::TYPE_XLSX,
-                                    ], false, friendly_url($attachMapper->attachmentName) . $langSuffix);
-                                } else {
-                                    $attachFile = $attachMapper->fileLocation;
-                                }
-                            } else {
-                                $attachFile = self::handlerUpload($attachmentUploaded['nameOnFiles'], $attachMapper->folder, null, [
-                                    FileValidator::TYPE_ALL_IMAGES,
-                                    FileValidator::TYPE_PDF,
-                                    FileValidator::TYPE_DOC,
-                                    FileValidator::TYPE_DOCX,
-                                    FileValidator::TYPE_XLS,
-                                    FileValidator::TYPE_XLSX,
-                                ], false, friendly_url($attachMapper->attachmentName) . $langSuffix);
-                            }
-
-                            if (mb_strlen($attachFile) > 0) {
-                                $attachMapper->fileLocation = $attachFile;
-                                $attachMapper->id !== null ? $attachMapper->update() : $attachMapper->save();
-                            }
-
-                        }
-
-                        //Entre comprobar y guardar median las subidas: se bloquea la fila y se vuelve a mirar, o una eliminada
-                        //entretanto volvería a ACTIVE (P380).
                         $connection = $mapper->getModel()->getDatabase();
                         if ($connection === null) {
                             throw new SafeException(__(self::LANG_GROUP, 'No pudo conectarse a la base de datos'));
                         }
-                        $connection->beginTransaction();
+                        $savedPublication = $mapper;
+                        $attachmentStore = null;
+                        $stillExists = false;
+                        //Entre comprobar y guardar puede cambiar la fila: se bloquea y se vuelve a mirar, o una eliminada
+                        //entretanto volvería a ACTIVE (P380).
+                        $updated = false;
                         try {
-                            $lock = $connection->prepare('SELECT status FROM `' . PublicationMapper::TABLE . '` WHERE id = :id FOR UPDATE');
-                            $currentStatus = $lock->execute([':id' => $mapper->id]) ? $lock->fetchColumn() : false;
-                            $stillExists = $currentStatus !== false && (int) $currentStatus !== PublicationMapper::INACTIVE;
-                            $updated = $stillExists && $mapper->update();
-                            $updated = $connection->commit() && $updated;
-                        } catch (\Throwable $e) {
-                            $connection->rollBack();
-                            throw $e;
+                            $updated = $uploads->store($connection, function (\PDO $connection) use ($id, $lang, $title, $content, $seoDescription, $publicDate, $startDate, $endDate, $category, $featured, $author, $draft, $attachmentsUploaded, $attachmentsToDelete, $imageFields, &$savedPublication, &$attachmentStore, &$stillExists): bool {
+                                $lock = $connection->prepare('SELECT status FROM `' . PublicationMapper::TABLE . '` WHERE id = :id FOR UPDATE');
+                                $currentStatus = $lock->execute([':id' => $id]) ? $lock->fetchColumn() : false;
+                                $stillExists = $currentStatus !== false && (int) $currentStatus !== PublicationMapper::INACTIVE;
+                                if (!$stillExists) {
+                                    return false;
+                                }
+                                //Se relee ya bloqueada: la imagen que se sustituye es la que la fila tiene ahora, no la de antes de esperar.
+                                $mapper = new PublicationMapper((int) $id);
+                                $savedPublication = $mapper;
+                                $baseLang = $mapper->baseLang;
+                                $isBaseLang = $lang == $baseLang;
+                                //langData viene siempre como objeto (por defecto, vacío); una copia de nada sería un 500.
+                                $translationData = $mapper->langData instanceof \stdClass ? clone $mapper->langData : new \stdClass;
+                                $translationExists = !$isBaseLang ? property_exists($translationData, $lang) : true;
+
+                                $mapper->setLangData($lang, 'title', $title);
+                                $mapper->setLangData($lang, 'content', $content);
+                                $mapper->setLangData($lang, 'seoDescription', $seoDescription);
+                                $mapper->setLangData($lang, 'publicDate', $publicDate);
+                                $mapper->setLangData($lang, 'startDate', $startDate);
+                                $mapper->setLangData($lang, 'endDate', $endDate);
+                                $mapper->setLangData($lang, 'category', $category);
+                                $mapper->setLangData($lang, 'featured', $featured);
+                                $mapper->setLangData($lang, 'author', $author);
+
+                                if ($draft) {
+                                    $mapper->status = PublicationMapper::DRAFT;
+                                } else {
+                                    $mapper->status = PublicationMapper::ACTIVE;
+                                }
+
+                                if (!is_string($mapper->folder) || trim($mapper->folder) === '') {
+                                    //Sin carpeta, las subidas irían a la raíz de publications/: se le asigna una, como en el alta.
+                                    $mapper->folder = str_replace('.', '', uniqid());
+                                }
+
+                                //Cada baja, de ESTA publicación y de este idioma: una sola ajena rechaza la edición entera, aun sin
+                                //nada movido. Quitar y conservar el mismo adjunto a la vez es ambiguo, y también se rechaza.
+                                $attachmentStore = new PublicationAttachmentStore($mapper, $lang, self::handlerUpload(...));
+                                $attachmentKeptIDs = array_map(fn($e) => Validator::isInteger($e['id']) ? (int) $e['id'] : -1, $attachmentsUploaded);
+                                foreach ($attachmentsToDelete as $attachmentToDeleteID) {
+                                    if (in_array($attachmentToDeleteID, $attachmentKeptIDs, true)) {
+                                        throw new SafeException(__(self::LANG_GROUP, 'Un anexo no puede quitarse y conservarse a la vez.'));
+                                    }
+                                    if ($attachmentStore->findAttachment($attachmentToDeleteID) === null) {
+                                        throw new SafeException(__(self::LANG_GROUP, 'El anexo que intenta quitar no existe en esta publicación.'));
+                                    }
+                                }
+
+                                //Al reemplazar, la nueva va SIEMPRE a la carpeta de la publicación, aunque la vieja estuviera en otra.
+                                $suffixLangName = !$translationExists ? $lang : '';
+                                foreach ($imageFields as $imageField) {
+                                    $current = FormUploadHandler::replaceableRoute($mapper, $translationExists ? $mapper->getLangData($lang, $imageField, false, null) : null, $imageFields);
+                                    $image = self::handlerUpload($imageField, $mapper->folder, $current, null, true, null, $suffixLangName);
+                                    if (mb_strlen($image) > 0) {
+                                        $mapper->setLangData($lang, $imageField, $image);
+                                    }
+                                }
+
+                                //Un id que no es de esta publicación y este idioma no edita nada: con archivo, es un adjunto nuevo.
+                                foreach ($attachmentsUploaded as $attachmentUploaded) {
+                                    $attachmentID = $attachmentUploaded['id'];
+                                    $attachmentID = Validator::isInteger($attachmentID) ? (int) $attachmentID : -1;
+                                    if ($attachmentStore->updateAttachment($attachmentID, $attachmentUploaded['name'], $attachmentUploaded['nameOnFiles']) === null) {
+                                        $attachmentStore->createAttachment($attachmentUploaded['name'], $attachmentUploaded['nameOnFiles']);
+                                    }
+                                }
+
+                                if (!$mapper->update()) {
+                                    return false;
+                                }
+                                //Las filas, en la transacción; sus archivos, tras confirmarla.
+                                foreach ($attachmentsToDelete as $attachmentToDeleteID) {
+                                    $attachmentStore->deleteAttachment($attachmentToDeleteID);
+                                }
+                                return true;
+                            });
+                        } finally {
+                            //Al volver, lo de antes recupera el nombre que tenía: si su visibilidad cambió entretanto, se le pone la de ahora.
+                            if (!$updated) {
+                                try {
+                                    self::syncUploadsVisibility(new PublicationMapper((int) $id));
+                                } catch (\Throwable $syncError) {
+                                    //Se registra y sigue: no puede tapar el motivo por el que no se guardó.
+                                    log_exception($syncError);
+                                }
+                            }
                         }
                         $resultOperation->setSuccessOnSingleOperation($updated);
 
                         if ($updated) {
+
+                            $mapper = $savedPublication;
+                            $attachmentStore?->purgeDeleted();
 
                             //La carpeta pasa a la visibilidad que le toca tras la edición: estado, fechas y aprobación.
                             self::syncUploadsVisibility($mapper);
@@ -949,15 +930,19 @@ class PublicationsController extends AdminPanelController
                                 ->setValue('redirect', false)
                                 ->setValue('redirect_to', self::routeName('list'));
 
+                        } elseif ($stillExists) {
+
+                            $resultOperation->setMessage($unknowErrorMessage);
+
                         } else {
 
-                            $resultOperation->setMessage($stillExists ? $unknowErrorMessage : $notExistsMessage);
+                            return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
 
                         }
 
                     } else {
 
-                        $resultOperation->setMessage($notExistsMessage);
+                        return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
 
                     }
 
@@ -1131,7 +1116,7 @@ class PublicationsController extends AdminPanelController
 
                 } else {
                     //Lo inexistente y lo eliminado responden 404, como su formulario de edición (H489).
-                    return $response->withStatus(404)->withJson($resultOperation->setMessage($notExistsMessage));
+                    return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                 }
 
             } catch (HttpForbiddenException $e) {
@@ -2047,6 +2032,7 @@ class PublicationsController extends AdminPanelController
                 if ($name == 'actions-delete') {
 
                     $id = ($getParam)('id');
+                    $id = $id === null ? null : (Validator::isInteger($id) ? (int) $id : -1);
                     $publication = PublicationMapper::getBy($id, 'id');
                     //Lo inexistente y lo eliminado no se deciden aquí: el método responde 404 (P380, H489).
                     $publication = $publication !== null && (int) $publication->status !== PublicationMapper::INACTIVE ? $publication : null;
@@ -2070,6 +2056,7 @@ class PublicationsController extends AdminPanelController
                 } elseif ($name == 'forms-edit') {
 
                     $id = ($getParam)('id');
+                    $id = $id === null ? null : (Validator::isInteger($id) ? (int) $id : -1);
                     $publication = PublicationMapper::getBy($id, 'id');
                     //Lo inexistente y lo eliminado no se deciden aquí: el método responde 404 (P380, H489).
                     $publication = $publication !== null && (int) $publication->status !== PublicationMapper::INACTIVE ? $publication : null;
@@ -2143,34 +2130,31 @@ class PublicationsController extends AdminPanelController
     protected static function handlerUpload(?string $nameOnFiles, string $folder, ?string $currentRoute = null, ?array $allowedTypes = null, bool $setNameByInput = true, ?string $name = null, string $suffixName = '')
     {
         try {
-            return FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE_MULTIPLE)
+            //Dentro de store(), lo subido queda en su cuenta; fuera, el anterior se borra al momento.
+            return FormUploadHandler::current(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE_MULTIPLE)
                 ->upload($nameOnFiles, $folder, $currentRoute, $allowedTypes ?? [FileValidator::TYPE_ALL_IMAGES], $setNameByInput, $name, $suffixName);
         } catch (FormUploadRejectedException $e) {
-            //Un tipo no permitido es culpa de quien sube: se le explica, y no es un error interno que registrar.
             throw new SafeException($e->getMessage());
         }
     }
 
     /**
-     * Lo mismo que FormUploadHandler::upload() comprueba antes de mover (un archivo por campo, su tipo y su tamaño), sin
-     * mover nada: la edición rechaza así antes de tocar el disco o la base (H80). Sin archivo en el campo, no hace nada.
+     * Lo que comprueba la subida antes de mover, sin mover nada. Sin archivo en el campo, no hace nada.
      *
      * @param string $nameOnFiles El campo en $_FILES
-     * @param array $allowedTypes Tipos de FileValidator, los mismos que pasa su handlerUpload()
+     * @param array $allowedTypes Los mismos que pasa su handlerUpload()
      * @return void
      * @throws SafeException Con el mensaje que daría la subida
      */
     protected static function validateUploadOrFail(string $nameOnFiles, array $allowedTypes): void
     {
-        $associativePaths = UploadedFileAdapter::findAssociativePathsByName($nameOnFiles);
-        if (count($associativePaths) > 1) {
-            throw new SafeException(__(FileValidator::LANG_GROUP, 'Solo se admite un archivo por campo.'));
-        }
-        foreach ($associativePaths as $associativePath) {
-            $handler = new UploadedFileAdapter($associativePath, $allowedTypes);
-            if ($handler->hasInput() && $handler->getFileInformation()['error'] !== \UPLOAD_ERR_NO_FILE && !$handler->validate()) {
-                throw new SafeException(implode('<br>', $handler->getErrorMessages()));
-            }
+        try {
+            //RETORNO-IGNORADO: si llegó o no lo dice received(); aquí solo importa que, si llega, valga.
+            FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE_MULTIPLE)->check($nameOnFiles, $allowedTypes);
+        } catch (FormUploadRejectedException $e) {
+            //Un tipo no permitido es culpa de quien sube: se le explica, y no es un error interno que registrar.
+            /** @var FormUploadRejectedException $e */
+            throw new SafeException($e->getMessage());
         }
     }
 

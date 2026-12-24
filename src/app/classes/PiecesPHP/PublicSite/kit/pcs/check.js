@@ -822,7 +822,7 @@
 		var fieldPattern = new RegExp(rules.fieldPattern)
 		var markNames = Object.keys(rules.marks)
 		//Las listas por atributo (rules.json, `lists`); con unas reglas viejas sin la sección, sus nombres de siempre.
-		var lists = rules.lists ? { attribute: 'data-pcs-list', attributes: rules.lists.attributes || {}, empty: rules.lists.empty, more: rules.lists.more, search: rules.lists.search, searchInput: rules.lists.searchInput } : { attribute: 'data-pcs-list', attributes: {}, empty: 'data-pcs-empty', more: 'data-pcs-more', search: 'data-pcs-search', searchInput: 'q' }
+		var lists = rules.lists ? { attribute: 'data-pcs-list', attributes: rules.lists.attributes || {}, empty: rules.lists.empty, more: rules.lists.more, loading: rules.lists.loading || 'data-pcs-loading', search: rules.lists.search, searchInput: rules.lists.searchInput } : { attribute: 'data-pcs-list', attributes: {}, empty: 'data-pcs-empty', more: 'data-pcs-more', loading: 'data-pcs-loading', search: 'data-pcs-search', searchInput: 'q' }
 		//Si las reglas declaran atributos comunes (class, id, data-*…), valen en cualquier marca; si no, ninguno.
 		var globalAttributes = Array.isArray(rules.globalAttributes) ? rules.globalAttributes : []
 		function isGlobalAttribute(name) {
@@ -1114,7 +1114,7 @@
 				} else if (inTemplate && isList) {
 					report('error', path, node.line, 'Hay una lista (' + lists.attribute + ') dentro del molde de otra lista: no se resolvería en el sitio real.', 'Ponlas una junto a otra, cada una con su <template> (por ejemplo, la destacada con ' + lists.attribute + ' y data-pcs-count="1", y el resto con data-pcs-skip="1").')
 				}
-				if (!inTemplate && (Object.prototype.hasOwnProperty.call(node.attrs, lists.more) || Object.prototype.hasOwnProperty.call(node.attrs, lists.search))) {
+				if (!inTemplate && [lists.more, lists.search, lists.loading].some(function (attribute) { return Object.prototype.hasOwnProperty.call(node.attrs, attribute) })) {
 					controls.push(node)
 				}
 				if (node.tag.indexOf('pcs-') !== 0) {
@@ -1319,11 +1319,11 @@
 			})
 		}
 
-		//Cada «Cargar más» y cada búsqueda apunta al id de una lista por atributo de la misma página; la búsqueda es un
+		//Cada «Cargar más», cada búsqueda y cada indicador de espera apunta al id de una lista por atributo de la misma página; la búsqueda es un
 		//<form> con su <input name="q">; y si el recurso no se puede paginar, se avisa: no hará nada.
 		function checkListControls(path, controls, listIds) {
 			controls.forEach(function (node) {
-				;[lists.more, lists.search].forEach(function (attribute) {
+				;[lists.more, lists.search, lists.loading].forEach(function (attribute) {
 					if (!Object.prototype.hasOwnProperty.call(node.attrs, attribute)) {
 						return
 					}
@@ -1468,6 +1468,16 @@
 		})
 
 		checkContract(Array.isArray(rules.contract) ? rules.contract : [])
+		//Los prefijos que sirve el proyecto, antes del lint: una referencia a ellos no se busca en el paquete.
+		var served = []
+		try {
+			served = files['pcs.json'] ? servedPrefixes(JSON.parse(files['pcs.json'].text).served, rules) : []
+		} catch (error) {
+			served = []
+		}
+		if (served.length) {
+			report('aviso', 'pcs.json', 0, 'Lo que empieza por ' + served.join(', ') + ' lo sirve el proyecto: en la vista previa esos enlaces no abren nada; en el sitio, sí.', 'Nada que hacer: esos archivos no viajan en el paquete.')
+		}
 		lintSite()
 
 		//Lo mismo que SiteLint::problems(), con los mismos textos y en su orden: lo que no es de un sitio, el peso de las
@@ -1545,6 +1555,9 @@
 						return
 					}
 					var value = (node.attrs[attribute] || '').replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '')
+					if (servedPath(value, served) !== null) {
+						return
+					}
 					var target = localTarget('', value)
 					if (target === null || (node.tag === 'a' && /\.html?$/i.test(target) && target.indexOf('/') === -1)) {
 						return
@@ -1565,7 +1578,10 @@
 				while ((match = pattern.exec(clean))) {
 					var value = match[2].replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '')
 					var target = localTarget(directory, value)
-					if (target !== null) {
+					//Una hoja de assets/ se copia sin reescribir y su url() relativa sale de statics/<sitio>/: no llega a lo servido.
+					if (target !== null && servedPath(target, served) !== null) {
+						report('error', SITE + path, lineAt(match.index), '«' + value + '» es un archivo que sirve el proyecto, y una hoja de estilos de assets/ se copia tal cual: desde ahí no llega.', 'Pon esa url() en un style= o en un <style> de la página, que el sitio sí reescribe.')
+					} else if (target !== null) {
 						reference(SITE + path, lineAt(match.index), value, target, '', '')
 					}
 				}
@@ -1705,11 +1721,14 @@
 
 		var manifest = { name: '', formatVersion: formatVersion, files: {} }
 		var protectedFiles = null
+		var servedList = null
 		if (files['pcs.json']) {
 			try {
 				var previous = JSON.parse(files['pcs.json'].text)
 				manifest.name = typeof previous.name === 'string' ? previous.name : ''
 				protectedFiles = previous.protected && typeof previous.protected === 'object' ? previous.protected : null
+				//served lo escribe el proyecto: pasa tal cual, y lo valida la importación.
+				servedList = Array.isArray(previous.served) ? previous.served : null
 				if (previous.formatVersion !== formatVersion) {
 					report('aviso', 'pcs.json', 0, 'El sitio se hizo con otra versión del formato (' + previous.formatVersion + '; ahora ' + formatVersion + ').', 'Pulsa «Actualizar el paquete» y vuelve a comprobar.')
 				}
@@ -1730,6 +1749,9 @@
 			checkIntegrity(files, protectedFiles, report)
 		} else {
 			report('aviso', 'pcs.json', 0, 'El paquete no trae las huellas de las piezas que no se tocan: no se puede comprobar que estén intactas.', 'Pide el paquete de nuevo al equipo del sistema.')
+		}
+		if (servedList && servedList.length) {
+			manifest.served = servedList
 		}
 		generated['pcs.json'] = JSON.stringify(manifest, null, 4) + '\n'
 
@@ -1810,6 +1832,33 @@
 		return decodeURIComponentSafe(out.join('/'))
 	}
 
+	//Los prefijos de `served` (pcs.json) con la forma de rules.json; los demás no cuentan. Como PublicSite::servedPrefixes().
+	function servedPrefixes(served, rules) {
+		var pattern = rules && rules.servedPattern ? new RegExp(rules.servedPattern) : null
+		if (!pattern || !Array.isArray(served)) {
+			return []
+		}
+		return served.filter(function (prefix, index) {
+			return typeof prefix === 'string' && pattern.test(prefix) && served.indexOf(prefix) === index
+		}).sort()
+	}
+
+	//La ruta a la raíz del sitio si la referencia cae en un prefijo servido; si no, null. Como PublicSite::servedPath(): se
+	//compara decodificada (los %XX de ASCII bastan para ver «.», «/» y «\») y un tramo «.» o «..» no casa con ninguno.
+	function servedPath(value, prefixes) {
+		if (!prefixes.length || value === '' || value.indexOf('{{') !== -1 || /^([a-z][a-z0-9+.-]*:|\/\/|#|\?)/i.test(value)) {
+			return null
+		}
+		var path = value.charAt(0) === '/' ? value.slice(1) : value
+		var decoded = path.split('#')[0].split('?')[0].replace(/%([0-7][0-9a-fA-F])/g, function (all, hex) {
+			return String.fromCharCode(parseInt(hex, 16))
+		})
+		if (decoded.split(/[\/\\]/).some(function (segment) { return segment === '.' || segment === '..' })) {
+			return null
+		}
+		return prefixes.some(function (prefix) { return decoded.indexOf(prefix) === 0 && decoded.length > prefix.length }) ? path : null
+	}
+
 	function decodeURIComponentSafe(value) {
 		try {
 			return decodeURIComponent(value)
@@ -1818,7 +1867,7 @@
 		}
 	}
 
-	var api = { run: run, safeUrl: safeUrl, urlStartIsFixed: urlStartIsFixed, originIsFixed: originIsFixed, loadingFieldProblem: loadingFieldProblem, parseHtml: parseHtml, externalUrls: externalUrls, repeatedBlocks: repeatedBlocks, knownHostList: knownHostList, sha256: sha256, utf8: utf8, buildRulesJs: buildRulesJs, buildPartsJs: buildPartsJs }
+	var api = { run: run, safeUrl: safeUrl, urlStartIsFixed: urlStartIsFixed, originIsFixed: originIsFixed, loadingFieldProblem: loadingFieldProblem, parseHtml: parseHtml, externalUrls: externalUrls, repeatedBlocks: repeatedBlocks, knownHostList: knownHostList, sha256: sha256, utf8: utf8, buildRulesJs: buildRulesJs, buildPartsJs: buildPartsJs, servedPath: servedPath, servedPrefixes: servedPrefixes }
 	if (typeof module !== 'undefined' && module.exports) {
 		module.exports = api
 	} else {

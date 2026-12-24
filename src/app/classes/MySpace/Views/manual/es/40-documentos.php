@@ -43,7 +43,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 <tr>
 <td>Documento</td>
 <td>Sí</td>
-<td>El archivo.</td>
+<td>El archivo. Solo se admiten los tipos que el formulario enumera sobre el botón (de fábrica: PDF, documentos de oficina, texto, imágenes y archivos comprimidos). Un documento que ya tiene un archivo de otro tipo se puede seguir editando sin cambiarlo.</td>
 </tr>
 <tr>
 <td>Descripción</td>

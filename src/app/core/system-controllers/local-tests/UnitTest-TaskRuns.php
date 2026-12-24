@@ -111,6 +111,10 @@ CliActions::make('unit-tests:core/task-runs', function ($args) {
         $falla->run(new \DateTime());
         $f = $filas("{$prefijo}-falla");
         $check(count($f) === 1 && ($f[0]['status'] ?? '') === CronJobTask::STATUS_FAILED && str_contains((string) ($f[0]['message'] ?? ''), 'zz fallo de prueba'), 'a4 una que falla deja failed con su mensaje');
+        $permisos = $tarea('permisos', fn(): array => ['success' => false, 'message' => 'zz carpeta ajena', CronJobTask::RESULT_NO_PERMISSION => true])->when(fn(): bool => true);
+        $rp = $permisos->run(new \DateTime());
+        $f = $filas("{$prefijo}-permisos");
+        $check($rp['status'] === CronJobTask::STATUS_NO_STATE && count($f) === 1 && ($f[0]['status'] ?? '') === CronJobTask::STATUS_NO_STATE && (int) ($f[0]['attempt'] ?? 1) === 0 && ($f[0]['message'] ?? '') === 'zz carpeta ajena', 'a4b una que no pudo trabajar por permisos no queda como ejecutada ni como fallida, y dice por qué', json_encode($f, JSON_UNESCAPED_UNICODE) ?: '');
         $larga = $tarea('larga', fn(): array => ['success' => true, 'message' => str_repeat('x', 900)])->when(fn(): bool => true);
         $larga->run(new \DateTime());
         $check(mb_strlen((string) ($filas("{$prefijo}-larga")[0]['message'] ?? '')) === TaskRunMapper::MESSAGE_LENGTH, 'a5 el mensaje se recorta a ' . TaskRunMapper::MESSAGE_LENGTH);
@@ -286,7 +290,7 @@ CliActions::make('unit-tests:core/task-runs', function ($args) {
 
         //─── f · Cada resultado con su etiqueta, en los dos idiomas ──────────────────────────────
         echoTerminal(' ');
-        echoTerminal('[f] Los cuatro resultados del libro llevan etiqueta y color; uno desconocido sale tal cual');
+        echoTerminal('[f] Los cinco resultados del libro llevan etiqueta y color; uno desconocido sale tal cual');
         $conIngles = in_array('en', Config::get_allowed_langs(), true);
         $motivoIngles = 'el inglés no es uno de los idiomas de esta instalación';
         $idiomaPrevio = get_config('app_lang');
@@ -294,7 +298,7 @@ CliActions::make('unit-tests:core/task-runs', function ($args) {
         try {
             foreach ($conIngles ? ['es', 'en'] : ['es'] as $idioma) {
                 set_config('app_lang', $idioma);
-                foreach ([CronJobTask::STATUS_EXECUTED, CronJobTask::STATUS_FAILED, CronJobTask::STATUS_LOCKED, CronJobTask::STATUS_ALREADY_DONE, 'zz-resultado-raro'] as $resultado) {
+                foreach ([CronJobTask::STATUS_EXECUTED, CronJobTask::STATUS_FAILED, CronJobTask::STATUS_NO_STATE, CronJobTask::STATUS_LOCKED, CronJobTask::STATUS_ALREADY_DONE, 'zz-resultado-raro'] as $resultado) {
                     $etiquetas[$idioma][$resultado] = SystemStatusController::taskRunStatusLabel($resultado);
                 }
             }
@@ -302,8 +306,8 @@ CliActions::make('unit-tests:core/task-runs', function ($args) {
             set_config('app_lang', $idiomaPrevio);
         }
         $esperadas = [
-            'es' => [CronJobTask::STATUS_LOCKED => ['yellow', 'Saltada: otra en curso'], CronJobTask::STATUS_ALREADY_DONE => ['grey', 'Saltada: ya hecha en su franja']],
-            'en' => [CronJobTask::STATUS_LOCKED => ['yellow', 'Skipped: another one running'], CronJobTask::STATUS_ALREADY_DONE => ['grey', 'Skipped: already done in its slot']],
+            'es' => [CronJobTask::STATUS_NO_STATE => ['red', 'No pudo trabajar: permisos'], CronJobTask::STATUS_LOCKED => ['yellow', 'Saltada: otra en curso'], CronJobTask::STATUS_ALREADY_DONE => ['grey', 'Saltada: ya hecha en su franja']],
+            'en' => [CronJobTask::STATUS_NO_STATE => ['red', 'Could not work: permissions'], CronJobTask::STATUS_LOCKED => ['yellow', 'Skipped: another one running'], CronJobTask::STATUS_ALREADY_DONE => ['grey', 'Skipped: already done in its slot']],
         ];
         foreach ($esperadas as $idioma => $porResultado) {
             if (!isset($etiquetas[$idioma])) {

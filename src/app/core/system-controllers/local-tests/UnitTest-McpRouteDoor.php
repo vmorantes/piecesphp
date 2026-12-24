@@ -6,6 +6,7 @@
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/Documents/
 //@requires-module Publications\PublicationsRoutes
+//@requires-config type:2
 
 use Documents\DocumentsRoutes;
 use Documents\Mappers\DocumentsMapper;

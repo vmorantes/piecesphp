@@ -3,6 +3,7 @@
 //P427 (d): el nombre de usuario y el correo, solo con caracteres válidos al crearse o al cambiar; los de antes se
 //respetan mientras no cambien y los cuenta un aviso de root. Por HTTP. Crea usuarios zz-agente-jpy- y los retira.
 //@areas nucleo
+//@requires-config type:2
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;

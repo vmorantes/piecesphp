@@ -32,6 +32,7 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserDataPackage;
 use PiecesPHP\UserSystem\UserHierarchy;
 use PiecesPHP\UserSystem\UserTypes;
+use PiecesPHP\UserSystem\UserTypesInUse;
 
 /**
  * McpApiKeysAdminController - «Claves de API» en Configuración: las claves que alcanza quien mira y la política de qué
@@ -51,6 +52,12 @@ class McpApiKeysAdminController extends AdminPanelController
     const LANG_GROUP = McpLang::LANG_GROUP;
 
     const ALLOWED = [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL];
+
+    /**
+     * Quién guarda la política (P530). Un tipo añadido aquí no cambia su fila ni las superiores (lockedTypes()). Volver a lo de
+     * fábrica es solo de root: las cambia TODAS.
+     */
+    const POLICY_ALLOWED = [UsersModel::TYPE_USER_ROOT];
 
     /**
      * Cuántas entradas del registro enseña «Actividad».
@@ -104,9 +111,9 @@ class McpApiKeysAdminController extends AdminPanelController
             'hasTable' => McpApiKeys::tableExists(),
             'updateFile' => McpApiKeyMapper::UPDATE_FILE,
             'processTableLink' => self::routeName('datatables'),
-            'policyURL' => self::routeName('actions-policy'),
-            //Reponer la política, solo root (D1): para los demás, el botón no se pinta.
-            'policyResetURL' => (int) $actor->type === UsersModel::TYPE_USER_ROOT ? self::routeName('actions-policy-reset') : '',
+            //Quién la cambia lo dice la ruta (POLICY_ALLOWED); para los demás, la pestaña es de solo lectura.
+            'policyURL' => self::allowedRoute('actions-policy') ? self::routeName('actions-policy') : '',
+            'policyResetURL' => self::allowedRoute('actions-policy-reset') ? self::routeName('actions-policy-reset') : '',
             'policy' => $policy,
             'readOnly' => ConfigOptions::isFixedByFile(McpApiKeysPolicy::CONFIG_NAME),
             'uncovered' => self::uncoveredTools($policy),
@@ -279,9 +286,10 @@ class McpApiKeysAdminController extends AdminPanelController
             $tools = $posted[$type] ?? [];
             $grantable[$type] = is_array($tools) ? array_values(array_unique(array_filter($tools, fn($key): bool => is_string($key) && preg_match(McpTool::KEY_PATTERN, $key) === 1))) : [];
         }
-        //Las filas de su tipo y de los de rango igual o superior no las cambia quien no es root (D1): se conservan las
-        //vigentes, guardadas o de fábrica, y lo que mande en ellas se ignora. El ensayo y el guardado ven lo mismo.
-        $locked = self::lockedTypes(getLoggedFrameworkUserOrFail());
+        //Sin esto, save() dejaría sin nada a un tipo vigente que no llega: las filas bloqueadas (D1), ocultas o de solo
+        //lectura (H784) conservan lo que rige y se ignora lo que mande en ellas.
+        $rows = self::policyRows();
+        $locked = array_values(array_unique(array_merge(self::lockedTypes(getLoggedFrameworkUserOrFail()), $rows['hidden'], $rows['frozen'])));
         if ($locked !== []) {
             $current = McpApiKeysPolicy::current();
             //Solo lo del catálogo de hoy: lo guardado de un módulo apagado lo vuelve a poner save(), que lo conserva.
@@ -351,9 +359,6 @@ class McpApiKeysAdminController extends AdminPanelController
     public function resetPolicy(Request $request, Response $response): Response
     {
         $name = __(self::LANG_GROUP, 'Volver a lo de fábrica');
-        if ((int) getLoggedFrameworkUserOrFail()->type !== UsersModel::TYPE_USER_ROOT) {
-            return $response->withStatus(403)->withJson(['success' => false, 'name' => $name, 'message' => __(self::LANG_GROUP, 'Solo root puede volver a lo de fábrica.')]);
-        }
         if (ConfigOptions::isFixedByFile(McpApiKeysPolicy::CONFIG_NAME)) {
             return $response->withStatus(409)->withJson(['success' => false, 'name' => $name, 'message' => self::fixedByFileMessage()]);
         }
@@ -369,19 +374,20 @@ class McpApiKeysAdminController extends AdminPanelController
     }
 
     /**
-     * La matriz de «Qué puede cada tipo»: por tipo con rol, si crea, cada herramienta externa con su estado y si la fila es
-     * de solo lectura para quien mira (D1: su tipo y los de rango igual o superior, si no es root).
+     * La matriz de «Qué puede cada tipo»: por tipo de policyRows(), si crea, cada herramienta externa con su estado y si
+     * la fila es de solo lectura para quien mira (D1: su tipo y los de rango igual o superior, si no es root).
      *
      * @param UserDataPackage $actor
-     * @return array{factory:bool, tools:list<array{key:string,title:string}>, types:list<array{code:int,name:string,canCreate:bool,locked:bool,tools:list<array{key:string,title:string,checked:bool,allowed:bool}>}>}
+     * @return array{factory:bool, equalsFactory:bool, tools:list<array{key:string,title:string}>, types:list<array{code:int,name:string,canCreate:bool,locked:bool,frozen:bool,tools:list<array{key:string,title:string,checked:bool,allowed:bool}>}>}
      */
     protected static function policyMatrix(UserDataPackage $actor): array
     {
         $locked = self::lockedTypes($actor);
+        $rows = self::policyRows();
         $policy = McpApiKeysPolicy::current();
         $external = McpApiKeys::externalTools();
         $types = [];
-        foreach (UsersModel::getTypesUser() as $code => $typeName) {
+        foreach ($rows['painted'] as $code => $typeName) {
             $code = (int) $code;
             $effective = McpApiKeysPolicy::effectiveFor($code, $policy);
             $granted = $effective['tools'];
@@ -400,12 +406,14 @@ class McpApiKeysAdminController extends AdminPanelController
                 'code' => $code,
                 'name' => (string) $typeName,
                 'canCreate' => $effective['canCreate'],
-                'locked' => in_array($code, $locked, true),
+                'locked' => in_array($code, $locked, true) || in_array($code, $rows['frozen'], true),
+                'frozen' => in_array($code, $rows['frozen'], true),
                 'tools' => $tools,
             ];
         }
         return [
             'factory' => (bool) $policy['factory'],
+            'equalsFactory' => McpApiKeysPolicy::equalsFactory($policy),
             'tools' => array_map(fn(McpTool $tool): array => ['key' => $tool->key(), 'title' => $tool->title()], $external),
             'types' => $types,
         ];
@@ -415,7 +423,7 @@ class McpApiKeysAdminController extends AdminPanelController
      * Las herramientas que hoy ningún tipo que crea claves puede llevar en una, con los tipos a los que bastaría dejar crear
      * (los que tienen permiso para ella): el aviso de la decisión 8 del ADR 0102. La que ningún tipo puede usar no sale.
      *
-     * @param array{factory:bool, tools:list<array{key:string,title:string}>, types:list<array{code:int,name:string,canCreate:bool,locked:bool,tools:list<array{key:string,title:string,checked:bool,allowed:bool}>}>} $policy La de policyMatrix()
+     * @param array{factory:bool, equalsFactory:bool, tools:list<array{key:string,title:string}>, types:list<array{code:int,name:string,canCreate:bool,locked:bool,frozen:bool,tools:list<array{key:string,title:string,checked:bool,allowed:bool}>}>} $policy La de policyMatrix()
      * @return list<array{tool:string,types:list<string>}>
      */
     protected static function uncoveredTools(array $policy): array
@@ -566,6 +574,18 @@ class McpApiKeysAdminController extends AdminPanelController
     }
 
     /**
+     * Las filas de «Qué puede cada tipo» (H784): las de UserTypesInUse::rows() sobre los tipos con rol, como «Agregar
+     * usuario». Lo de `hidden` y `frozen` se conserva al guardar, como la fila bloqueada de D1. La autoridad de quien mira
+     * no filtra aquí: la pone lockedTypes().
+     *
+     * @return array{painted:array<int,string>, frozen:list<int>, hidden:list<int>} painted: código => nombre traducido
+     */
+    protected static function policyRows(): array
+    {
+        return UserTypesInUse::rows(UsersModel::getTypesUser());
+    }
+
+    /**
      * Los tipos cuya fila de la política no puede cambiar quien mira (D1): ninguno para root; para los demás, el suyo y
      * los de rango igual o superior (UserHierarchy::rank(), el criterio de las sesiones y de P474).
      *
@@ -608,8 +628,8 @@ class McpApiKeysAdminController extends AdminPanelController
             new Route("{$startRoute}/datatables[/]", self::class . ':dataTables', self::$baseRouteName . '-datatables', 'GET', true, null, self::ALLOWED),
             new Route("{$startRoute}/ajax/activity/{id}[/]", self::class . ':activity', self::$baseRouteName . '-ajax-activity', 'GET', true, null, self::ALLOWED),
             new Route("{$startRoute}/action/revoke/{id}[/]", self::class . ':revoke', self::$baseRouteName . '-actions-revoke', 'POST', true, null, self::ALLOWED),
-            new Route("{$startRoute}/action/policy[/]", self::class . ':savePolicy', self::$baseRouteName . '-actions-policy', 'POST', true, null, self::ALLOWED),
-            new Route("{$startRoute}/action/policy-reset[/]", self::class . ':resetPolicy', self::$baseRouteName . '-actions-policy-reset', 'POST', true, null, self::ALLOWED),
+            new Route("{$startRoute}/action/policy[/]", self::class . ':savePolicy', self::$baseRouteName . '-actions-policy', 'POST', true, null, self::POLICY_ALLOWED),
+            new Route("{$startRoute}/action/policy-reset[/]", self::class . ':resetPolicy', self::$baseRouteName . '-actions-policy-reset', 'POST', true, null, [UsersModel::TYPE_USER_ROOT]),
         ]);
         $group->addMiddleware(function (Request $request, $handler) {
             return (new DefaultAccessControlModules(self::$baseRouteName . '-', function (string $name, array $params) {

@@ -548,6 +548,10 @@ class NewsController extends AdminPanelController
             if ($isEdit !== ($id !== -1)) {
                 return self::rejectOperationMismatch($request, $response, $isEdit, $id);
             }
+            //Lo no vivo da 404 antes de validar nada más, como borrar (H809): editarlo no escribe.
+            if ($isEdit && !NewsMapper::existsNotDeletedByID($id)) {
+                return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
+            }
 
             try {
 
@@ -629,9 +633,8 @@ class NewsController extends AdminPanelController
                         }
 
                     } else {
-
-                        $resultOperation->setMessage($notExistsMessage);
-
+                        //Eliminada tras la comprobación de arriba: el mismo 404.
+                        return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                     }
 
                 }
@@ -796,7 +799,7 @@ class NewsController extends AdminPanelController
 
                 } else {
                     //Lo inexistente y lo eliminado responden 404, como su formulario de edición (H489).
-                    return $response->withStatus(404)->withJson($resultOperation->setMessage($notExistsMessage));
+                    return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                 }
 
             } catch (HttpForbiddenException $e) {
@@ -1398,6 +1401,7 @@ class NewsController extends AdminPanelController
                 if ($name == 'actions-delete') {
 
                     $id = ($getParam)('id');
+                    $id = $id === null ? null : (Validator::isInteger($id) ? (int) $id : -1);
                     $news = NewsMapper::getBy($id, 'id');
                     //Lo inexistente y lo eliminado no se deciden aquí: el método responde 404 (P380, H489).
                     $news = $news !== null && (int) $news->status !== NewsMapper::INACTIVE ? $news : null;

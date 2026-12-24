@@ -8,6 +8,7 @@ namespace PiecesPHP\Core\Http;
 
 use PiecesPHP\Core\Forms\UploadedFilesStructureMapper;
 use PiecesPHP\Core\Helpers\Directories\DirectoryObject;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\RequestRouteFactory;
 use Slim\Psr7\Factory\StreamFactory as SlimStreamFactory;
@@ -157,8 +158,8 @@ class FreezeRequest
                 $finalDirectoryPath = append_to_path_system($instance->filesDirectoryBase, $instance->filesDirectoryRequest);
 
                 if (!file_exists($finalDirectoryPath)) {
-                    mkdir($finalDirectoryPath, 0775, true);
-                    chmod($finalDirectoryPath, 0775);
+                    //RETORNO-IGNORADO: si no se pudo, avisa, y abajo se mira si existe.
+                    InheritedDirectory::createOrWarn($finalDirectoryPath);
                 }
 
                 $finalDirectoryPath = realpath($finalDirectoryPath);

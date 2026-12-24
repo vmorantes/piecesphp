@@ -3,6 +3,8 @@
 //La importación por terminal: todas las negativas antes de importar y las credenciales a un archivo 0600 fuera del proyecto.
 //Lanza bin/cli data-transfer-import como proceso aparte (sale con exit), crea usuarios zz-prueba-cli-* y los borra.
 //@areas src/app/classes/DataImportExportUtility/
+//@requires-module DataImportExportUtility\DataImportExportUtilityRoutes
+//@requires-config constant:DATA_IMPORT_EXPORT_USERS type:2
 
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;

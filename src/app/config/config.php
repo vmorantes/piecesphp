@@ -94,6 +94,18 @@ $config['LabsMobileAPIKey'] = "correo@domain.tld:API_KEY";
 $config['LabsMobileSendInLocal'] = true;
 //Rutas públicas del framework que tu proyecto sustituye, por nombre (public-index, public-generic…); vacía, ninguna.
 $config['public_area_ignore_routes'] = [];
+//Categorías de publicaciones que no se pueden eliminar, por id (las que tu proyecto busca por id); vacía, solo «Sin categoría».
+$config['publications_protected_categories'] = [];
+//Tipos de archivo de Documentos: claves de FileValidator. Vacía o con una que no exista, rigen estos y queda un aviso.
+//Con 'any', cualquiera: por el formulario un .php se guarda, pero no se ejecuta; la entrada MCP lo rechaza.
+$config['documents_allowed_types'] = [
+    'pdf',
+    'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+    'odt', 'ods', 'odp',
+    'txt', 'csv',
+    'jpg', 'jpeg', 'png', 'webp', 'gif',
+    'zip', 'rar', '7z',
+];
 //El sitio público hecho con marcas (ADR 0084): la carpeta de app/view/ que importó `bin/cli public-site-import`; vacío, ninguno.
 $config['public_site'] = '';
 //La llave del cron (CronJobKey) no va aquí: la pone secure-keys/cronjob (core/extensions/api-keys.php). Sin ella, la ruta

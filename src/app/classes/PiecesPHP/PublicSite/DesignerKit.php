@@ -149,14 +149,16 @@ final class DesignerKit
     /**
      * pcs.json (formato común con check.js): `files`, la huella sha256 de lo del diseñador en site/ (sin lo oculto ni
      * site/.pcs/), y `protected`, la del lector y los archivos de su agente; rutas relativas a la raíz del paquete.
-     * Sin $protected (en el proyecto, que lo ignora), no se escribe.
+     * Sin $protected (en el proyecto, que lo ignora), no se escribe. `served`, los prefijos que sirve el proyecto, solo si
+     * hay alguno: lo escribe el proyecto y viaja igual por la exportación, la importación y «Actualizar el paquete».
      *
      * @param string $site
      * @param array<string,string> $siteHashes Ruta relativa a site/ => sha256
      * @param array<string,string>|null $protected Ruta relativa a la raíz del paquete => sha256
+     * @param string[] $served PublicSite::servedPrefixes()
      * @return string
      */
-    public static function manifest(string $site, array $siteHashes, ?array $protected = null): string
+    public static function manifest(string $site, array $siteHashes, ?array $protected = null, array $served = []): string
     {
         $files = [];
         foreach ($siteHashes as $path => $hash) {
@@ -169,6 +171,9 @@ final class DesignerKit
         if ($protected !== null) {
             ksort($protected, \SORT_STRING);
             $manifest['protected'] = $protected === [] ? new \stdClass() : $protected;
+        }
+        if ($served !== []) {
+            $manifest['served'] = array_values($served);
         }
         return json_encode($manifest, \JSON_PRETTY_PRINT | self::JSON_FLAGS) . "\n";
     }

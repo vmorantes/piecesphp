@@ -8,6 +8,7 @@ namespace API\Adapters;
 
 use API\APILang;
 use Exception;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Http\HttpClient;
 
 /**
@@ -41,7 +42,8 @@ class MauticEmailAdapter
         $this->errorsFile = append_to_path_system($mauticLogErrorsDir, 'log.json');
         $this->tokenFile = append_to_path_system($mauticLogErrorsDir, 'token.json');
         if (!is_dir($mauticLogErrorsDir)) {
-            mkdir($mauticLogErrorsDir, 0755, true);
+            //RETORNO-IGNORADO: si no se pudo, avisa; sin ella no hay historial que leer.
+            InheritedDirectory::createOrWarn($mauticLogErrorsDir);
         }
         if (file_exists($this->errorsFile)) {
             $errorFileData = file_get_contents($this->errorsFile);
@@ -395,7 +397,8 @@ class MauticEmailAdapter
         }
         //Guardar en el archivo
         if (!is_dir(dirname($this->errorsFile))) {
-            mkdir(dirname($this->errorsFile), 0755, true);
+            //RETORNO-IGNORADO: si no se pudo, avisa, y escribir en ella falla abajo.
+            InheritedDirectory::createOrWarn(dirname($this->errorsFile));
         }
         file_put_contents($this->errorsFile, json_encode($this->errorsHistory, JSON_PRETTY_PRINT), \LOCK_EX);
         return $this->errorsHistory;

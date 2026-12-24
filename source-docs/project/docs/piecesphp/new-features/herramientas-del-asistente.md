@@ -250,13 +250,17 @@ documentada, «MCP para programas», con todas sus respuestas.
   suplantar; sin sesión, solo desde la terminal. Si la sesión se cierra mientras se crea, la clave no queda y la
   llamada lanza (dentro de una transacción abierta también lanza, sin escribir).
 - **La política de claves** (`McpApiKeysPolicy`, opción `mcp_api_keys_policy`): un JSON
-  `{"creators": [tipos], "grantable": {"<tipo>": ["herramienta", …]}}`. Sin guardar, crean root y el administrador
-  general, con lo que sus permisos les den. Guardada (cualquier valor, también `{}`), vale solo lo que dice: sin
+  `{"creators": [tipos], "grantable": {"<tipo>": ["herramienta", …]}}`. Sin guardar, solo root
+  crea, y cada tipo puede llevar lo que sus permisos le den. Guardada (cualquier valor, también `{}`), vale solo lo que dice: sin
   `creators` nadie crea, un tipo sin lista o con la lista vacía no concede nada, y lo que no vale no concede nada
-  (queda en el registro de errores). Guardar solo `{"creators": [0]}` deja sin herramientas a todas las claves. Se mira al crear y en cada llamada:
-  endurecerla apaga lo ya emitido sin revocarlo.
-  **Ojo con la de fábrica**: crean root y la administración general, y las noticias solo las firman Comunicaciones e
-  Institucional, así que, sin configurarla, ninguna clave crea noticias. La pantalla de claves lo avisa.
+  (queda en el registro de errores). Guardar solo `{"creators": [0]}` deja sin herramientas a todas las claves. `grantable` se mira al
+  crear y en cada llamada: quitar una herramienta apaga lo ya emitido sin revocarlo. `creators` solo se mira al crear: una clave
+  ya emitida sigue valiendo aunque su dueño ya no pueda crear otras.
+  **Ojo con la de fábrica**: solo crea root, y las noticias solo las firman Comunicaciones e Institucional, así que, sin
+  configurarla, ninguna clave crea noticias. La pantalla de claves lo avisa.
+- **La política la decide root.** Quién la guarda lo dice la ruta: `McpApiKeysAdminController::POLICY_ALLOWED`, de fábrica solo
+  root. Un proyecto que quiera que también la decida otro tipo lo añade ahí, en código. Los demás que entran en la pantalla la
+  ven de solo lectura.
 - **La clave se guarda como resumen** y solo se ve al crearla. Deja de valer al revocarla, al caducar, si el dueño deja
   de poder usar el panel (inactivo, pendiente o rechazado, o su organización no lo permite), si cambia su contraseña o
   si se cierran sus otras sesiones o todas (desde Mi espacio o por un administrador), o todas las de la instalación;
@@ -288,9 +292,9 @@ documentada, «MCP para programas», con todas sus respuestas.
   ni de los menús, que no se fijan en esta entrada.
 - **Las pantallas de las claves.** En **Configuración › Claves de API** (ruta `api-keys-admin-list`), quien administra
   ve las claves que alcanza (root, todas; el resto, las suyas y las de rango inferior, con el criterio de las sesiones,
-  `UserHierarchy`), su actividad, y las revoca; y edita la política (`mcp_api_keys_policy`): qué tipos crean claves y
-  qué herramientas concede cada uno. Quien no es root ve en solo lectura las filas de su tipo y de los superiores, y
-  solo root la devuelve a la de fábrica (sin nada guardado). En **Mi espacio › Seguridad**, cada persona crea las suyas,
+  `UserHierarchy`), su actividad, y las revoca; y ve la política (`mcp_api_keys_policy`): qué tipos crean claves y
+  qué herramientas concede cada uno. La cambia quien esté en `POLICY_ALLOWED`; si no es root, las filas de su tipo y de los
+  superiores siguen en solo lectura. Volver a la de fábrica (sin nada guardado) es solo de root. En **Mi espacio › Seguridad**, cada persona crea las suyas,
   con las herramientas que su tipo puede conceder y una caducidad, tras volver a identificarse (contraseña o segundo
   factor, con freno de intentos); el secreto se enseña una vez, con `Cache-Control: no-store`. Desde código sigue
   valiendo `PiecesPHP\Mcp\McpApiKeys::issue()`, que sin sesión solo corre en la terminal.

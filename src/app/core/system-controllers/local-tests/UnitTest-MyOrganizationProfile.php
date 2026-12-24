@@ -1,7 +1,7 @@
 <?php
 
 //«Mi organización»: 404 o 403, nunca 500; root guarda la de la URL; el perfil público es de la organización.
-//Por HTTP. Crea un principal, usuarios y organizaciones, zz-, y los retira.
+//Y un guardado o un cambio de encargado en vuelo releen la organización bajo el bloqueo. Por HTTP. Crea un principal, usuarios y organizaciones, zz-, y los retira.
 //@areas src/app/classes/Organizations/
 //@areas src/app/classes/SystemApprovals/
 //@requires-module Organizations\OrganizationsRoutes
@@ -243,6 +243,145 @@ CliActions::make('unit-tests:core/my-organization-profile', function ($args) {
         $inventado = $pedir($camino('actions-edit', [], \Organizations\Controllers\OrganizationsController::class), $root, ['id' => $vacia->id, 'lang' => \PiecesPHP\Core\Config::get_default_lang(), 'name' => "{$prefijo}-org-sin-usuarios", 'administrator' => $inexistente]);
         $rechazo = json_decode($inventado['body'], true);
         $check(!is_array($rechazo) || ($rechazo['success'] ?? false) !== true, 'e4 RECHAZO: un encargado que no existe no se guarda', mb_substr($inventado['body'], 0, 200));
+
+        //─── f · Lo que cambia mientras un guardado está en vuelo ──────────────────────────────────
+        echoTerminal('');
+        echoTerminal('[f] Un guardado en vuelo relee la organización bajo el bloqueo');
+        $database = (new BaseModel())->getDatabase();
+        if ($database === null) {
+            throw new \RuntimeException('sin conexión a la base');
+        }
+        $tablaOrg = OrganizationMapper::TABLE;
+        $vuelo = $crearOrganizacion('vuelo', null);
+        $vueloID = (int) $vuelo->id;
+        $saliente = $crearUsuario('saliente', UsersModel::TYPE_USER_ADMIN_ORG, $vueloID);
+        $entrante = $crearUsuario('entrante', UsersModel::TYPE_USER_ADMIN_ORG, $vueloID);
+        $tercero = $crearUsuario('tercero', UsersModel::TYPE_USER_ADMIN_ORG, $vueloID);
+        $tokenSaliente = UserSessions::issueToken($saliente);
+        $nombreVuelo = (string) $vuelo->name;
+        $filaVuelo = fn (): array => (array) $database->query("SELECT * FROM `{$tablaOrg}` WHERE id = {$vueloID}")->fetch(\PDO::FETCH_ASSOC);
+        $metaDe = fn (array $fila): array => (array) json_decode((string) $fila['meta'], true);
+        $encargadoEn = fn (array $fila): int => (int) ($metaDe($fila)['administrator'] ?? 0);
+        $reponer = function () use ($database, $tablaOrg, $vueloID, $nombreVuelo, $saliente): void {
+            $database->prepare("UPDATE `{$tablaOrg}` SET name = ?, status = ?, meta = JSON_REMOVE(JSON_SET(meta, '$.administrator', ?), '$.phoneCode') WHERE id = ?")->execute([$nombreVuelo, OrganizationMapper::ACTIVE, $saliente, $vueloID]);
+        };
+        //Esta conexión bloquea la fila, la petición carga la organización y espera en su FOR UPDATE; entonces se cambia y se
+        //confirma. Que espera se MIRA en la lista de procesos: sin eso la petición podría no haber llegado y el caso no probaría nada.
+        $enVuelo = function (string $ruta, string $jwt, array $campos, string $cambio, array $valores) use ($database, $tablaOrg, $vueloID, $base, $prefijoBase, $cabeceraToken): array {
+            $ruta = $prefijoBase !== '' && str_starts_with($ruta, $prefijoBase) ? substr($ruta, strlen($prefijoBase)) : $ruta;
+            $handle = \Terminal\TestRun::curlInit();
+            \Terminal\TestRun::curlSetoptArray($handle, [
+                CURLOPT_URL => $base . '/' . ltrim($ruta, '/'),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => 0,
+                CURLOPT_TIMEOUT => 30,
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => http_build_query($campos),
+                CURLOPT_HTTPHEADER => ["{$cabeceraToken}: {$jwt}"],
+            ]);
+            $multi = curl_multi_init();
+            curl_multi_add_handle($multi, $handle);
+            $espera = false;
+            $database->beginTransaction();
+            try {
+                $database->query("SELECT id FROM `{$tablaOrg}` WHERE id = {$vueloID} FOR UPDATE")->fetchAll();
+                $procesos = $database->prepare('SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() AND INFO LIKE ? AND INFO LIKE ?');
+                $limite = microtime(true) + 10;
+                do {
+                    curl_multi_exec($multi, $activas);
+                    curl_multi_select($multi, 0.05);
+                    $procesos->execute(["%{$tablaOrg}%", '%FOR UPDATE%']);
+                    $espera = (int) $procesos->fetchColumn() > 0;
+                } while (!$espera && $activas > 0 && microtime(true) < $limite);
+                $database->prepare($cambio)->execute($valores);
+                $database->commit();
+            } catch (\Throwable $e) {
+                $database->rollBack();
+                throw $e;
+            }
+            do {
+                curl_multi_exec($multi, $activas);
+                curl_multi_select($multi, 0.05);
+            } while ($activas > 0);
+            $body = (string) curl_multi_getcontent($handle);
+            $datos = json_decode($body, true);
+            $resultado = ['espero' => $espera, 'status' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'success' => is_array($datos) ? ($datos['success'] ?? null) : null, 'body' => mb_substr($body, 0, 160)];
+            curl_multi_remove_handle($multi, $handle);
+            return $resultado;
+        };
+        $detalle = fn (array $r): string => 'esperó ' . var_export($r['espero'], true) . " · HTTP {$r['status']} · {$r['body']}";
+        $cambiaEncargado = "UPDATE `{$tablaOrg}` SET meta = JSON_SET(meta, '$.administrator', ?) WHERE id = ?";
+        $guardarPerfil = $camino('actions-save-profile');
+        $guardarPerfilRoot = $camino('actions-save-profile', ['organizationID' => $vueloID]);
+        $cambiar = $camino('actions-change-administrator');
+        $cambiarRoot = $camino('actions-change-administrator', ['organizationID' => $vueloID]);
+
+        $reponer();
+        $r = $enVuelo($guardarPerfil, $tokenSaliente, ['name' => "{$prefijo}-org-vuelo-no", 'longitude' => '-70.5'], $cambiaEncargado, [$entrante, $vueloID]);
+        $fila = $filaVuelo();
+        $check($r['espero'] && $r['status'] === 403, 'f1 quien deja de ser el encargado durante su guardado recibe 403', $detalle($r));
+        $check($encargadoEn($fila) === $entrante && $fila['name'] === $nombreVuelo, 'f2 y no se escribe nada: el encargado es el nuevo y el nombre, el de antes', $fila['name'] . ' / ' . $fila['meta']);
+
+        $reponer();
+        $r = $enVuelo($guardarPerfilRoot, $root, ['name' => "{$prefijo}-org-vuelo-root", 'longitude' => '-71.5'], $cambiaEncargado, [$entrante, $vueloID]);
+        $fila = $filaVuelo();
+        $check($r['espero'] && $r['status'] === 200 && $r['success'] === true && $fila['name'] === "{$prefijo}-org-vuelo-root", 'f3 un guardado que no elige encargado se guarda', $detalle($r));
+        $check($encargadoEn($fila) === $entrante, 'f4 y conserva el encargado que hay en la base, no el que cargó', (string) $fila['meta']);
+
+        $reponer();
+        $r = $enVuelo($guardarPerfilRoot, $root, ['name' => $nombreVuelo, 'administrator' => $tercero], $cambiaEncargado, [$entrante, $vueloID]);
+        $check($r['espero'] && $r['success'] === true && $encargadoEn($filaVuelo()) === $tercero, 'f5 el que sí lo elige guarda el elegido', $detalle($r));
+
+        $reponer();
+        $r = $enVuelo($cambiar, $tokenSaliente, ['newUserAdminID' => $tercero], $cambiaEncargado, [$entrante, $vueloID]);
+        $check($r['espero'] && $r['status'] === 403 && $encargadoEn($filaVuelo()) === $entrante, 'f6 quien deja de ser el encargado ya no nombra a otro: 403, y queda el nuevo', $detalle($r));
+
+        $reponer();
+        $r = $enVuelo($cambiarRoot, $root, ['newUserAdminID' => $tercero], "UPDATE `{$tablaOrg}` SET meta = JSON_SET(meta, '$.phoneCode', ?) WHERE id = ?", ['+57', $vueloID]);
+        $meta = $metaDe($filaVuelo());
+        $check($r['espero'] && $r['success'] === true && (int) ($meta['administrator'] ?? 0) === $tercero && ($meta['phoneCode'] ?? null) === '+57', 'f7 cambiar el encargado no pisa lo que otro guardó entretanto', $detalle($r) . ' · ' . json_encode($meta));
+
+        $reponer();
+        $r = $enVuelo($cambiarRoot, $root, ['newUserAdminID' => $tercero], "UPDATE `{$tablaOrg}` SET status = ? WHERE id = ?", [OrganizationMapper::DELETED, $vueloID]);
+        $fila = $filaVuelo();
+        $check($r['espero'] && $r['status'] === 403 && (int) $fila['status'] === OrganizationMapper::DELETED && $encargadoEn($fila) === $saliente, 'f8 eliminada entretanto, no se le nombra encargado: 403', $detalle($r));
+
+        $reponer();
+        $editarVuelo = $camino('actions-edit', [], \Organizations\Controllers\OrganizationsController::class);
+        $r = $enVuelo($editarVuelo, $root, ['id' => $vueloID, 'lang' => \PiecesPHP\Core\Config::get_default_lang(), 'name' => "{$prefijo}-org-vuelo-no"], "UPDATE `{$tablaOrg}` SET status = ? WHERE id = ?", [OrganizationMapper::DELETED, $vueloID]);
+        $fila = $filaVuelo();
+        $check($r['espero'] && $r['status'] === 404 && (int) $fila['status'] === OrganizationMapper::DELETED && $fila['name'] === $nombreVuelo, 'f8b eliminada mientras se guarda: 404, y no se escribe nada', $detalle($r));
+
+        //El guardado lanza DENTRO de la transacción (el nit ya es de otra), antes de escribir: la organización queda intacta.
+        $reponer();
+        $antes = $filaVuelo();
+        $r = $pedir($guardarPerfil, $tokenSaliente, ['name' => "{$prefijo}-org-vuelo-dup", 'nit' => (string) $otra->nit]);
+        $respuesta = json_decode($r['body'], true);
+        $check(is_array($respuesta) && ($respuesta['success'] ?? null) === false && $filaVuelo() === $antes, 'f9 si el guardado falla dentro de la transacción, la organización queda intacta', "HTTP {$r['status']} · " . mb_substr($r['body'], 0, 160));
+        $r = $pedir($cambiar, $tokenSaliente, ['newUserAdminID' => $entrante]);
+        $check($r['status'] === 200 && $encargadoEn($filaVuelo()) === $entrante, 'f10 CANARIO: el encargado sí nombra a otro cuando lo es', "HTTP {$r['status']} · " . mb_substr($r['body'], 0, 160));
+
+        //─── g · Quién puede guardar una organización, rama a rama ─────────────────────────────────
+        echoTerminal('');
+        echoTerminal('[g] canBeSavedBy(): cada rama, con las listas de un proyecto que las cambie');
+        $general = UsersModel::TYPE_USER_GENERAL;
+        $propio = $crearUsuario('editor-propio', $general, $vueloID);
+        $ajeno = $crearUsuario('editor-ajeno', $general, (int) $otra->id);
+        $deLaGlobal = $crearUsuario('editor-global', $general, OrganizationMapper::INITIAL_ID_GLOBAL);
+        $paquete = fn (int $id): \PiecesPHP\UserSystem\UserDataPackage => new \PiecesPHP\UserSystem\UserDataPackage($id);
+        $organizacionVuelo = new OrganizationMapper($vueloID);
+        $check($organizacionVuelo->canBeSavedBy($paquete($ids['root']), [], []), 'g1 quien puede con cualquiera, sí');
+        $check($organizacionVuelo->canBeSavedBy($paquete($entrante), [], []), 'g2 su encargado, sí');
+        $check(!$organizacionVuelo->canBeSavedBy($paquete($saliente), [], []), 'g3 un miembro que no es el encargado, no');
+        $check($organizacionVuelo->canBeSavedBy($paquete($ajeno), [$general], []), 'g4 un tipo que edita cualquier perfil, sí');
+        $check($organizacionVuelo->canBeSavedBy($paquete($propio), [], [$general]), 'g5 un editor que pertenece a ella, sí');
+        $check(!$organizacionVuelo->canBeSavedBy($paquete($ajeno), [], [$general]), 'g6 un editor de otra, no');
+        $check(!(new OrganizationMapper(OrganizationMapper::INITIAL_ID_GLOBAL))->canBeSavedBy($paquete($deLaGlobal), [], [$general]), 'g7 un editor de la global, a la global no');
+        $check(!$organizacionVuelo->canBeSavedBy($paquete($propio)), 'g8 con las listas de fábrica, un miembro general no');
+        $sacado = $paquete($propio);
+        $database->prepare('UPDATE `' . UsersModel::TABLE . '` SET organization = ? WHERE id = ?')->execute([(int) $otra->id, $propio]);
+        $check(!$organizacionVuelo->canBeSavedBy($sacado, [], [$general]), 'g9 y la pertenencia se mira en la base: sacado de ella, no');
     } finally {
         echoTerminal(' ');
         echoTerminal('[z] Limpieza');

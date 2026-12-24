@@ -3,6 +3,7 @@
 //H720: con Organizaciones apagado, el administrador de organización no tiene rol y no se ofrece ni se acepta al crear un
 //usuario. Mide los dos estados con UserTypes::swapOrganizationsForTesting(), y lo repone al terminar.
 //@areas nucleo
+//@requires-config type:2
 
 use DataImportExportUtility\Definitions\UsersImportDefinition;
 use PiecesPHP\Core\Roles;

@@ -107,7 +107,7 @@ final class ResourceContract
         try {
             $rows = ($this->paginator)($offset, $limit + 1, $query, $context);
         } catch (\Throwable $e) {
-            log_exception($e);
+            $this->readerFailed($e);
             return ['rows' => [], 'isFinal' => true];
         }
         $clean = $this->clean(is_array($rows) ? $rows : [], $limit + 1, false);
@@ -139,7 +139,7 @@ final class ResourceContract
     }
 
     /**
-     * Las filas reales, solo con los campos declarados. Si la función lanza, se registra y no hay filas.
+     * Las filas reales, solo con los campos declarados. Si la función lanza, readerFailed().
      *
      * @param int $count
      * @param MarkContext $context
@@ -150,10 +150,27 @@ final class ResourceContract
         try {
             $rows = ($this->provider)($count, $context);
         } catch (\Throwable $e) {
-            log_exception($e);
+            $this->readerFailed($e);
             return [];
         }
         return $this->clean(is_array($rows) ? $rows : [], $count, false);
+    }
+
+    /**
+     * El fallo de un lector no es «sin resultados»: se registra siempre, con el recurso nombrado, y en local se relanza para
+     * que se vea; fuera de local la lista sale vacía, pero queda en el registro.
+     *
+     * @param \Throwable $e
+     * @return void
+     * @throws \RuntimeException En local
+     */
+    private function readerFailed(\Throwable $e): void
+    {
+        $named = new \RuntimeException("El lector del recurso «{$this->name}» del sitio público falló: {$e->getMessage()}", 0, $e);
+        log_exception($named);
+        if (is_local()) {
+            throw $named;
+        }
     }
 
     /**

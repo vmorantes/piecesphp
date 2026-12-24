@@ -1,7 +1,7 @@
 <?php
 
 //clone-compare (H209) sobre un src/app/core sacado de v10.6.0 y unos archivos de la v7.0.5 con CRLF: partida, origen por archivo,
-//niveles de normalización, lo nuevo y lo borrado, y no escribe en el proyecto.
+//niveles de normalización, lo nuevo y lo borrado, los valores de fábrica, y no escribe en el proyecto.
 //@areas nucleo
 
 use PiecesPHP\Terminal\CliActions;
@@ -24,10 +24,12 @@ CliActions::make('unit-tests:core/clone-compare', function ($args) {
         }
     };
 
+    \Terminal\TestRun::dropGitEnvironment();
     $tag = 'v10.6.0';
     $suffix = getmypid() . '-' . bin2hex(random_bytes(3));
     $fixture = basepath("app/cache/zz-clone-compare-{$suffix}");
     $crlf = basepath("app/cache/zz-clone-compare-crlf-{$suffix}");
+    $factory = basepath("app/cache/zz-clone-compare-fabrica-{$suffix}");
     $crlfFiles = ['src/app/config/roles.php', 'src/app/core/autoload.php'];
     $report = basepath("app/cache/zz-clone-compare-{$suffix}.json");
     $framework = dirname(rtrim(basepath(), '/'));
@@ -57,9 +59,9 @@ CliActions::make('unit-tests:core/clone-compare', function ($args) {
     $position = array_search($tag, $tags, true);
     $atOrAfter = $position === false ? [] : array_slice($tags, 0, $position + 1);
     $isAtOrAfter = fn($name): bool => is_string($name) && in_array($name, $atOrAfter, true);
-    //Borra solo lo que cuelga de la fixture propia; devuelve cuántas entradas no pudo borrar.
-    $remove = function (string $dir) use ($fixture): int {
-        if ($dir !== $fixture || !is_dir($dir)) {
+    //Borra solo lo que cuelga de las dos fixtures propias; devuelve cuántas entradas no pudo borrar.
+    $remove = function (string $dir) use ($fixture, $factory): int {
+        if (!in_array($dir, [$fixture, $factory], true) || !is_dir($dir)) {
             return 0;
         }
         $left = 0;
@@ -154,7 +156,10 @@ CliActions::make('unit-tests:core/clone-compare', function ($args) {
 
         echoTerminal('[4/5] Con git: lo que su .gitignore ignora no se ve');
         $restored = chmod($locked, 0775);
-        $initialized = $restored && $run(['git', '-C', $fixture, 'init', '--quiet']) && file_put_contents("{$fixture}/.gitignore", "src/app/core/zz-nuevo.txt\n") !== false;
+        if ($restored) {
+            \Terminal\TestRun::createToyRepository($fixture);
+        }
+        $initialized = $restored && file_put_contents("{$fixture}/.gitignore", "src/app/core/zz-nuevo.txt\n") !== false;
         $outcome = CloneCompareTask::execute(['ruta' => $fixture, 'contra' => $tag]);
         $result = $outcome['result'] ?? ['archivos' => []];
         $check($initialized && $where($result, 'src/app/core/zz-nuevo.txt') === 'ninguna' && $in($result, 'modificado', '.gitignore') && $in($result, 'modificado', 'src/app/core/bootstrap.php'), 'r1 la rama git: ls-files, sin lo ignorado (y su .gitignore, distinto del del framework, modificado)', json_encode([$initialized, $outcome['error'], $where($result, 'src/app/core/zz-nuevo.txt'), $where($result, '.gitignore')]) ?: '');
@@ -223,13 +228,52 @@ CliActions::make('unit-tests:core/clone-compare', function ($args) {
         $check(array_filter($crlfFiles, fn(string $path): bool => !$in($outcome['result'] ?? ['archivos' => []], 'igual', $path)) === [], 'c-crlf2 contra la v7.0.5, los dos cuentan «igual»', json_encode(array_map(fn(string $path): string => $where($outcome['result'] ?? ['archivos' => []], $path), $crlfFiles)) ?: '');
         echoTerminal(' ');
 
+        echoTerminal('[7] Los valores de fábrica: se compara con lo que se distribuye, no con lo que guarda la etiqueta');
+        $toy = "{$factory}/framework";
+        $constants = 'src/app/config/constants.php';
+        $on = "<?php\ndefine('ZZ_API', true);\ndefine('ZZ_OTRA', 1);\n";
+        $off = str_replace('true', 'false', $on);
+        $list = "#nota\narchivo: {$constants}\nde: define('ZZ_API', true);\na: define('ZZ_API', false);\n";
+        $write = fn(string $file, string $content): bool => (is_dir(dirname($file)) || mkdir(dirname($file), 0775, true)) && file_put_contents($file, $content) !== false;
+        $git = fn(string ...$arguments): bool => $run(['git', '-c', 'user.name=zz-suite', '-c', 'user.email=zz-suite@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-C', $toy, ...$arguments]);
+        $release = fn(string $name): bool => $git('add', '--', 'src', 'bin') && $git('commit', '--quiet', '-m', $name) && $git('tag', $name);
+        //v1.0.0 sin la lista; v1.1.0 con ella; v1.2.0 con una lista que ya no casa.
+        $built = $write("{$toy}/{$constants}", $on) && $write("{$toy}/bin/zz.txt", "uno\n");
+        \Terminal\TestRun::createToyRepository($toy);
+        $built = $built && $release('v1.0.0')
+            && $write("{$toy}/" . \Terminal\Distribution::VALUES_FILE, $list) && $write("{$toy}/bin/zz.txt", "dos\n") && $release('v1.1.0')
+            && $write("{$toy}/" . \Terminal\Distribution::VALUES_FILE, str_replace("de: define('ZZ_API', true);", 'de: no está', $list)) && $release('v1.2.0');
+        $clones = ['intacto' => $off, 'intacto-crlf' => str_replace("\n", "\r\n", $off), 'encendida' => $on, 'comentario' => str_replace('false);', 'false); //la nuestra', $off)];
+        foreach ($clones as $clone => $content) {
+            $built = $built && $write("{$factory}/{$clone}/{$constants}", $content) && $write("{$factory}/{$clone}/bin/zz.txt", "dos\n");
+        }
+        $check($built, 'v0 el framework de juguete con tres etiquetas y los cuatro clones existen');
+        $compare = function (string $clone, ?string $against = null) use ($factory, $toy): array {
+            return CloneCompareTask::execute(['ruta' => "{$factory}/{$clone}", 'framework' => $toy] + ($against !== null ? ['contra' => $against] : []))['result'] ?? ['archivos' => []];
+        };
+        $result = $compare('intacto', 'v1.1.0');
+        $check($in($result, 'igual', $constants) && ($result['origenes'][$constants] ?? null) === 'v1.1.0' && ($result['avisos'] ?? null) === [], 'v1 un clon intacto de una versión con la lista sale «igual», con esa versión de origen', json_encode([$where($result, $constants), $result['origenes'][$constants] ?? null, $result['avisos'] ?? null], JSON_UNESCAPED_UNICODE) ?: '');
+        $result = $compare('intacto');
+        $check(($result['partida']['masParecida']['etiqueta'] ?? null) === 'v1.1.0' && ($result['partida']['masParecida']['identicos'] ?? null) === 2, 'v2 y su versión más parecida es esa, con todo idéntico', json_encode($result['partida']['masParecida'] ?? null) ?: '');
+        $result = $compare('intacto-crlf', 'v1.1.0');
+        $check($in($result, 'igual', $constants), 'v3 con CRLF en el clon, igual', $where($result, $constants));
+        $result = $compare('encendida', 'v1.1.0');
+        $check($in($result, 'modificado', $constants), 'v4 DISCRIMINANTE: el que cambió la línea sale «modificado», aunque sea el texto que guarda la etiqueta', $where($result, $constants));
+        $result = $compare('comentario', 'v1.1.0');
+        $check($in($result, 'igual-nivel-2', $constants), 'v5 los niveles comparan también con el valor de fábrica: un comentario de más es igual-nivel-2', $where($result, $constants));
+        $result = $compare('encendida', 'v1.0.0');
+        $check($in($result, 'igual', $constants), 'v6 una versión que no trae la lista se compara tal cual, como siempre', $where($result, $constants));
+        $result = $compare('encendida', 'v1.2.0');
+        $check($in($result, 'igual', $constants) && str_contains(implode(' ', $result['avisos'] ?? []), 'v1.2.0'), 'v7 una lista que no casa no se aplica, y el informe lo avisa', json_encode([$where($result, $constants), $result['avisos'] ?? null], JSON_UNESCAPED_UNICODE) ?: '');
+        echoTerminal(' ');
+
     } catch (\Throwable $e) {
         $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
     } finally {
         if (is_dir($locked)) {
             chmod($locked, 0775); //RETORNO-IGNORADO: si no se pudo, z1 lo ve porque la fixture no se borra
         }
-        $left = $remove($fixture);
+        $left = $remove($fixture) + $remove($factory);
         foreach ($crlfFiles as $path) {
             if (is_file("{$crlf}/{$path}")) {
                 unlink("{$crlf}/{$path}"); //RETORNO-IGNORADO: z1 comprueba que no queda la carpeta
@@ -243,7 +287,7 @@ CliActions::make('unit-tests:core/clone-compare', function ($args) {
         if (is_file($report)) {
             unlink($report); //RETORNO-IGNORADO: z1 comprueba que no queda
         }
-        $check($left === 0 && !is_dir($fixture) && !is_dir($crlf) && !is_file($report), 'z1 las dos fixtures y el informe se borraron', "{$left} sin borrar");
+        $check($left === 0 && !is_dir($fixture) && !is_dir($factory) && !is_dir($crlf) && !is_file($report), 'z1 las tres fixtures y el informe se borraron', "{$left} sin borrar");
     }
 
     $total = $passed + $failed;

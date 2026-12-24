@@ -17,7 +17,15 @@ Con el modo encendido, cualquier petición recibe:
 - **HTTP 503** (no 200), con la cabecera **`Retry-After`**, que vale 3600 segundos salvo que se
   configure otra cosa en `maintenance_retry_after`.
 - La vista `pages/503`, si la petición esperaba HTML.
-- `{"error":"MAINTENANCE_MODE","message":"Mantenimiento"}`, si esperaba datos.
+- `{"success":false,"error":"MAINTENANCE_MODE","message":"Mantenimiento"}`, si esperaba datos: una petición XHR, una con
+  `Accept: application/json` exacto, o cualquiera a una ruta declarada como de datos.
+
+Una ruta que nunca atiende a una persona se declara de datos junto a su registro, y responde ese JSON sin mirar las
+cabeceras. Lo usa la entrada para programas (MCP):
+
+```php
+MaintenanceMode::registerDataRoute('mi-modulo-entrada'); //el nombre de la ruta
+```
 
 El **503 importa**: un mantenimiento que responde 200 le está diciendo a un buscador que esa es la
 página definitiva del sitio, y puede costarte posiciones. El 503 dice «vuelve luego».

@@ -208,6 +208,47 @@ def _cuerpo_de_heredoc(texto):
     return fuera
 
 
+def _herramientas_de_la_maquina():
+    """`ga.py`, que manda una orden DENTRO de la máquina virtual de pruebas (ADR 0105): solo si su carpeta está declarada."""
+    return {os.path.realpath(c + "maquina-de-pruebas/herramientas/ga.py") for c in CARPETAS_DEL_PO if c.rstrip(os.sep).endswith("/MaquinaDePruebas")}
+
+
+#`cat > archivo <<X` o `cat <<X > archivo`, y nada más en la línea.
+CAT_A_UN_ARCHIVO = re.compile(r"""^\s*cat\s+(>>?\s*[^\s|;&<>]+\s+<<-?\s*(['"]?)\w+\2|<<-?\s*(['"]?)\w+\3\s+>>?\s*[^\s|;&<>]+)\s*$""")
+
+
+def _texto_que_se_ejecuta_aqui(comando, cwd=None):
+    """La orden sin lo que NO se ejecuta en este equipo, para buscar escrituras en el sistema (P559, PO, 2026-12-24).
+
+    Se quitan dos cosas, y ante la duda no se quita nada:
+    - el cuerpo de un heredoc que `cat` guarda en un archivo, si en la orden no hay nada que pueda ejecutarlo;
+    - los argumentos entre comillas simples de `ga.py`, si es lo único que hay en la orden: corren en la máquina virtual.
+    """
+    cuerpo = _cuerpo_de_heredoc(comando)
+    fuera = "\n".join(linea for numero, linea in enumerate(comando.splitlines()) if numero not in cuerpo)
+    if "$(" in comando or "`" in fuera or "<(" in fuera:
+        return comando
+    try:
+        lex = shlex.shlex(fuera.replace("\n", " ; "), posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        partes = list(lex)
+    except ValueError:
+        return comando
+    if cuerpo:
+        ejecutores = INTERPRETES_DE_SHELL + ("xargs", "env", "exec", "nohup", "time", "chmod")
+        aperturas = [linea for linea in fuera.splitlines() if APERTURA_HEREDOC.search(linea)]
+        if any(os.path.basename(t) in ejecutores or "|" in t for t in partes) or not all(CAT_A_UN_ARCHIVO.match(a) for a in aperturas):
+            return comando
+        return fuera
+    if len(partes) > 2 and re.fullmatch(r"python3?", partes[0]) and '"' not in fuera and "\n" not in fuera.strip():
+        ruta = partes[2] if partes[1] == "-B" else partes[1]
+        ruta = os.path.realpath(os.path.join(cwd or os.getcwd(), os.path.expanduser(ruta)))
+        operador = any(t and set(t) <= set("<>&|;()") for t in partes)
+        if ruta in _herramientas_de_la_maquina() and not operador:
+            return re.sub(r"'[^']*'", "''", fuera)
+    return comando
+
+
 def segmentos(comando):
     """
     Devuelve una lista de comandos simples, cada uno como lista de tokens.
@@ -924,7 +965,7 @@ def revisar_cliente_bd(cmd, args):
 def revisar_bash(comando, cwd=None):
     if re.search(r"(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", comando):
         bloquear("descargar y ejecutar un script remoto está prohibido.")
-    if REDIRECCION_AL_SISTEMA.search(comando):
+    if REDIRECCION_AL_SISTEMA.search(_texto_que_se_ejecuta_aqui(comando, cwd)):
         bloquear("escribir en rutas del sistema está prohibido (40-salvaguardas.md §3).")
     # La guarda de los cuatro números y su commit van con «&&» y SIN tubería: una tubería entre las dos hace que el
     # «&&» lea el estado del último programa de la tubería, y el commit entra aunque la guarda diga PARA (pasó en

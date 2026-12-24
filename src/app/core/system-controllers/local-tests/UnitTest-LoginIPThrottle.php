@@ -3,6 +3,7 @@
 //El freno del login con contraseña: por IP antes de bloquear una cuenta, y la cuenta solo con fallos desde varias IP. La
 //lógica, con filas sintéticas; el login, en proceso, variando REMOTE_ADDR. Siembra zz- y lo retira.
 //@areas nucleo
+//@requires-config type:2
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;

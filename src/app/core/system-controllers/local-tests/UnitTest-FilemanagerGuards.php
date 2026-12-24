@@ -4,6 +4,7 @@
 //Crea dos usuarios zz-agente-gestor-* y un archivo zz- que retira en finally.
 //@areas src/app/classes/PiecesPHP/FileManager/
 //@requires-config constant:FILE_MANAGER_RICH_EDITOR_MODULE
+//@requires-config type:2
 
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\SessionToken;

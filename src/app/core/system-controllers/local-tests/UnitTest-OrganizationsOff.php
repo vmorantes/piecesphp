@@ -2,6 +2,7 @@
 
 //P384 a: Organizaciones apagado, nadie gana ni pierde acceso por su organización; encendido, nada cambia (zz-, retirados).
 //@areas nucleo
+//@requires-config type:2 type:3
 
 use Organizations\Mappers\OrganizationMapper;
 use Organizations\OrganizationsRoutes;
@@ -549,6 +550,23 @@ CliActions::make('unit-tests:core/organizations-off', function ($args) {
                 $check($estados['users-form-profile'] === 200 && is_array($loginDoce) && ($loginDoce['auth'] ?? null) === true, '10b ENCENDIDO: entra y abre su perfil', $detalleDoce);
             } else {
                 $check(!in_array(200, $estados, true) && is_array($loginDoce) && ($loginDoce['auth'] ?? null) === false && ($loginDoce['error'] ?? '') === 'INVALID_USER_TYPE', '10b APAGADO: no entra con su contraseña y su token no abre ninguna ruta del panel', $detalleDoce);
+            }
+            //Editarlo: encendido, su formulario; apagado, el aviso y el cambio de tipo para root, no un 404 (H796).
+            $rootToken12 = UserSessions::issueToken((int) $crearUsuario('root-doce', UsersModel::TYPE_USER_ROOT, null)->id);
+            $edit12 = $pedir($camino((string) get_route('users-form-edit', ['id' => $doce->id])), $rootToken12);
+            //La CLI no tiene la base servida: se compara la ruta, no la URL entera.
+            $changeTypeUrl = (string) parse_url((string) UsersController::routeName('change-type-form', ['id' => (int) $doce->id]), PHP_URL_PATH);
+            $noticeShown = str_contains($edit12['body'], __(UsersController::LANG_GROUP, 'El tipo de este usuario no está activo en esta instalación'));
+            $detail12 = 'HTTP ' . $edit12['status'] . ' aviso=' . var_export($noticeShown, true) . ' enlace=' . var_export($changeTypeUrl !== '' && str_contains($edit12['body'], escape_html($changeTypeUrl)), true);
+            if (OrganizationsRoutes::ENABLE) {
+                $check($edit12['status'] === 200 && !$noticeShown, '10c ENCENDIDO: root abre su formulario de edición, sin el aviso', $detail12);
+            } else {
+                $check($edit12['status'] === 200 && $noticeShown && $changeTypeUrl !== '' && str_contains($edit12['body'], escape_html($changeTypeUrl)), '10c APAGADO: root ve el aviso de tipo no activo y el enlace a cambiar su tipo, no un 404', $detail12);
+                //Quien no puede cambiar el tipo no ve el aviso ni el nombre: 403 (LEY 24, la guarda de canChangeTypeOf()).
+                $adminToken12 = UserSessions::issueToken((int) $crearUsuario('admin-doce', UsersModel::TYPE_USER_ADMIN_GRAL, null)->id);
+                $adminEdit12 = $pedir($camino((string) get_route('users-form-edit', ['id' => $doce->id])), $adminToken12);
+                $adminNotice12 = str_contains($adminEdit12['body'], __(UsersController::LANG_GROUP, 'El tipo de este usuario no está activo en esta instalación'));
+                $check($adminEdit12['status'] === 403 && !$adminNotice12, '10d APAGADO: un administrador que no es root recibe 403, sin el aviso', 'HTTP ' . $adminEdit12['status'] . ' aviso=' . var_export($adminNotice12, true));
             }
         }
 

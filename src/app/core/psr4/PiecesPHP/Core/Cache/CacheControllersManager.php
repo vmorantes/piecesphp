@@ -5,6 +5,7 @@
  */
 namespace PiecesPHP\Core\Cache;
 
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\StringManipulate;
 use \JsonSerializable;
 
@@ -333,7 +334,8 @@ class CacheControllersManager implements JsonSerializable
         $this->folderCache = app_basepath('cache') . '/' . trim(implode('/', explode("\\", $this->className)), '') . '/' . $this->methodName;
 
         if (!file_exists($this->folderCache)) {
-            mkdir($this->folderCache, 0755, true);
+            //RETORNO-IGNORADO: si no se pudo, avisa, y escribir en ella falla abajo.
+            InheritedDirectory::createOrWarn($this->folderCache);
         }
 
         $this->globalConfigurationFile = append_to_url($this->folderCache, 'configuration.json');

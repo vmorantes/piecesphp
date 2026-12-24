@@ -38,6 +38,7 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
     $savedDefaults = get_config('default_assets');
     $savedGlobals = get_config('global_assets');
     $savedImported = get_config('imported_assets');
+    $savedRequireds = get_config('global_requireds_assets');
     $defaults = $savedDefaults;
     $defaults['zz-gates-panel'] = ['plugins' => [
         'wide' => ['css' => $adminStyle],
@@ -67,7 +68,7 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
 
     try {
 
-        echoTerminal('[1/7] Del panel a la base');
+        echoTerminal('[1/9] Del panel a la base');
         $reset();
         import_front_library('zz-gates-panel', ['wide']);
         import_front_library('zz-gates-panel', ['base']);
@@ -75,7 +76,7 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
         $check(!$has($exclusive), 'a2 admin_app_base.css NO: era exclusivo del que sale');
         echoTerminal(' ');
 
-        echoTerminal('[2/7] De la base al panel, y la misma lista dos veces');
+        echoTerminal('[2/9] De la base al panel, y la misma lista dos veces');
         $reset();
         import_front_library('zz-gates-panel', ['base']);
         import_front_library('zz-gates-panel', ['wide']);
@@ -86,7 +87,7 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
         $check($count($shared) === 1 && $count($exclusive) === 1, 'c1 importar dos veces la misma lista no duplica ningún archivo', "{$count($shared)} y {$count($exclusive)}");
         echoTerminal(' ');
 
-        echoTerminal('[3/7] Otra librería que pide el mismo archivo');
+        echoTerminal('[3/9] Otra librería que pide el mismo archivo');
         $reset();
         import_front_library('zz-gates-other', ['base']);
         import_front_library('zz-gates-panel', ['wide']);
@@ -95,7 +96,7 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
         $check(!$has($exclusive), 'd2 y el exclusivo se quita');
         echoTerminal(' ');
 
-        echoTerminal('[4/7] Quitar a mano un archivo de un plugin y reimportar');
+        echoTerminal('[4/9] Quitar a mano un archivo de un plugin y reimportar');
         $reset();
         import_front_library('zz-gates-panel', ['wide']);
         remove_global_asset($exclusive, 'css');
@@ -104,14 +105,14 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
         $check($quitado && $has($exclusive), 'e1 el archivo vuelve: reimportar pasa otra vez los del plugin por add_global_assets()');
         echoTerminal(' ');
 
-        echoTerminal('[5/7] Con $all, un plugin que se llama como otra librería');
+        echoTerminal('[5/9] Con $all, un plugin que se llama como otra librería');
         $reset();
         import_front_library('zz-gates-other', ['base']);
         import_front_library('zz-gates-all', [], true);
         $check(in_array('base', get_config('imported_assets')['zz-gates-other'] ?? [], true) && $has($shared), 'f1 la otra librería conserva su plugin y su archivo: el borrado mira la lista de la que se importa');
         echoTerminal(' ');
 
-        echoTerminal('[6/7] import_datatables() con un plugin que no existe');
+        echoTerminal('[6/9] import_datatables() con un plugin que no existe');
         set_config('default_assets', $savedDefaults);
         $entriesFile = rtrim((string) constant('LOG_ERRORS_PATH'), '/\\') . '/' . \PiecesPHP\Core\CustomErrorsHandlers\GenericHandler::FILE_ENTRIES;
         $before = is_file($entriesFile) ? (int) filesize($entriesFile) : 0;
@@ -124,7 +125,7 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
         $check(!str_contains($after, 'import_datatables()'), 'g2 con un plugin que existe, nada');
         echoTerminal(' ');
 
-        echoTerminal('[7/7] import_datatables() con RowReorder y ColReorder');
+        echoTerminal('[7/9] import_datatables() con RowReorder y ColReorder');
         set_config('default_assets', $savedDefaults);
         //La lista esperada va escrita aquí: si assets.php pierde un archivo o un plugin, la suite cae.
         $reorderPlugins = [
@@ -139,6 +140,9 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
                 'js' => ['statics/plugins/datatables/dataTables.colReorder.min.js', 'statics/plugins/datatables/colReorder.semanticui.min.js'],
             ],
         ];
+        //Una vez, no por plugin: encadenar las dos importaciones es lo que pisaba archivos antes de H803.
+        set_config('global_assets', $savedGlobals);
+        set_config('imported_assets', $savedImported);
         foreach ($reorderPlugins as $plugin => $expectedFiles) {
             $declared = $savedDefaults['datatables']['plugins'][$plugin] ?? null;
             $declaredCss = is_array($declared) ? ($declared['css'] ?? []) : [];
@@ -149,10 +153,6 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
             $mainJs = basepath($expectedFiles['js'][0]);
             $head = is_file($mainJs) ? (string) file_get_contents($mainJs, false, null, 0, 80) : '';
             $check(str_contains($head, $expectedFiles['header']), "h3 {$plugin}: la cabecera del archivo dice «{$expectedFiles['header']}»", trim($head));
-            //Cada plugin desde los globales de partida: encadenar importaciones distintas pisa archivos
-            //(add_global_asset() indexa con count() tras un unset() de remove_global_asset()), y eso no es lo que se mide aquí.
-            set_config('global_assets', $savedGlobals);
-            set_config('imported_assets', $savedImported);
             $before = is_file($entriesFile) ? (int) filesize($entriesFile) : 0;
             import_datatables([$plugin]);
             $after = is_file($entriesFile) ? (string) file_get_contents($entriesFile, false, null, $before) : '';
@@ -167,6 +167,43 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
             $check($notLoaded === [], "h4 {$plugin}: import_datatables(['{$plugin}']) los pone en los globales", implode(', ', $notLoaded));
             $check(!str_contains($after, 'import_datatables()'), "h5 {$plugin}: sin aviso en el registro de errores", mb_substr($after, 0, 200));
         }
+        $lostAfterChain = [];
+        foreach (['css', 'js', 'font'] as $type) {
+            $lostAfterChain = array_merge($lostAfterChain, array_values(array_diff($savedGlobals[$type] ?? [], get_config('global_assets')[$type] ?? [])));
+        }
+        $check($lostAfterChain === [], 'h6 tras las dos importaciones, ninguno de los globales de partida se ha perdido', implode(', ', $lostAfterChain));
+        echoTerminal(' ');
+
+        echoTerminal('[8/9] Quitar uno y añadir otro no pisa a nadie (H803)');
+        $mine = ['statics/zz-gates/a.js', 'statics/zz-gates/b.js', 'statics/zz-gates/c.js', 'statics/zz-gates/d.js'];
+        foreach (['js', 'css', 'font'] as $type) {
+            set_config('global_assets', $savedGlobals);
+            $files = array_map(fn(string $file): string => mb_substr($file, 0, -2) . $type, $mine);
+            [$a, $b, $c, $d] = $files;
+            add_global_asset($a, $type);
+            add_global_asset($b, $type);
+            add_global_asset($c, $type);
+            remove_global_asset($b, $type);
+            add_global_asset($d, $type);
+            $painted = get_config('global_assets')[$type] ?? [];
+            //El pintado ordena por clave (ksort): el orden de la página ES el número.
+            ksort($painted);
+            $order = array_values(array_filter($painted, fn($file) => in_array($file, $files, true)));
+            $check($order === [$a, $c, $d], "i1 {$type}: A, C y D siguen, en ese orden, y B no", json_encode($order) ?: '');
+            $lost = array_values(array_diff($savedGlobals[$type] ?? [], $painted));
+            $check($lost === [], "i2 {$type}: ninguno de los de partida se pierde", implode(', ', $lost));
+        }
+        set_config('global_assets', $savedGlobals);
+        echoTerminal(' ');
+
+        echoTerminal('[9/9] Quitar un requerido');
+        $required = 'statics/zz-gates/requerido.js';
+        add_global_required_asset($required, 'js');
+        $wasThere = has_global_asset($required, 'js') !== false && is_global_required_asset($required, 'js');
+        remove_global_required_asset($required, 'js');
+        $check($wasThere && has_global_asset($required, 'js') === false && !is_global_required_asset($required, 'js'), 'j1 remove_global_required_asset() lo quita de los globales y de los requeridos',
+            'antes=' . var_export($wasThere, true) . ' en globales=' . var_export(has_global_asset($required, 'js'), true) . ' requerido=' . var_export(is_global_required_asset($required, 'js'), true));
+        set_config('global_requireds_assets', $savedRequireds);
         echoTerminal(' ');
 
     } catch (\Throwable $e) {
@@ -175,6 +212,7 @@ CliActions::make('unit-tests:core/import-front-library', function ($args) {
         set_config('default_assets', $savedDefaults);
         set_config('global_assets', $savedGlobals);
         set_config('imported_assets', $savedImported);
+        set_config('global_requireds_assets', $savedRequireds);
     }
 
     $total = $passed + $failed;

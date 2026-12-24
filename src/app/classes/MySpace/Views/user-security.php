@@ -1,6 +1,7 @@
 <?php
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
 use MySpace\Controllers\MySpaceController;
+use PiecesPHP\Mcp\Controllers\McpApiKeysAdminController;
 use PiecesPHP\Mcp\Controllers\McpApiKeysMineController;
 use PiecesPHP\Mcp\McpApiKeys;
 use PiecesPHP\Mcp\McpLang;
@@ -26,7 +27,8 @@ $username = $currentUser->username;
 $canRevokeMySessions = !MySpaceController::isImpersonating((int) $currentUser->id);
 //Las claves de API (ADR 0097): con el módulo y su tabla, sin suplantar, y si puede crear o ya tiene alguna que revocar.
 $showApiKeys = McpRoutes::ENABLE && $canRevokeMySessions && McpApiKeys::tableExists()
-    && (McpApiKeysMineController::allowedRoute('actions-add') || McpApiKeys::ownedBy((int) $currentUser->id) !== []);
+//Quien administra las claves la ve también sin poder crear: la pestaña le dice por qué.
+    && (McpApiKeysMineController::allowedRoute('actions-add') || McpApiKeysAdminController::allowedRoute('list') || McpApiKeys::ownedBy((int) $currentUser->id) !== []);
 if ($isEnabled2FA && !$wasViewedQRData) {
     //Si está activado pero no confirmado, se revierte el proceso porque ya se ha refrescado la página
     OTPHandler::toggleCurrentUser2AF(false, '');
@@ -82,6 +84,7 @@ if ($isEnabled2FA && !$wasViewedQRData) {
                             <input type="text" name="totp" required value="" placeholder="">
                         </div>
                         <div class="field">
+                            <?php //@envio-propio subformulario de prueba del código TOTP: comprueba sin guardar nada y lo envía genericFormHandler('form[totp]'), no es el guardar de la pantalla ?>
                             <button class="ui basic button" type="submit"><?= __($langGroup, 'Comprobar'); ?></button>
                         </div>
                     </div>
@@ -91,7 +94,7 @@ if ($isEnabled2FA && !$wasViewedQRData) {
             </div>
 
             <div class="field">
-                <button type="submit" class="ui primary button" activate-do><?= __($langGroup, 'Confirmar'); ?></button>
+                <button type="button" class="ui primary button" activate-do><?= __($langGroup, 'Confirmar'); ?></button>
             </div>
 
         </div>

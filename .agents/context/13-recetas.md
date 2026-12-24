@@ -24,15 +24,16 @@ Cuando dudes de cómo se hace algo, **búscalo primero en `Publications`**.
 > adjuntos), pero está marcado «por renovar» en `IGNORE.md` y su última actividad
 > es de 2026-03-23: **no lo tomes como referencia de estilo.**
 
-⚠️ Ojo: `PublicationsController` tiene 1.935 líneas y `PublicationMapper` 1.287.
-Son referencia **de patrones**, no plantilla de copia y pega. Para arrancar un
-módulo nuevo usa el esqueleto de abajo y ve a `Publications` a buscar cada pieza
-concreta cuando la necesites.
+**Un módulo nuevo se construye con las piezas y las convenciones del framework** (el PO, 2026-12-18): las vistas del
+panel salen de las piezas de `src/app/view/panel/built-in/content/` (cabecera, campos, barra de guardar…), y donde
+Fomantic tiene el componente se usa el de Fomantic por su pieza o su atributo, **nunca el control nativo del navegador**
+(fecha, hora, archivo suelto). `Publications` es el ejemplo vivo de cada pieza en uso: se consulta, no se copia entero.
+El paso 8 bis de abajo trae un formulario completo hecho solo de piezas. Lo vigila `verify-integrity` (la 83: fechas
+nativas y archivos sueltos), también en un proyecto clonado.
 
-> Si el módulo nuevo **se parece mucho** a Publications, sale más rápido clonarlo y
-> renombrarlo que construirlo desde cero: el procedimiento completo de búsqueda y
-> reemplazo está en
-> [15-plantilla-clonar-publications.md](./15-plantilla-clonar-publications.md).
+> Si el módulo nuevo **es casi Publications** (zona pública, categorías, anexos, traducciones), clonarlo y renombrarlo
+> puede ser más rápido: [15-plantilla-clonar-publications.md](./15-plantilla-clonar-publications.md). Es la excepción;
+> lo normal es construir con las piezas.
 
 ---
 
@@ -187,6 +188,55 @@ Si el módulo necesita zona pública, añade un
 `PublicationsPublicController`, y cambia la firma a
 `routes(RouteGroup $groupAdministration, RouteGroup $groupPublic)`.
 
+### 7 bis. Las vistas: el formulario, solo con piezas
+
+El esqueleto de un alta (`Views/mi-modulo/forms/add.php`); la edición es igual con los valores del elemento. Cada pieza
+documenta sus parámetros en su docblock; el catálogo, en el contexto 16 §9.
+```php
+<?php
+defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
+/** @var string $langGroup @var string $action @var string $backLink */
+?>
+<section class="module-view-container">
+  <div class="limiter-content">
+    <?php $this->helpController->_render('panel/built-in/content/page-header.php', [
+        'title' => __($langGroup, 'Nuevo elemento'),
+        'breadcrumbs' => [__($langGroup, 'Mi módulo') => ['url' => $backLink], __($langGroup, 'Nuevo')],
+    ]); ?>
+    <form method="POST" action="<?= $action; ?>" class="ui form initial mi-modulo" data-content-form>
+        <div class="container-standard-form">
+            <div class="field required">
+                <label><?= __($langGroup, 'Nombre'); ?></label>
+                <input type="text" name="name" required>
+            </div>
+            <?php $this->helpController->_render('panel/built-in/content/date-field.php', [
+                'inputName' => 'startDate', 'label' => __($langGroup, 'Fecha'), 'type' => 'date', 'required' => true,
+            ]); ?>
+            <?php $this->helpController->_render('panel/built-in/content/toggle-field.php', [
+                'inputName' => 'active', 'label' => __($langGroup, 'Activo'), 'checked' => true,
+            ]); ?>
+        </div>
+        <?php $this->helpController->_render('panel/built-in/content/form-action-bar.php', [
+            'saveText' => __($langGroup, 'Guardar'),
+            'saveAttributes' => ['save' => ''],
+            'secondaryActions' => [['text' => __($langGroup, 'Cancelar'), 'url' => $backLink, 'icon' => 'times']],
+        ]); ?>
+    </form>
+  </div>
+</section>
+```
+- **Fecha y hora**: `date-field.php` (`type` date, datetime o time). Llega al servidor como «d-m-Y», «d-m-Y h:i A» o
+  «g:i A»: se valida con `Validator::isDate($v, 'd-m-Y')` y se lee con `\DateTime::createFromFormat` (su docblock).
+  Nunca `type="date"`, `datetime-local` ni `time`: la 83 falla.
+- **Imagen**: `image-field.php`. **Archivos y anexos**: `attachments-field.php` (varios, renombrar, quitar), con su JS
+  `AttachmentsField.js` cargado por la pantalla (`set_custom_assets()`), y en el servidor `AttachmentsPayload` y tu
+  implementación de `AttachmentStore` (como `PublicationAttachmentStore`). Un `type="file"` suelto falla la 83.
+- **Guardar**: siempre `form-action-bar.php`, DENTRO del `form`; el JS, `genericFormHandler` (como
+  `Publications/Statics/js/publications/add-form.js`). Un `type="submit"` fuera de la pieza, o un `<button>` sin `type`
+  dentro del `form`, falla la 84; un envío propio legítimo lleva `<?php //@envio-propio <motivo> ?>` en la línea anterior a la etiqueta. Y cada
+  alta y edición tiene que pintar su formulario con la barra: la 85 y `core/forms-respond`.
+- **Interruptor**: `toggle-field.php`; **desplegable**: `ui dropdown` iniciado por la pantalla.
+
 ### 8. Registrar en `config/routes.php`
 ```php
 use MiModulo\MiModuloRoutes;
@@ -334,6 +384,10 @@ Y el módulo guarda sus subidas privadas con `ProtectedUploads::privatePath()`, 
 según la visibilidad de su registro (`ProtectedUploads::setFolderVisibility()`, como
 Publications).
 
+**Dos archivos en un formulario, o una fila que puede no guardarse: `FormUploadHandler::deferred()`** (`check()` de todos, `upload()`,
+guardar, `commit()`; si algo falla, `revert()`). Sin él, el anterior se borra al subir y un rechazo del segundo lo pierde. Ejemplo:
+`Documents`, `Organizations` y los banners.
+
 **El archivo de un campo de formulario entra por `FormUploadHandler` (ADR 0068), nunca por una copia
 propia del `handlerUpload` viejo**: `FormUploadHandler::forModule(self::UPLOAD_DIR, MODE_PRIVATE |
 MODE_PUBLIC | MODE_PRIVATE_MULTIPLE)->upload(...)` dentro de un `try` que convierte
@@ -424,7 +478,10 @@ mismo recorrido de `scheme-create`. `bin/cli seed module=all` simula; `escribir=
   con el mismo id**: lo caza la aprobación señuelo de `seed-round-trip`. En un mismo proceso no existen hasta que se
   llama a `init()`: la suite lo llama tras escribir. **Se salta** lo que su manejador excluya con
   `excludesElement(int $id): bool` (de `BaseApprovalHandler`, no de la interfaz; `UsersApprovalHandler` excluye al
-  usuario de sistema con `UsersModel::isSystemUser()`): un manejador que solo implemente la interfaz no lo tiene.
+  usuario de sistema con `UsersModel::isSystemUser()`, y `OrganizationApprovalHandler`, a las eliminadas): un manejador que
+  solo implemente la interfaz no lo tiene. **Lo excluido tampoco se resuelve**: `SystemApprovalsController::canManage()` lo
+  niega (404). Como `init()` corre en cada petición, lo excluido que pueda crecer se quita además de su consulta con
+  `initCondition(): string` (SQL de literales del código; `''` por omisión), o se leería siempre.
 - **Archivos: NUNCA apuntar a un archivo versionado.** Al sustituir la imagen, cinco controladores hacen `unlink()` del
   anterior sin protección (Publications, BuiltInBanner, Documents, Organizations, GenericContent); NewsCategory se salta
   su `DEFAULT_ICON`. Se copia con `copyToUploads()` (origen en `statics/images/`, carpeta con el prefijo; privado =
@@ -454,6 +511,15 @@ mismo recorrido de `scheme-create`. `bin/cli seed module=all` simula; `escribir=
   corre desde la marca guardada. **`count=yes after-id=<n>` lo cuenta sin borrar** (por prefijo y con o sin usuario) y
   dice cuántas borraría. Trampa: una medida hecha ANTES de `bin/receta13 despues` queda por debajo de la marca nueva y
   nada la poda, pero `gates` la cuenta (`#2754`); se poda una vez con la marca anterior.
+  **Desde JUH** (`a31eaecea`, 2026-12-18): `bin/receta13 antes` tiene un **quinto paso**, las claves MCP de prueba: corre
+  `bin/retirar-agentes --aplicar --sin-respaldo`, que retira las claves con etiqueta `zz-` de CUALQUIER dueño, con su uso y
+  sus tickets (`retirar_claves_mcp()`, solo en local; el prefijo tiene que empezar por `zz-`). **Sin respaldo propio**:
+  vale el `bin/cli db-backup` que dicta la ronda al empezar, así que una clave `zz-` creada DURANTE la ronda no está en
+  ese respaldo. `--sin-respaldo` solo vale con `--aplicar` y sin usuarios (retirar usuarios respalda siempre).
+  `RETIRAR_PREFIJO_CLAVES` (variable de entorno) acota el prefijo para las suites; una heredada del entorno se IGNORA en
+  el paso 5 (`env -u`, desde JUI `2f5c478ff`) y su línea lo dice. `paso()` da FALLÓ solo con `PARA:`/`ERROR:` al principio
+  de línea. No se lanza con `gates` en vuelo: retira también una clave `zz-` que una
+  suite esté usando.
   **Cómo, sin cliente de base de datos** (`#1198`, 2026-10-09): una acción temporal `zz-scratch:` escrita en el
   scratchpad (`CliActions::make(...)->register()`, `(new \PiecesPHP\Core\BaseModel())->getDatabase()` y sentencias
   preparadas), que lee `id, userID, success, date` y si el usuario empieza por `zz-agente-` (sin imprimirlo), con

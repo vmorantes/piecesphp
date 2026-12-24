@@ -48,6 +48,13 @@ class Distribution
     const NOT_APPLICABLE = '[NO APLICA EN LA DISTRIBUCIÓN]';
 
     /**
+     * Los valores de fábrica que `bin/make-distribution` aplica a lo que se distribuye. No viaja.
+     *
+     * @var string
+     */
+    const VALUES_FILE = 'bin/distribution-values.txt';
+
+    /**
      * Cuántas comprobaciones han dicho que no aplican en este proceso: el resumen final tiene que contarlas.
      *
      * @var int
@@ -91,6 +98,99 @@ class Distribution
         //RETORNO-IGNORADO: sin ninguna línea, $matches[1] queda vacío.
         preg_match_all('/^' . preg_quote(self::EXCLUDED_ACTION_PREFIX, '/') . '(\S+)\s*$/mu', $mark, $matches);
         return array_values(array_unique($matches[1]));
+    }
+
+    /**
+     * Las entradas de una lista de valores de fábrica (VALUES_FILE): cada una, tres líneas «archivo:», «de:» y «a:»; las
+     * vacías y las que empiezan por # no cuentan. Las mismas reglas que `aplicar_valores()` en bin/make-distribution, que es
+     * quien manda: UnitTest-DistributionMark pasa la misma tabla por los dos. Lo raro se rechaza, no se interpreta.
+     *
+     * @param string $content El texto de la lista
+     * @return array{entries:list<array{file:string,from:string,to:string}>,error:string|null} Con error, las entradas de antes de él
+     */
+    public static function parseValues(string $content): array
+    {
+        if (preg_match('//u', $content) !== 1) {
+            return ['entries' => [], 'error' => 'no es UTF-8 válido'];
+        }
+        $keys = ['archivo', 'de', 'a'];
+        $entries = [];
+        $open = [];
+        foreach (explode("\n", $content) as $index => $line) {
+            $line = self::withoutCr($line);
+            if (trim($line, " \t") === '' || $line[0] === '#') {
+                continue;
+            }
+            $where = 'línea ' . ($index + 1) . ' mal formada';
+            if (preg_match('/[\x00-\x08\x0A-\x1F\x7F]/', $line) === 1) {
+                return ['entries' => $entries, 'error' => "{$where}, tiene un carácter de control"];
+            }
+            $expected = $keys[count($open)];
+            $value = str_starts_with($line, "{$expected}: ") ? substr($line, strlen($expected) + 2) : '';
+            if (preg_match('/^[ \t\x{00A0}]*$/u', $value) === 1) {
+                return ['entries' => $entries, 'error' => "{$where}, se esperaba «{$expected}: …»: {$line}"];
+            }
+            $open[] = $value;
+            if (count($open) < count($keys)) {
+                continue;
+            }
+            [$file, $from, $to] = $open;
+            $open = [];
+            if (array_intersect(explode('/', $file), ['', '.', '..']) !== []) {
+                return ['entries' => $entries, 'error' => "«{$file}» no es una ruta normalizada desde la raíz"];
+            }
+            if ($from === $to) {
+                return ['entries' => $entries, 'error' => "la entrada de {$file} no cambia nada: {$from}"];
+            }
+            $entries[] = ['file' => $file, 'from' => $from, 'to' => $to];
+        }
+        if ($open !== []) {
+            return ['entries' => $entries, 'error' => 'la última entrada está incompleta'];
+        }
+        return ['entries' => $entries, 'error' => count($entries) === 0 ? 'no tiene ninguna entrada' : null];
+    }
+
+    /**
+     * Una línea sin UN «\r» final: con dos, el segundo es contenido, como en el generador.
+     *
+     * @param string $line
+     * @return string
+     */
+    private static function withoutCr(string $line): string
+    {
+        return str_ends_with($line, "\r") ? substr($line, 0, -1) : $line;
+    }
+
+    /**
+     * Cuántas líneas de un texto son exactamente `$line`, con cualquier final de línea.
+     *
+     * @param string $content
+     * @param string $line
+     * @return int
+     */
+    public static function exactLineCount(string $content, string $line): int
+    {
+        return count(array_filter(explode("\n", $content), fn (string $candidate): bool => self::withoutCr($candidate) === $line));
+    }
+
+    /**
+     * El texto con la línea `$from` cambiada por `$to`, con su final de línea; null si `$from` no está exactamente una vez,
+     * que es cuando bin/make-distribution se niega.
+     *
+     * @param string $content
+     * @param string $from
+     * @param string $to
+     * @return string|null
+     */
+    public static function applyValue(string $content, string $from, string $to): ?string
+    {
+        if (self::exactLineCount($content, $from) !== 1) {
+            return null;
+        }
+        return implode("\n", array_map(
+            fn (string $line): string => self::withoutCr($line) === $from ? $to . (str_ends_with($line, "\r") ? "\r" : '') : $line,
+            explode("\n", $content)
+        ));
     }
 
     /**

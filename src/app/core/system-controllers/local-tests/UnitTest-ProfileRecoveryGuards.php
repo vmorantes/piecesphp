@@ -2,6 +2,7 @@
 
 //El perfil, la recuperación y el acceso rechazan lo que no vale (H522). Por HTTP, con usuarios zz-agente- que crea y retira.
 //@areas nucleo
+//@requires-config constant:API_USERS type:2
 
 use API\Controllers\APIController;
 use EventsLog\Mappers\LogsMapper;

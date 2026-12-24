@@ -3,6 +3,7 @@
 //Las puertas de acceso (y la suplantación) responden a un usuario eliminado como a uno que no existe (P380): mismo código,
 //cuerpo y tiempo parecido, sin crearle ni enviarle códigos. Por HTTP, con usuarios zz- que crea y retira.
 //@areas nucleo
+//@requires-config type:2
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;

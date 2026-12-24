@@ -123,3 +123,7 @@ abandonadas: las que llevan en `running` más de **30 minutos** desde que empeza
 > **El turno de la cola** lo da un `flock`, así que dos pasadas simultáneas no se pisan, y un proceso que muere
 > libera el turno al instante (eso se arregló antes, en el bloque CO). Lo que esta recuperación arregla es la **fila**,
 > no el turno.
+
+Si no hay dónde tomar turno, porque el usuario no puede escribir en `tmp/process_queue_locks`, la cola no procesa nada y **dice
+que es por eso**, no que otra ejecución la tuviera. `ProcessQueueTask::processPending()` devuelve el motivo en `reason` cuando
+`aborted` es `true`: `no-turn` (no puede tomar turno), `too-many` (demasiadas esperando) o `timeout` (el turno no llegó).

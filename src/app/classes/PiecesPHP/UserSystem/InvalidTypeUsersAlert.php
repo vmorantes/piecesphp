@@ -7,6 +7,7 @@
 namespace PiecesPHP\UserSystem;
 
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
+use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItemGroup;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\SystemStatus\SystemAlert;
@@ -15,9 +16,9 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
 
 /**
  * InvalidTypeUsersAlert - El aviso de usuarios cuyo tipo ya no es un rol (P290, fase 1): no entran ni se borran, y root
- * tiene que saber cuántos hay. No cuenta al usuario de sistema (no tiene rol a propósito) ni a los ya borrados. Con el
- * módulo Organizaciones apagado, el tipo administrador de organización no tiene rol (UserTypes::roles()): esos van en un
- * aviso aparte, que dice por qué no entran, en vez de «ya no existe».
+ * tiene que saber cuántos hay. No cuenta al usuario de sistema (no tiene rol a propósito); de los demás, solo a los activos
+ * y a los bloqueados por intentos (los otros estados no entran por otra causa). Con el módulo Organizaciones apagado, el tipo administrador de organización no
+ * tiene rol (UserTypes::roles()): esos van en un aviso aparte, que dice por qué no entran, en vez de «ya no existe».
  *
  * @package     PiecesPHP\UserSystem
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -100,10 +101,14 @@ final class InvalidTypeUsersAlert
         }
         $model = UsersModel::model();
         $model->resetAll();
-        $model->select(['type', 'COUNT(id) AS total'])->where(new WhereSegment([
-            UsersModel::excludeSystemUserWhereItem('id', WhereItem::AND_OPERATOR),
-            new WhereItem('status', WhereItem::NOT_EQUAL_OPERATOR, UsersModel::STATUS_USER_DELETED),
-        ]))->groupBy('type')->execute();
+        //Solo quien podría entrar si no fuera por su tipo: activo o bloqueado por intentos (se desbloquea solo). Los demás
+        //estados no entran por otra causa, y avisar por su tipo denunciaría lo que ya está apagado.
+        $where = new WhereSegment([UsersModel::excludeSystemUserWhereItem('id', WhereItem::AND_OPERATOR)]);
+        $where->addGroup(new WhereItemGroup([
+            WhereItem::isEqual('status', UsersModel::STATUS_USER_ACTIVE, WhereItem::OR_OPERATOR),
+            WhereItem::isEqual('status', UsersModel::STATUS_USER_ATTEMPTS_BLOCK),
+        ]));
+        $model->select(['type', 'COUNT(id) AS total'])->where($where)->groupBy('type')->execute();
         $totals = [];
         foreach ((array) $model->result() as $row) {
             $totals[(int) $row->type] = (int) $row->total;

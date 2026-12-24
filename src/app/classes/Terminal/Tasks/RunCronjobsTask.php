@@ -61,51 +61,82 @@ class RunCronjobsTask extends TerminalTaskAbstract
         $this->middlewares = [];
     }
 
+    /**
+     * @param RequestRoute|null $requestRoute
+     * @param ResponseRoute|null $responseRoute
+     * @param array<mixed>|null $parameters
+     * @return void
+     */
     public static function main(?RequestRoute $requestRoute = null, ?ResponseRoute $responseRoute = null, ?array $parameters = []): void
     {
         // Mensaje de respuesta
         $titleTask = "Ejecutando Cronjobs del Sistema";
-        $message = [
-            "\e[32m*** {$titleTask} ***\e[39m",
-        ];
-
-        try {
-            $systemCronjobs = CronJobTask::getCronJobs();
-            $executedCount = 0;
-
-            if (empty($systemCronjobs)) {
-                $message[] = "\e[33mNo hay cronjobs registrados.\e[39m";
-            } else {
-                $now = new \DateTime();
-                foreach ($systemCronjobs as $cronTask) {
-                    //run(): franja, ventana, intentos, bloqueo y estado. Una línea por tarea.
-                    $result = $cronTask->setTriggeredBy(TaskRunMapper::TRIGGER_CLI)->run($now);
-                    $name = $cronTask->getName();
-                    $message[] = match ($result['status']) {
-                        CronJobTask::STATUS_EXECUTED => "\e[32m-> {$name}: ejecutada · {$result['message']}\e[39m",
-                        CronJobTask::STATUS_FAILED => "\e[31m-> {$name}: fallida (intento {$result['attempt']} de {$result['maxAttempts']}) · {$result['message']}\e[39m",
-                        CronJobTask::STATUS_LOCKED => "\e[33m-> {$name}: saltada, en curso\e[39m",
-                        CronJobTask::STATUS_OUTSIDE_WINDOW => "\e[33m-> {$name}: fuera de ventana (franja {$result['slot']})\e[39m",
-                        CronJobTask::STATUS_EXHAUSTED => "\e[31m-> {$name}: agotada ({$result['maxAttempts']} intentos en la franja {$result['slot']})\e[39m",
-                        CronJobTask::STATUS_NO_STATE => "\e[31m-> {$name}: sin estado escribible, no se ejecuta\e[39m",
-                        default => "\e[90m-> {$name}: no toca\e[39m",
-                    };
-                    if (in_array($result['status'], [CronJobTask::STATUS_EXECUTED, CronJobTask::STATUS_FAILED], true)) {
-                        $executedCount++;
-                    }
-                }
-                $message[] = "\e[36mSe revisaron " . count($systemCronjobs) . " tareas en total. Se ejecutaron {$executedCount}.\e[39m";
+        $result = self::runAll(CronJobTask::getCronJobs(), new \DateTime());
+        echoTerminal(implode("\r\n", ["\e[32m*** {$titleTask} ***\e[39m", ...$result['lines'], "\e[32m*** {$titleTask}, tarea finalizada ***\e[39m"]));
+        if ($result['problem'] !== null) {
+            //También por la salida de error: es la que mira quien descarta la normal en su cron.
+            if (defined('STDERR')) {
+                //RETORNO-IGNORADO: si está cerrada no hay dónde decirlo; el código de salida lo dice igual.
+                @fwrite(STDERR, "run-cronjobs: {$result['problem']}\n");
             }
+            exit(1);
+        }
+    }
 
+    /**
+     * Corre las tareas en orden y cuenta lo que pasó, sin imprimir ni salir. Que una no pueda, o falle, no detiene a las demás;
+     * una excepción fuera de la tarea (en su condición), sí.
+     *
+     * @param array<CronJobTask> $cronjobs
+     * @param \DateTime $now
+     * @return array{lines:string[],problem:string|null} `problem`: por qué la orden falla. Una tarea fallida, agotada o saltada no
+     * lo es: eso queda en su registro.
+     */
+    public static function runAll(array $cronjobs, \DateTime $now): array
+    {
+        $lines = [];
+        $withoutState = [];
+        $withoutPermission = [];
+        $executedCount = 0;
+        try {
+            if ($cronjobs === []) {
+                return ['lines' => ["\e[33mNo hay cronjobs registrados.\e[39m"], 'problem' => null];
+            }
+            foreach ($cronjobs as $cronTask) {
+                //run(): franja, ventana, intentos, bloqueo y estado. Una línea por tarea.
+                $result = $cronTask->setTriggeredBy(TaskRunMapper::TRIGGER_CLI)->run($now);
+                $name = $cronTask->getName();
+                $permissionProblem = $cronTask->permissionProblem();
+                $lines[] = match ($result['status']) {
+                    CronJobTask::STATUS_EXECUTED => "\e[32m-> {$name}: ejecutada · {$result['message']}\e[39m",
+                    CronJobTask::STATUS_FAILED => "\e[31m-> {$name}: fallida (intento {$result['attempt']} de {$result['maxAttempts']}) · {$result['message']}\e[39m",
+                    CronJobTask::STATUS_LOCKED => "\e[33m-> {$name}: saltada, en curso\e[39m",
+                    CronJobTask::STATUS_OUTSIDE_WINDOW => "\e[33m-> {$name}: fuera de ventana (franja {$result['slot']})\e[39m",
+                    CronJobTask::STATUS_EXHAUSTED => "\e[31m-> {$name}: agotada ({$result['maxAttempts']} intentos en la franja {$result['slot']})\e[39m",
+                    CronJobTask::STATUS_NO_STATE => $permissionProblem !== null ? "\e[31m-> {$name}: no pudo trabajar · {$permissionProblem}\e[39m" : "\e[31m-> {$name}: sin estado escribible, no se ejecuta. {$cronTask->stateProblem()}\e[39m",
+                    default => "\e[90m-> {$name}: no toca\e[39m",
+                };
+                if ($permissionProblem !== null) {
+                    $withoutPermission[] = "{$name} no pudo trabajar: {$permissionProblem}";
+                } elseif ($result['status'] === CronJobTask::STATUS_NO_STATE) {
+                    $withoutState[] = $name;
+                }
+                if (in_array($result['status'], [CronJobTask::STATUS_EXECUTED, CronJobTask::STATUS_FAILED], true)) {
+                    $executedCount++;
+                }
+            }
+            $lines[] = "\e[36mSe revisaron " . count($cronjobs) . " tareas en total. Se ejecutaron {$executedCount}.\e[39m";
         } catch (\Exception $e) {
-            $message[] = "\e[31mHa ocurrido un error general: {$e->getMessage()}\e[39m";
             log_exception($e);
+            $problem = "Ha ocurrido un error general: {$e->getMessage()}";
+            return ['lines' => [...$lines, "\e[31m{$problem}\e[39m"], 'problem' => $problem];
         }
-
-        $message[] = "\e[32m*** {$titleTask}, tarea finalizada ***\e[39m";
-        if (count($message) > 1) {
-            echoTerminal(implode("\r\n", $message));
+        $problems = $withoutState !== [] ? [count($withoutState) . ' de ' . count($cronjobs) . ' tareas no pueden escribir su estado y no se ejecutan: ' . implode(', ', $withoutState) . '.'] : [];
+        $problem = implode(' ', [...$problems, ...$withoutPermission]);
+        if ($problem === '') {
+            return ['lines' => $lines, 'problem' => null];
         }
+        return ['lines' => [...$lines, "\e[31m{$problem}\e[39m"], 'problem' => $problem];
     }
 
     public static function route(string $startRoute = '', ?string $namePrefix = null): Route

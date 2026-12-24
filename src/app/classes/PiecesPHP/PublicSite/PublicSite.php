@@ -7,6 +7,7 @@
 namespace PiecesPHP\PublicSite;
 
 use App\Controller\PublicAreaController;
+use PiecesPHP\Core\Config;
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\Routing\ResponseRoute;
@@ -36,6 +37,9 @@ final class PublicSite
     /** Qué página es la ficha de cada recurso ({"recurso": "página"}); lo escribe la importación. */
     const RECORDS_FILE = 'records.json';
 
+    /** Qué páginas listan cada recurso en su propio HTML ({"recurso": ["página", …]}); lo escribe la importación. */
+    const LISTS_FILE = 'lists.json';
+
     const PAGES_DIRECTORY = 'pages';
     const PARTS_DIRECTORY = 'parts';
     const ASSETS_DIRECTORY = 'assets';
@@ -51,6 +55,9 @@ final class PublicSite
 
     /** Su dirección chocaría con otra zona o con una ruta del framework: la comprobación las rechaza. */
     const RESERVED_PAGES = ['admin', 'core', 'statics', 'terminal', 'tokens', 'components', 'unsubscribe', 'general', 'site'];
+
+    /** Carpetas del proyecto que no se sirven (o no deben): un prefijo servido no empieza por ellas. */
+    const SERVED_RESERVED = ['app', 'vendor', 'tmp', 'dumps'];
 
     /** Lo global del framework que llega a cada página por defecto; excludeGlobals() quita lo nombrado. */
     const GLOBALS = ['seo', 'favicon', 'theme', 'loader', 'scripts', 'fonts'];
@@ -362,6 +369,54 @@ final class PublicSite
     }
 
     /**
+     * Las páginas de la vista de una carpeta que listan cada recurso: su lists.json. Sin él (un sitio importado antes de
+     * H788), se leen las páginas; roto, ninguna; una entrada sin forma de nombre se salta.
+     *
+     * @param string $directory
+     * @return array<string,string[]> Recurso => las páginas
+     */
+    public static function listPagesIn(string $directory): array
+    {
+        $directory = rtrim($directory, '/');
+        $file = "{$directory}/" . self::LISTS_FILE;
+        if (!is_file($file)) {
+            return SiteImporter::listPages("{$directory}/" . self::PAGES_DIRECTORY);
+        }
+        $raw = file_get_contents($file);
+        $decoded = is_string($raw) ? json_decode($raw, true) : null;
+        $lists = [];
+        foreach (is_array($decoded) ? $decoded : [] as $resource => $pages) {
+            if (!is_string($resource) || !self::isValidName($resource) || !is_array($pages)) {
+                continue;
+            }
+            $lists[$resource] = array_values(array_filter($pages, fn (mixed $page): bool => is_string($page) && self::isValidName($page)));
+        }
+        return $lists;
+    }
+
+    /**
+     * La página del sitio activo que lista el recurso, para que el listado de fábrica del módulo lleve a ella (H788): la
+     * única servible que lo lista en su propio HTML; si son varias, sin contar la portada (index). Null sin sitio activo,
+     * si ninguna lo lista o si quedan varias.
+     *
+     * @param string $resource
+     * @return string|null
+     */
+    public static function listingPage(string $resource): ?string
+    {
+        $site = self::activeSite();
+        if ($site === null) {
+            return null;
+        }
+        $pages = array_values(array_intersect(self::listPagesIn(self::viewDirectory($site))[$resource] ?? [], self::servablePages($site)));
+        //La portada suele traer «lo último» además de la página propia del recurso: con varias, no cuenta.
+        if (count($pages) > 1) {
+            $pages = array_values(array_diff($pages, ['index']));
+        }
+        return count($pages) === 1 ? $pages[0] : null;
+    }
+
+    /**
      * Las páginas que se sirven sueltas: todas menos las fichas, que solo pinta el módulo con su registro.
      *
      * @param string $site
@@ -524,6 +579,99 @@ final class PublicSite
         }
         sort($names);
         return $names;
+    }
+
+    /**
+     * Los prefijos servidos de un manifiesto (`served`) que tienen la forma de rules.json (`servedPattern`); los demás no
+     * cuentan, y la importación los rechaza con servedPrefixProblems().
+     *
+     * @param mixed $served
+     * @return string[]
+     */
+    public static function servedPrefixes(mixed $served): array
+    {
+        $pattern = MarkRules::rules()['servedPattern'] ?? null;
+        if (!is_array($served) || !is_string($pattern)) {
+            return [];
+        }
+        $prefixes = array_values(array_unique(array_filter($served, fn ($prefix): bool => is_string($prefix) && preg_match('#' . str_replace('#', '\\#', $pattern) . '#', $prefix) === 1)));
+        sort($prefixes, \SORT_STRING);
+        return $prefixes;
+    }
+
+    /**
+     * Los prefijos servidos del sitio instalado en esa carpeta (su pcs.json).
+     *
+     * @param string $siteDirectory
+     * @return string[]
+     */
+    public static function servedPrefixesIn(string $siteDirectory): array
+    {
+        $file = "{$siteDirectory}/" . self::MANIFEST;
+        $raw = is_file($file) && !is_link($file) ? file_get_contents($file) : false;
+        $manifest = is_string($raw) ? json_decode($raw, true) : null;
+        return is_array($manifest) ? self::servedPrefixes($manifest['served'] ?? null) : [];
+    }
+
+    /**
+     * Lo que falla en `served` de un pcs.json: que no sea una lista de prefijos con la forma de rules.json, o que su primer
+     * segmento sea una página reservada, una carpeta del proyecto que no se sirve, un idioma o una página del sitio, que el
+     * sitio reescribe a su manera. Una ruta registrada no se rechaza: servirla es su propósito.
+     *
+     * @param mixed $served
+     * @param string[] $pages Las páginas del sitio
+     * @return string[]
+     */
+    public static function servedPrefixProblems(mixed $served, array $pages): array
+    {
+        if ($served === null) {
+            return [];
+        }
+        if (!is_array($served) || !array_is_list($served)) {
+            return ['«served» tiene que ser una lista de prefijos, por ejemplo ["documentos/"]'];
+        }
+        $reserved = array_merge(self::RESERVED_PAGES, SiteImporter::RESERVED_SITES, self::SERVED_RESERVED, Config::get_allowed_langs(), $pages);
+        $problems = [];
+        foreach ($served as $prefix) {
+            if (!is_string($prefix) || self::servedPrefixes([$prefix]) === []) {
+                $problems[] = 'el prefijo servido ' . json_encode($prefix, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES) . ' no vale: minúsculas, números y guiones por tramo, sin barra al principio y con barra al final (por ejemplo «documentos/»)';
+                continue;
+            }
+            $first = explode('/', $prefix)[0];
+            if (in_array($first, $reserved, true)) {
+                $problems[] = "el prefijo servido «{$prefix}» empieza por «{$first}», que es una página reservada, una carpeta que no se sirve, un idioma o una página del sitio";
+            }
+        }
+        return $problems;
+    }
+
+    /**
+     * La ruta a pedir a la raíz del sitio si una referencia del diseño cae en un prefijo servido (sin la barra inicial, con
+     * su consulta y su fragmento); si no, null. Se compara DECODIFICADA: un tramo «.» o «..» (también «%2e%2e» o con «\»)
+     * no casa con ningún prefijo. Como servedPath() de check.js.
+     *
+     * @param string $value
+     * @param string[] $prefixes servedPrefixes()
+     * @return string|null
+     */
+    public static function servedPath(string $value, array $prefixes): ?string
+    {
+        if ($prefixes === [] || $value === '' || str_contains($value, '{{') || preg_match('/^([a-z][a-z0-9+.-]*:|\/\/|#|\?)/i', $value) === 1) {
+            return null;
+        }
+        $path = str_starts_with($value, '/') ? substr($value, 1) : $value;
+        $decoded = rawurldecode(explode('?', explode('#', $path)[0])[0]);
+        foreach (preg_split('#[/\\\\]#', $decoded) ?: [] as $segment) {
+            if ($segment === '.' || $segment === '..') {
+                return null;
+            }
+        }
+        foreach ($prefixes as $prefix) {
+            if (str_starts_with($decoded, $prefix) && strlen($decoded) > strlen($prefix)) {
+                return $path;
+            }
+        }
+        return null;
     }
 
     /**

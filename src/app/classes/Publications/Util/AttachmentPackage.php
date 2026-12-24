@@ -174,4 +174,24 @@ class AttachmentPackage
         return $this->mapper;
     }
 
+    /**
+     * El adjunto como lo pinta panel/built-in/content/attachments-field.php: con id y url si ya existe; sin ellos, un
+     * hueco con su nombre.
+     *
+     * @return array{id: int|null, name: string, url: string|null, isImage: bool, required: bool}
+     */
+    public function toFieldItem(): array
+    {
+        /** @var AttachmentPublicationMapper|null $mapper */
+        $mapper = $this->getMapper();
+        $exists = $mapper !== null && $mapper->id !== null;
+        return [
+            'id' => $exists ? (int) $mapper->id : null,
+            'name' => $this->getDisplayName(),
+            'url' => $exists ? (string) $mapper->fileLocation : null,
+            'isImage' => $exists && $mapper->fileIsImage(),
+            'required' => $this->isRequired(),
+        ];
+    }
+
 }

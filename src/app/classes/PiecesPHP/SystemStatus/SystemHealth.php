@@ -12,6 +12,7 @@ use PiecesPHP\Core\AppVersion;
 use PiecesPHP\Core\Backups\BackupPolicy;
 use PiecesPHP\Core\Backups\BackupRotation;
 use PiecesPHP\Core\Crypto\AppKeyring;
+use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\InstalledPackages;
 use PiecesPHP\Core\Statics\ProtectedUploads;
 use PiecesPHP\LocalizationSystem\Util\ProjectTranslations;
@@ -20,6 +21,7 @@ use PiecesPHP\SystemStatus\Controllers\SystemStatusController;
 use PiecesPHP\Terminal\CronJobTask;
 use PiecesPHP\Terminal\TaskRunMapper;
 use Terminal\Distribution;
+use Terminal\InstallationCommands;
 use Terminal\Tasks\SchemeSqlTask;
 
 /**
@@ -357,7 +359,7 @@ final class SystemHealth
                 self::GROUP_TASKS,
                 $name,
                 $run['status'] . ($at !== false ? ' · ' . date('d-m-Y H:i', $at) : ''),
-                $run['status'] === CronJobTask::STATUS_FAILED ? self::STATE_WARNING : self::STATE_OK,
+                in_array($run['status'], [CronJobTask::STATUS_FAILED, CronJobTask::STATUS_NO_STATE], true) ? self::STATE_WARNING : self::STATE_OK,
                 'TaskRunMapper::latestByTask()',
                 'task-run'
             );
@@ -397,7 +399,38 @@ final class SystemHealth
             'AppKeyring::directory() · is_writable()',
             'folder-keys'
         );
+        $unusable = self::unusableErrorLogs(basepath('app/logs'));
+        $rows[] = self::row(
+            self::GROUP_FOLDERS,
+            self::t('Registros de errores'),
+            $unusable === [] ? self::t('Escribibles') : implode(' ', array_map(fn(string $file, string $reason): string => sprintf($reason, 'app/logs/' . $file), array_keys($unusable), $unusable)),
+            $unusable === [] ? self::STATE_OK : self::STATE_MISSING,
+            'is_link() · is_writable() · app/logs',
+            'folder-error-logs'
+        );
         return $rows;
+    }
+
+    /**
+     * Los registros de errores, y sus carpetas, que no se pueden usar. Uno que falta no cuenta: se crea con el siguiente error.
+     *
+     * @param string $directory
+     * @return array<string,string> El motivo, con %s para la ruta, por nombre de archivo o de carpeta
+     */
+    public static function unusableErrorLogs(string $directory): array
+    {
+        $unusable = [];
+        $folders = [GenericHandler::DIRECTORY_ROTATED, GenericHandler::DIRECTORY_TRACES, GenericHandler::DIRECTORY_SOFT];
+        foreach ([GenericHandler::FILE_ENTRIES, GenericHandler::FILE_PLAIN, GenericHandler::FILE_UNIQUE, 'deprecations.log', ...$folders] as $file) {
+            $path = $directory . '/' . $file;
+            clearstatcache(true, $path);
+            if (is_link($path)) {
+                $unusable[$file] = self::t('%s es un enlace: no se escribe en él. Quítalo.');
+            } elseif (file_exists($path) && ((in_array($file, $folders, true) ? !is_dir($path) : !is_file($path)) || !is_readable($path) || !is_writable($path))) {
+                $unusable[$file] = self::t('En %s no se puede leer y escribir.');
+            }
+        }
+        return $unusable;
     }
 
     /**
@@ -535,8 +568,8 @@ final class SystemHealth
             'database-charset-schema' => ['measures' => self::t('El juego de caracteres por omisión de la base.'), 'ifWrong' => self::t('Es informativa: utf8mb4 guarda cualquier carácter.'), 'falseAlarm' => $none],
             'database-tables' => ['measures' => self::t('Cuántas tablas tiene la base.'), 'ifWrong' => $info, 'falseAlarm' => $none],
             'database-missing-tables' => [
-                'measures' => self::t('Las tablas que declara algún mapper del código y la base no tiene ni como tabla ni como vista (el mismo descubrimiento que bin/cli scheme-create).'),
-                'ifWrong' => self::t('Crea esas tablas: aplica las actualizaciones de databases/actualizaciones/ o el SQL que genera bin/cli scheme-create.'),
+                'measures' => sprintf(self::t('Las tablas que declara algún mapper del código y la base no tiene ni como tabla ni como vista (el mismo descubrimiento que %s).'), InstallationCommands::actionWithoutPath('scheme-create')),
+                'ifWrong' => sprintf(self::t('Crea esas tablas: aplica las actualizaciones de databases/actualizaciones/ o el SQL que genera %s.'), InstallationCommands::actionWithoutPath('scheme-create')),
                 'falseAlarm' => self::t('Una vista con el nombre de la tabla cuenta como existente; no sale aquí.'),
             ],
             'backup-last' => [
@@ -547,7 +580,7 @@ final class SystemHealth
             'backup-next' => ['measures' => self::t('Cuándo toca el siguiente respaldo.'), 'ifWrong' => $info, 'falseAlarm' => $none],
             'backup-legacy-names' => [
                 'measures' => self::t('Cuántos respaldos de la carpeta de respaldos conservan el formato de nombre anterior, sin la parte aleatoria.'),
-                'ifWrong' => self::t('Se renombran solos tras el siguiente respaldo correcto, o con bin/cli db-backup-rotate apply=yes. Si el aviso sigue, comprueba que se pueda escribir en la carpeta de respaldos.'),
+                'ifWrong' => sprintf(self::t('Se renombran solos tras el siguiente respaldo correcto, o con %s. Si el aviso sigue, comprueba que se pueda escribir en la carpeta de respaldos.'), InstallationCommands::actionWithoutPath('db-backup-rotate apply=yes')),
                 'falseAlarm' => $none,
             ],
             'task-run' => [
@@ -564,6 +597,11 @@ final class SystemHealth
                 'measures' => self::t('La carpeta de claves que usa el framework (AppKeyring::directory()): secure-keys/ junto a la instalación o, si no está, private/secure-keys/, siempre dentro de open_basedir; y si se puede escribir en ella. Nunca su contenido.'),
                 'ifWrong' => self::t('«Falta»: no hay ninguna de las dos, o open_basedir no deja verlas; créala fuera de la carpeta pública. «No escribible»: da permiso de escritura al usuario del servidor web.'),
                 'falseAlarm' => self::t('Que la carpeta sea la segunda (private/secure-keys/) no es un fallo: la fila enseña la que se usa. Y la terminal y el servidor web pueden tener open_basedir y usuarios distintos.'),
+            ],
+            'folder-error-logs' => [
+                'measures' => self::t('Si el sistema puede usar los registros de errores de app/logs/ y sus carpetas (los rotados, las trazas y los contadores). Si en el sitio de uno hay un enlace, no lo usa.'),
+                'ifWrong' => self::t('Mientras tanto, ahí no se anota nada, y sin la carpeta de los rotados el registro crece sin rotar. Si es un enlace, bórralo (el enlace, no su destino): se crea solo con el siguiente error. Si no se puede leer y escribir, da esos permisos al usuario del servidor web.'),
+                'falseAlarm' => self::t('Que uno falte no es un fallo: todavía no hubo errores que anotar ahí. Y la terminal y el servidor web pueden correr con usuarios distintos.'),
             ],
             'security-uploads-php' => [
                 'measures' => self::t('Si PHP está apagado en las carpetas de subidas por el .htaccess que escribe el sistema.'),

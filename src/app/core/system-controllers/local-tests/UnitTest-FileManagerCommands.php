@@ -4,6 +4,7 @@
 //Por HTTP, con usuarios zz-agente-comandos-* (general y root contra el editor, root contra la pantalla) y archivos zz-cmd-* en documents, que se retiran.
 //@areas src/app/classes/PiecesPHP/FileManager/
 //@requires-config constant:FILE_MANAGER_RICH_EDITOR_MODULE
+//@requires-config type:2
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;

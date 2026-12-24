@@ -24,6 +24,44 @@ cd src && php8.5 index.php cli --local <acción> [parámetro=valor ...]
 > Ojo: el `php` a secas del sistema puede ser anterior al piso del framework (`>=8.5 <8.6`) y dar resultados que no
 > valen. Usa `bin/cli`.
 
+### En un servidor
+
+En un servidor se publica **el contenido de `src/`**, no el repositorio: la carpeta de la aplicación es la del sitio
+(`public_html`, por ejemplo). Ahí no existen `bin/cli` ni `permissions-and-property.sh`. Las órdenes se lanzan desde esa
+carpeta, **sin `--local`**, que elegiría la base de datos local:
+
+```bash
+cd /ruta/del/sitio/public_html
+php8.5 index.php cli <acción> [parámetro=valor ...]
+```
+
+Donde esta documentación escribe `bin/cli <acción>`, en un servidor es esa forma. El guion de permisos es `permissions.sh`, en
+la misma carpeta.
+
+### Lanzada como root
+
+Lo que crea root es de root, y el sitio no trabaja como root: después no puede leerlo ni cambiarlo. Por eso, **una orden
+lanzada como root trabaja como el dueño de la carpeta de la aplicación** (la que contiene `index.php`), sin configurar nada ni
+decir nada. Lo que cree nace con el dueño correcto.
+
+- **Se para, sin haber hecho nada y con código de salida 1**, si no puede saberlo o no puede cambiar: si esa carpeta es de root,
+  si su dueño no tiene cuenta en el sistema o si a PHP le faltan las funciones `posix`. El mensaje, por la salida de error, dice
+  qué hacer.
+- **Con `--as-root` sigue como root**, y avisa de que lo que cree quedará de root. Es para lo que de verdad lo necesite, como leer
+  un archivo de `/root`:
+
+  ```bash
+  php8.5 index.php cli db-restore file=/root/copia.sql confirm=yes --as-root
+  ```
+
+- **Los archivos que nombras en la orden los lee ese usuario**, no root. Uno que solo root puede leer necesita `--as-root`, o
+  estar en una carpeta del sitio.
+- **Si no la lanza root, nada cambia.**
+
+Es una ayuda contra los accidentes, no una barrera: root está ejecutando un código que el usuario del sitio puede cambiar. Lo
+más limpio sigue siendo lanzar las órdenes y el cron **con el usuario del sitio**. Y solo vale para `index.php cli` (y
+`bin/cli`): un guion propio que arranca el framework por su cuenta corre con el usuario que lo lance.
+
 ### Un guion propio que arranca el framework
 
 Si escribes un guion que incluye el arranque por su cuenta (por ejemplo, una migración que fija
@@ -82,7 +120,7 @@ Las acciones de pruebas (`unit-tests:…`, etc.) las enumera `bin/cli gates`, no
 | Acción | Parámetros | Qué hace |
 | :-- | :-- | :-- |
 | `db-backup` | `gz`, `data`, `routines`, `views`, `definer` (yes/no) | Respalda la base en `dumps/` |
-| `db-restore` | `file=<ruta>`, `confirm=yes`, `database=` | **Restaura** un volcado. Destruye los datos de la base destino: exige `confirm=yes`. Para aplicar una actualización de `databases/actualizaciones/`, `db-update` |
+| `db-restore` | `file=<ruta>`, `confirm=yes`, `database=` | **Restaura** un volcado, `.sql` o `.sql.gz` (el de `db-backup`). Destruye los datos de la base destino: exige `confirm=yes`. Para aplicar una actualización de `databases/actualizaciones/`, `db-update` |
 | `db-update` | `file=<nombre>`, `apply=yes`, `again=yes`, `from=<n>`, `mark=yes` | Lista (con lo aplicado y lo pendiente), simula, aplica o marca las actualizaciones de la base (`databases/actualizaciones/`). Aplicar y marcar exigen un volcado de la última hora. Ver [10. db-update](#10-db-update) |
 | `users-meta-normalize` | `apply=yes` | Reescribe el `meta` de los usuarios que quedó guardado con el formato de MySQL (antes de la 10.21.0) con el del framework. Sin `apply=yes` solo cuenta; aplicar exige un volcado de la última hora. No imprime valores |
 | `assistant-bench` | `confirm=yes`, `user=<id>`, `fake=yes` | Pasa el banco de preguntas del asistente del panel (`src/app/classes/PiecesPHP/Mcp/assistant-bench.json`) con ese usuario e imprime cada respuesta, para revisarlas. **Llama al proveedor configurado y gasta**; con `fake=yes`, un proveedor simulado. Solo en local; no viaja en la distribución |
@@ -99,7 +137,8 @@ Las acciones de pruebas (`unit-tests:…`, etc.) las enumera `bin/cli gates`, no
 | `gates` | `only=<trozo>`, `with=external` | Corre **todas** las suites de pruebas y falla si alguna no corrió. `with=external` incluye las que salen a la red o envían correo |
 | `snapshot` | `label=`, `compare=a,b`, `dir=` | Foto de la base y del árbol, y su diferencia |
 | `route-inventory` | `output=` (def. `files/dev/route-inventory.json`) | Vuelca en JSON las rutas registradas. Solo lectura |
-| `generate-app-key` | — | Imprime una `app_key` nueva para pegarla en `config.php`. No escribe nada |
+| `generate-app-key` | — | Crea el llavero con una clave nueva, solo si no hay ninguno. Nunca imprime la clave, solo su huella. Ver [La clave de la aplicación](../new-features/clave-de-la-aplicacion.md) |
+| `app-key-status` | — | Dice si el servidor web usa la misma clave que la terminal. Solo lectura; sale con 0 si está confirmada. Ver [Comprobar que la web la lee](../new-features/clave-de-la-aplicacion.md#comprobar-que-la-web-la-lee) |
 | `sync-otp-records` | `apply=yes` | Crea los registros OTP que falten. Sin `apply=yes` solo informa |
 | `statics-protect-migrate` | `--dry-run` (def.), `--run`, `--revert` | Aplica a `uploads/` la protección por sufijo (ver [Archivos protegidos](../new-features/protected-files.md)) |
 | `repair-escaped-text` | `apply=yes` | Deshace una vez el escape que `piecesphp/database` 4 guardaba en el texto. Sin `apply=yes` solo cuenta; para aplicar exige un volcado de la última hora |
@@ -137,7 +176,7 @@ Respalda la base de datos por defecto.
 bin/cli db-backup gz=yes
 ```
 
-**Restaurar:** `bin/cli db-restore file=<volcado.sql> confirm=yes` (ver la tabla de abajo).
+**Restaurar:** `bin/cli db-restore file=<volcado.sql o volcado.sql.gz> confirm=yes` (ver la tabla de abajo).
 
 **Contra una base de una versión anterior** (antes de aplicar sus actualizaciones), `db-backup`, `db-update` y
 `db-restore` arrancan sin leer al usuario y sin cifrar las claves de servicios guardadas en claro: el respaldo sigue
@@ -187,6 +226,9 @@ bin/cli clean-cache
 ### 4. clean-logs
 Limpia los archivos de logs: errores, deprecaciones, logs antiguos, anotaciones de traducciones faltantes y el
 registro de sesiones caducadas (`app/logs/expired-sessions.log` y su rotado).
+
+**Borra solo lo que crea el framework**, por su nombre. Lo ajeno se queda y la orden dice cuántos archivos son. Una carpeta que es un enlace no se
+vacía, y también lo dice.
 
 **No borra los `.json` del formato viejo** de `app/logs/expired-sessions/`: los cuenta y avisa de que
 **contienen datos de sesión**, para que usted decida. La carpeta se retira sola cuando queda vacía. (Hasta la `v8.0.0` sí los

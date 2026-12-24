@@ -10,6 +10,7 @@ use PiecesPHP\Core\Utilities\Helpers\ExtraScripts;
 use PiecesPHP\Core\Utilities\Helpers\MetaTags;
 use PiecesPHP\PublicSite\Compiler;
 use PiecesPHP\PublicSite\DesignerKit;
+use PiecesPHP\PublicSite\FormActionRegistry;
 use PiecesPHP\PublicSite\MarkContext;
 use PiecesPHP\PublicSite\MarkRegistry;
 use PiecesPHP\PublicSite\MarkRules;
@@ -103,6 +104,14 @@ CliActions::make('unit-tests:core/public-site', function ($args) {
         ...(glob(basepath(SiteImporter::BACKUP_DIRECTORY . "/{$relativeSite}-*")) ?: []),
     ], fn (string $path): bool => is_dir($path)));
     $relativeBefore = $relativePaths();
+    //El kit pide <pcs-form action="contact">, que solo existe con PUBLIC_AREA_CONTACT_FORMS: sin ella, una acción de
+    //prueba como la de fábrica, con otra URL (c6), que se quita al terminar.
+    $contactStandIn = !FormActionRegistry::has('contact');
+    $contactUrl = $contactStandIn ? 'https://zz-contacto.invalid/zz-public-site' : (string) ContactFormsController::routeName('general');
+    if ($contactStandIn) {
+        FormActionRegistry::register('contact', fn (): array => ['url' => $contactUrl, 'attributes' => ['contact-form' => ''], 'js' => ['statics/js/contact-form.js']]);
+        echoTerminal("   \e[33mAVISO:\e[39m esta instalación no registra la acción contact (PUBLIC_AREA_CONTACT_FORMS apagado): la suite registra una de prueba mientras corre.");
+    }
     if ($relativeBefore !== []) {
         echoTerminal("   \e[33mAVISO:\e[39m restos de {$relativeSite} de antes de esta corrida, que la suite no borra: " . implode(', ', $relativeBefore));
     }
@@ -205,7 +214,7 @@ HTML;
         $check(str_contains($html, 'MENU-ZZ') && str_contains($html, 'FOOTER-ZZ') && str_contains($html, 'Bienvenida ZZ'), 'c3 pcs-part y pcs-text (el texto del diseñador si no hay traducción)');
         $check(str_contains($html, 'href="' . escape_html((string) PublicAreaController::routeName('index')) . '" class="zz-home"'), 'c4 pcs-link: la URL de la ruta de la página, con sus atributos');
         $check(substr_count($html, '<title>') === 1 && !str_contains($html, 'content="Descripción ZZ"') && str_contains($html, "rel='canonical'"), 'c5 pcs-meta pinta los metadatos del framework y quita los del diseñador');
-        $check(str_contains($html, '<form method="POST" action="' . escape_html((string) ContactFormsController::routeName('general')) . '" contact-form class="zz-form"><input type="hidden" name="from"'), 'c6 pcs-form: la acción real con su atributo y su campo «from»', substr((string) strstr($html, '<form'), 0, 200));
+        $check(str_contains($html, '<form method="POST" action="' . escape_html($contactUrl) . '" contact-form class="zz-form"><input type="hidden" name="from"'), 'c6 pcs-form: la acción real con su atributo y su campo «from»', substr((string) strstr($html, '<form'), 0, 200));
         $check(str_contains($html, baseurl("statics/{$site}/img/a.png")) && !str_contains($html, 'assets/img/a.png') && !str_contains($html, '.pcs/pcs.js') && !str_contains($html, 'assets/css/site.css'), 'c7 las URL de assets/ van a statics/<sitio>/ y el lector de la vista previa se quita');
         $check(!str_contains($html, 'about.html'), 'c8 el enlace a about.html se convierte en la URL de su página');
         $aboutHtml = $renderer->renderPage('about');
@@ -565,6 +574,8 @@ HTML;
         $check(\Terminal\Tasks\PublicSiteImportTask::resolveFolder('files/design/adaptado', '/r') === '/r/files/design/adaptado' && \Terminal\Tasks\PublicSiteImportTask::resolveFolder('/abs/x', '/r') === '/abs/x', 'ex29 folder= relativo se resuelve contra la raíz del repositorio; absoluto, tal cual');
         if (!\Publications\PublicationsRoutes::ENABLE) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m ex30: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el ejemplo del kit pide el recurso publications.");
+        } elseif ($contactStandIn) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m ex30: esta instalación tiene el contacto apagado (PUBLIC_AREA_CONTACT_FORMS) y la orden real, en su propio proceso, no ve la acción contact de prueba que pide el ejemplo del kit.");
         } else {
             $relativeRun = [];
             $relativeCode = 1;
@@ -634,8 +645,12 @@ HTML;
         $interior = $interiorRenderer->renderPage('contact');
         set_config('global_assets', $savedAssets[0]);
         set_config('custom_assets', $savedAssets[1]);
-        $pageUrl = escape_html(PublicSite::pageURL('contact'));
-        $check($pageUrl !== '' && str_contains($interior, "class=\"zz-down\" href=\"{$pageUrl}#abajo\"") && str_contains($interior, "class=\"zz-same\" href=\"{$pageUrl}#\"") && str_contains($interior, "class=\"zz-up\" href=\"{$pageUrl}#arriba\""), 'N2 «#x» y «#», también en una parte, van a la URL de la página que se pinta', substr((string) strstr($interior, 'zz-down'), 0, 160));
+        if ($contactStandIn) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m N2: esta instalación tiene el contacto apagado (PUBLIC_AREA_CONTACT_FORMS) y la página contact no tiene ruta.");
+        } else {
+            $pageUrl = escape_html(PublicSite::pageURL('contact'));
+            $check($pageUrl !== '' && str_contains($interior, "class=\"zz-down\" href=\"{$pageUrl}#abajo\"") && str_contains($interior, "class=\"zz-same\" href=\"{$pageUrl}#\"") && str_contains($interior, "class=\"zz-up\" href=\"{$pageUrl}#arriba\""), 'N2 «#x» y «#», también en una parte, van a la URL de la página que se pinta', substr((string) strstr($interior, 'zz-down'), 0, 160));
+        }
         //Cada estático se resuelve como el navegador, contra el <base> o, sin él, contra la URL de la página interior.
         $baseHref = preg_match('/<base href="([^"]*)"/', $interior, $match) === 1 ? html_entity_decode($match[1]) : PublicSite::pageURL('contact');
         //RETORNO-IGNORADO: sin coincidencias, N3 cae porque no encuentra los estáticos que espera.
@@ -1264,9 +1279,76 @@ HTML;
         $check($noscriptGot === array_map(fn (array $case): bool => $case[2], $noscriptCases) && str_contains(implode(' ', array_column($noscriptPart['problems'], 'message')), 'lleva «</noscript» dentro'), 'p15 DISCRIMINANTE: un <noscript> con «</noscript» dentro (en un atributo o un comentario, también en una parte, en mayúsculas y dentro de una <template>, con shadowrootmode o anidada) es error y se quita; los de GTM, <style>, <img>, texto escapado y <link>, no', (string) json_encode($noscriptGot));
         echoTerminal(' ');
 
+        //─── q · Los prefijos que sirve el proyecto (served, H750) ───────────────────────────────────────
+        echoTerminal('[q] Los prefijos que sirve el proyecto (served en pcs.json)');
+        $lang = (string) (\PiecesPHP\Core\Config::get_allowed_langs()[0] ?? 'es');
+        $badPrefixes = ['', '/', 'documentos', '/documentos/', 'Documentos/', 'docs/../x/', 'docs/./x/', 'docs//', 'admin/', 'statics/', 'statics/uploads/', 'app/', 'vendor/', 'tmp/', 'dumps/', 'backups/', "{$lang}/", 'sobre/', 7];
+        $rejected = array_filter($badPrefixes, fn ($prefix): bool => count(PublicSite::servedPrefixProblems([$prefix], ['sobre'])) === 1);
+        $check(PublicSite::servedPrefixProblems(['documentos/', 'docs/pdf-2026/'], ['sobre']) === [] && count($rejected) === count($badPrefixes) && PublicSite::servedPrefixProblems(['a' => 'documentos/'], []) !== [] && PublicSite::servedPrefixProblems('documentos/', []) !== [] && PublicSite::servedPrefixProblems(null, []) === [], 'q1 served: valen «documentos/» y «docs/pdf-2026/»; se rechazan la forma (vacío, «/», sin barra final, con barra inicial, mayúsculas, «..», «.», tramo vacío), lo reservado (admin, statics, también statics/uploads, app, vendor, tmp, dumps, backups), un idioma, una página del sitio, y lo que no es una lista', (string) json_encode(array_values(array_diff_key($badPrefixes, $rejected))));
+        $servedCases = [
+            'documentos/x.pdf' => 'documentos/x.pdf', '/documentos/x.pdf?v=1#p' => 'documentos/x.pdf?v=1#p', 'documentos/a%20b.pdf' => 'documentos/a%20b.pdf',
+            'documentos/%2e%2e/app/x' => null, 'documentos/%2E%2E/app/x' => null, 'documentos%2f..%2fapp/x' => null, 'documentos/../app/x' => null, 'documentos\\..\\app\\x' => null, 'documentos/%5c..%5capp' => null,
+            './documentos/x.pdf' => null, 'Documentos/x.pdf' => null, 'documentos/' => null, 'documentosx/a.pdf' => null, 'https://zz.invalid/documentos/a.pdf' => null, '//zz.invalid/documentos/a' => null, 'documentos/{{file}}' => null, '#documentos/a' => null,
+        ];
+        $phpServed = [];
+        foreach (array_keys($servedCases) as $value) {
+            $phpServed[$value] = PublicSite::servedPath((string) $value, ['documentos/']);
+        }
+        $checkJsQ = (string) file_get_contents(DesignerKit::KIT_DIRECTORY . '/pcs/check.js');
+        $jsServed = json_decode((string) shell_exec('node -e ' . escapeshellarg('const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",a.check)(m);const o={};a.values.forEach(v=>{o[v]=m.exports.servedPath(v,["documentos/"])});process.stdout.write(JSON.stringify(o))') . ' ' . escapeshellarg((string) json_encode(['check' => $checkJsQ, 'values' => array_map('strval', array_keys($servedCases))], JSON_UNESCAPED_UNICODE)) . ' 2>&1'), true);
+        $check($phpServed === $servedCases, 'q2 servedPath() compara decodificado: «%2e%2e», «%2f..%2f», «\\..\\», «./», las mayúsculas y el prefijo solo no casan; «/documentos/…» va sin la barra y con su consulta', (string) json_encode(array_diff_assoc(array_map('strval', $phpServed), array_map('strval', $servedCases)), JSON_UNESCAPED_SLASHES));
+        $check(is_array($jsServed) && $jsServed === array_combine(array_map('strval', array_keys($phpServed)), $phpServed), 'q3 servedPath() de check.js dice lo mismo en cada caso', (string) json_encode($jsServed, JSON_UNESCAPED_SLASHES));
+
+        $siteQ = 'zz-served';
+        $packageQ = "{$root}/served";
+        $pageQ = "<!DOCTYPE html>\n<html lang=\"es\">\n<head><meta charset=\"utf-8\"><title>ZZ</title><script src=\".pcs/pcs.js\"></script></head>\n<body>\n<a class=\"zz-a\" href=\"documentos/informe.pdf\">PDF</a>\n<a class=\"zz-b\" href=\"/documentos/sub/b.pdf?v=1\">B</a>\n</body>\n</html>\n";
+        $write("{$packageQ}/site/index.html", $pageQ);
+        $manifestQ = ['name' => $siteQ, 'formatVersion' => MarkRules::formatVersion(), 'files' => new stdClass(), 'served' => ['documentos/']];
+        $write("{$packageQ}/pcs.json", (string) json_encode($manifestQ));
+        $importQ = (new SiteImporter($packageQ, $siteQ, $viewRoot, $staticsRoot, $backupRoot))->import();
+        $installedQ = json_decode((string) @file_get_contents("{$viewRoot}/{$siteQ}/pcs.json"), true);
+        $check($importQ['ok'] && ($installedQ['served'] ?? null) === ['documentos/'], 'q4 un paquete con served se importa sin «no existe» y el instalado guarda served', (string) json_encode($importQ['problems'], JSON_UNESCAPED_UNICODE));
+        $htmlQ = (new SiteRenderer($siteQ, "{$viewRoot}/{$siteQ}", "{$root}/cache-q"))->renderPage('index');
+        $check(str_contains($htmlQ, 'class="zz-a" href="' . escape_html(baseurl('documentos/informe.pdf')) . '"') && str_contains($htmlQ, 'class="zz-b" href="' . escape_html(baseurl('documentos/sub/b.pdf?v=1')) . '"'), 'q5 el sitio reescribe lo servido a su raíz (baseurl), también «/documentos/…»', substr($htmlQ, (int) strpos($htmlQ, 'zz-a') - 20, 300));
+        //La huella: sin served en el instalado, la vista se rehace y el enlace ya no se reescribe.
+        $write("{$viewRoot}/{$siteQ}/pcs.json", (string) json_encode(array_diff_key((array) $installedQ, ['served' => true])));
+        $htmlQ2 = (new SiteRenderer($siteQ, "{$viewRoot}/{$siteQ}", "{$root}/cache-q"))->renderPage('index');
+        $check(str_contains($htmlQ2, 'class="zz-a" href="documentos/informe.pdf"'), 'q6 served entra en la huella de la vista compilada: al quitarlo, la página se rehace', substr($htmlQ2, (int) strpos($htmlQ2, 'zz-a') - 20, 200));
+        $write("{$viewRoot}/{$siteQ}/pcs.json", (string) json_encode($installedQ));
+
+        $write("{$packageQ}/pcs.json", (string) json_encode(array_diff_key($manifestQ, ['served' => true])));
+        $withoutServed = (new SiteImporter($packageQ, 'zz-served-sin', $viewRoot, $staticsRoot, $backupRoot))->import();
+        $check(!$withoutServed['ok'] && str_contains((string) json_encode($withoutServed['problems'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'documentos/informe.pdf» no existe'), 'q7 DISCRIMINANTE: sin served, el mismo paquete falla con «no existe»');
+        $lostServed = (new SiteImporter($packageQ, $siteQ, $viewRoot, $staticsRoot, $backupRoot))->import();
+        $check(!$lostServed['ok'] && str_contains((string) json_encode($lostServed['problems'], JSON_UNESCAPED_UNICODE), 'cambia served'), 'q8 un paquete que pierde el served del instalado es un cambio de contrato', (string) json_encode($lostServed['problems'], JSON_UNESCAPED_UNICODE));
+        $write("{$packageQ}/pcs.json", (string) json_encode(array_merge($manifestQ, ['served' => ['admin/']])));
+        $badQ = (new SiteImporter($packageQ, 'zz-served-mal', $viewRoot, $staticsRoot, $backupRoot))->import();
+        $check(!$badQ['ok'] && !is_dir("{$viewRoot}/zz-served-mal") && str_contains((string) json_encode($badQ['problems'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'El prefijo servido «admin/» empieza por «admin»'), 'q9 un prefijo inválido hace fallar la importación diciendo cuál y por qué, sin colocar nada', (string) json_encode($badQ['problems'], JSON_UNESCAPED_UNICODE));
+
+        $outQ = "{$root}/out/{$siteQ}";
+        $exportQ = (new SiteExporter($siteQ, $outQ, false, $kit, "{$viewRoot}/{$siteQ}", "{$staticsRoot}/{$siteQ}", repositoryRoot: $repo))->export();
+        $exportedQ = json_decode((string) @file_get_contents("{$outQ}/pcs.json"), true);
+        $check($exportQ['ok'] && ($exportedQ['served'] ?? null) === ['documentos/'], 'q10 la exportación conserva served', (string) json_encode([$exportQ['problems'] ?? null, $exportedQ['served'] ?? null], JSON_UNESCAPED_UNICODE));
+        $filesQ = ['pcs.json' => ['text' => (string) @file_get_contents("{$outQ}/pcs.json")]];
+        foreach (PublicSite::filesIn("{$outQ}/site") as $relative) {
+            $filesQ["site/{$relative}"] = ['text' => (string) file_get_contents("{$outQ}/site/{$relative}")];
+        }
+        $write("{$root}/served-check.json", (string) json_encode(['check' => $checkJsQ, 'files' => $filesQ, 'rules' => MarkRules::rules()], JSON_UNESCAPED_UNICODE));
+        $updated = json_decode((string) shell_exec('node -e ' . escapeshellarg('const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")),m={exports:{}};new Function("module",a.check)(m);const r=m.exports.run(a.files,a.rules);process.stdout.write(JSON.stringify({manifest:r.generated["pcs.json"],problems:r.problems}))') . ' ' . escapeshellarg("{$root}/served-check.json") . ' 2>&1'), true);
+        $updatedManifest = is_array($updated) ? json_decode((string) $updated['manifest'], true) : null;
+        $notice = is_array($updated) ? array_filter($updated['problems'], fn (array $p): bool => $p['level'] === 'aviso' && $p['file'] === 'pcs.json' && str_contains($p['message'], 'lo sirve el proyecto')) : [];
+        $docErrors = is_array($updated) ? array_filter($updated['problems'], fn (array $p): bool => $p['level'] === 'error' && str_contains($p['message'], 'documentos/')) : [];
+        $check(($updatedManifest['served'] ?? null) === ['documentos/'] && count($notice) === 1 && count($docErrors) === 0, 'q11 «Actualizar el paquete» (check.js) conserva served, CHECK.html avisa de que la vista previa no lo abre y no da «no existe»', (string) json_encode([$updatedManifest['served'] ?? null, $updated['problems'] ?? $updated], JSON_UNESCAPED_UNICODE));
+        $reimportQ = (new SiteImporter($outQ, $siteQ, $viewRoot, $staticsRoot, $backupRoot))->import();
+        $check($reimportQ['ok'], 'q12 lo exportado vuelve a importarse: mismo contrato', (string) json_encode($reimportQ['problems'], JSON_UNESCAPED_UNICODE));
+        echoTerminal(' ');
+
     } catch (\Throwable $e) {
         $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
     } finally {
+        if ($contactStandIn) {
+            FormActionRegistry::remove('contact');
+        }
         ResourceRegistry::swapForTesting($previousResources);
         MarkRegistry::swapForTesting($previousMarks);
         SiteContract::swapForTesting($previousContract[0]);

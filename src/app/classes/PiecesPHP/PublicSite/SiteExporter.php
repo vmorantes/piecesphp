@@ -499,7 +499,7 @@ final class SiteExporter
             if (is_string($projectBytes)) {
                 $protected[self::PROJECT_FILE] = (string) hash_file('sha256', "{$staging}/" . self::PROJECT_FILE);
             }
-            SiteImporter::write("{$staging}/" . PublicSite::MANIFEST, DesignerKit::manifest($this->site, $siteHashes, $protected));
+            SiteImporter::write("{$staging}/" . PublicSite::MANIFEST, DesignerKit::manifest($this->site, $siteHashes, $protected, PublicSite::servedPrefixesIn($this->siteDirectory)));
 
             //Exentos: el andamiaje, pcs.json (lista sus rutas en protected), el lector, que comprueba esas rutas, y las notas
             //del diseño y del proyecto, que pueden nombrar AGENTS.md sin ser rastro de la metodología.

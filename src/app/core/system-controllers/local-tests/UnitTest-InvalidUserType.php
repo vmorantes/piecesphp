@@ -3,6 +3,7 @@
 //Un usuario cuyo tipo ya no es un rol no entra, no se borra y root lo ve en un aviso (P290, fase 1). El acceso, en proceso
 //con REMOTE_ADDR propias; el token y el aviso, por HTTP. Siembra zz- y lo retira.
 //@areas nucleo
+//@requires-config type:2
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;
@@ -178,6 +179,16 @@ CliActions::make('unit-tests:core/invalid-user-type', function ($args) {
         $check(InvalidTypeUsersAlert::count(true) === $antes + 1, 'c1 cuenta al usuario sin tipo válido', "antes {$antes}, ahora " . InvalidTypeUsersAlert::count(true));
         $crear('borrado', $tipoInexistente, UsersModel::STATUS_USER_DELETED);
         $check(InvalidTypeUsersAlert::count(true) === $antes + 1, 'c2 no cuenta a uno ya borrado');
+        $crear('inactivo', $tipoInexistente, UsersModel::STATUS_USER_INACTIVE);
+        $check(InvalidTypeUsersAlert::count(true) === $antes + 1, 'c2b DISCRIMINANTE: no cuenta a uno inactivo (no puede entrar de todos modos)', 'ahora ' . InvalidTypeUsersAlert::count(true));
+        $crear('por-aprobar', $tipoInexistente, UsersModel::STATUS_USER_APPROVED_PENDING);
+        $check(InvalidTypeUsersAlert::count(true) === $antes + 1, 'c2c DISCRIMINANTE: no cuenta a uno por aprobar (no entra por otra causa)', 'ahora ' . InvalidTypeUsersAlert::count(true));
+        $crear('rechazado', $tipoInexistente, UsersModel::STATUS_USER_REJECTED);
+        $check(InvalidTypeUsersAlert::count(true) === $antes + 1, 'c2d DISCRIMINANTE: no cuenta a uno no aprobado', 'ahora ' . InvalidTypeUsersAlert::count(true));
+        $crear('bloqueado', $tipoInexistente, UsersModel::STATUS_USER_ATTEMPTS_BLOCK);
+        $check(InvalidTypeUsersAlert::count(true) === $antes + 2, 'c2e y SÍ cuenta a uno bloqueado por intentos (se desbloquea y no entraría por su tipo)', 'ahora ' . InvalidTypeUsersAlert::count(true));
+        //El bloqueado sigue contando en lo que queda: la referencia sube con él.
+        $antes++;
         $sistema = $fila($tablaUsuarios, UsersModel::SYSTEM_USER_ID);
         $todos = $database->prepare("SELECT COUNT(*) FROM `{$tablaUsuarios}` WHERE type = ? AND status <> ?");
         $todos->execute([(int) ($sistema['type'] ?? 0), UsersModel::STATUS_USER_DELETED]);

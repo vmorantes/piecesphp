@@ -824,7 +824,8 @@ function simulate_file_upload($key, $path, $mimeType = null)
 
 /**
  * Crea un directorio y todos los directorios superiores
- * que sean necesarios.
+ * que sean necesarios, con los permisos del que los contiene.
+ * Uno que ya existe no se toca.
  *
  * @param string $path Ruta del directorio
  * @param string $name Nombre del directorio
@@ -851,8 +852,8 @@ function make_directory(string $path, ?string $name = null)
         }
     }
 
-    mkdir($path, 0755, true);
-    chmod($path, 0755);
+    //RETORNO-IGNORADO: si no se pudo, avisa; el resultado es el de abajo.
+    \PiecesPHP\Core\Helpers\Directories\InheritedDirectory::createOrWarn($path);
 
     return file_exists($path);
 }

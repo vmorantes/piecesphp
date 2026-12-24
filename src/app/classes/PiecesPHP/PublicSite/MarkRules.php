@@ -375,17 +375,17 @@ final class MarkRules
      * La sección `lists` de las reglas: los atributos de una lista por atributo (data-pcs-list y los suyos) y los nombres
      * de lo que la acompaña (filas, vacío, «Cargar más», búsqueda).
      *
-     * @return array{attributes:array<string,array<string,mixed>>,item:string,empty:string,more:string,search:string,searchInput:string,maxLimit:int}
+     * @return array{attributes:array<string,array<string,mixed>>,item:string,empty:string,more:string,loading:string,search:string,searchInput:string,maxLimit:int}
      * @throws \RuntimeException Si falta o no tiene la forma esperada
      */
     public static function listRules(): array
     {
         $lists = self::rules()['lists'] ?? null;
-        $names = ['item', 'empty', 'more', 'search', 'searchInput'];
+        $names = ['item', 'empty', 'more', 'loading', 'search', 'searchInput'];
         if (!is_array($lists) || !is_array($lists['attributes'] ?? null) || !is_int($lists['maxLimit'] ?? null) || array_filter($names, fn (string $name): bool => !is_string($lists[$name] ?? null)) !== []) {
             throw new \RuntimeException('Las reglas de las marcas (' . self::RULES_FILE . ') no traen la sección «lists» con la forma esperada.');
         }
-        /** @var array{attributes:array<string,array<string,mixed>>,item:string,empty:string,more:string,search:string,searchInput:string,maxLimit:int} $lists */
+        /** @var array{attributes:array<string,array<string,mixed>>,item:string,empty:string,more:string,loading:string,search:string,searchInput:string,maxLimit:int} $lists */
         return $lists;
     }
 

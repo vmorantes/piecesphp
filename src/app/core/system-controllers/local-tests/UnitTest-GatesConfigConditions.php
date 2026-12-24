@@ -35,9 +35,21 @@ CliActions::make('unit-tests:core/gates-config-conditions', function ($args) {
     //Cada caso: la condición, cómo se fuerza y cómo se repone. Con la configuración de fábrica todas se cumplen.
     $langs = new \ReflectionProperty(Config::class, 'appAllowedLangs');
     $tipos = require UserTypes::file();
+    //Sobre el archivo del proyecto. Un 2 que siguiera en retire, o declarado dos veces, sería un error del archivo y
+    //regiría la versión buena: la condición forzada no cambiaría (un clon con retire [2]).
     $conGeneral = function (array $cambios) use ($tipos): void {
         $data = is_array($tipos) ? $tipos : ['types' => [], 'retire' => []];
-        $data['types'][] = array_merge(['id' => UsersModel::TYPE_USER_GENERAL], $cambios);
+        $general = UsersModel::TYPE_USER_GENERAL;
+        $propio = [];
+        $data['types'] = array_values(array_filter(is_array($data['types'] ?? null) ? $data['types'] : [], function ($tipo) use ($general, &$propio): bool {
+            if (is_array($tipo) && ($tipo['id'] ?? null) === $general) {
+                $propio = $tipo;
+                return false;
+            }
+            return true;
+        }));
+        $data['retire'] = array_values(array_filter(is_array($data['retire'] ?? null) ? $data['retire'] : [], fn($codigo): bool => $codigo !== $general));
+        $data['types'][] = array_merge($propio, ['id' => $general], $cambios);
         UserTypes::fromArray($data);
     };
     $casos = [

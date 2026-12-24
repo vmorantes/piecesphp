@@ -104,6 +104,14 @@ DECLARAR]»).
 En una suite propia, la regla es la misma: **una omisión solo cubre lo que depende de la condición**, y lo demás se
 sigue probando.
 
+**En un proyecto clonado** (desde la `10.86.2`), las suites del framework no suponen la configuración de fábrica: las que
+crean usuarios de un tipo de fábrica lo declaran (`//@requires-config type:2`) y se omiten si el proyecto lo retira; las
+que leen la política de claves, los destinatarios o el contacto leen los del proyecto; y lo que solo existe en el
+repositorio del framework (sus etiquetas de git, guiones que no viajan, datos de su base de desarrollo) sale como «NO
+APLICA EN LA DISTRIBUCIÓN» u omitido con su motivo, con `Distribution::isDistribution()` (la marca
+`.piecesphp-distribution`). Si una suite del framework cae en tu clon por una decisión legítima de tu proyecto, es un
+fallo del framework: repórtalo.
+
 ```php
 //@requires-config public-pages
 //(la suite entera solo tiene sentido si el proyecto sirve sus páginas públicas)

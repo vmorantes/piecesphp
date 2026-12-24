@@ -5,6 +5,7 @@
 //@areas src/app/classes/Directory/
 //@areas src/app/classes/Organizations/
 //@areas src/app/classes/SystemApprovals/
+//@requires-config type:2
 
 use Directory\Controllers\AllProfilesController;
 use Directory\Controllers\ProfileController;

@@ -163,12 +163,10 @@ window.addEventListener('load', function () {
 		//Calendar
 		configGroupCalendar(`calendar-group-js-lang-${lang}`)
 
-		//Adjuntos
-		/**
-		 * @type {AttachmentPlaceholder[]}
-		 */
-		let attachments = []
-		dynamicPublicationAttachments(attachments, baseSelector)
+		//Adjuntos: la pieza attachments-field.php, una por formulario de idioma
+		const attachmentsField = new AttachmentsField($(`${formSelector} [data-attachments-field="attachments"]`), {
+			onChange: triggerChange,
+		})
 
 		/* Configuraciones iniciales */
 		configFomanticDropdown(`${baseSelector} .ui.dropdown:not(.langs)`) //Debe inciarse antes de genericFormHandler para la validación
@@ -179,26 +177,12 @@ window.addEventListener('load', function () {
 					formData.set(field, editedImages[field])
 				}
 
-				let attachCounter = 0
-				for (const attachment of attachments) {
-					const fileSelected = attachment.getSelectedFile()
-					const mapperID = attachment.getElements().attachContainer.data('mapper-id')
-					let existsAttachment = typeof mapperID !== 'undefined'
-					const isNewOrChanged = (existsAttachment && attachment.wasChange()) || !existsAttachment
-					if (existsAttachment) {
-						attachCounter++
-						formData.append(`attachmentsID_${attachCounter}`, mapperID)
-					}
-					if (isNewOrChanged) {
-						if (!existsAttachment) { attachCounter++ }
-						formData.append(`attachmentsFile_${attachCounter}`, fileSelected)
-					}
-					formData.append(`attachmentsName_${attachCounter}`, attachment.getName())
-				}
+				attachmentsField.appendTo(formData)
 				return formData
 			},
 			toast: false,
 			onSuccess: function (formProcess, formData, response) {
+				attachmentsField.forgetDeleted()
 				successMessage(`${langPrefix}${response.name}`, response.message)
 			},
 			onError: function (formProcess, formData, response) {
@@ -231,52 +215,6 @@ window.addEventListener('load', function () {
 		$('.ui.accordion').accordion()
 
 		configTranslations()
-
-		/**
-		 * Configura el comportamiento de los adjuntos
-		 * @param {AttachmentPlaceholder[]} attachments 
-		 * @param {String} baseSelector 
-		 */
-		function dynamicPublicationAttachments(attachments, baseSelector) {
-			const addTriggerID = 'add-trigger'
-			//Configuración de presentes
-			const baseAttr = 'data-dynamic-attachment'
-			const elements = Array.from(document.querySelectorAll(`${baseSelector} [${baseAttr}]`))
-			for (const element of elements) {
-				const identifier = element.getAttribute(baseAttr)
-				if (typeof identifier == 'string' && identifier.trim().length > 0 && identifier != addTriggerID) {
-					const attachment = new AttachmentPlaceholder($(`${baseSelector} [${baseAttr}="${identifier}"]`))
-					attachment.onSelected(function () {
-						triggerChange()
-					})
-					attachments.push(attachment)
-				} else if (identifier != addTriggerID) {
-					element.remove()
-				}
-			}
-			//Adición
-			let attachsCounter = 0
-			const addTrigger = $(`${baseSelector} [${baseAttr}="${addTriggerID}"]`)
-			const container = addTrigger.parent()
-			const template = document.querySelector('template[attach]').innerHTML
-			addTrigger.on('click', function (e) {
-				e.preventDefault()
-				attachsCounter++
-				const uniqueID = generateUniqueID()
-				const templateElement = $(template
-					.replace(/\{NUMBER\}/gim, attachsCounter)
-					.replace(/\{ID\}/gim, uniqueID)
-				)
-				const title = templateElement.find('.header > .title')
-				container.append(templateElement)
-				const attach = new AttachmentPlaceholder($(`${baseSelector} [${baseAttr}="${uniqueID}"]`))
-				attach.onSelected(function () {
-					triggerChange()
-				})
-				attach.setName(title.text())
-				attachments.push(attach)
-			})
-		}
 
 		function configTranslations() {
 

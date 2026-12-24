@@ -2,6 +2,7 @@
 
 //11f: las dos capas de acceso no pueden contradecirse. El reparto por roles de una ruta se traduce a permisos DE ROL
 //al arrancar (AppHelpers::set_route -> Roles::addPermission), y el 403 por rol solo se emite si la ruta exige login.
+//@requires-config type:2
 
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Terminal\CliActions;

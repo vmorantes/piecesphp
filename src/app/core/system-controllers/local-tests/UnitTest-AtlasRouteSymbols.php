@@ -5,6 +5,7 @@
 //@areas nucleo
 
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\Core\Atlas\Expression;
 use PiecesPHP\Core\Atlas\RouteDeclarations;
 use PiecesPHP\Core\Atlas\TokenIndex;
@@ -59,8 +60,13 @@ CliActions::make('unit-tests:core/atlas-route-symbols', function ($args) {
         $check(count($withSymbol) >= 1 && $rejected === [], 'a1 ' . count($withSymbol) . ' uniones con constante: todas verificadas por símbolo', $show(array_map(fn(array $e): ?string => $e['symbolNote'], $rejected)));
         $security = $declarations->located('configurations-system-security');
         $check(($security['roles']['symbol'] ?? null) === SettingsController::class . '::ROLES_SECURITY_AND_AI' && ($security['symbolVerified'] ?? null) === true, 'a2 configurations-system-security: ROLES_SECURITY_AND_AI, escrita en la declaración', $show($security));
-        $viaVariable = $declarations->located('organizations-admin-forms-add');
-        $check(($viaVariable['roles']['kind'] ?? null) === 'variable' && ($viaVariable['roles']['symbol'] ?? null) === OrganizationMapper::class . '::CAN_MODIFY_ALL' && ($viaVariable['symbolVerified'] ?? null) === true, 'a3 organizations-admin-forms-add, por la variable $creation: CAN_MODIFY_ALL, siguiendo su asignación', $show($viaVariable));
+        //Con Organizaciones apagado la ruta no se registra y no hay unión que mirar; c lee el archivo y sigue.
+        if (!OrganizationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a3: esta instalación tiene Organizaciones apagado (OrganizationsRoutes::ENABLE) y organizations-admin-forms-add no se registra.");
+        } else {
+            $viaVariable = $declarations->located('organizations-admin-forms-add');
+            $check(($viaVariable['roles']['kind'] ?? null) === 'variable' && ($viaVariable['roles']['symbol'] ?? null) === OrganizationMapper::class . '::CAN_MODIFY_ALL' && ($viaVariable['symbolVerified'] ?? null) === true, 'a3 organizations-admin-forms-add, por la variable $creation: CAN_MODIFY_ALL, siguiendo su asignación', $show($viaVariable));
+        }
         $withoutSymbol = array_filter($declarations->allLocated(), fn(array $e): bool => $e['roles']['symbol'] === null);
         $check($withoutSymbol !== [] && array_filter($withoutSymbol, fn(array $e): bool => $e['symbolVerified'] === true) === [], 'a4 sin constante, ninguna unión se da por verificada por símbolo');
         $coverage = $declarations->coverage();

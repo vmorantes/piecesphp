@@ -24,7 +24,7 @@ orden.» si no hay nada); después, una pestaña por bloque.
 | PHP | Versión contra la exigida, cada extensión exigida cargada o no, límites, OPcache, ffmpeg y ffprobe | `composer.json`, `extension_loaded()`, `ini_get()`, `FfmpegAudioAdapter` |
 | Base de datos | Motor y versión, juego de caracteres, número de tablas y las tablas declaradas que faltan | La conexión, `information_schema` y los mappers |
 | Respaldos y tareas | El último respaldo y el siguiente; la última ejecución de cada tarea programada | La política de respaldos y el libro de tareas |
-| Carpetas | Si cada carpeta que debe escribirse se puede escribir | `src/app/config/writable-dirs.txt` y `secure-keys/` |
+| Carpetas | Si cada carpeta que debe escribirse se puede escribir, y si los registros de errores se pueden usar (uno que es un enlace, no) | `src/app/config/writable-dirs.txt`, `secure-keys/` y `app/logs/` |
 | Seguridad | Si las carpetas de subidas niegan PHP (con Apache; con otro servidor, «depende del servidor»), la lista de dominios permitidos y el entorno | El `.htaccess` del subsistema (`ProtectedUploads`), `$config['allowed_hosts']`, `AppEnvironment` |
 
 ## Exportar en Markdown

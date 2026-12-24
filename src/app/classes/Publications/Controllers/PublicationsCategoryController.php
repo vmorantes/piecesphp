@@ -74,6 +74,12 @@ class PublicationsCategoryController extends AdminPanelController
     const BASE_JS_DIR = 'js/categories';
     const LANG_GROUP = PublicationsLang::LANG_GROUP;
 
+    /**
+     * Opción del proyecto (`$config` de app/config/config.php): ids de categoría que no se pueden eliminar, además de
+     * UNCATEGORIZED_ID, que lo está siempre. Las que el proyecto busca por id (una lista del sitio público, un menú).
+     */
+    const PROTECTED_CATEGORIES_CONFIG = 'publications_protected_categories';
+
     public function __construct()
     {
         parent::__construct();
@@ -347,6 +353,15 @@ class PublicationsCategoryController extends AdminPanelController
         $unknowErrorMessage = __(self::LANG_GROUP, 'Ha ocurrido un error desconocido.');
         $unknowErrorWithValuesMessage = __(self::LANG_GROUP, 'Ha ocurrido un error desconocido al procesar los valores ingresados.');
 
+        //Lo inexistente da 404 antes de validar (H809). Sin id, -1 o no entero sigue: el 400 de
+        //rejectOperationMismatch() o la validación.
+        if (self::isEditRoute($request)) {
+            $bodyID = is_array($inputData) && Validator::isInteger($inputData['id'] ?? null) ? (int) $inputData['id'] : null;
+            if ($bodyID !== null && $bodyID !== -1 && !PublicationCategoryMapper::existsByID($bodyID)) {
+                return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
+            }
+        }
+
         //──── Acciones ──────────────────────────────────────────────────────────────────────────
         try {
 
@@ -434,7 +449,7 @@ class PublicationsCategoryController extends AdminPanelController
 
                     } else {
 
-                        $resultOperation->setMessage($notExistsMessage);
+                        return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
 
                     }
 
@@ -555,9 +570,9 @@ class PublicationsCategoryController extends AdminPanelController
                     $table = PublicationCategoryMapper::TABLE;
 
                     $uncategorizedMapper = PublicationCategoryMapper::uncategorizedCategory();
-                    $isUncategorized = $uncategorizedMapper->id == $id;
 
-                    if ($isUncategorized) {
+                    //La ruta se puede pedir sin el botón del listado: la protección se comprueba también aquí.
+                    if (self::isProtectedCategory($id)) {
                         throw new SafeException($notAllowedDelete);
                     }
 
@@ -615,7 +630,7 @@ class PublicationsCategoryController extends AdminPanelController
                     }
 
                 } else {
-                    $resultOperation->setMessage($notExistsMessage);
+                    return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                 }
 
             } catch (SafeException $e) {
@@ -845,15 +860,11 @@ class PublicationsCategoryController extends AdminPanelController
 
         if ($allow) {
 
-            if ($name == 'actions-delete') { //Denegar ruta de eliminación a la categoría genérica de huérfanos
+            if ($name == 'actions-delete') { //Denegar ruta de eliminación a las categorías protegidas
 
                 if (array_key_exists('id', $params)) {
 
-                    $id = $params['id'];
-                    $uncategorizedID = PublicationCategoryMapper::UNCATEGORIZED_ID;
-                    $isUncategorized = is_scalar($id) && ($id === $uncategorizedID || $id === (string) $uncategorizedID);
-
-                    $allow = !$isUncategorized;
+                    $allow = !self::isProtectedCategory($params['id']);
 
                 }
 
@@ -862,6 +873,44 @@ class PublicationsCategoryController extends AdminPanelController
         }
 
         return $allow;
+    }
+
+    /**
+     * Si la categoría no se puede eliminar: UNCATEGORIZED_ID o una de PROTECTED_CATEGORIES_CONFIG.
+     *
+     * @param mixed $id
+     * @return bool
+     */
+    public static function isProtectedCategory($id): bool
+    {
+        if (!is_scalar($id) || !Validator::isInteger($id)) {
+            return false;
+        }
+        return in_array((int) $id, self::protectedCategoryIDs(), true);
+    }
+
+    /**
+     * Los ids que no se pueden eliminar: UNCATEGORIZED_ID y los de PROTECTED_CATEGORIES_CONFIG.
+     * Una entrada que no sea un entero se ignora y queda en el registro de errores; las demás siguen protegidas.
+     *
+     * @return int[]
+     */
+    public static function protectedCategoryIDs(): array
+    {
+        $ids = [PublicationCategoryMapper::UNCATEGORIZED_ID];
+        $configured = get_config(self::PROTECTED_CATEGORIES_CONFIG);
+        if ($configured === false || $configured === null || $configured === []) {
+            return $ids;
+        }
+        $configured = is_array($configured) ? $configured : [$configured];
+        $valid = array_filter($configured, fn ($id): bool => is_scalar($id) && Validator::isInteger($id));
+        if (count($valid) !== count($configured)) {
+            log_exception(new \RuntimeException("\$config['" . self::PROTECTED_CATEGORIES_CONFIG . "'] tiene que ser una lista de ids enteros: lo que no lo es se ignora."));
+        }
+        foreach ($valid as $id) {
+            $ids[] = (int) $id;
+        }
+        return array_values(array_unique($ids));
     }
 
     /**

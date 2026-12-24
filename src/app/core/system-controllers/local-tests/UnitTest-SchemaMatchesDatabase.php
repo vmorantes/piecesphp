@@ -34,6 +34,13 @@ CliActions::make('unit-tests:core/schema-matches-database', function ($args) {
     };
 
     $carpeta = dirname(rtrim(str_replace('\\', '/', basepath('')), '/')) . '/databases';
+    //Sin la CARPETA, un despliegue de solo src/: no hay esquema declarado que comparar. Con la carpeta y sin uno de los
+    //tres archivos, sigue siendo un fallo. En el framework, sin databases/ cae la comprobación 38 de verify-integrity.
+    if (!is_dir($carpeta)) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m toda la suite: sin databases/: un despliegue de solo src/ no trae el esquema declarado");
+        $balance();
+        return ['success' => true, 'message' => '0/0'];
+    }
     $archivos = [
         'structure' => "{$carpeta}/piecesphp_structure.sql",
         'views' => "{$carpeta}/piecesphp_views.sql",

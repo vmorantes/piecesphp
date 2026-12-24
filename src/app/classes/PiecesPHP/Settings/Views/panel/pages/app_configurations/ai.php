@@ -26,8 +26,11 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
             'description' => $description,
         ]);
 
-        //Root no se ofrece: siempre puede (AIGateway::denialReason()).
-        $userTypesOptions = array_diff_key(UsersModel::getTypesUser(), [UsersModel::TYPE_USER_ROOT => true]);
+        //Root no se ofrece: siempre puede (AIGateway::denialReason()). El tipo que ya no se crea no es una opción: con
+        //usuarios sale aparte, de solo lectura; sin ellos, no sale. Guardar conserva lo suyo (H784, aiCenterFromInput()).
+        $userTypeRows = \PiecesPHP\UserSystem\UserTypesInUse::rows(UsersModel::getTypesUser());
+        $userTypesOptions = array_diff_key($userTypeRows['painted'], array_flip($userTypeRows['frozen']), [UsersModel::TYPE_USER_ROOT => true]);
+        $frozenUserTypes = array_intersect_key($userTypeRows['painted'], array_flip($userTypeRows['frozen']));
         $periodOptions = [
             AICapability::PERIOD_ACCUMULATED => __($langGroup, 'Acumulado'),
             AICapability::PERIOD_MONTHLY => __($langGroup, 'Mensual'),
@@ -191,6 +194,15 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
                             <?= array_to_html_options($userTypesOptions, $settings['userTypes'], true); ?>
                         </select>
                         <div class="description"><?= __($langGroup, 'Root siempre puede.'); ?></div>
+                        <?php foreach ($frozenUserTypes as $frozenCode => $frozenName): ?>
+                        <div class="field" data-ai-frozen-type="<?= (int) $frozenCode; ?>">
+                            <div class="ui disabled checkbox">
+                                <input type="checkbox" id="<?= escape_html($idBase); ?>-frozen-<?= (int) $frozenCode; ?>"<?= in_array((int) $frozenCode, $settings['userTypes'], true) ? ' checked' : ''; ?> disabled>
+                                <label for="<?= escape_html($idBase); ?>-frozen-<?= (int) $frozenCode; ?>"><?= escape_html($frozenName); ?></label>
+                            </div>
+                            <p><small class="ui muted text"><?= escape_html(__(\PiecesPHP\Settings\Controllers\SettingsController::LANG_GROUP, 'Tipo que el proyecto ya no crea: conserva el acceso que tenga')); ?></small></p>
+                        </div>
+                        <?php endforeach; ?>
                     </div>
                     <?php if ($capabilityKey === \PiecesPHP\Mcp\Assistant::CAPABILITY): ?>
                     <?php //Dónde se abre la ventana del chat (ADR 0075): los valores del componente del tema. ?>

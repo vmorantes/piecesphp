@@ -11,6 +11,7 @@ use Documents\DocumentsRoutes;
 use Documents\Exceptions\DuplicateException;
 use Documents\Exceptions\SafeException;
 use Documents\Mappers\DocumentsMapper;
+use Documents\Util\DocumentFileTypes;
 use Forms\DocumentTypes\Controllers\DocumentTypesController;
 use Forms\DocumentTypes\Mappers\DocumentTypesMapper;
 use Organizations\Util\OrganizationAdministration;
@@ -506,6 +507,10 @@ class DocumentsController extends AdminPanelController
                 $currentDocument = $isEdit ? new DocumentsMapper((int) $id) : null;
                 //Lo eliminado no se guarda: responde como lo que no existe (P380).
                 $exists = $currentDocument !== null && $currentDocument->id !== null && DocumentsMapper::existsNotDeletedByID($currentDocument->id);
+                //Lo no vivo da 404 aquí, antes de subir ni guardar (H809); lo eliminado después lo cubre el bloqueo de abajo.
+                if ($isEdit && !$exists) {
+                    return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
+                }
                 if ($currentDocument !== null) {
                     //Un POST no concede más que su GET: editar exige lo mismo que abrir su formulario (_allowedRoute).
                     if ($exists && !self::allowedRoute('forms-edit', ['id' => $currentDocument->id])) {
@@ -517,8 +522,33 @@ class DocumentsController extends AdminPanelController
                     throw new SafeException(__(self::LANG_GROUP, 'El tipo de documento no existe o fue eliminado.'));
                 }
 
+                //Nada se mueve, se sustituye ni se guarda hasta que TODO lo que llega pase su validación.
+                /** @var FormUploadHandler $uploads */
+                $uploads = FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)->deferred();
+                $uploadFields = [
+                    'document' => DocumentFileTypes::validatorTypes(),
+                    'documentImage' => [
+                        FileValidator::TYPE_JPEG,
+                        FileValidator::TYPE_JPG,
+                    ],
+                ];
+                $received = [];
+                foreach ($uploadFields as $uploadField => $uploadTypes) {
+                    self::validateUploadOrFail($uploadField, $uploadTypes);
+                    $received[$uploadField] = $uploads->received($uploadField);
+                }
+
                 if (!$isEdit) {
                     //Nuevo
+
+                    //El asterisco del formulario no llegaba aquí: sin archivo, la subida devuelve
+                    //cadena vacía y el guardado la guardaba como si fuera una ruta.
+                    if (!$received['document']) {
+                        throw new SafeException(sprintf(
+                            __(self::LANG_GROUP, 'Falta un archivo obligatorio: %s.'),
+                            __(self::LANG_GROUP, 'Documento')
+                        ));
+                    }
 
                     $mapper = new DocumentsMapper();
 
@@ -527,27 +557,13 @@ class DocumentsController extends AdminPanelController
                     $mapper->setLangData($lang, 'description', $description);
                     $mapper->folder = str_replace('.', '', uniqid());
 
-                    $document = self::handlerUpload('document', $mapper->folder, null, [
-                        FileValidator::TYPE_ANY,
-                    ]);
-                    $documentImage = self::handlerUpload('documentImage', $mapper->folder, null, [
-                        FileValidator::TYPE_JPEG,
-                        FileValidator::TYPE_JPG,
-                    ]);
-
-                    //El asterisco del formulario no llegaba aquí: sin archivo, la subida devuelve
-                    //cadena vacía y el guardado la guardaba como si fuera una ruta.
-                    if (mb_strlen(trim($document)) < 1) {
-                        throw new SafeException(sprintf(
-                            __(self::LANG_GROUP, 'Falta un archivo obligatorio: %s.'),
-                            __(self::LANG_GROUP, 'Documento')
-                        ));
-                    }
-
-                    $mapper->setLangData($lang, 'document', $document);
-                    $mapper->setLangData($lang, 'documentImage', $documentImage);
-
-                    $saved = $mapper->save();
+                    $saved = $uploads->store($mapper->getModel()->getDatabase(), function () use ($mapper, $lang, $uploadFields): bool {
+                        /** @var DocumentsMapper $mapper */
+                        foreach ($uploadFields as $uploadField => $uploadTypes) {
+                            $mapper->setLangData($lang, $uploadField, self::handlerUpload($uploadField, $mapper->folder, null, $uploadTypes));
+                        }
+                        return $mapper->save();
+                    });
 
                     $resultOperation->setSuccessOnSingleOperation($saved);
 
@@ -573,62 +589,32 @@ class DocumentsController extends AdminPanelController
 
                     if ($exists && $mapper !== null) {
 
-                        $mapper->setLangData($lang, 'documentType', $documentType);
-                        $mapper->setLangData($lang, 'documentName', $documentName);
-                        $mapper->setLangData($lang, 'description', $description);
-
-                        $documentSetted = $mapper->getLangData($lang, 'document', false, null);
-                        $documentImageSetted = $mapper->getLangData($lang, 'documentImage', false, null);
-
-                        if (is_string($documentImageSetted) && mb_strlen(trim($documentImageSetted)) < 1) {
-                            $documentImageSetted = null;
-                        }
-
-                        if ($documentSetted !== null) {
-                            $document = self::handlerUpload('document', $mapper->folder, $documentSetted, [
-                                FileValidator::TYPE_ANY,
-                            ]);
-                        } else {
-                            $document = self::handlerUpload('document', $mapper->folder, null, [
-                                FileValidator::TYPE_ANY,
-                            ]);
-                        }
-                        if ($documentImageSetted !== null) {
-                            $documentImage = self::handlerUpload('documentImage', $mapper->folder, $documentImageSetted, [
-                                FileValidator::TYPE_JPEG,
-                                FileValidator::TYPE_JPG,
-                            ]);
-                        } else {
-                            $documentImage = self::handlerUpload('documentImage', $mapper->folder, null, [
-                                FileValidator::TYPE_JPEG,
-                                FileValidator::TYPE_JPG,
-                            ]);
-                        }
-
-                        if (mb_strlen($document) > 0) {
-                            $mapper->setLangData($lang, 'document', $document);
-                        }
-                        if (mb_strlen($documentImage) > 0) {
-                            $mapper->setLangData($lang, 'documentImage', $documentImage);
-                        }
-
-                        //Entre comprobar y guardar median las subidas: se bloquea la fila y se vuelve a mirar, o uno eliminado
+                        //Entre comprobar y guardar puede cambiar la fila: se bloquea y se vuelve a mirar, o uno eliminado
                         //entretanto se reescribiría (P380).
+                        $stillExists = false;
                         $connection = $mapper->getModel()->getDatabase();
-                        if ($connection === null) {
-                            throw new SafeException(__(self::LANG_GROUP, 'No pudo conectarse a la base de datos'));
-                        }
-                        $connection->beginTransaction();
-                        try {
+                        $updated = $uploads->store($connection, function (\PDO $connection) use ($id, $lang, $documentType, $documentName, $description, $uploadFields, &$stillExists): bool {
                             $lock = $connection->prepare('SELECT status FROM `' . DocumentsMapper::TABLE . '` WHERE id = :id FOR UPDATE');
-                            $currentStatus = $lock->execute([':id' => $mapper->id]) ? $lock->fetchColumn() : false;
+                            $currentStatus = $lock->execute([':id' => $id]) ? $lock->fetchColumn() : false;
                             $stillExists = $currentStatus !== false && (int) $currentStatus !== DocumentsMapper::STATUS_INACTIVE;
-                            $updated = $stillExists && $mapper->update();
-                            $updated = $connection->commit() && $updated;
-                        } catch (\Throwable $e) {
-                            $connection->rollBack();
-                            throw $e;
-                        }
+                            if (!$stillExists) {
+                                return false;
+                            }
+                            //Se relee ya bloqueada: el archivo que se sustituye es el que la fila tiene ahora, no el de antes de esperar.
+                            $mapper = new DocumentsMapper($id);
+                            $mapper->setLangData($lang, 'documentType', $documentType);
+                            $mapper->setLangData($lang, 'documentName', $documentName);
+                            $mapper->setLangData($lang, 'description', $description);
+                            foreach ($uploadFields as $uploadField => $uploadTypes) {
+                                //Lo que había en el sitio donde setLangData() va a escribir.
+                                $translatable = in_array($uploadField, $mapper->getTranslatableProperties(), true);
+                                $stored = self::handlerUpload($uploadField, $mapper->folder, FormUploadHandler::replaceableRoute($mapper, $translatable ? $mapper->getLangData($lang, $uploadField, false, null) : $mapper->$uploadField, array_keys($uploadFields)), $uploadTypes);
+                                if (mb_strlen($stored) > 0) {
+                                    $mapper->setLangData($lang, $uploadField, $stored);
+                                }
+                            }
+                            return $mapper->update();
+                        });
 
                         $resultOperation->setSuccessOnSingleOperation($updated);
 
@@ -639,15 +625,19 @@ class DocumentsController extends AdminPanelController
                                 ->setValue('redirect', true)
                                 ->setValue('redirect_to', self::routeName('list'));
 
+                        } elseif ($stillExists) {
+
+                            $resultOperation->setMessage($unknowErrorMessage);
+
                         } else {
 
-                            $resultOperation->setMessage($stillExists ? $unknowErrorMessage : $notExistsMessage);
+                            return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
 
                         }
 
                     } else {
 
-                        $resultOperation->setMessage($notExistsMessage);
+                        return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
 
                     }
 
@@ -822,7 +812,7 @@ class DocumentsController extends AdminPanelController
 
                 } else {
                     //Lo inexistente y lo eliminado responden 404, como su formulario de edición (H489).
-                    return $response->withStatus(404)->withJson($resultOperation->setMessage($notExistsMessage));
+                    return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                 }
 
             } catch (HttpForbiddenException $e) {
@@ -1317,6 +1307,7 @@ class DocumentsController extends AdminPanelController
 
                     if ($id !== null) {
 
+                        $id = Validator::isInteger($id) ? (int) $id : -1;
                         $element = DocumentsMapper::getBy($id, 'id');
                         //Lo eliminado se trata como lo que no existe (P380): la acción responde «no existe».
                         $element = $element !== null && (int) $element->status !== DocumentsMapper::STATUS_INACTIVE ? $element : null;
@@ -1364,6 +1355,24 @@ class DocumentsController extends AdminPanelController
     }
 
     /**
+     * Lo que comprueba la subida antes de mover, sin mover nada. Sin archivo en el campo, no hace nada.
+     *
+     * @param string $nameOnFiles El campo en $_FILES
+     * @param array $allowedTypes Los mismos que pasa su handlerUpload()
+     * @return void
+     * @throws SafeException Con el mensaje que daría la subida
+     */
+    private static function validateUploadOrFail(string $nameOnFiles, array $allowedTypes): void
+    {
+        try {
+            //RETORNO-IGNORADO: si llegó o no lo dice received(); aquí solo importa que, si llega, valga.
+            FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)->check($nameOnFiles, $allowedTypes);
+        } catch (FormUploadRejectedException $e) {
+            throw self::uploadRejection($nameOnFiles, $e);
+        }
+    }
+
+    /**
      * @param string $nameOnFiles
      * @param string $folder
      * @param string $currentRoute
@@ -1376,12 +1385,25 @@ class DocumentsController extends AdminPanelController
     protected static function handlerUpload(?string $nameOnFiles, string $folder, ?string $currentRoute = null, ?array $allowedTypes = null, bool $setNameByInput = true, ?string $name = null)
     {
         try {
-            return FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)
+            //Dentro de store(), lo subido queda en su cuenta; fuera, el anterior se borra al momento.
+            return FormUploadHandler::current(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)
                 ->upload($nameOnFiles, $folder, $currentRoute, $allowedTypes ?? [FileValidator::TYPE_ALL_IMAGES], $setNameByInput, $name);
         } catch (FormUploadRejectedException $e) {
-            //Un tipo no permitido es culpa de quien sube: se le explica, y no es un error interno que registrar.
-            throw new SafeException($e->getMessage());
+            throw self::uploadRejection((string) $nameOnFiles, $e);
         }
+    }
+
+    /**
+     * Un tipo no permitido es culpa de quien sube: se le explica, y no es un error interno que registrar.
+     *
+     * @param string $nameOnFiles
+     * @param FormUploadRejectedException $e
+     * @return SafeException
+     */
+    private static function uploadRejection(string $nameOnFiles, FormUploadRejectedException $e): SafeException
+    {
+        $message = $e->getMessage();
+        return new SafeException($nameOnFiles === 'document' ? DocumentFileTypes::explainRejection($message) : $message);
     }
 
     /**

@@ -8,6 +8,7 @@
 //@areas src/app/classes/Directory/
 //@areas src/app/classes/DataImportExportUtility/
 //@areas src/app/classes/ReportsManage/
+//@requires-config type:2
 
 use API\Controllers\APIController;
 use Organizations\Mappers\OrganizationMapper;

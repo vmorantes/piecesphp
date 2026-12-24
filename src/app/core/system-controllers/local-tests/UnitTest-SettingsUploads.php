@@ -321,9 +321,13 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
 
     try {
         //─── g · Las carpetas que se crean al subir ─────────────────────────────────────────────────
-        echoTerminal('[g] Las carpetas que crea la subida quedan con escritura de grupo, aunque el umask la quite');
-        //En una carpeta propia: la de las subidas puede ser de Apache y no admitir al terminal.
-        $propia = dirname($raiz) . '/zz-prueba-carpetas-' . bin2hex(random_bytes(4));
+        echoTerminal('[g] Las carpetas que crea la subida copian los permisos de la que las contiene, aunque el umask los quite');
+        //En un banco propio en 2775: la carpeta de las subidas tiene los permisos que le dé cada instalación.
+        $banco = sys_get_temp_dir() . '/zz-prueba-carpetas-' . bin2hex(random_bytes(4));
+        if (!mkdir($banco, 0775) || !chmod($banco, 02775)) {
+            throw new \RuntimeException("no se pudo preparar {$banco}");
+        }
+        $propia = "{$banco}/settings";
         $anidada = "{$propia}/brand";
         $umaskAntes = umask(0022);
         try {
@@ -335,7 +339,7 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
         $permisos = fn(string $carpeta): string => is_dir($carpeta) ? sprintf('%o', fileperms($carpeta) & 07777) : 'no existe';
         $check($creada && $permisos($propia) === '2775' && $permisos($anidada) === '2775', 'g1 DISCRIMINANTE: la carpeta y la que faltaba por encima, 2775', "{$permisos($propia)} · {$permisos($anidada)}");
         $check(SettingsController::makeGroupWritableFolder($anidada) && $permisos($anidada) === '2775', 'g2 sobre una que ya existe, nada cambia');
-        foreach ([$anidada, $propia] as $carpeta) {
+        foreach ([$anidada, $propia, $banco] as $carpeta) {
             if (is_dir($carpeta)) {
                 //RETORNO-IGNORADO: lo comprueba g3.
                 rmdir($carpeta);
@@ -410,6 +414,14 @@ CliActions::make('unit-tests:core/settings-uploads', function ($args) {
             'owner' => "{$prefijo}-propietario",
             'description' => "{$prefijo}-descripcion",
         ];
+        //Una imagen de compartir que no vale: se dice, y no se guarda nada (antes respondía «guardado» y la imagen se perdía).
+        $tituloAntes = $crudo(SettingsController::seoOptionName(SettingsController::SEO_OPTION_TITLE_APP, $lang));
+        $ogAntes = $crudo(SettingsController::seoOptionName(SettingsController::SEO_OPTION_OPEN_GRAPH_IMAGE, $lang));
+        $malaOg = (string) tempnam(sys_get_temp_dir(), 'zz-og-');
+        $imagenes[] = $malaOg;
+        $r = file_put_contents($malaOg, '<html><body>zz</body></html>') !== false ? $pedir($rutaSeo, $jwt, $seo + ['open-graph' => new \CURLFile($malaOg, 'image/jpeg', 'zz-og.jpg')]) : ['status' => 0, 'data' => []];
+        $check(($r['data']['success'] ?? null) === false && str_contains((string) ($r['data']['message'] ?? ''), __(\PiecesPHP\Core\Forms\FileValidator::LANG_GROUP, 'Tipo de archivo inválido.')), 'u8c DISCRIMINANTE: una imagen de compartir rechazada no responde «guardado», y dice por qué', "HTTP {$r['status']} · " . json_encode($r['data'] ?? null, \JSON_UNESCAPED_UNICODE));
+        $check($crudo(SettingsController::seoOptionName(SettingsController::SEO_OPTION_TITLE_APP, $lang)) === $tituloAntes && $crudo(SettingsController::seoOptionName(SettingsController::SEO_OPTION_OPEN_GRAPH_IMAGE, $lang)) === $ogAntes, 'u8d y no guarda el resto del formulario a medias');
         $apuntarCanario(SettingsController::seoOptionName(SettingsController::SEO_OPTION_OPEN_GRAPH_IMAGE, $lang), 'open-graph');
         $r = $pedir($rutaSeo, $jwt, $seo + ['open-graph' => new \CURLFile($imagen('jpg', 60), 'image/jpeg', 'zz-og.jpg')]);
         $check($canarioBorrado(SettingsController::seoOptionName(SettingsController::SEO_OPTION_OPEN_GRAPH_IMAGE, $lang)), "u8b DISCRIMINANTE: la subida de la Open Graph ({$lang}) borró su canario, y la marca real sigue igual");

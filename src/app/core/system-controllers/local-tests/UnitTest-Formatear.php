@@ -11,6 +11,7 @@ CliActions::make('unit-tests:core/formatear', function ($args) {
     echoTerminal("\e[33m[TEST:Formatear] bin/formatear formatea el universo, y solo el universo, como el editor\e[39m");
     echoTerminal('');
 
+    \Terminal\TestRun::dropGitEnvironment();
     $passed = 0;
     $failed = 0;
     $check = function (bool $condition, string $name, string $detail = '') use (&$passed, &$failed): bool {

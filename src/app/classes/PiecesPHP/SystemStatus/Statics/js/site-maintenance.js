@@ -44,6 +44,7 @@ window.addEventListener('load', () => {
 				message: meExcluye ? textos.warnExcluded : textos.warnOff,
 				positive: textos.confirmYes,
 				negative: textos.confirmNo,
+				confirmClass: 'red',
 				//Avisa, no impide: apagar el sitio a propósito es lo que hace esta pantalla.
 				condition: function () {
 					return enciende || meExcluye

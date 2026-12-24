@@ -43,7 +43,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 <tr>
 <td>Document</td>
 <td>Yes</td>
-<td>The file.</td>
+<td>The file. Only the types the form lists above the button are allowed (by default: PDF, office documents, text, images and compressed files). A document that already has a file of another type can still be edited without changing it.</td>
 </tr>
 <tr>
 <td>Description</td>

@@ -5,6 +5,7 @@
  */
 namespace PiecesPHP\Core\CustomErrorsHandlers;
 
+use PiecesPHP\Core\Logs\LogFile;
 use Throwable;
 
 /**
@@ -34,6 +35,16 @@ class GenericHandler
     const FILE_UNIQUE = 'error.unique.message.log';
     const DIRECTORY_TRACES = 'error-traces';
     const DIRECTORY_SOFT = 'error-soft';
+    const DIRECTORY_ROTATED = 'olds';
+
+    /**
+     * Los nombres que pone este registro, como expresión regular: lo que no los lleva no se borra. El de los rotados vale también
+     * para los de versiones anteriores.
+     */
+    const FORM_SOFT_DAY = '[0-9]{8}';
+    const FORM_SOFT = '[0-9a-f]{64}';
+    const FORM_TRACE = '[0-9a-f]{64}\.json';
+    const FORM_ROTATED = 'error\.(?:log|plain)\.(?:[0-9]{4}[-_][0-9]{2}[-_][0-9]{2}|[0-9]{2}-[0-9]{2}-[0-9]{4})[ _][0-9]{2}-[0-9]{2}-[0-9]{2}(?:\.[0-9]{6})?\.(?:jsonl|json|log)';
 
     /**
      * Lo que ocupa la cabecera de un contador de suaves: la referencia (ERR-AAAAMMDD-XXXXXX) y un salto.
@@ -120,6 +131,10 @@ class GenericHandler
      */
     private static $writingSoft = false;
     /**
+     * @var array<string,true> Los registros de los que este proceso ya dijo que no se pueden usar: una línea, no una por error
+     */
+    private static $unusableReported = [];
+    /**
      * @var string|null El nombre de la ruta de la petición en curso, para el contexto
      */
     private static $routeName = null;
@@ -146,7 +161,7 @@ class GenericHandler
 
         if ($directory !== null) {
             $this->directory = rtrim($directory, '/\\');
-            $this->directoryBackup = $this->directory . '/olds';
+            $this->directoryBackup = $this->directory . '/' . self::DIRECTORY_ROTATED;
         } else {
             if (!defined('LOG_ERRORS_PATH')) {
                 define('LOG_ERRORS_PATH', realpath(__DIR__ . '/../../../../../logs'));
@@ -334,16 +349,11 @@ class GenericHandler
         }
         $result['error'] = $errors !== [] ? implode('; ', $errors) : null;
         $file = $directory . '/' . self::FILE_ENTRIES;
-        if (!is_file($file)) {
-            return $result;
-        }
-        $handle = @fopen($file, 'r+b');
-        if ($handle === false || !flock($handle, LOCK_EX)) {
-            $errors[] = 'no se pudo abrir ni echar el cerrojo a ' . $file;
-            $result['error'] = implode('; ', $errors);
-            if ($handle !== false) {
-                //RETORNO-IGNORADO: no se escribió nada; cerrar o no, el registro sigue como estaba.
-                fclose($handle);
+        [$handle, $error] = self::openToPrune($file);
+        if ($handle === null) {
+            if ($error !== null) {
+                $errors[] = $error;
+                $result['error'] = implode('; ', $errors);
             }
             return $result;
         }
@@ -385,7 +395,7 @@ class GenericHandler
             }
             if ($result['entries'] > 0) {
                 $temporary = $file . '.' . bin2hex(random_bytes(6)) . '.tmp';
-                if (@file_put_contents($temporary, $kept) !== strlen($kept) || !@rename($temporary, $file)) {
+                if (!LogFile::append($temporary, $kept) || !@rename($temporary, $file)) {
                     //RETORNO-IGNORADO: si el temporal no se escribió entero, no queda nada que conservar.
                     @unlink($temporary);
                     $errors[] = 'no se pudo reescribir ' . $file . ': no se podó nada';
@@ -393,8 +403,6 @@ class GenericHandler
                     $result['entries'] = 0;
                     return $result;
                 }
-                //RETORNO-IGNORADO: el permiso deja escribir al otro usuario del sistema; el archivo sirve igual.
-                @chmod($file, 0664);
             }
         } finally {
             self::release($handle);
@@ -403,9 +411,10 @@ class GenericHandler
         //Una traza la puede citar una entrada que se queda, también en olds/: solo se borra la que nadie cita.
         $citations = $kept;
         foreach (glob($directory . '/olds/error.log.*.jsonl') ?: [] as $old) {
-            $citations .= (string) @file_get_contents($old);
+            $citations .= is_link($old) ? '' : (string) @file_get_contents($old);
         }
-        foreach (array_unique(array_filter($fingerprints)) as $fingerprint) {
+        $traces = $directory . '/' . self::DIRECTORY_TRACES;
+        foreach (!is_link($traces) ? array_unique(array_filter($fingerprints)) : [] as $fingerprint) {
             $path = $directory . '/' . self::DIRECTORY_TRACES . '/' . $fingerprint . '.json';
             if (preg_match('/^[0-9a-f]{64}$/', $fingerprint) === 1 && !str_contains($citations, $fingerprint) && is_file($path)) {
                 $result['traces'] += @unlink($path) ? 1 : 0;
@@ -414,7 +423,8 @@ class GenericHandler
         //La marca entra en la firma del suave (§4): su contador es solo de la corrida.
         foreach (array_unique($softKeys) as $softKey) {
             $path = $directory . '/' . self::DIRECTORY_SOFT . '/' . $softKey;
-            if (preg_match('/^[0-9]{8}\/[0-9a-f]{64}$/', $softKey) === 1 && !str_contains($citations, $softKey) && is_file($path)) {
+            $isOwn = !is_link($directory . '/' . self::DIRECTORY_SOFT) && !is_link(dirname($path));
+            if ($isOwn && preg_match('/^[0-9]{8}\/[0-9a-f]{64}$/', $softKey) === 1 && !str_contains($citations, $softKey) && is_file($path)) {
                 $result['soft'] += @unlink($path) ? 1 : 0;
             }
         }
@@ -432,16 +442,9 @@ class GenericHandler
      */
     private static function pruneBlocks(string $file, bool $plain, string $run): array
     {
-        if (!is_file($file)) {
-            return [0, null];
-        }
-        $handle = @fopen($file, 'r+b');
-        if ($handle === false || !flock($handle, LOCK_EX)) {
-            if ($handle !== false) {
-                //RETORNO-IGNORADO: no se escribió nada; cerrar o no, el registro sigue como estaba.
-                fclose($handle);
-            }
-            return [0, 'no se pudo abrir ni echar el cerrojo a ' . $file];
+        [$handle, $error] = self::openToPrune($file);
+        if ($handle === null) {
+            return [0, $error];
         }
         try {
             $content = stream_get_contents($handle);
@@ -480,17 +483,37 @@ class GenericHandler
                 return [0, null];
             }
             $temporary = $file . '.' . bin2hex(random_bytes(6)) . '.tmp';
-            if (@file_put_contents($temporary, $kept) !== strlen($kept) || !@rename($temporary, $file)) {
+            if (!LogFile::append($temporary, $kept) || !@rename($temporary, $file)) {
                 //RETORNO-IGNORADO: si el temporal no se escribió entero, no queda nada que conservar.
                 @unlink($temporary);
                 return [0, 'no se pudo reescribir ' . $file . ': no se podó nada'];
             }
-            //RETORNO-IGNORADO: el permiso deja escribir al otro usuario del sistema; el archivo sirve igual.
-            @chmod($file, 0664);
             return [count($removed), null];
         } finally {
             self::release($handle);
         }
+    }
+
+    /**
+     * El registro abierto para podarlo, con su cerrojo y desde el principio. Un enlace no se lee ni se poda: se dice.
+     *
+     * @param string $file
+     * @return array{0:resource|null,1:string|null} Sin archivo, los dos null: no hay nada que podar
+     */
+    private static function openToPrune(string $file): array
+    {
+        clearstatcache(true, $file);
+        if (@lstat($file) === false) {
+            return [null, null];
+        }
+        if (is_link($file)) {
+            return [null, $file . ' es un enlace: no se podó nada'];
+        }
+        $handle = LogFile::openLocked($file);
+        if ($handle === null || !rewind($handle)) {
+            return [null, 'no se pudo abrir ni echar el cerrojo a ' . $file];
+        }
+        return [$handle, null];
     }
 
     /**
@@ -627,21 +650,20 @@ class GenericHandler
         $removed = ['soft' => 0, 'traces' => 0];
 
         $oldestDay = (clone $now)->modify('-' . self::SOFT_RETENTION_DAYS . ' days')->format('Ymd');
-        foreach (glob($directory . '/' . self::DIRECTORY_SOFT . '/*', \GLOB_ONLYDIR) ?: [] as $day) {
+        foreach (self::ownFolders($directory . '/' . self::DIRECTORY_SOFT) as $day) {
             $name = basename($day);
-            if (preg_match('/^[0-9]{8}$/', $name) !== 1 || $name >= $oldestDay) {
+            if ($name >= $oldestDay) {
                 continue;
             }
-            foreach (glob($day . '/*') ?: [] as $counter) {
-                $removed['soft'] += is_file($counter) && @unlink($counter) ? 1 : 0;
-            }
+            $removed['soft'] += LogFile::clearFolder($day, self::FORM_SOFT);
             //RETORNO-IGNORADO: un día que no se vacía se queda; la tarea de mañana lo intenta otra vez.
             @rmdir($day);
         }
 
         $oldestTrace = (clone $now)->modify('-' . self::TRACE_RETENTION_DAYS . ' days')->getTimestamp();
-        foreach (glob($directory . '/' . self::DIRECTORY_TRACES . '/*.json') ?: [] as $trace) {
-            if (preg_match('/^[0-9a-f]{64}\.json$/', basename($trace)) !== 1) {
+        $traces = $directory . '/' . self::DIRECTORY_TRACES;
+        foreach (!is_link($traces) ? (glob($traces . '/*.json') ?: []) : [] as $trace) {
+            if (preg_match('/^' . self::FORM_TRACE . '$/D', basename($trace)) !== 1) {
                 continue;
             }
             $modified = @filemtime($trace);
@@ -657,27 +679,40 @@ class GenericHandler
      * (sin olds/ ninguna traza tiene ya quien la cite).
      *
      * @param string $directory
+     * @param int $foreign Se le suma lo que hay en esas carpetas y no es del registro: no se toca
      * @return int Archivos de traza y de contador retirados
      */
-    public static function clearStorage(string $directory): int
+    public static function clearStorage(string $directory, int &$foreign = 0): int
     {
         $directory = rtrim($directory, '/\\');
-        $removed = 0;
         if (is_file($directory . '/' . self::FILE_ENTRIES)) {
-            //RETORNO-IGNORADO: vaciar es lo que pide clean-logs; si falla, el archivo sigue legible.
-            @file_put_contents($directory . '/' . self::FILE_ENTRIES, '', LOCK_EX);
+            //RETORNO-IGNORADO: si falla, el archivo sigue como estaba; clean-logs mira cómo quedó y lo dice.
+            LogFile::replace($directory . '/' . self::FILE_ENTRIES, '');
         }
-        foreach (glob($directory . '/' . self::DIRECTORY_TRACES . '/*.json') ?: [] as $trace) {
-            $removed += @unlink($trace) ? 1 : 0;
-        }
-        foreach (glob($directory . '/' . self::DIRECTORY_SOFT . '/*', \GLOB_ONLYDIR) ?: [] as $day) {
-            foreach (glob($day . '/*') ?: [] as $counter) {
-                $removed += @unlink($counter) ? 1 : 0;
-            }
+        $removed = LogFile::clearFolder($directory . '/' . self::DIRECTORY_TRACES, self::FORM_TRACE, $foreign);
+        $soft = $directory . '/' . self::DIRECTORY_SOFT;
+        $days = self::ownFolders($soft);
+        $foreign += !is_link($soft) ? count(array_diff(@scandir($soft) ?: [], LogFile::FOLDER_FIXTURES, array_map(basename(...), $days))) : 0;
+        foreach ($days as $day) {
+            $removed += LogFile::clearFolder($day, self::FORM_SOFT, $foreign);
             //RETORNO-IGNORADO: un día que no se vacía se queda; el siguiente clean-logs lo intenta otra vez.
             @rmdir($day);
         }
         return $removed;
+    }
+
+    /**
+     * Las carpetas de un día, sin pasar por ningún enlace: una enlazada es de otro sitio, y lo suyo ni se borra ni se escribe.
+     *
+     * @param string $folder
+     * @return string[]
+     */
+    private static function ownFolders(string $folder): array
+    {
+        if (is_link($folder)) {
+            return [];
+        }
+        return array_values(array_filter(glob($folder . '/*', \GLOB_ONLYDIR) ?: [], fn(string $inner): bool => !is_link($inner) && preg_match('/^' . self::FORM_SOFT_DAY . '$/D', basename($inner)) === 1));
     }
 
     /**
@@ -773,10 +808,15 @@ class GenericHandler
         $signature = hash('sha256', $type . '|' . $this->exception->getFile() . '|' . $this->exception->getLine() . ($run !== null ? '|' . $run : ''));
         $softKey = $this->date->format('Ymd') . '/' . $signature;
         $dayDirectory = $this->directory . '/' . self::DIRECTORY_SOFT . '/' . $this->date->format('Ymd');
-        self::ensureDirectory($dayDirectory);
         $counter = $this->directory . '/' . self::DIRECTORY_SOFT . '/' . $softKey;
+        $isOwn = !is_link($this->directory . '/' . self::DIRECTORY_SOFT) && !is_link($dayDirectory);
+        if ($isOwn) {
+            self::ensureDirectory($dayDirectory);
+        } else {
+            self::reportUnusable(is_link($dayDirectory) ? $dayDirectory : dirname($dayDirectory));
+        }
 
-        if (self::createOnce($counter, $this->reference . "\n.")) {
+        if ($isOwn && self::createOnce($counter, $this->reference . "\n.")) {
             $entry = $this->buildEntry();
             $entry['softKey'] = $softKey;
             $this->appendEntry($entry);
@@ -784,14 +824,14 @@ class GenericHandler
             return $this->reference;
         }
 
-        if (!is_file($counter)) {
-            //No se pudo crear el contador: la entrada se anota igual, sin agrupar.
+        if (!$isOwn || !is_file($counter) || is_link($counter)) {
+            //No se pudo crear el contador, o hay un enlace en su sitio: la entrada se anota igual, sin agrupar.
             $this->appendEntry($this->buildEntry());
             return $this->reference;
         }
 
         //RETORNO-IGNORADO: una repetición que no se cuenta no pierde nada más; la entrada ya existe.
-        @file_put_contents($counter, '.', FILE_APPEND | LOCK_EX);
+        LogFile::append($counter, '.');
         $head = @file_get_contents($counter, false, null, 0, self::SOFT_COUNTER_HEADER - 1);
         if (is_string($head) && preg_match('/^ERR-[0-9]{8}-[0-9A-F]{6}$/', $head) === 1) {
             $this->reference = $head;
@@ -868,7 +908,9 @@ class GenericHandler
         $fingerprint = self::traceFingerprint($type, $file, $line, $frames);
         $directory = $this->directory . '/' . self::DIRECTORY_TRACES;
         $path = $directory . '/' . $fingerprint . '.json';
-        if (!is_file($path)) {
+        if (is_link($directory)) {
+            self::reportUnusable($directory);
+        } elseif (!is_file($path)) {
             self::ensureDirectory($directory);
             $encoded = json_encode($frames, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_PARTIAL_OUTPUT_ON_ERROR);
             if (is_string($encoded)) {
@@ -879,8 +921,7 @@ class GenericHandler
     }
 
     /**
-     * Añade una línea al final con LOCK_EX, rotando antes si el archivo pasa del límite. Si otro proceso lo rotó
-     * mientras se esperaba el cerrojo, se vuelve a abrir el nuevo.
+     * Añade una línea al final con LOCK_EX, rotando antes si el archivo pasa del límite. Si no se puede, lo dice.
      *
      * @param array<string,mixed> $entry
      * @return bool
@@ -897,40 +938,64 @@ class GenericHandler
             return false;
         }
         $line .= "\n";
-        $maxBytes = $this->maxSizeMB * 1024 * 1024;
+        return $this->appendRotating($this->fileLocation, $line, str_replace('{{DATE}}', $this->date->format('Y-m-d H-i-s.u'), $this->oldFileLocation));
+    }
 
-        for ($attempt = 0; $attempt < 3; $attempt++) {
-            $handle = @fopen($this->fileLocation, 'ab');
-            if ($handle === false) {
-                return false;
-            }
-            if (!flock($handle, LOCK_EX)) {
-                self::release($handle);
-                return false;
-            }
-            clearstatcache(true, $this->fileLocation);
-            $onPath = @stat($this->fileLocation);
-            $opened = fstat($handle);
-            if ($onPath === false || $opened === false || $onPath['ino'] !== $opened['ino']) {
-                self::release($handle);
-                continue;
-            }
-            if ($opened['size'] > $maxBytes) {
-                $rotated = str_replace('{{DATE}}', $this->date->format('Y-m-d H-i-s.u'), $this->oldFileLocation);
-                //RETORNO-IGNORADO: si no rota, la vuelta siguiente lo intenta y al final se escribe en el mismo.
-                @rename($this->fileLocation, $rotated);
-                self::release($handle);
-                $maxBytes = PHP_INT_MAX;
-                continue;
-            }
-            $written = fwrite($handle, $line);
-            $flushed = fflush($handle);
-            self::release($handle);
-            //RETORNO-IGNORADO: el permiso deja escribir al otro usuario del sistema (web o terminal); la entrada ya está.
-            @chmod($this->fileLocation, 0664);
-            return $written === strlen($line) && $flushed;
+    /**
+     * Añade con el cerrojo y, si el archivo pasa del límite, lo rota antes, también bajo el cerrojo. Si no se puede rotar, se
+     * sigue en el mismo y se dice.
+     *
+     * @param string $file
+     * @param string $text
+     * @param string $rotated
+     * @return bool
+     */
+    private function appendRotating(string $file, string $text, string $rotated): bool
+    {
+        $handle = LogFile::openLocked($file);
+        $opened = $handle !== null ? fstat($handle) : false;
+        if ($handle !== null && $opened !== false && $opened['size'] > $this->maxSizeMB * 1024 * 1024 && !LogFile::rotate($handle, $rotated)) {
+            self::reportUnusable(dirname($rotated));
         }
+        return self::write($handle, $file, $text);
+    }
+
+    /**
+     * Escribe en lo abierto y lo cierra. Si no se pudo, lo dice.
+     *
+     * @param resource|null $handle
+     * @param string $file
+     * @param string $text
+     * @return bool
+     */
+    private static function write($handle, string $file, string $text): bool
+    {
+        if ($handle !== null) {
+            $written = @fwrite($handle, $text) === strlen($text) && @fflush($handle);
+            self::release($handle);
+            if ($written) {
+                return true;
+            }
+        }
+        self::reportUnusable($file);
         return false;
+    }
+
+    /**
+     * Un registro que no se puede usar no calla: una línea por proceso y archivo en el registro de PHP, sin nada de la petición.
+     *
+     * @param string $file O una de sus carpetas
+     * @return void
+     */
+    public static function reportUnusable(string $file): void
+    {
+        if (isset(self::$unusableReported[$file])) {
+            return;
+        }
+        self::$unusableReported[$file] = true;
+        $reason = is_link($file) ? 'es un enlace, y no se escribe a través de un enlace: quítelo' : 'no se puede leer y escribir';
+        //RETORNO-IGNORADO: es el último sitio donde decirlo.
+        error_log("PiecesPHP: un registro de errores no se está usando. {$file} {$reason}.");
     }
 
     /**
@@ -970,62 +1035,27 @@ class GenericHandler
             $traceString
         );
 
-        $plainLogExists = file_exists($this->fileLocationPlain);
-        $plainLogSizeMB = $plainLogExists ? filesize($this->fileLocationPlain) / 1024 / 1024 : 0;
-
-        if ($plainLogSizeMB > $this->maxSizeMB) {
-            $file_old_output_plain = str_replace(
-                '{{DATE}}',
-                $this->date->format('d-m-Y h-i-s.u'),
-                $this->oldFileLocationPlain
-            );
-            rename($this->fileLocationPlain, $file_old_output_plain);
-            @chmod($file_old_output_plain, 0664);
-        }
-
         //RETORNO-IGNORADO: el plano es una copia legible; la entrada completa ya está en el principal.
-        self::appendLocked($this->fileLocationPlain, $plainLogEntry);
+        $this->appendRotating($this->fileLocationPlain, $plainLogEntry, str_replace('{{DATE}}', $this->date->format('d-m-Y h-i-s.u'), $this->oldFileLocationPlain));
     }
 
     /**
-     * Añade con el cerrojo de la poda: si mientras se esperaba el archivo se reescribió (otro inodo), se vuelve a abrir,
-     * como appendEntry(); si no, lo escrito iría al archivo viejo y se perdería.
+     * Añade con el cerrojo de la poda, salvo que ya esté lo que se iba a añadir.
      *
      * @param string $file
      * @param string $text
-     * @param (callable(string):bool)|null $skip Con el contenido actual, bajo el cerrojo: true si no hay que escribir
+     * @param callable(string):bool $skip Con el contenido actual, bajo el cerrojo: true si no hay que escribir
      * @return bool
      */
-    private static function appendLocked(string $file, string $text, ?callable $skip = null): bool
+    private static function appendLocked(string $file, string $text, callable $skip): bool
     {
-        for ($attempt = 0; $attempt < 3; $attempt++) {
-            $handle = @fopen($file, 'ab');
-            if ($handle === false) {
-                return false;
-            }
-            if (!flock($handle, LOCK_EX)) {
-                self::release($handle);
-                return false;
-            }
-            clearstatcache(true, $file);
-            $onPath = @stat($file);
-            $opened = fstat($handle);
-            if ($onPath === false || $opened === false || $onPath['ino'] !== $opened['ino']) {
-                self::release($handle);
-                continue;
-            }
-            if ($skip !== null && $skip((string) @file_get_contents($file))) {
-                self::release($handle);
-                return true;
-            }
-            $written = fwrite($handle, $text);
-            $flushed = fflush($handle);
+        $handle = LogFile::openLocked($file);
+        //Leer hasta el final deja el archivo abierto donde hay que escribir.
+        if ($handle !== null && rewind($handle) && $skip((string) stream_get_contents($handle))) {
             self::release($handle);
-            //RETORNO-IGNORADO: el permiso deja escribir al otro usuario del sistema (web o terminal); la línea ya está.
-            @chmod($file, 0664);
-            return $written === strlen($text) && $flushed;
+            return true;
         }
-        return false;
+        return self::write($handle, $file, $text);
     }
 
     /**
@@ -1042,15 +1072,12 @@ class GenericHandler
             return false;
         }
         $temporary = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
-        if (@file_put_contents($temporary, $content) === false) {
+        if (!LogFile::append($temporary, $content)) {
+            //RETORNO-IGNORADO: a medio escribir no sirve, y si sobra no estorba.
+            @unlink($temporary);
             return false;
         }
-        //RETORNO-IGNORADO: el permiso deja escribir al otro usuario del sistema; sin él, el archivo sirve igual.
-        @chmod($temporary, 0664);
-        $created = @link($temporary, $path);
-        //RETORNO-IGNORADO: un temporal que no se borra no estorba; clean-logs vacía la carpeta.
-        @unlink($temporary);
-        return $created;
+        return LogFile::place($temporary, $path);
     }
 
     /**

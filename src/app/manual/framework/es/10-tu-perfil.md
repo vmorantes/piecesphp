@@ -28,8 +28,9 @@ En el menú de tu usuario, elige **«Seguridad»**: a su lado ves si tu verifica
 <!-- ve: my-space-admin-user-security -->
 
 Una clave de API deja que un programa externo use, en tu nombre, las herramientas de la plataforma que elijas. Trátala
-como una contraseña. En **«Seguridad»** aparece la pestaña **«Claves de API»** si tu tipo de usuario puede crear claves o
-si ya tienes alguna; si no, la pestaña no aparece. Tampoco aparece mientras alguien te suplanta.
+como una contraseña. En **«Seguridad»** aparece la pestaña **«Claves de API»** si tu tipo de usuario puede crear claves,
+si administras las de la plataforma o si ya tienes alguna; si no, la pestaña no aparece. Si no puedes crear, lo dice: qué tipos
+pueden lo decide quien administra la política de claves. Tampoco aparece mientras alguien te suplanta.
 
 La pestaña lista tus claves con su **estado** (**Viva**, **Caducada** o **Revocada**), cuándo **caduca**, su **último
 uso** (o **«Nunca»**) y cuántas peticiones lleva hoy. En cada clave viva, **«Revocar»** (pide confirmación): el programa

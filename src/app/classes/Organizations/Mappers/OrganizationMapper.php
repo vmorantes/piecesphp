@@ -23,6 +23,7 @@ use PiecesPHP\Core\StringManipulate;
 use PiecesPHP\Core\Validation\Validator;
 use PiecesPHP\UserSystem\Authentication\Impersonation;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\UserDataPackage;
 
 /**
  * OrganizationMapper.
@@ -1438,6 +1439,66 @@ class OrganizationMapper extends EntityMapperExtensible
             $organizations[] = ['id' => (int) $row['id'], 'name' => (string) $row['name']];
         }
         return $organizations;
+    }
+
+    /**
+     * Bloquea la fila (FOR UPDATE) en la transacción en curso y devuelve la organización releída tras el bloqueo; null si no
+     * existe o está eliminada. Lo que un guardado compruebe o conserve se mira en ELLA, no en la que cargó antes.
+     *
+     * @param \PDO $connection La de la transacción en curso, que es la del mapeador
+     * @param int $id
+     * @return OrganizationMapper|null
+     */
+    public static function lockNotDeletedByID(\PDO $connection, int $id): ?OrganizationMapper
+    {
+        $lock = $connection->prepare('SELECT status FROM `' . self::TABLE . '` WHERE id = :id FOR UPDATE');
+        $status = $lock->execute([':id' => $id]) ? $lock->fetchColumn() : false;
+        if ($status === false || (int) $status === self::DELETED) {
+            return null;
+        }
+        $organization = new OrganizationMapper($id);
+        return $organization->id !== null ? $organization : null;
+    }
+
+    /**
+     * El id del encargado tal como está guardado, aunque esté Eliminado; null sin encargado.
+     *
+     * @return int|null
+     */
+    public function storedAdministratorID(): ?int
+    {
+        $administrator = $this->administrator;
+        $administratorID = $administrator instanceof UsersModel ? $administrator->id : $administrator;
+        return Validator::isInteger($administratorID) ? (int) $administratorID : null;
+    }
+
+    /**
+     * Si el usuario puede guardar ESTA organización: quien puede con cualquiera, su encargado o un editor que pertenece a
+     * ella. Repite, sobre la fila bloqueada, lo que conceden las rutas de edición y de «Mi organización»; no las sustituye.
+     *
+     * @param UserDataPackage $user
+     * @param int[] $profileSuperTypes Los tipos que editan cualquier perfil de organización
+     * @param int[] $editorTypes Los tipos que editan la organización a la que pertenecen
+     * @return bool
+     */
+    public function canBeSavedBy(UserDataPackage $user, array $profileSuperTypes = self::PROFILE_EDITOR_SUPER, array $editorTypes = self::EDITORS): bool
+    {
+        $type = (int) $user->type;
+        if (self::canModifyAnyOrganization($type) || in_array($type, $profileSuperTypes, true)) {
+            return true;
+        }
+        if ($this->displayedAdministratorID() === (int) $user->id) {
+            return true;
+        }
+        if (!in_array($type, $editorTypes, true) || $this->id === null || (int) $this->id === self::INITIAL_ID_GLOBAL) {
+            return false;
+        }
+        //La pertenencia, de la base: la de la sesión es la de cuando empezó la petición.
+        $statement = UsersModel::model()->prepare('SELECT organization FROM `' . UsersModel::TABLE . '` WHERE id = ?');
+        //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION: o lee o lanza.
+        $statement->execute([(int) $user->id]);
+        $organizationID = $statement->fetchColumn();
+        return $organizationID !== false && $organizationID !== null && (int) $organizationID === (int) $this->id;
     }
 
     /**

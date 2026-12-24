@@ -14,6 +14,7 @@ use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\Distribution;
 
 /**
  * CloneCompareTask - Compara un proyecto clonado con el framework, archivo por archivo por hash, y dice de qué versión
@@ -25,6 +26,9 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
  * comentarios y con cada tramo de espacios reducido a uno, por token_get_all); modificado; solo-framework-no-viaja (casa con
  * bin/distribution-exclude.txt o con la capa C de .agents/capas.json, leídos del framework en HEAD); solo-framework;
  * solo-proyecto.
+ *
+ * Lo que se compara de cada etiqueta es lo que se distribuye: con los valores de fábrica de su bin/distribution-values.txt
+ * aplicados, si la trae. Sin eso, un clon que no tocó nada saldría modificado.
  *
  * Partida, en dos cifras sobre las etiquetas v*: nacimiento, la de más rutas en común (de la que se clonó; empate → más
  * idénticos → la más reciente); masParecida, la de más archivos idénticos en ruta y blob (de la que más copió; empate → la
@@ -73,6 +77,12 @@ class CloneCompareTask extends TerminalTaskAbstract
 
     /** @var array<string,string> */
     private static array $treeStrings = [];
+
+    /** @var array<string,string> Hash → contenido de cada archivo con sus valores de fábrica: no están en el repositorio del framework. */
+    private static array $factoryBlobs = [];
+
+    /** @var array<string,string> Árbol de la etiqueta → por qué sus valores de fábrica no se aplicaron. */
+    private static array $factoryProblems = [];
 
     public function __construct(string $startRoute = '', ?string $namePrefix = null)
     {
@@ -345,6 +355,8 @@ class CloneCompareTask extends TerminalTaskAbstract
             'origenPorEtiqueta' => $originCount,
             //Lo que no se pudo leer (permisos): no entra en ninguna categoría ni cuenta como «solo-framework».
             'ilegibles' => $unreadableList,
+            //Una lista de valores de fábrica que no casa: esa etiqueta se comparó sin aplicarla.
+            'avisos' => isset(self::$factoryProblems["{$framework}\0" . ($tagTrees[$contra] ?? '')]) ? [self::$factoryProblems["{$framework}\0" . $tagTrees[$contra]]] : [],
         ];
 
         if ($output !== null) {
@@ -542,6 +554,9 @@ class CloneCompareTask extends TerminalTaskAbstract
         if ($result['ilegibles'] !== []) {
             echoTerminal('   ' . count($result['ilegibles']) . ' archivo(s) del proyecto sin permiso de lectura: fuera de la cuenta.');
         }
+        foreach ($result['avisos'] as $notice) {
+            echoTerminal("   \e[33mAVISO:\e[39m {$notice}");
+        }
         $modified = array_filter(array_map(fn(array $counts): int => $counts['modificado'], $result['porModulo']));
         arsort($modified);
         echoTerminal('Módulos con más modificados:');
@@ -664,7 +679,9 @@ class CloneCompareTask extends TerminalTaskAbstract
     {
         $missing = [];
         foreach (array_intersect_key($tree, $projectFiles) as $blob) {
-            if (!isset($normalized[$blob])) {
+            if (isset(self::$factoryBlobs[$blob])) {
+                $normalized[$blob] = $blob;
+            } elseif (!isset($normalized[$blob])) {
                 $missing[$blob] = true;
             }
         }
@@ -735,10 +752,62 @@ class CloneCompareTask extends TerminalTaskAbstract
                 $tree[$path] = self::$treeStrings[$meta[2] ?? ''] ??= $meta[2] ?? '';
             }
         }
+        $factoryError = self::applyFactoryValues($framework, $tree, $key, $tag);
+        if ($factoryError !== null) {
+            return [[], $factoryError];
+        }
         if ($key !== null) {
             self::$treeMemo[$key] = $tree;
         }
         return [$tree, null];
+    }
+
+    /**
+     * Cambia en $tree el blob de cada archivo con valores de fábrica por el de lo que se distribuye. Sin la lista en la
+     * etiqueta no cambia nada. Una lista que no casa tampoco (esa versión no se pudo distribuir): queda en self::$factoryProblems.
+     *
+     * @param string $framework
+     * @param array<string,string> $tree
+     * @param string|null $key La clave de self::$treeMemo, o null si no se conoce el árbol
+     * @param string $tag
+     * @return string|null El error de git, o null
+     */
+    private static function applyFactoryValues(string $framework, array &$tree, ?string $key, string $tag): ?string
+    {
+        $listBlob = $tree[Distribution::VALUES_FILE] ?? null;
+        if ($listBlob === null) {
+            return null;
+        }
+        [$lists, $error] = self::blobContents($framework, [$listBlob]);
+        if ($error !== null) {
+            return $error;
+        }
+        ['entries' => $entries, 'error' => $problem] = Distribution::parseValues($lists[$listBlob] ?? '');
+        $blobs = array_values(array_unique(array_intersect_key($tree, array_flip(array_column($entries, 'file')))));
+        [$originals, $error] = self::blobContents($framework, $blobs);
+        if ($error !== null) {
+            return $error;
+        }
+        $changed = [];
+        foreach ($entries as $entry) {
+            $content = $changed[$entry['file']] ?? $originals[$tree[$entry['file']] ?? ''] ?? null;
+            $applied = $content !== null ? Distribution::applyValue($content, $entry['from'], $entry['to']) : null;
+            if ($applied === null) {
+                $problem ??= "«{$entry['from']}» no está exactamente una vez en {$entry['file']}";
+                break;
+            }
+            $changed[$entry['file']] = $applied;
+        }
+        if ($problem !== null) {
+            self::$factoryProblems[$key ?? $tag] = Distribution::VALUES_FILE . " de {$tag}: {$problem}; se comparó sin sus valores de fábrica.";
+            return null;
+        }
+        foreach ($changed as $file => $content) {
+            $hash = self::blobHash($content);
+            self::$factoryBlobs[$hash] = $content;
+            $tree[$file] = $hash;
+        }
+        return null;
     }
 
     /**
@@ -750,14 +819,15 @@ class CloneCompareTask extends TerminalTaskAbstract
      */
     private static function blobContents(string $framework, array $blobs): array
     {
+        $contents = array_intersect_key(self::$factoryBlobs, array_flip($blobs));
+        $blobs = array_values(array_filter($blobs, fn(string $blob): bool => !isset($contents[$blob])));
         if ($blobs === []) {
-            return [[], null];
+            return [$contents, null];
         }
         [$code, $out, $error] = self::git($framework, ['cat-file', '--batch'], implode("\n", $blobs) . "\n");
         if ($code !== 0) {
             return [[], "git cat-file falló en el framework: {$error}"];
         }
-        $contents = [];
         $offset = 0;
         $length = strlen($out);
         while ($offset < $length) {

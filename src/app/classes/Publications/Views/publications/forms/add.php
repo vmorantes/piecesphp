@@ -2,12 +2,13 @@
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
 use Publications\Mappers\PublicationMapper;
 use Publications\Util\AttachmentPackage;
+use Publications\Util\PublicationAttachmentStore;
 
 /**
  * @var string $langGroup
  * @var string $backLink
  * @var string $action
- * @var AttachmentPackage[] $dynamicAttachments
+ * @var \Publications\Util\AttachmentPackage[] $dynamicAttachments
  */
 $withAttachments = PublicationMapper::WITH_ATTACHMENTS;
 $langs = \PiecesPHP\Core\Config::get_allowed_langs();
@@ -173,62 +174,17 @@ $allowedManyLangs = count($langs) > 1;
 
                     <?php $this->helpController->_render('panel/built-in/content/section-header.php', ['title' => __($langGroup, 'Adjuntos y/o anexos')]); ?>
 
-                    <div class="form-attachments-regular">
-
-                        <?php $uniqueIdentifier = "add-trigger"; ?>
-                        <div class="attach-placeholder tall" data-dynamic-attachment="<?= $uniqueIdentifier; ?>">
-                            <div class="ui top right attached basic green label">
-                                <i class="paperclip icon"></i>
-                            </div>
-                            <label for="<?= $uniqueIdentifier; ?>">
-                                <div data-image="" class="image mark" data-on-change-text="<?= __($langGroup, 'Cambiar'); ?>">
-                                    <i class="icon upload"></i>
-                                    <div class="caption"><?= __($langGroup, 'Anexar'); ?></div>
-                                </div>
-                                <div class="text">
-                                    <div class="filename"></div>
-                                    <div class="header">
-                                        <div class="title"><?= __($langGroup, 'Agregar un nuevo anexo'); ?></div>
-                                    </div>
-                                    <div class="description ui muted text"><?= __($langGroup, 'Tamaño máximo del archivo 2MB'); ?></div>
-                                </div>
-                            </label>
-                            <input type="file">
-                        </div>
-
-                        <?php foreach($dynamicAttachments as $attachmentElement): ?>
-                        <?php $hasAttachment = $attachmentElement->hasAttachment(); ?>
-                        <?php $attachmentMapper = $attachmentElement->getMapper(); ?>
-                        <?php $fileLocation = $hasAttachment ? $attachmentMapper->fileLocation : ''; ?>
-                        <?php $isImage = $hasAttachment ? $attachmentMapper->fileIsImage() : ''; ?>
-                        <?php $existingFileAttr = $isImage ? "data-image" : "data-file"; ?>
-                        <?php $existingFileAttr = "{$existingFileAttr}='" . escape_html($fileLocation) . "'"; ?>
-                        <?php $uniqueIdentifier = "attach-id-" . uniqid(); ?>
-                        <div class="attach-placeholder" data-dynamic-attachment="<?= $uniqueIdentifier; ?>">
-                            <div class="ui top right attached basic green label">
-                                <i class="paperclip icon"></i>
-                            </div>
-                            <label <?= $existingFileAttr; ?> for="<?= $uniqueIdentifier; ?>">
-                                <div data-image="" class="image" data-on-change-text="<?= __($langGroup, 'Cambiar'); ?>">
-                                    <i class="icon upload"></i>
-                                    <div class="caption"><?= __($langGroup, 'Anexar'); ?></div>
-                                </div>
-                                <div class="text">
-                                    <div class="filename"></div>
-                                    <div class="header">
-                                        <div class="title"><?= escape_html($attachmentElement->getDisplayName()); ?></div>
-                                    </div>
-                                </div>
-                            </label>
-                            <input <?= $attachmentElement->isRequired() ? 'required' : ''; ?> type="file" accept="image/*,.pdf" id="<?= $uniqueIdentifier; ?>">
-                            <?php //Fuera del <label for> del archivo: dentro, un clic en el anexo caía en el título (H535). ?>
-                            <div class="field name">
-                                <label for="<?= $uniqueIdentifier; ?>-name"><?= __($langGroup, 'Título'); ?></label>
-                                <input type="text" attachment-name id="<?= $uniqueIdentifier; ?>-name" value="<?= escape_html($attachmentElement->getDisplayName()); ?>">
-                            </div>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
+                    <?php
+                        $this->helpController->_render('panel/built-in/content/attachments-field.php', [
+                            'field' => 'attachments',
+                            'items' => array_map(fn(AttachmentPackage $attachmentElement) => $attachmentElement->toFieldItem(), $dynamicAttachments),
+                            'slots' => 0,
+                            'accept' => PublicationAttachmentStore::acceptAttribute(),
+                            'maxSizeText' => __($langGroup, 'Tamaño máximo del archivo 2MB'),
+                            'removable' => true,
+                            'attributes' => [],
+                        ]);
+                    ?>
 
                 </div>
 
@@ -255,27 +211,3 @@ $allowedManyLangs = count($langs) > 1;
 </section>
 
 <?php $this->helpController->_render('panel/built-in/content/image-editor.php'); ?>
-<template attach>
-    <div class="attach-placeholder" data-dynamic-attachment="{ID}">
-        <div class="ui top right attached basic green label">
-            <i class="paperclip icon"></i>
-        </div>
-        <label for="{ID}">
-            <div data-image="" class="image" data-on-change-text="<?= __($langGroup, 'Cambiar'); ?>">
-                <i class="icon upload"></i>
-                <div class="caption"><?= __($langGroup, 'Anexar'); ?></div>
-            </div>
-            <div class="text">
-                <div class="filename"></div>
-                <div class="header">
-                    <div class="title"><?= __($langGroup, 'Anexo'); ?> #{NUMBER}</div>
-                </div>
-            </div>
-        </label>
-        <input type="file" accept="image/*,.pdf" id="{ID}">
-        <div class="field name">
-            <label for="{ID}-name"><?= __($langGroup, 'Título'); ?></label>
-            <input type="text" attachment-name id="{ID}-name" value="">
-        </div>
-    </div>
-</template>

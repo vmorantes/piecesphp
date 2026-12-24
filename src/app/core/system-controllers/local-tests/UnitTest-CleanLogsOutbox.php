@@ -38,9 +38,9 @@ CliActions::make('unit-tests:core/clean-logs-outbox', function ($args) {
     try {
         //RETORNO-IGNORADO: si no se creara, a0 lo diría.
         @mkdir($temporal, 0775, true);
-        foreach (['uno', 'dos', 'tres'] as $nombre) {
+        foreach (['0a1b2c3d', '1a1b2c3d', '2a1b2c3d'] as $nombre) {
             //RETORNO-IGNORADO: a0 cuenta lo que hay.
-            @file_put_contents("{$temporal}/zz-{$nombre}.eml", "Subject: zz\r\n\r\nzz cuerpo\r\n");
+            @file_put_contents("{$temporal}/2026-12-24_10-00-00_{$nombre}.eml", "Subject: zz\r\n\r\nzz cuerpo\r\n");
         }
         //RETORNO-IGNORADO: a0 cuenta lo que hay.
         @file_put_contents("{$temporal}/.htaccess", "Require all denied\n");
@@ -55,15 +55,25 @@ CliActions::make('unit-tests:core/clean-logs-outbox', function ($args) {
 
         //─── b · Que main() lo use ──────────────────────────────────────────────────────────────────
         echoTerminal(' ');
-        echoTerminal('[b] clean-logs lo llama sobre el buzón real');
+        echoTerminal('[b] clean-logs lo vacía, y main() lo llama sobre la carpeta real');
+        $registros = "{$temporal}/registros";
+        $buzon = \PiecesPHP\Core\Email\MailDelivery::outboxDirectory($registros);
+        //RETORNO-IGNORADO: si no se crea, b1 falla.
+        @mkdir($buzon, 0775, true);
+        //RETORNO-IGNORADO: si no se crea, b1 falla.
+        @file_put_contents("{$buzon}/2026-12-24_10-00-00_0a1b2c3d.eml", 'zz');
+        $dicho = implode("\n", CleanLogsTask::cleanDirectory($registros, "{$registros}/idiomas"));
+        $check(is_dir($buzon) && glob("{$buzon}/*.eml") === [] && str_contains($dicho, 'mail-outbox vaciado (1 .eml)'), 'b1 vacía el buzón de esa carpeta y dice cuántos .eml retiró', $dicho);
         $fuente = (string) file_get_contents((string) (new \ReflectionClass(CleanLogsTask::class))->getFileName());
-        $inicio = (int) strpos($fuente, 'public static function main(');
-        $main = $inicio > 0 ? substr($fuente, $inicio) : '';
-        $check(preg_match('/\$borradosEml\s*=\s*self::emptyOutbox\(\)\s*;/', $main) === 1, 'b1 main() vacía el buzón por defecto, sin directorio de prueba');
-        $check(str_contains($main, 'mail-outbox vaciado ({$borradosEml} .eml)'), 'b2 y dice cuántos .eml retiró');
+        $main = (string) strstr($fuente, 'public static function main(');
+        $check(str_contains($main, "\$baseLogsDirectory = basepath('app/logs');") && str_contains($main, 'self::cleanDirectory($baseLogsDirectory,'), 'b2 main() lo hace sobre app/logs');
     } catch (\Throwable $e) {
         $check(false, 'la prueba corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
     } finally {
+        foreach ([...(array) glob("{$temporal}/registros/*"), "{$temporal}/registros"] as $sobrante) {
+            //RETORNO-IGNORADO: lo comprueba z1.
+            is_dir((string) $sobrante) ? @rmdir((string) $sobrante) : @unlink((string) $sobrante);
+        }
         foreach (array_merge((array) glob("{$temporal}/*"), ["{$temporal}/.htaccess"]) as $sobrante) {
             //RETORNO-IGNORADO: lo comprueba z1.
             @unlink((string) $sobrante);

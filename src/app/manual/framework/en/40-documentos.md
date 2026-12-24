@@ -40,7 +40,7 @@ How to get there: click **“New document”**, or **“Edit”** in a document'
 | --- | --- | --- |
 | Type of document | Yes | The type it is classified under. If a document's type was deleted, its edit form still offers it, marked “(deleted)”, so you can save it without changing it. |
 | Document name | Yes | The name it shows with in the list. |
-| Document | Yes | The file. |
+| Document | Yes | The file. Only the types the form lists above the button are allowed (by default: PDF, office documents, text, images and compressed files). A document that already has a file of another type can still be edited without changing it. |
 | Description | No | A text that explains the document. |
 
 With **“Change image”** you choose the document's image.

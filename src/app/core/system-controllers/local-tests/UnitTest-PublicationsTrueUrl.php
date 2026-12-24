@@ -17,6 +17,7 @@ use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use Publications\Mappers\PublicationCategoryMapper;
 use Publications\Mappers\PublicationMapper;
 use SystemApprovals\Mappers\SystemApprovalsMapper;
+use Terminal\Distribution;
 
 CliActions::make('unit-tests:core/publications-true-url', function ($args) {
 
@@ -214,9 +215,17 @@ CliActions::make('unit-tests:core/publications-true-url', function ($args) {
         $categoriaSlug = (string) (new PublicationCategoryMapper($categoria))->getSlug();
         $porCategoria = fn (string $slug): string => $camino('publications-list-by-category', ['categorySlug' => $slug]) . '?i18n=es';
         $cat = $pedir($porCategoria($categoriaSlug));
-        $check($cat['status'] === 200, 'c3 CANARIO: la URL verdadera de la categoría responde 200', "HTTP {$cat['status']}");
-        $catOtra = $pedir($porCategoria('otra-cosa-' . $tokenDe($categoriaSlug)));
-        $check($catOtra['status'] === 301 && $destino($catOtra['location']) === $porCategoria($categoriaSlug), 'c4 otra forma de la categoría, 301 a la verdadera', "HTTP {$catOtra['status']} → " . (string) $catOtra['location']);
+        //Un clon puede sustituir el listado de fábrica por su página: la URL verdadera redirige FUERA del listado por
+        //categoría. Solo en un clon (la marca de la distribución); en el framework, eso es un fallo de c3.
+        $raizLista = rtrim(dirname((string) parse_url($porCategoria($categoriaSlug), \PHP_URL_PATH)), '/') . '/';
+        $destinoCat = $destino($cat['location']);
+        if (Distribution::isDistribution() && $cat['status'] >= 300 && $cat['status'] < 400 && $destinoCat !== '' && !str_starts_with($destinoCat, $raizLista)) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c3, c4: esta instalación sustituye el listado de publicaciones por categoría (HTTP {$cat['status']} a {$destinoCat}, fuera de {$raizLista}): no hay listado de fábrica que probar.");
+        } else {
+            $check($cat['status'] === 200, 'c3 CANARIO: la URL verdadera de la categoría responde 200', "HTTP {$cat['status']}");
+            $catOtra = $pedir($porCategoria('otra-cosa-' . $tokenDe($categoriaSlug)));
+            $check($catOtra['status'] === 301 && $destino($catOtra['location']) === $porCategoria($categoriaSlug), 'c4 otra forma de la categoría, 301 a la verdadera', "HTTP {$catOtra['status']} → " . (string) $catOtra['location']);
+        }
 
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getLine());

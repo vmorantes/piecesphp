@@ -634,8 +634,9 @@ $app->add(function (RequestRoute $request, RequestHandlerInterface $handler) use
         $maintenanceResponse = ($handleCors)($request, $maintenanceResponse);
 
         //El MISMO criterio que ya usa este archivo para no mandar HTML a quien pide datos (§8) y que
-        //usa el manejador del 404: XHR o `Accept: application/json` reciben JSON, el terminal texto.
-        $maintenanceWantsData = $request->isXhr() || mb_strtolower($request->getHeaderLine('Accept')) === 'application/json';
+        //usa el manejador del 404: XHR o `Accept: application/json` reciben JSON, el terminal texto. Y las rutas que siempre
+        //responden datos, que lo declaran: su cliente puede mandar otro `Accept`.
+        $maintenanceWantsData = $request->isXhr() || mb_strtolower($request->getHeaderLine('Accept')) === 'application/json' || MaintenanceMode::answersData($name_route);
 
         //Sin sesión, la pantalla que pide login va al acceso como con el modo apagado (P299): si no, tras «Salir» hasta
         //root acaba en la 503 y tiene que escribir la dirección del acceso a mano. El acceso pasa siempre (ALWAYS_ALLOWED).
@@ -647,6 +648,7 @@ $app->add(function (RequestRoute $request, RequestHandlerInterface $handler) use
 
         if ($maintenanceWantsData) {
             return $maintenanceResponse->withJson([
+                'success' => false,
                 'error' => 'MAINTENANCE_MODE',
                 'message' => __('page503', 'Mantenimiento'),
             ]);

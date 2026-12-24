@@ -37,7 +37,7 @@ $assets['nombre_lib']['plugins'] = ['plugin_name' => ['js' => ['...']]];
 
 | Helper | Uso |
 | :-- | :-- |
-| `add_global_asset($url, 'css'\|'js')` | Añade un asset global |
+| `add_global_asset($url, 'css'\|'js')` | Añade un asset global, siempre al final (el orden de pintado es el de la clave, `ksort`; desde JUT ya no pisa a otro tras quitar uno) |
 | `add_global_assets([...], $tipo)` | Varios de golpe |
 | `add_global_required_asset(...)` / `add_global_requireds_assets(...)` | Assets obligatorios (se cargan siempre) |
 | `set_custom_assets([...], 'js')` | Assets propios de la acción actual |

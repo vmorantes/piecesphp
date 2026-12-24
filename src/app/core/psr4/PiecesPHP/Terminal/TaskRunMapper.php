@@ -11,8 +11,8 @@ use PiecesPHP\Core\BaseEntityMapper;
 /**
  * TaskRunMapper - El libro de las tareas programadas: una línea por ejecución real (G10).
  *
- * Solo se anota lo que ejecutó la tarea (executed, failed): «no toca», «en curso» y «ya hecha» llenarían la tabla cada
- * minuto. Sin la tabla, la tarea corre igual y queda UN aviso suave por proceso (ADR 0060).
+ * Solo se anota la pasada que llegó al manejador (executed, failed, o no-state si no pudo trabajar por permisos): «no toca»,
+ * «en curso» y «ya hecha» llenarían la tabla cada minuto. Sin la tabla, la tarea corre igual y queda UN aviso suave por proceso (ADR 0060).
  *
  * @property int|null $id
  * @property string $taskName
@@ -155,7 +155,7 @@ class TaskRunMapper extends BaseEntityMapper
      * @param string $taskName
      * @param string|null $slot La franja (Y-m-d H:i), si la tarea la tiene
      * @param string $triggeredBy TRIGGER_HTTP o TRIGGER_CLI
-     * @param string $status CronJobTask::STATUS_EXECUTED o STATUS_FAILED
+     * @param string $status CronJobTask::STATUS_EXECUTED, STATUS_FAILED o STATUS_NO_STATE
      * @param int $attempt
      * @param \DateTimeInterface $startedAt
      * @param \DateTimeInterface|null $finishedAt

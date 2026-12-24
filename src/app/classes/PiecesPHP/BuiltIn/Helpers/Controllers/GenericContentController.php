@@ -14,6 +14,7 @@ use PiecesPHP\BuiltIn\Helpers\Mappers\GenericContentPseudoMapper;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;
 use PiecesPHP\Core\Forms\FileValidator;
+use PiecesPHP\Core\Forms\FormUploadHandler;
 use PiecesPHP\Core\Forms\UploadedFileAdapter;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Route;
@@ -30,6 +31,7 @@ use PiecesPHP\Core\Validation\Parameters\Parameters;
 use PiecesPHP\Core\Validation\Validator;
 use PiecesPHP\RoutingUtils\DefaultAccessControlModules;
 use PiecesPHP\Settings\Controllers\SettingsController;
+use PiecesPHP\Settings\ORM\SettingsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserTypes;
 use Slim\Exception\HttpForbiddenException;
@@ -361,7 +363,7 @@ class GenericContentController extends AdminPanelController
             try {
 
                 //Revisión de permisos
-                $verifyPermission($configName);
+                $verifyPermission($configName); //@pcsphp-llama \throw403
 
                 //Asignar datos según el tipo de configuración
                 $updated = true;
@@ -386,25 +388,32 @@ class GenericContentController extends AdminPanelController
                     ]);
                     $updated = $mapper->save();
                 } else if ($configName == GenericContentPseudoMapper::CONTENT_HOME_IMAGE) {
-                    $homeImagePathByLang = [];
-                    $currentMapper = new GenericContentPseudoMapper($configName);
-                    foreach ($homeImageByLang as $homeImageLang => $homeImageUploaded) {
-                        $homeImageCurrentByLang = $currentMapper->getLangData($homeImageLang, $configName, true, '');
-                        $homeImageCurrentByLang = is_string($homeImageCurrentByLang) ? basepath($homeImageCurrentByLang) : null;
-                        $homeImageCurrentByLang = !is_null($homeImageCurrentByLang) && file_exists($homeImageCurrentByLang) ? $homeImageCurrentByLang : null;
-                        $homeImageUploadedPath = $homeImageUploaded->copyTo($this->uploadDir, uniqid("home_image_"));
-                        if (is_string($homeImageUploadedPath) && mb_strlen($homeImageUploadedPath) > 1 && file_exists($homeImageUploadedPath)) {
-                            chmod($homeImageUploadedPath, 0664);
-                            $uploadedRelativePath = trim(str_replace(basepath(), '', $homeImageUploadedPath), \DIRECTORY_SEPARATOR);
-                            $homeImagePathByLang[$homeImageLang] = $uploadedRelativePath;
-                            if ($homeImageCurrentByLang !== null) {
-                                @unlink($homeImageCurrentByLang);
+                    /** @var FormUploadHandler $uploads */
+                    $uploads = FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PUBLIC)->deferred();
+                    $settings = (new SettingsModel())->getModel();
+                    $updated = $uploads->store($settings->getDatabase(), function (\PDO $connection) use ($settings, $configName, $homeImageByLang, $uploads): bool {
+                        /** @var FormUploadHandler $uploads */
+                        //La fila puede no existir aún: entonces el bloqueo es del hueco, y se crea al guardar.
+                        $lock = $connection->prepare('SELECT id FROM `' . $settings->getTable() . '` WHERE name = :name FOR UPDATE');
+                        $lock->execute([':name' => GenericContentPseudoMapper::nameFor($configName)]);
+                        $lock->fetchAll();
+                        $mapper = new GenericContentPseudoMapper($configName);
+                        foreach ($homeImageByLang as $homeImageLang => $homeImageUploaded) {
+                            //La que se sustituye es la del sitio donde se escribe, salvo que otro idioma use la misma.
+                            $ownLang = $mapper->isTranslatable($configName) ? $homeImageLang : Config::get_default_lang();
+                            $current = $mapper->getLangData($ownLang, $configName, false, null);
+                            $inUse = array_filter(Config::get_allowed_langs(), fn ($lang): bool => $lang !== $ownLang && $mapper->getLangData((string) $lang, $configName, false, null) === $current);
+                            $current = is_string($current) && trim($current) !== '' && $inUse === [] ? $current : null;
+                            $uploadedRelativePath = $uploads->uploadAdapter($homeImageUploaded, '', $current, uniqid('home_image_'));
+                            //Sin ruta no hay archivo, y chmod() caería sobre la raíz de la instalación.
+                            if ($uploadedRelativePath === '') {
+                                continue;
                             }
+                            chmod(basepath($uploadedRelativePath), 0664);
+                            $mapper->setLangData($homeImageLang, $configName, $uploadedRelativePath);
                         }
-                    }
-                    $mapper = new GenericContentPseudoMapper($configName);
-                    $mapper->addDataManyLangs($configName, $homeImagePathByLang, array_keys($homeImagePathByLang));
-                    $updated = $mapper->save();
+                        return $mapper->save();
+                    });
                 }
 
                 //Guardar datos

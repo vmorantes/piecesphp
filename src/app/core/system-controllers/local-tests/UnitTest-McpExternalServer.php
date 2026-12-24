@@ -8,6 +8,7 @@
 //@areas src/app/classes/Publications/
 //@requires-module PiecesPHP\Mcp\McpRoutes
 //@requires-module Publications\PublicationsRoutes
+//@requires-config type:2
 
 use Documents\DocumentsMcp;
 use EventsLog\LogsRoutes;

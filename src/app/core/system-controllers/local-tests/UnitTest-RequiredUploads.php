@@ -165,7 +165,7 @@ CliActions::make('unit-tests:core/required-uploads', function ($args) {
         $inicio = strpos($codigo, 'function handlerUpload(');
         $fin = $inicio === false ? false : strpos($codigo, "\n    }\n", $inicio);
         $cuerpo = $inicio === false || $fin === false ? '' : substr($codigo, $inicio, $fin - $inicio);
-        if (!str_contains($cuerpo, 'FormUploadHandler::forModule(')) {
+        if (!str_contains($cuerpo, 'FormUploadHandler::current(')) {
             $sinPieza[] = basename($ruta);
         }
     }
@@ -175,7 +175,7 @@ CliActions::make('unit-tests:core/required-uploads', function ($args) {
     $check($conSeptimo === ['PublicationsController.php'],
         'y solo la de Publications declara un séptimo parámetro',
         'con séptimo: ' . implode(', ', $conSeptimo));
-    $check($sinPieza === [], 'y las cuatro delegan en FormUploadHandler::forModule()', 'sin la pieza: ' . implode(', ', $sinPieza));
+    $check($sinPieza === [], 'y las cuatro delegan en FormUploadHandler::current()', 'sin la pieza: ' . implode(', ', $sinPieza));
     echoTerminal(' ');
 
     //──── 4. El alta real de organizaciones: rechaza y NO crea ──────────────────────────────────
@@ -240,9 +240,9 @@ CliActions::make('unit-tests:core/required-uploads', function ($args) {
     //──── 6. La rama de edición sigue conservando el archivo ────────────────────────────────────
     echoTerminal('[6/7] la rama de edición no se tocó: sigue guardando solo si llega algo');
     $codigoPublicaciones = (string) @file_get_contents(basepath('app/classes/Publications/Controllers/PublicationsController.php'));
-    //Su guarda de edición es `if (mb_strlen($mainImage) > 0) { setLangData(...) }`, que lleva ahí
+    //Su guarda de edición es `if (mb_strlen($image) > 0) { setLangData(...) }`, que lleva ahí
     //desde antes y es la que hace legítimo editar sin volver a subir.
-    $check(mb_strpos($codigoPublicaciones, 'if (mb_strlen($mainImage) > 0) {') !== false,
+    $check(mb_strpos($codigoPublicaciones, 'if (mb_strlen($image) > 0) {') !== false,
         'la guarda de la edición de publicaciones sigue en pie');
     echoTerminal(' ');
 

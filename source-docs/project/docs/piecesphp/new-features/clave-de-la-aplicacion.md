@@ -22,6 +22,36 @@ con ella se sigue leyendo). Pasa igual en local y en un servidor. Si no puede es
 
 A mano: `bin/cli generate-app-key` (solo si todavía no hay llavero).
 
+## Comprobar que la web la lee
+
+La terminal y el servidor web pueden ser usuarios distintos. Si la terminal crea la clave y la web no la puede leer, la web
+usa otra, que puede ser la de relleno. **Después de crear, mover o cambiar la clave, y después de cambiar permisos o dueños**,
+abre el sitio en el navegador y ejecuta:
+
+```bash
+bin/cli app-key-status
+```
+
+En un servidor, donde no está `bin/cli` (ver [En un servidor](../content/terminal.md#en-un-servidor)), desde la carpeta de la
+aplicación: `php8.5 index.php cli app-key-status`. No imprime la clave, solo su huella, y termina en uno de estos resultados:
+
+| Resultado | Salida | Qué significa y qué hacer |
+| :-- | :-- | :-- |
+| `CONFIRMADA` | 0 | La web lee la clave y es la misma. Si está en `config.php`, avisa de que hay que moverla |
+| `DISTINTA O ILEGIBLE` | 1 | La web no lee el llavero, o usa otra clave. Dice cuál de las dos cosas y qué tiene que cumplirse, con las rutas reales |
+| `CLAVE DE RELLENO` | 1 | La clave en uso es la de relleno, que es pública: genera una. Si quien la usa es la web y no la terminal, lo dice en la línea `Web:` |
+| `LA TERMINAL NO LEE EL LLAVERO` | 1 | El problema es del usuario con el que lanzaste la orden, no de la web |
+| `SIN CONFIRMAR` | 2 | La web no ha dicho nada desde el último cambio: abre el sitio y repite la orden |
+
+**Cómo lo sabe**: la web deja en `app/cache/web-process.json` con qué usuario corre, si pudo leer el llavero y la huella de la
+clave que usa. La terminal no se fía de esa marca si es anterior al llavero, a su último cambio de dueño o permisos, o si tiene
+más de 48 horas.
+
+- Cualquier cambio dentro de la carpeta de claves pide abrir el sitio otra vez.
+- Con el servidor integrado (`php -S`) sale siempre `SIN CONFIRMAR`: corre con tu usuario y no dice nada del servidor web.
+- Si cambian los **grupos** del usuario del servidor web, ninguna fecha se entera. Al abrir el sitio la web corrige su marca,
+  salvo que tampoco pueda escribir en `app/cache`: en la duda, borra `app/cache/web-process.json`, abre el sitio y repite.
+
 ## Al actualizar desde la 8: cifrar lo que quedó en el formato viejo
 
 La configuración de correo y de Mailjet se vuelve a guardar cifrada sola, la primera vez que se carga. **El secreto del

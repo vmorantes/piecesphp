@@ -125,7 +125,7 @@ abstract class BaseApprovalHandler implements ApprovalElementHandlerInterface
     }
 
     /**
-     * Si un elemento se queda fuera de las aprobaciones: init() no le crea fila. Por omisión, ninguno.
+     * Si un elemento se queda fuera de las aprobaciones: init() no le crea fila y canManage() lo niega. Por omisión, ninguno.
      *
      * @param int $id
      * @return bool
@@ -133,6 +133,19 @@ abstract class BaseApprovalHandler implements ApprovalElementHandlerInterface
     public static function excludesElement(int $id): bool
     {
         return false;
+    }
+
+    /**
+     * La condición SQL de los elementos que init() trae para crearles fila; '' los trae todos. init() corre en cada petición:
+     * lo que excludesElement() deje fuera y pueda crecer se filtra aquí, o se volvería a leer siempre.
+     *
+     * Solo literales del código: va tal cual en el WHERE.
+     *
+     * @return string
+     */
+    public static function initCondition(): string
+    {
+        return '';
     }
 
     public static function getContactUser(EntityMapper $reference): ?UsersModel

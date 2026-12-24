@@ -32,9 +32,17 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
         return ['success' => $failed === 0 && $total > 0, 'message' => "{$passed}/{$total}"];
     };
 
+    \Terminal\TestRun::dropGitEnvironment();
     $raiz = realpath(basepath('..'));
     //Esta suite solo vive en el repositorio de desarrollo: el guion clona desde una etiqueta de este repositorio.
     if ($raiz === false || !is_file($raiz . '/bin/clonar-proyecto')) {
+        //En la distribución el guion no viaja (bin/distribution-exclude.txt): la suite entera no aplica. Aquí, falta y falla.
+        if (\Terminal\Distribution::isDistribution()) {
+            echoTerminal("   \e[33m" . \Terminal\Distribution::notApplicableLine('clonar-proyecto', ['bin/clonar-proyecto']) . "\e[39m");
+            echoTerminal("   \e[33m[OMITIDA]\e[39m toda la suite: prueba bin/clonar-proyecto, que solo vive en el repositorio de desarrollo");
+            $balance();
+            return ['success' => true, 'message' => '0/0'];
+        }
         $check(false, '00 bin/clonar-proyecto existe', (string) $raiz);
         return $balance();
     }
@@ -52,7 +60,7 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
     [$sinHasta] = $correr('git -C ' . escapeshellarg($dist) . ' rev-parse --verify -q refs/tags/v10.85.0');
     $conDist = $sinDesde === 0 && $sinHasta === 0;
     $etiqueta = $conDist ? ' --tag=v10.84.0 --dist=' . escapeshellarg($dist) : '';
-    $clonar = fn (string $destino): array => $correr(escapeshellarg($raiz . '/bin/clonar-proyecto') . ' ' . escapeshellarg($destino) . ' --name=ZzSuite' . $etiqueta);
+    $clonar = fn (string $destino, string $entorno = ''): array => $correr($entorno . escapeshellarg($raiz . '/bin/clonar-proyecto') . ' ' . escapeshellarg($destino) . ' --name=ZzSuite' . $etiqueta);
     //La foto de una carpeta, .git incluido: ruta => tipo, permisos y contenido. Lo que no cambie aquí, no se tocó.
     $foto = function (string $carpeta): array {
         $foto = [];
@@ -91,12 +99,26 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
     }
     $bloqueada = null;
     try {
-        echoTerminal('[1] Un destino que no existe: como siempre');
-        [$codigo, $salida] = $clonar("{$temporal}/nuevo");
+        //Los dos clones buenos corren como desde un gancho de otro repositorio (de juguete), que no puede cambiar en nada.
+        $ajeno = "{$temporal}/ajeno";
+        $carpeta($ajeno);
+        \Terminal\TestRun::createToyRepository($ajeno);
+        $escribe("{$ajeno}/zz-ajeno.txt", "zz-suite: .claude\n");
+        $git($ajeno, 'add zz-ajeno.txt');
+        $git($ajeno, 'commit -q -m zz-ajeno');
+        $git($ajeno, 'tag zz-ajeno');
+        $conIndice = 'GIT_INDEX_FILE=' . escapeshellarg("{$ajeno}/.git/index") . ' ';
+        $conGancho = 'GIT_DIR=' . escapeshellarg("{$ajeno}/.git") . ' ' . $conIndice;
+        $ajenoAntes = $foto($ajeno);
+
+        echoTerminal('[1] Un destino que no existe: como siempre, también con el GIT_INDEX_FILE de otro repositorio');
+        //Solo el índice: con el GIT_DIR ajeno el guion se para al no ver la etiqueta, y no se vería dónde prepara el clon.
+        [$codigo, $salida] = $clonar("{$temporal}/nuevo", $conIndice);
         [, $preparados] = $git("{$temporal}/nuevo", '--no-optional-locks ls-files');
         $cuantos = count(array_filter(explode("\n", $preparados)));
         $check($codigo === 0 && str_contains($salida, "Clon:        {$temporal}/nuevo (rama master, sin commits") && !str_contains($salida, 'Apartado:') && $cuantos > 1000, "1a clona, con {$cuantos} archivos preparados y sin apartar nada", $codigo !== 0 ? $salida : '');
         $check($restos($temporal, 'nuevo') === [], '1b no deja montaje ni nada a su lado');
+        $check(isset($ajenoAntes['.git/index']) && $foto($ajeno) === $ajenoAntes, '1c el repositorio de ese índice queda igual, byte a byte: HEAD, ramas, etiquetas, índice y configuración');
 
         echoTerminal('[2] Un repositorio vacío con su PARTIDA.md: pasa');
         $vacio = "{$temporal}/vacio";
@@ -107,7 +129,7 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
         $escribe("{$vacio}/src/zz-propio.txt", "zz-suite\n");
         $git($vacio, 'init -q -b master');
         $partida = sha1_file("{$vacio}/PARTIDA.md");
-        [$codigo, $salida] = $clonar($vacio);
+        [$codigo, $salida] = $clonar($vacio, $conGancho);
         $apartados = array_values(array_filter($restos($temporal, 'vacio'), fn (string $n): bool => str_contains($n, '.git-anterior.')));
         [, $estado] = $git($vacio, '--no-optional-locks status --porcelain --untracked-files=all -- PARTIDA.md notas src/zz-propio.txt');
         [, $preparadosVacio] = $git($vacio, '--no-optional-locks ls-files');
@@ -123,6 +145,8 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
         sort($nombrados);
         $check($nombrados === ['PARTIDA.md', 'notas/zz-uno.txt', 'src/zz-propio.txt'], '2f el guion nombra lo que queda sin preparar', $salida);
         $check(str_contains($salida, 'git -C ' . escapeshellarg($vacio) . ' config core.hooksPath') || str_contains($salida, "git -C {$vacio} config core.hooksPath"), '2g imprime las mismas órdenes del final');
+
+        $check($foto($ajeno) === $ajenoAntes, '2h corrió con el GIT_DIR y el GIT_INDEX_FILE de otro repositorio, que queda igual, byte a byte');
 
         echoTerminal('[3] Lo que no es un repositorio vacío: falla sin tocar nada');
         $casos = [];
@@ -230,6 +254,22 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
         $fuera = array_values(array_filter(['bin/navegador', 'bin/tools/navegador', 'bin/con-marca', 'bin/guarda-add', 'bin/entregar-al-cliente'], fn (string $r): bool => file_exists("{$entrega}/{$r}")));
         $check($codigo === 0 && is_file("{$entrega}/zz-limpio.txt") && $fuera === [], '5b la entrega lleva lo del proyecto y no bin/navegador, bin/tools/navegador/, bin/con-marca ni bin/guarda-add', $codigo !== 0 ? $salida : 'viajan: ' . implode(', ', $fuera));
 
+        [$codigo, $salida] = $correr($conGancho . escapeshellarg("{$origen}/bin/entregar-al-cliente") . ' --heredado');
+        $check($codigo === 0 && str_contains($salida, ' zz-testigo.txt') && !str_contains($salida, 'zz-ajeno'), '5c con el GIT_DIR de otro repositorio, --heredado lee el suyo', $salida);
+        [$codigo, $salida] = $correr($conGancho . escapeshellarg("{$origen}/bin/entregar-al-cliente") . ' ' . escapeshellarg("{$entrega}-gancho"));
+        [, $cabeza] = $git($origen, 'rev-parse HEAD');
+        $marcaEntrega = (string) @file_get_contents("{$entrega}-gancho/ENTREGA.txt");
+        $check($codigo === 0 && is_file("{$entrega}-gancho/zz-limpio.txt") && !file_exists("{$entrega}-gancho/zz-ajeno.txt") && str_contains($marcaEntrega, "commit del proyecto: {$cabeza}\n"), '5d y la entrega es la del proyecto, con su commit', "{$salida} · {$marcaEntrega}");
+        //Sin commit, --heredado escribe el árbol del índice: tiene que ser en los objetos del suyo.
+        $sinCommit = "{$temporal}/entrega-sin-commit";
+        $carpeta($sinCommit);
+        [$codigo] = $correr('cp -a ' . escapeshellarg("{$origen}/bin") . ' ' . escapeshellarg("{$origen}/zz-testigo.txt") . ' ' . escapeshellarg($sinCommit));
+        \Terminal\TestRun::createToyRepository($sinCommit);
+        $git($sinCommit, 'add -A');
+        [$codigoHeredado, $salida] = $correr('GIT_OBJECT_DIRECTORY=' . escapeshellarg("{$ajeno}/.git/objects") . ' ' . $conIndice . escapeshellarg("{$sinCommit}/bin/entregar-al-cliente") . ' --heredado');
+        $check($codigo === 0 && $codigoHeredado === 0 && str_contains($salida, ' zz-testigo.txt'), '5e sin commit, y con el índice y los objetos de otro repositorio, --heredado lee su propio índice', $salida);
+        $check($foto($ajeno) === $ajenoAntes, '5f y el otro repositorio queda igual, byte a byte');
+
         echoTerminal('[6] El clon de [1]: su marca, su entrega y su subida de versión (H745, H746)');
         $nuevo = "{$temporal}/nuevo";
         if (!$conDist) {
@@ -259,4 +299,4 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
 
     return $balance();
 
-})->setDescription('bin/clonar-proyecto (H698): un destino nuevo, como siempre; un repositorio git vacío, con su .git apartado y sus archivos sin preparar; con commits, con un archivo que choca o sin git, falla sin tocar nada, y un traslado cortado se deshace. Y la entrega al cliente deja fuera bin/navegador y sus .js (H738), y un clon de v10.84.0 nace con la marca de su etiqueta, se entrega sin rastro y sube a v10.85.0 (H745, H746).')->setEffects([CliActions::EFFECT_FILES])->register();
+})->setDescription('bin/clonar-proyecto (H698): un destino nuevo, como siempre; un repositorio git vacío, con su .git apartado y sus archivos sin preparar; con commits, con un archivo que choca o sin git, falla sin tocar nada, y un traslado cortado se deshace. Y la entrega al cliente deja fuera bin/navegador y sus .js (H738), y un clon de v10.84.0 nace con la marca de su etiqueta, se entrega sin rastro y sube a v10.85.0 (H745, H746). Con el GIT_DIR de otro repositorio, ni el clon ni la entrega escriben en él.')->setEffects([CliActions::EFFECT_FILES])->register();

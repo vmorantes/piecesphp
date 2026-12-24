@@ -58,6 +58,9 @@ rejilla); el sistema pone las filas dentro:
   vista previa, sobre los datos de ejemplo; sin título, sobre su primer campo de texto).
 - Funcionan igual en la vista previa (con los datos de ejemplo) y en el sitio real: no los programes. Tras cada tanda, la
   lista recibe el evento `pcs:items`: ahí tu JavaScript puede animar lo nuevo.
+- `data-pcs-loading="<id de la lista>"` en un elemento con `hidden`: tu indicador de espera. Se ve solo mientras la
+  lista pide más filas o busca; dentro puede ir `<pcs-image brand="loader-animation">`. Mientras espera, la lista
+  lleva `aria-busy="true"` y recibe `pcs:loading` al empezar y `pcs:loaded` al terminar (también sin resultados o con error).
 
 ### La ficha de un registro
 

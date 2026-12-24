@@ -390,6 +390,17 @@ bin/cli unit-tests:functions/systemOutFormatted
 bin/cli tests:mautic-batch-send
 ```
 
+## Las suites en un clon (JUQ, H798, 2026-12-18)
+
+Una suite del framework no supone la configuración de fábrica: `//@requires-config type:2` (o `type:3`) si crea
+usuarios de ese tipo; lo que depende de la distribución, con `Distribution::isDistribution()` /
+`Distribution::notApplicableLine()`; un guion que no viaja, en `GatesTask::SUITE_DISTRIBUTION_REQUIREMENTS`. La prueba:
+simular la configuración de un clon (la un proyecto: `retire [2,3]`, contacto apagado, su política de claves, sus
+destinatarios y las marcas `.piecesphp-distribution`/`.piecesphp-proyecto`) con copia, sha1 y trap en UNA llamada, y
+correr las suites con `gates only=…` en serie, sin nada más en marcha. **Límites**: `only=` busca por trozo (arrastra
+homónimas largas); `gates` cuenta `[OMITIDA]` y `[OMITIDO]` (JUR `c3f732251`); las ramas «no aplica en la
+distribución» de las suites que miran etiquetas o guiones no se ejercitan aquí (existen en este repositorio).
+
 ## Recorrer las rutas
 
 ```bash
@@ -646,6 +657,23 @@ corre en la entera (a la vez que PHPStan; en serie con menos de 3 GiB libres) y,
   literales: `configurations.js` pide por la URL que manda el servidor) ni los formularios o peticiones sin resolver; dos
   `acciones` declaradas (`api-admin-translations-actions-full`, `users-login-request`) no salen como acción por eso. Lee
   las piezas por texto: la forma `module.exports = { pieza: …, acciones: [...] }` literal (abierto, H630).
+- **Controles nativos** (JUM, `363b98d94`): la comprobación 83 (`VerifyIntegrityTask::checkNativeInputs()`) falla con un
+  `<input type="date|datetime-local|time|month|week">` en una vista de `src/app/` y con un `type="file"` fuera de una pieza
+  (`app/view/panel/built-in/content/`), de un antepasado con `attach-placeholder` o `data-dynamic-attachment`, o de
+  `NATIVE_INPUTS_FILE_EXCEPTIONS` (en código, con su motivo). **Viaja a un clon**: recorre el disco, no `files/dev/`.
+  Universo: `.php` y `.html` de `src/app/` sin suites, kit ni sitios por marcas. Límite: un `<input>` que PHP imprime desde
+  una cadena no se ve. Suite: `core/native-inputs`.
+- **Envíos fuera de la barra** (JUP, `fcddf5b46`): la 84 (`checkLooseSubmits()`) falla con un `type="submit"` en
+  `classes/**/Views/**` o `view/panel/**` fuera de `form-action-bar`, `form-modal` y `filter-actions`, o un `<button>` sin
+  `type` dentro de un `<form>`. Exentos: un atributo `form="…"`, `hidden`, las zonas `pages/`, `layout/`,
+  `system-views/`, login, `problems/` y `design-sheet/examples`, y la etiqueta con `<?php //@envio-propio <motivo> ?>` en la línea anterior
+  (en la misma línea, falla). Viaja.
+  Suite: `core/loose-submits`.
+- **Formularios de alta y edición** (JUP, `fcddf5b46`, `ff24cf8da`): la 85 (estática) comprueba que el `Controller:method`
+  de cada ruta `-forms-add|-forms-edit` existe y pinta una plantilla que lleva `form-action-bar` o `form-modal` (sin
+  contar `layout/`); lo que pinta con plantilla dinámica (Locations, `localRender`) sale «sin resolver». La suite
+  `core/forms-respond` las pide de verdad (alta: 200 con `<form` y la barra; edición: el id del listado hermano, y un id
+  inexistente 404); sin base HTTP dice NO CORRE. Suite de la 85: `core/form-routes-render`.
 - **Clases sin estilo** (JUC, `f79629334`): la comprobación 82 (`VerifyIntegrityTask.php`) cuenta las clases de las vistas
   de `src/app` (`class="…"`, `'class' => …`, `addClass`/`classList.add` del JS propio) que ninguna hoja define
   (el SCSS del repositorio que git no ignora, el CSS del índice —el tema y el propio— y los `<style>` de las vistas) y que no son gancho de JS ni de una

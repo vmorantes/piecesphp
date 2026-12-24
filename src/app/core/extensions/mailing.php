@@ -31,7 +31,7 @@ if (!function_exists('mailing_logo')) {
         $logo = get_config('logo');
         try {
             $folder = basepath(\PiecesPHP\Settings\Controllers\SettingsController::SETTINGS_UPLOADS_FOLDER . '/brand');
-            if (is_string($logo) && $logo !== '' && is_file(basepath($logo)) && (is_dir($folder) || mkdir($folder, 0755, true))) {
+            if (is_string($logo) && $logo !== '' && is_file(basepath($logo)) && \PiecesPHP\Core\Helpers\Directories\InheritedDirectory::createOrWarn($folder)) {
                 $temporary = "{$folder}/mailing-logo-upload-" . bin2hex(random_bytes(6)) . '.' . mb_strtolower(pathinfo($logo, \PATHINFO_EXTENSION));
                 resizeAndCenterImage(basepath($logo), $temporary, 500, 172);
                 $generated = \PiecesPHP\Settings\Controllers\SettingsController::settleSettingsImage($temporary, 'brand', 'mailing-logo');

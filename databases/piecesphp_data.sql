@@ -52,10 +52,10 @@ TRUNCATE `pcsphp_users`;
 INSERT INTO `pcsphp_users` (`id`, `organization`, `username`, `password`, `firstname`, `secondname`, `firstLastname`, `secondLastname`, `email`, `meta`, `type`, `status`, `failedAttempts`, `createdAt`, `modifiedAt`) VALUES
 (1,	NULL,	'root',	'$2y$10$5KEzolPgoFt/ZwykXvzJ9usmCzFgcY8H5UiyJV5rmHPJkrZoHl20u',	'Root',	'',	'User',	'',	'root@domain.tld',	'{}',	0,	1,	0,	'2018-06-20 14:11:54',	'2025-05-26 15:51:17'),
 (-10,	NULL,	'system',	'!',	'Sistema',	'',	'',	'',	'system@localhost.invalid',	'{"system":true}',	99,	0,	0,	'2026-10-14 00:00:00',	'2026-10-14 00:00:00'),
-(2,	NULL,	'admin-general',	'$2y$10$w0ptfgrcDujRuMO9RE01geDvfGTAQDEUJvX19BJLRuuOEurWRh/Xq',	'Admin',	'',	'General',	'',	'admin-general@localhost',	'{}',	1,	1,	0,	'2019-10-08 11:07:37',	'2025-05-26 15:13:37'),
-(3,	-10,	'org-admin',	'$2y$10$oyzA87BZSMuRDT2su4FGn.w.I0Rgl8Ph.TuDBe0CjS6kMh3ByspDi',	'Administrador',	'',	'Organización',	'',	'org-admin@localhost',	'{}',	12,	1,	0,	'2019-10-08 11:07:45',	'2025-05-26 15:13:49'),
-(4,	-10,	'general',	'$2y$10$teOKUKpo9KuvvM84mwdNsek7s0gbXfRPOftEovQ4oGAIXFRU8Loma',	'Usuario',	'',	'General',	'',	'general@localhost',	'{}',	2,	1,	0,	'2025-04-10 14:48:32',	'2025-05-26 15:14:34'),
-(8,	-10,	'institucional',	'$2y$10$hvHLHGnp/ZYnxbjgc2kJfOHGe8Ke8iOISeDFncoYTyumsadG9rWZ6',	'Usuario',	'',	'Institucional',	'',	'institucional@localhost',	'{}',	3,	1,	0,	'2025-05-15 22:38:57',	'2025-05-26 15:15:03'),
-(9,	-10,	'comunicaciones',	'$2y$10$JKvSwBc6SsXvOjy0Y6eGn.bRQ/XNASWAvPwK04y79dJL5fmGvMt4y',	'Usuario',	'',	'Comunicaciones',	'',	'comunicaciones@localhost',	'{}',	4,	1,	0,	'2025-05-15 22:39:00',	'2025-05-26 15:15:22');
+(2,	NULL,	'admin-general',	'$2y$10$w0ptfgrcDujRuMO9RE01geDvfGTAQDEUJvX19BJLRuuOEurWRh/Xq',	'Admin',	'',	'General',	'',	'admin-general@example.com',	'{}',	1,	0,	0,	'2019-10-08 11:07:37',	'2025-05-26 15:13:37'),
+(3,	-10,	'org-admin',	'$2y$10$oyzA87BZSMuRDT2su4FGn.w.I0Rgl8Ph.TuDBe0CjS6kMh3ByspDi',	'Administrador',	'',	'Organización',	'',	'org-admin@example.com',	'{}',	12,	0,	0,	'2019-10-08 11:07:45',	'2025-05-26 15:13:49'),
+(4,	-10,	'general',	'$2y$10$teOKUKpo9KuvvM84mwdNsek7s0gbXfRPOftEovQ4oGAIXFRU8Loma',	'Usuario',	'',	'General',	'',	'general@example.com',	'{}',	2,	0,	0,	'2025-04-10 14:48:32',	'2025-05-26 15:14:34'),
+(8,	-10,	'institucional',	'$2y$10$hvHLHGnp/ZYnxbjgc2kJfOHGe8Ke8iOISeDFncoYTyumsadG9rWZ6',	'Usuario',	'',	'Institucional',	'',	'institucional@example.com',	'{}',	3,	0,	0,	'2025-05-15 22:38:57',	'2025-05-26 15:15:03'),
+(9,	-10,	'comunicaciones',	'$2y$10$JKvSwBc6SsXvOjy0Y6eGn.bRQ/XNASWAvPwK04y79dJL5fmGvMt4y',	'Usuario',	'',	'Comunicaciones',	'',	'comunicaciones@example.com',	'{}',	4,	0,	0,	'2025-05-15 22:39:00',	'2025-05-26 15:15:22');
 
 -- 2025-05-26 20:29:10

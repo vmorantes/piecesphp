@@ -1,11 +1,11 @@
 ---
-titulo: Banners e imagen principal
-rutas: [built-in-banner-admin-list, built-in-banner-admin-forms-add, built-in-banner-admin-forms-edit, helpers-system-generic-content-admin-forms-home-image]
+titulo: Banners
+rutas: [built-in-banner-admin-list, built-in-banner-admin-forms-add, built-in-banner-admin-forms-edit]
 ---
 
-# Banners e imagen principal
+# Banners
 
-Aquí gestionas los banners y la imagen principal del sitio.
+Aquí gestionas los banners del sitio.
 
 ## El listado de banners
 <!-- ve: built-in-banner-admin-list -->
@@ -45,12 +45,3 @@ Hay dos imágenes, cada una con su **«Cambiar imagen»**: **Imagen** (obligator
 Botones: **«Guardar»** y, al editar, **«Eliminar»**.
 
 Al editar, el selector **«Idiomas»** elige en qué idioma escribes.
-
-## La imagen principal
-<!-- ve: helpers-system-generic-content-admin-forms-home-image -->
-
-Cómo se llega: **«Imagen principal»**, en el menú lateral.
-
-![La imagen principal](img/helpers-system-generic-content-admin-forms-home-image.webp)
-
-La pantalla muestra la imagen actual. Con **«Cambiar imagen»** eliges otra, con **«Descargar / ver»** abres la actual y con **«Guardar»** confirmas el cambio.

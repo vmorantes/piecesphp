@@ -6,6 +6,8 @@
 
 use PiecesPHP\Core\Forms\FileValidator;
 use PiecesPHP\Terminal\CliActions;
+use Terminal\Distribution;
+use Terminal\Shell;
 
 CliActions::make('unit-tests:core/file-validator-office-zip', function ($args) {
 
@@ -96,7 +98,7 @@ CliActions::make('unit-tests:core/file-validator-office-zip', function ($args) {
         $check($accepts([FileValidator::TYPE_ZIP], $write('vacio.zip', $eocd)), '3f un ZIP vacío (empieza por su registro final) se acepta');
         echoTerminal(' ');
 
-        echoTerminal('[4] Opcionales: ningún campo del framework los acepta solo por existir');
+        echoTerminal('[4] Opcionales: ningún campo del framework los acepta solo por existir (Documentos los pide en su lista)');
         $users = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(basepath('app'), \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {
@@ -104,12 +106,44 @@ CliActions::make('unit-tests:core/file-validator-office-zip', function ($args) {
             if (!str_ends_with($path, '.php') || str_contains($path, '/local-tests/') || str_ends_with($path, '/Forms/FileValidator.php')) {
                 continue;
             }
+            //La lista de Documentos es una decisión, no una herencia: la configura el proyecto (documents_allowed_types).
+            if (str_ends_with($path, '/Documents/Util/DocumentFileTypes.php')) {
+                continue;
+            }
             $source = (string) file_get_contents($path);
-            if (preg_match('/FileValidator::(TYPE_PPTX?|TYPE_ZIP|MIME_TYPES|EXTENSIONS)\b/', $source) === 1) {
+            if (preg_match('/FileValidator::(TYPE_PPTX?|TYPE_ZIP|MIME_TYPES|EXTENSIONS|BY_CONTENT)\b/', $source) === 1) {
                 $users[] = str_replace(basepath(''), '', $path);
             }
         }
-        $check($users === [], '4a ningún archivo del framework pide PPT, PPTX o ZIP ni recorre las listas enteras', implode(', ', $users));
+        if (!Distribution::isDistribution()) {
+            $check($users === [], '4a ningún archivo del framework pide PPT, PPTX, ZIP o que valga el contenido, ni recorre las listas enteras', implode(', ', $users));
+        } else {
+            //En un clon, un módulo del proyecto puede pedirlos: del framework son los del árbol de su etiqueta en el
+            //repositorio de distribución (como helper-controller-lock); sin él no se sabe, y se omite con su motivo.
+            $root = Distribution::root();
+            $tag = preg_match('/^etiqueta: (v\S+)$/m', (string) @file_get_contents($root . '/' . Distribution::MARK_FILE), $t) === 1 ? $t[1] : null;
+            $dist = preg_match('/^repositorio de distribución: (.+)$/m', (string) @file_get_contents($root . '/.piecesphp-proyecto'), $d) === 1 ? trim($d[1]) : null;
+            $frameworkFiles = null;
+            $reason = 'sin la etiqueta en ' . Distribution::MARK_FILE . ' o sin el repositorio de distribución de .piecesphp-proyecto en esta máquina';
+            if ($tag !== null && $dist !== null && is_dir($dist . '/.git')) {
+                if (!Shell::processes()) {
+                    $reason = Shell::processesReason();
+                } else {
+                    $out = [];
+                    $code = 1;
+                    //RETORNO-IGNORADO: lo que cuenta es el código y la lista que deja en $out.
+                    exec('git --no-optional-locks -C ' . escapeshellarg($dist) . ' ls-tree -r --name-only ' . escapeshellarg("refs/tags/{$tag}") . ' -- src/app 2>/dev/null', $out, $code);
+                    $frameworkFiles = $code === 0 && $out !== [] ? array_map(fn (string $p): string => substr($p, strlen('src/')), $out) : null;
+                    $reason = "la etiqueta {$tag} no está en el repositorio de distribución {$dist}";
+                }
+            }
+            if ($frameworkFiles === null) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m 4a: no se sabe qué archivos son del framework ({$reason}).");
+            } else {
+                $ofFramework = array_values(array_intersect(array_map(fn (string $p): string => ltrim($p, '/'), $users), $frameworkFiles));
+                $check($ofFramework === [], '4a ningún archivo del framework de la etiqueta ' . $tag . ' pide PPT, PPTX o ZIP ni recorre las listas enteras (los del proyecto, ' . (count($users) - count($ofFramework)) . ', aparte)', implode(', ', $ofFramework));
+            }
+        }
         $validatorSource = (string) file_get_contents(basepath('app/core/psr4/PiecesPHP/Core/Forms/FileValidator.php'));
         $check(!str_contains($validatorSource, 'ZipArchive') && !str_contains($validatorSource, 'zip_open'), '4b FileValidator no abre un ZIP: mira su tipo, no su contenido');
         echoTerminal(' ');

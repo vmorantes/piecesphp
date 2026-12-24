@@ -3,6 +3,8 @@
 //Quién ve cada capítulo del manual (ADR 0072, JDY) y cada sección o subsección marcada con `<!-- ve: … -->` (H182, H198).
 //Sin red: índice y capítulos SINTÉTICOS, generados por bin/manual en src/app/cache/, y el usuario actual en memoria.
 //@areas src/app/classes/MySpace/
+//@requires-module Organizations\OrganizationsRoutes
+//@requires-config type:2
 
 use MySpace\Controllers\MySpaceController;
 use PiecesPHP\Core\BaseModel;
@@ -10,6 +12,7 @@ use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\UserTypes;
 
 $cliTaskName = 'unit-tests';
 $cliTaskFlag = 'core/manual-visibility';
@@ -62,6 +65,11 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         return $id === false ? 0 : (int) $id;
     };
     $idRoot = $unoDe(UsersModel::TYPE_USER_ROOT);
+    //El general es el sujeto de cada DISCRIMINANTE: en una instalación que lo retiró no hay a quién mirar.
+    if (!in_array($general, UserTypes::codes(), true)) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m p3 y el resto de la suite: esta instalación no tiene el tipo general ({$general}; retirado o sin definir en user-types.php).");
+        return ['success' => $failed === 0, 'message' => $failed === 0 ? "Sin el tipo general no hay a quién mirar ({$passed} comprobaciones, el resto omitido)." : "{$failed} comprobaciones fallaron."];
+    }
     $idGeneral = $unoDe($general);
     if (!$check($idRoot > 0 && $idGeneral > 0, 'p3 hay un root y un general activos en la base (solo se leen)', "root {$idRoot}, general {$idGeneral}")) {
         return ['success' => false, 'message' => 'Sin un root y un general activos la suite no puede mirar nada.'];

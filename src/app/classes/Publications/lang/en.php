@@ -68,7 +68,6 @@ return [
     "Agregar anexo" => "Add attachment",
     "Cargar más" => "Load more",
     "Anexo #" => "Attachment #",
-    "Anexo" => "Attachment",
     "Copia en PDF" => "PDF copy",
     "Categorías de publicaciones" => "Publication categories",
     "Categoría de publicación" => "Publication category",
@@ -83,7 +82,6 @@ return [
     "Cambiar anexo" => "Change attachment",
     "Traducir" => "Translate",
     "Desactivado" => "Disabled",
-    "Agregar un nuevo anexo" => "Add a new attachment",
     "Si selecciona los anexos solo serán visibles en la publicación de este idioma." => "If you select the attachments they will only be visible in the publication of this language.",
     "Tamaño máximo del archivo 2MB" => "Maximum file size 2MB",
     "Adjuntos y/o anexos" => "Attachments and/or annexes",
@@ -144,4 +142,6 @@ return [
     'Ya no es un borrador: no cambia nada.' => 'It is no longer a draft: nothing changes.',
     'Tu usuario no puede ser autor de publicaciones en esta plataforma, así que no puede crear borradores.' => 'Your user cannot be the author of publications on this platform, so it cannot create drafts.',
     'No existe ninguna categoría con el id %d: publications_categories da las que hay.' => 'There is no category with id %d: publications_categories gives the ones there are.',
+    "Un anexo no puede quitarse y conservarse a la vez." => "An attachment cannot be removed and kept at the same time.",
+    "El anexo que intenta quitar no existe en esta publicación." => "The attachment you are trying to remove does not exist in this publication.",
 ];

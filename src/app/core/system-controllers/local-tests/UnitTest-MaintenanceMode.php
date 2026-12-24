@@ -1,13 +1,21 @@
 <?php
 
-//El modo mantenimiento. Usa `set_config()`, memoria del proceso; solo [p] lo enciende en la base, una petición, y lo apaga.
+//El modo mantenimiento. Usa `set_config()`, memoria del proceso; solo [p] lo enciende en la base, unas peticiones, y lo apaga.
+//@areas src/app/classes/PiecesPHP/Mcp/
 //@areas src/app/classes/PiecesPHP/Settings/
 //@areas src/app/classes/PiecesPHP/SystemStatus/
+//@requires-config type:2
 
 use PiecesPHP\Core\MaintenanceMode;
+use PiecesPHP\Core\Roles;
+use PiecesPHP\Mcp\Controllers\McpExternalController;
+use PiecesPHP\Mcp\McpRoutes;
 use PiecesPHP\Settings\ORM\SettingsModel;
+use PiecesPHP\SystemStatus\Controllers\SystemStatusController;
 use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\UserTypes;
+use PiecesPHP\UserSystem\UserTypesInUse;
 
 CliActions::make('unit-tests:core/maintenance-mode', function ($args) {
 
@@ -334,6 +342,118 @@ CliActions::make('unit-tests:core/maintenance-mode', function ($args) {
         $fuenteIndice = (string) @file_get_contents(basepath('index.php'));
         $check(str_contains($fuenteIndice, '$maintenanceRole = MaintenanceMode::roleThatCounts(') && str_contains($fuenteIndice, 'Impersonation::isImpersonating());'), 'o7 §7bis saca el rol de roleThatCounts() con la suplantación de la petición');
 
+        //─── q · Los tipos que ya no se crean (H784) ──────────────────────────────────────────────────────
+        echoTerminal(' ');
+        echoTerminal('[q] La lista de roles: el tipo que no se crea y no tiene usuarios no sale; con usuarios, de solo lectura; root, siempre; guardar conserva lo de los dos');
+        $mostrar = fn(mixed $valor): string => (string) json_encode($valor);
+        $raiz = UsersModel::TYPE_USER_ROOT;
+        $conUsuarios = UserTypesInUse::typesWithUsers();
+        //El de solo lectura tiene que tener usuarios: se toma uno que ya los tenga en la base (no se crea ninguno).
+        $congelado = null;
+        foreach (array_keys(UsersModel::getTypesUser()) as $codigo) {
+            if ((int) $codigo !== $raiz && in_array((int) $codigo, $conUsuarios, true)) {
+                $congelado = (int) $codigo;
+                break;
+            }
+        }
+        //Un tipo propio de juguete, sin usuarios: un código libre que nadie usa en la base ni en los tipos de hoy.
+        $oculto = 900;
+        while (in_array($oculto, $conUsuarios, true) || in_array($oculto, UserTypes::codes(), true) || in_array($oculto, UserTypes::RESERVED, true)) {
+            $oculto++;
+        }
+        $check($congelado !== null, 'q0 CANARIO: hay en la base un tipo con usuarios además de root (sin él, la fila de solo lectura no se puede medir)', $mostrar($conUsuarios));
+        if ($congelado !== null) {
+            $rolesAntesQ = Roles::getRoles();
+            $guardar = new \ReflectionMethod(SystemStatusController::class, 'allowedRolesToSave');
+            $vistaQ = function (array $permitidos): string {
+                $langGroup = SystemStatusController::LANG_GROUP;
+                $title = 'zz';
+                $saveURL = '';
+                $enabled = false;
+                $allowedRoles = $permitidos;
+                $retryAfter = MaintenanceMode::RETRY_AFTER;
+                $retryAfterMax = MaintenanceMode::RETRY_AFTER_MAX;
+                $rootCode = UsersModel::TYPE_USER_ROOT;
+                $currentRole = UsersModel::TYPE_USER_ROOT;
+                ob_start();
+                include basepath('app/classes/PiecesPHP/SystemStatus/Views/site-maintenance.php');
+                return (string) ob_get_clean();
+            };
+            $leerQ = function (string $html): array {
+                $dom = new \DOMDocument();
+                //RETORNO-IGNORADO: el HTML del panel trae etiquetas que libxml no conoce; lo que cuenta es lo que se busca después.
+                @$dom->loadHTML('<?xml encoding="utf-8"?>' . $html);
+                $xpath = new \DOMXPath($dom);
+                $opciones = [];
+                foreach ($xpath->query('//select[@site-maintenance-roles]/option') ?: [] as $nodo) {
+                    $opciones[] = $nodo instanceof \DOMElement ? (int) $nodo->getAttribute('value') : -1;
+                }
+                $congelados = [];
+                foreach ($xpath->query('//*[@data-site-maintenance-frozen-role]') ?: [] as $nodo) {
+                    if ($nodo instanceof \DOMElement) {
+                        $casilla = $xpath->query('.//input', $nodo);
+                        $input = $casilla !== false ? $casilla->item(0) : null;
+                        $congelados[(int) $nodo->getAttribute('data-site-maintenance-frozen-role')] = [
+                            'checked' => $input instanceof \DOMElement && $input->hasAttribute('checked'),
+                            'disabled' => $input instanceof \DOMElement && $input->hasAttribute('disabled'),
+                            'name' => $input instanceof \DOMElement && $input->hasAttribute('name'),
+                        ];
+                    }
+                }
+                return ['options' => $opciones, 'frozen' => $congelados];
+            };
+            try {
+                UserTypes::fromArray(['types' => [], 'retire' => []]);
+                $todos = $leerQ($vistaQ([$raiz]));
+                $check(in_array($congelado, $todos['options'], true) && in_array($raiz, $todos['options'], true) && $todos['frozen'] === [], "q1 CANARIO: con todos los tipos activos, el {$congelado} y root son opciones y no hay filas de solo lectura", $mostrar($todos));
+
+                Roles::registerRole('zz-mantenimiento-oculto', $oculto, []);
+                UserTypes::fromArray(['types' => [
+                    ['id' => $oculto, 'label' => 'zz-mantenimiento-oculto', 'priority' => 3, 'creatable' => false],
+                    ['id' => $congelado, 'creatable' => false],
+                    ['id' => $raiz, 'creatable' => false],
+                ], 'retire' => []]);
+                $filas = UserTypesInUse::rows(UsersModel::getTypesUser());
+                $check(UserTypes::errors() === [] && $filas['frozen'] === [$congelado] && in_array($oculto, $filas['hidden'], true) && isset($filas['painted'][$raiz]), "q2 CANARIO: el juguete aplica (el {$congelado} de solo lectura, el {$oculto} oculto, root pintado aunque se declare no creable)", $mostrar([UserTypes::errors(), $filas]));
+
+                $vistaJuguete = $vistaQ([$raiz, $congelado, $oculto]);
+                $juguete = $leerQ($vistaJuguete);
+                $check(!in_array($oculto, $juguete['options'], true) && !isset($juguete['frozen'][$oculto]) && !str_contains($vistaJuguete, 'zz-mantenimiento-oculto'), "q3 DISCRIMINANTE: el {$oculto}, que no se crea y no tiene usuarios, no sale", $mostrar($juguete));
+                $check(!in_array($congelado, $juguete['options'], true) && ($juguete['frozen'][$congelado] ?? null) === ['checked' => true, 'disabled' => true, 'name' => false], "q4 DISCRIMINANTE: el {$congelado} no es una opción; sale de solo lectura, marcado, deshabilitado y sin name", $mostrar($juguete));
+                $nota = htmlspecialchars(__(SystemStatusController::LANG_GROUP, 'Tipo que el proyecto ya no crea: conserva lo que tenga'), ENT_QUOTES, 'UTF-8');
+                $check(substr_count($vistaJuguete, $nota) === 1, 'q5 la nota sale una vez, en su fila', (string) substr_count($vistaJuguete, $nota));
+                $check(in_array($raiz, $juguete['options'], true), 'q6 root sigue siendo una opción editable', $mostrar($juguete['options']));
+
+                //El guardado: lo que usa siteMaintenanceSave() con la lista ya validada.
+                set_config(MaintenanceMode::ALLOWED_ROLES_CONFIG, [$raiz, $congelado, $oculto]);
+                $quita = $guardar->invoke(null, []);
+                $check(in_array($congelado, $quita, true) && in_array($oculto, $quita, true) && !in_array($raiz, $quita, true), "q7 DISCRIMINANTE: un POST sin el {$congelado} ni el {$oculto} no se los quita (root, editable, sí sale)", $mostrar($quita));
+                set_config(MaintenanceMode::ALLOWED_ROLES_CONFIG, [$raiz]);
+                $pone = $guardar->invoke(null, [(string) $raiz, (string) $congelado, (string) $oculto]);
+                $check($pone === [$raiz], "q8 DISCRIMINANTE: un POST que nombra el {$congelado} y el {$oculto} no se los da: solo root", $mostrar($pone));
+                $accion = new \ReflectionMethod(SystemStatusController::class, 'siteMaintenanceSave');
+                $cuerpoAccion = implode('', array_slice((array) file((string) $accion->getFileName()), (int) $accion->getStartLine() - 1, (int) $accion->getEndLine() - (int) $accion->getStartLine() + 1));
+                $check(str_contains($cuerpoAccion, 'self::allowedRolesToSave('), 'q9 CANARIO: siteMaintenanceSave() guarda lo que da allowedRolesToSave() (si no, q7 y q8 no miden la acción)');
+            } finally {
+                UserTypes::reload();
+                Roles::registerRoles($rolesAntesQ, true);
+                set_config(MaintenanceMode::ALLOWED_ROLES_CONFIG, $rolesPrevios);
+            }
+        }
+
+        //─── r · Las rutas que siempre responden datos (H742) ────────────────────────────────────────────────
+        echoTerminal(' ');
+        echoTerminal('[r] Las rutas que siempre responden datos: las que lo declaran, y siguen detenidas');
+        $check(MaintenanceMode::answersData(null) === false, 'r1 una ruta sin nombre no responde datos');
+        $check(MaintenanceMode::answersData('admin') === false, 'r2 una pantalla que no lo declaró, tampoco');
+        $rutasMcp = [McpExternalController::ROUTE_NAME, McpExternalController::ROUTE_NAME_OTHER_METHODS, McpExternalController::ROUTE_NAME_UPLOAD, McpExternalController::ROUTE_NAME_UPLOAD_INFO];
+        set_config(MaintenanceMode::ENABLED_CONFIG, true);
+        foreach ($rutasMcp as $nombre) {
+            $check(MaintenanceMode::answersData($nombre) === (bool) McpRoutes::ENABLE, "r3 {$nombre}: responde datos si y solo si el módulo MCP está encendido");
+            $check(MaintenanceMode::blocks($nombre, null) === true, "r4 y el modo la detiene igual: {$nombre}");
+        }
+        $check(MaintenanceMode::answersData(McpExternalController::ROUTE_NAME_UPLOAD_PAGE) === false, 'r5 la página de subida no: la abre una persona');
+
         //─── p · La 503 por HTTP: código, Retry-After y la página entera (H418) ─────────────────────────────
         echoTerminal(' ');
         echoTerminal('[p] Sin sesión, la 503 sale con su código, su Retry-After y la página entera en el cuerpo');
@@ -352,8 +472,25 @@ CliActions::make('unit-tests:core/maintenance-mode', function ($args) {
             $status = 0;
             $cabeceras = '';
             $cuerpo = '';
+            //Un cliente MCP manda los dos tipos en su `Accept`; «Accept:» sin valor le quita a curl el suyo.
+            $acceptMcp = 'Accept: application/json, text/event-stream';
+            $rutaDe = function (string $nombre): string {
+                $url = (string) get_route($nombre, [], true);
+                $camino = '/' . ltrim(str_contains($url, '://') ? (string) parse_url($url, \PHP_URL_PATH) : $url, '/');
+                return $camino;
+            };
+            $prefijoBase = rtrim((string) parse_url($base, \PHP_URL_PATH), '/');
+            $otras = !McpRoutes::ENABLE ? [] : [
+                'la entrada, con el Accept de un cliente MCP' => ['POST', McpExternalController::ROUTE_NAME, $acceptMcp, true],
+                'la entrada, sin Accept' => ['POST', McpExternalController::ROUTE_NAME, 'Accept:', true],
+                'la entrada, por GET' => ['GET', McpExternalController::ROUTE_NAME_OTHER_METHODS, 'Accept: text/event-stream', true],
+                'la subida' => ['POST', McpExternalController::ROUTE_NAME_UPLOAD, 'Accept:', true],
+                'los campos de la subida' => ['POST', McpExternalController::ROUTE_NAME_UPLOAD_INFO, $acceptMcp, true],
+                'la página de subida' => ['GET', McpExternalController::ROUTE_NAME_UPLOAD_PAGE, 'Accept: text/html,application/xhtml+xml', false],
+            ];
+            $recibidas = [];
             try {
-                //ENCIENDE EL MODO DE LA INSTALACIÓN el tiempo de UNA petición: se apaga en el finally de justo debajo.
+                //ENCIENDE EL MODO DE LA INSTALACIÓN el tiempo de estas peticiones: se apaga en el finally de justo debajo.
                 //RETORNO-IGNORADO: si no se enciende, p3 cae.
                 SettingsModel::setConfigValue(MaintenanceMode::ENABLED_CONFIG, true);
                 $handle = \Terminal\TestRun::curlInit();
@@ -374,6 +511,26 @@ CliActions::make('unit-tests:core/maintenance-mode', function ($args) {
                 $respuesta = is_string($respuesta) ? $respuesta : '';
                 $cabeceras = substr($respuesta, 0, $tamCabeceras);
                 $cuerpo = substr($respuesta, $tamCabeceras);
+                foreach ($otras as $que => [$metodo, $nombre, $accept]) {
+                    $camino = $rutaDe($nombre);
+                    $camino = $prefijoBase !== '' && str_starts_with($camino, $prefijoBase . '/') ? substr($camino, strlen($prefijoBase)) : $camino;
+                    $handle = \Terminal\TestRun::curlInit();
+                    \Terminal\TestRun::curlSetoptArray($handle, [
+                        CURLOPT_URL => $base . $camino,
+                        CURLOPT_CUSTOMREQUEST => $metodo,
+                        CURLOPT_RETURNTRANSFER => true,
+                        CURLOPT_HEADER => true,
+                        CURLOPT_SSL_VERIFYPEER => false,
+                        CURLOPT_SSL_VERIFYHOST => 0,
+                        CURLOPT_FOLLOWLOCATION => false,
+                        CURLOPT_TIMEOUT => 10,
+                        CURLOPT_HTTPHEADER => [$accept],
+                    ]);
+                    $texto = curl_exec($handle);
+                    $texto = is_string($texto) ? $texto : '';
+                    $tam = (int) curl_getinfo($handle, CURLINFO_HEADER_SIZE);
+                    $recibidas[$que] = ['status' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'headers' => substr($texto, 0, $tam), 'body' => substr($texto, $tam)];
+                }
             } finally {
                 if ($existia) {
                     //RETORNO-IGNORADO: lo comprueba p1.
@@ -389,6 +546,19 @@ CliActions::make('unit-tests:core/maintenance-mode', function ($args) {
             $check($status === 503, 'p3 DISCRIMINANTE: sale con 503', "HTTP {$status}");
             $check(preg_match('/^Retry-After: *' . MaintenanceMode::retryAfter() . '\r?$/mi', $cabeceras) === 1, 'p4 y con su Retry-After', trim(strtok($cabeceras, "\n") ?: ''));
             $check(str_contains($cuerpo, 'id="error-page-title"') && str_contains($cuerpo, '</html>'), 'p5 y la página entera en el cuerpo');
+            if (!McpRoutes::ENABLE) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m p6-p7: esta instalación tiene el módulo MCP apagado (McpRoutes::ENABLE).");
+            }
+            foreach ($otras as $que => [$metodo, $nombre, $accept, $daDatos]) {
+                $r = $recibidas[$que] ?? ['status' => 0, 'headers' => '', 'body' => ''];
+                $json = json_decode($r['body'], true);
+                $conRetry = preg_match('/^Retry-After: *' . MaintenanceMode::retryAfter() . '\r?$/mi', $r['headers']) === 1;
+                if ($daDatos) {
+                    $check($r['status'] === 503 && $conRetry && is_array($json) && ($json['success'] ?? null) === false && ($json['error'] ?? null) === 'MAINTENANCE_MODE' && is_string($json['message'] ?? null), "p6 {$que}: 503 en JSON, con su Retry-After", "HTTP {$r['status']} · " . mb_substr($r['body'], 0, 120));
+                } else {
+                    $check($r['status'] === 503 && $conRetry && $json === null && str_contains($r['body'], 'id="error-page-title"'), "p7 {$que}: 503 con la página, no JSON", "HTTP {$r['status']} · " . mb_substr($r['body'], 0, 120));
+                }
+            }
         }
 
     } finally {
@@ -405,4 +575,4 @@ CliActions::make('unit-tests:core/maintenance-mode', function ($args) {
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('El modo mantenimiento: sus valores por omisión, qué hace con cada configuración inválida, a quién detiene y la 503 por HTTP con su código y la página entera.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('El modo mantenimiento: sus valores por omisión, qué hace con cada configuración inválida, a quién detiene, la lista de roles de la pantalla con los tipos que ya no se crean (H784) y la 503 por HTTP con su código y la página entera.')->setEffects([CliActions::EFFECT_DATABASE])->register();

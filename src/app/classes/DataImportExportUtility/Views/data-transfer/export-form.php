@@ -97,18 +97,24 @@ $engineLang = ImportRunner::LANG_GROUP;
                     </select>
 
                     <?php elseif ($parameter->type() === ExportParameter::TYPE_DATE): ?>
-                    <input type="date" name="<?= $escape($key); ?>" value="<?= $escape($default instanceof \DateTimeInterface ? $default->format('Y-m-d') : ''); ?>"<?= $requiredAttribute; ?>>
+                    <?php
+                        $helpController->_render('panel/built-in/content/date-field.php', [
+                            'inputName' => $key,
+                            'value' => $default instanceof \DateTimeInterface ? $default : null,
+                            'required' => $parameter->isRequired(),
+                        ]);
+                    ?>
 
                     <?php else: ?>
                     <div class="two fields">
-                        <div class="field">
-                            <label><?= __($engineLang, 'Desde'); ?></label>
-                            <input type="date" name="<?= $escape($key . '_from'); ?>">
-                        </div>
-                        <div class="field">
-                            <label><?= __($engineLang, 'Hasta'); ?></label>
-                            <input type="date" name="<?= $escape($key . '_to'); ?>">
-                        </div>
+                        <?php
+                            foreach ([$key . '_from' => __($engineLang, 'Desde'), $key . '_to' => __($engineLang, 'Hasta')] as $rangeName => $rangeLabel) {
+                                $helpController->_render('panel/built-in/content/date-field.php', [
+                                    'inputName' => $rangeName,
+                                    'label' => $rangeLabel,
+                                ]);
+                            }
+                        ?>
                     </div>
                     <?php endif; ?>
 

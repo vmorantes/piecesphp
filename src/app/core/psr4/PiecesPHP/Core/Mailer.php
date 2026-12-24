@@ -9,6 +9,7 @@ use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
 use PiecesPHP\Core\ConfigHelpers\MailConfig;
 use PiecesPHP\Core\Email\MailDelivery;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\SystemStatus\Mappers\MailLogMapper;
 
 /**
@@ -270,7 +271,7 @@ class Mailer extends PHPMailer
     protected function saveToOutbox(): bool
     {
         $directory = MailDelivery::outboxDirectory();
-        if (!is_dir($directory) && !@mkdir($directory, 0775, true) && !is_dir($directory)) {
+        if (!InheritedDirectory::create($directory)) {
             return false;
         }
 

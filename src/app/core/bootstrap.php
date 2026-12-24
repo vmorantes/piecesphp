@@ -27,6 +27,7 @@ require_once __DIR__ . "/../config/critical-definitions.php";
 require_once __DIR__ . "/psr4/PiecesPHP/Cli.php"; //Incluye la clase Cli
 //El Host lo manda el cliente: el entorno sale de environment.php o de --local (P58). Se carga a mano: aún no hay autoloads.
 require_once __DIR__ . "/psr4/PiecesPHP/Core/AppEnvironment.php";
+require_once __DIR__ . "/psr4/PiecesPHP/Core/TerminalUser.php";
 $cliHandler = new Cli($argv ?? [], [
     'addLines' => false,
     'skipArgs' => 2, //El nombre del script y el comando cli
@@ -57,10 +58,12 @@ if (!isset($_SERVER['HTTP_HOST'])) {
         $startScriptOK = $cliHandler->scriptName == $fileEntry;
         $commandIsCli = $cliHandler->getCommand() == 'cli';
         $isLocalMode = $cliHandler->getArgumentValue('--local') ?? false;
+        $asRoot = in_array($cliHandler->getArgumentValue(\PiecesPHP\Core\TerminalUser::OPTION), [true, 'yes'], true);
         $isValidCli = $startScriptOK && $commandIsCli;
 
         if ($isValidCli) {
             $cliHandler->removeArgument('--local'); //Eliminar el argumento --local para limpiar el array de argumentos
+            $cliHandler->removeArgument(\PiecesPHP\Core\TerminalUser::OPTION);
             $firstArgument = $cliHandler->getArgumentByPosition(0); //Obtener el primer argumento para usarlo como comando
             if ($firstArgument !== null) {
                 //Eliminar el primer argumento para limpiar el array de argumentos y usarlo como comando
@@ -72,6 +75,9 @@ if (!isset($_SERVER['HTTP_HOST'])) {
         }
 
         if ($isValidCli) {
+
+            //Antes del manejador de errores y de cualquier escritura: como root, lo creado no lo podría leer el sitio.
+            \PiecesPHP\Core\TerminalUser::applyAtBoot(dirname(__DIR__, 2), $asRoot);
 
             $terminalData = $_SERVER['PCSPHP_TERMINAL_DATA'];
             $terminalData['local'] = $isLocalMode;
@@ -104,6 +110,7 @@ $isLocalBootstrap = \PiecesPHP\Core\AppEnvironment::isLocalAtBoot((bool) $_SERVE
 ini_set('display_errors', $isLocalBootstrap);
 //El cuerpo vive en PhpErrorHandler para que las pruebas lo ejerzan fuera de local sin tocar la instalación. Se carga a
 //mano: el manejador se registra antes que los autoloads y un aviso en medio no encontraría la clase.
+require_once __DIR__ . "/psr4/PiecesPHP/Core/Logs/LogFile.php";
 require_once __DIR__ . "/psr4/PiecesPHP/Core/CustomErrorsHandlers/ErrorSeverity.php";
 require_once __DIR__ . "/psr4/PiecesPHP/Core/CustomErrorsHandlers/GenericHandler.php";
 require_once __DIR__ . "/psr4/PiecesPHP/Core/CustomErrorsHandlers/PhpErrorHandler.php";
@@ -209,11 +216,11 @@ if (!defined('APP_VERSION')) {
     /**
      * Versión de la aplicación
      */
-    define('APP_VERSION', 'v10.86.1');
+    define('APP_VERSION', 'v10.86.2');
     /**
      * Fecha de la versión de la aplicación
      */
-    define('APP_VERSION_DATE', (new \DateTime('2026-12-18'))->format('Y-m-d'));
+    define('APP_VERSION_DATE', (new \DateTime('2026-12-24'))->format('Y-m-d'));
 }
 
 require $directories['utilities'];
@@ -285,6 +292,9 @@ BaseHashEncryption::setSecretKey(Config::app_key());
 //Con la app_key de relleno se arranca igual y lo avisa Avisos del sistema (app-key-placeholder), no el registro de errores.
 //Si este arranque generó la clave (ADR 0061 §9), deja la marca del aviso app-key-generated.
 Config::announce_generated_app_key();
+
+//La web dice quién es y qué clave usa: lo compara bin/cli app-key-status (ADR 0104 §5).
+Config::note_web_process();
 
 //Configurar directorio de vistas por defecto
 BaseController::setViewDir(Config::app_path() . "/app/view/");

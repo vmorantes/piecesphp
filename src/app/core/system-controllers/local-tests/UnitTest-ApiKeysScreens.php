@@ -150,6 +150,8 @@ CliActions::make('unit-tests:core/api-keys-screens', function ($args) {
         return $consulta->fetchAll(\PDO::FETCH_ASSOC);
     };
     $filasPoliticaAntes = $filasPolitica();
+    //Sin fila guardada rige la de config.php: un proyecto que fija la suya no deja ver lo de fábrica (D1, E).
+    $politicaDelProyecto = $filasPoliticaAntes === [] && !McpApiKeysPolicy::equalsFactory();
     $memoEstado = new \ReflectionProperty(McpApiKeys::class, 'tableStateMemo');
     $memoAntes = $memoEstado->getValue();
     $rolActual = new \ReflectionProperty(Roles::class, 'currentRole');
@@ -220,6 +222,16 @@ CliActions::make('unit-tests:core/api-keys-screens', function ($args) {
         set_config(McpApiKeysPolicy::CONFIG_NAME, null);
     };
 
+    //Lo de fábrica, y que además cree el administrador general (de fábrica solo root, P530): los casos de crear usan los suyos.
+    $conAdmin = function () use ($sinPolitica, $guardarPolitica): void {
+        $sinPolitica();
+        $concedibles = [];
+        foreach (UserTypes::codes() as $codigo) {
+            $concedibles[(string) $codigo] = McpApiKeysPolicy::effectiveFor($codigo)['tools'];
+        }
+        $guardarPolitica((object) ['creators' => [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL], 'grantable' => (object) $concedibles]);
+    };
+
     try {
         McpApiKeys::registerLogMessages();
         McpApiKeysPolicy::registerLogMessages();
@@ -256,10 +268,58 @@ CliActions::make('unit-tests:core/api-keys-screens', function ($args) {
         $check($porTipo['root'] === 200 && $porTipo['admin'] === 200, 'P1 CANARIO: api-keys-admin-list da 200 a root y al administrador general', (string) json_encode($porTipo));
         $check($porTipo['org'] !== 200 && $porTipo['general'] !== 200 && $porTipo['autor'] !== 200, 'P2 DISCRIMINANTE: api-keys-admin-list no da 200 al administrador de organización, al general ni a comunicaciones', (string) json_encode($porTipo));
 
-        $r = $crear($jwt['autor'], 'p-autor', ['password' => $clave]);
-        $check($r['status'] !== 200 && !$etiquetaExiste('p-autor'), 'P3 DISCRIMINANTE: de fábrica, comunicaciones no crea clave (fuera de los creadores), aun con su contraseña buena', $corto($r));
+        //Sin fila rige lo de fábrica o, en un clon, lo que fije su config.php: la servida lo lee igual. Con una fila al
+        //empezar, lo del archivo quedó pisado y no se puede saber: se supone lo de fábrica (si no lo es, P3 cae en rojo).
+        set_config(McpApiKeysPolicy::CONFIG_NAME, $filasPoliticaAntes === [] ? $politicaAntes : null);
+        $rige = McpApiKeysPolicy::current();
+        set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+        $origenRige = $rige['factory'] ? 'de fábrica' : 'la de config.php';
+        $tipoDe = ['autor' => UsersModel::TYPE_USER_COMUNICACIONES, 'org' => UsersModel::TYPE_USER_ADMIN_ORG, 'general' => UsersModel::TYPE_USER_GENERAL];
+        $noCreador = null;
+        foreach ($tipoDe as $nombre => $tipo) {
+            if (!in_array($tipo, $rige['creators'], true)) {
+                $noCreador = $nombre;
+                break;
+            }
+        }
+        if ($noCreador === null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m P3: la política que rige ({$origenRige}) deja crear a comunicaciones, al administrador de organización y al general: no queda un tipo fuera de los creadores.");
+        } else {
+            $r = $crear($jwt[$noCreador], "p-{$noCreador}", ['password' => $clave]);
+            $check($r['status'] !== 200 && !$etiquetaExiste("p-{$noCreador}"), "P3 DISCRIMINANTE: con la política que rige ({$origenRige}), {$noCreador} (tipo {$tipoDe[$noCreador]}, fuera de los creadores) no crea clave, aun con su contraseña buena", $corto($r));
+        }
+        if (in_array(UsersModel::TYPE_USER_ADMIN_GRAL, $rige['creators'], true)) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m P4a: la política que rige ({$origenRige}) deja crear al administrador general.");
+        } else {
+            $r = $crear($jwt['admin'], 'p-admin-fabrica', ['password' => $clave]);
+            $pagina = $pedir('GET', $ruta(MySpaceController::securityRouteName()), $jwt['admin'])['body'];
+            $check($r['status'] === 403 && !$etiquetaExiste('p-admin-fabrica'), "P4a DISCRIMINANTE: con la política que rige ({$origenRige}), el administrador general no crea claves", $corto($r));
+            $check(str_contains($pagina, 'data-api-keys-mine') && str_contains($pagina, 'data-api-keys-cannot-create') && !str_contains($pagina, 'data-api-keys-add') && str_contains($pagina, escape_html(__(McpLang::LANG_GROUP, 'Qué tipos pueden lo decide quien administra la política de claves de la plataforma.'))), 'P4b ve sus claves sin el formulario, con quién lo decide');
+            $paginaGeneral = $pedir('GET', $ruta(MySpaceController::securityRouteName()), $jwt['general'])['body'];
+            $check(in_array(UsersModel::TYPE_USER_GENERAL, $rige['creators'], true) || !str_contains($paginaGeneral, 'data-api-keys-mine'), 'P4d un tipo que ni crea ni administra, sin claves, sigue sin ver la pestaña');
+        }
+        $conAdmin();
         $r = $crear($jwt['admin'], 'p-admin', ['password' => $clave]);
-        $check($r['status'] === 200 && ($r['json']['success'] ?? null) === true && $etiquetaExiste('p-admin'), 'P4 CANARIO: de fábrica, el administrador general crea su clave con su contraseña', $corto($r));
+        $check($r['status'] === 200 && ($r['json']['success'] ?? null) === true && $etiquetaExiste('p-admin'), 'P4 CANARIO: con una política que lo permite, el administrador general crea su clave con su contraseña', $corto($r));
+        $secretoAdmin = (string) ($r['json']['values']['key'] ?? '');
+        $sinPolitica();
+        $listar = function (string $secreto) use ($base, $ruta): array {
+            $h = \Terminal\TestRun::curlInit();
+            \Terminal\TestRun::curlSetoptArray($h, [
+                CURLOPT_URL => $base . '/' . ltrim($ruta('mcp-external-server'), '/'),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => 0,
+                CURLOPT_TIMEOUT => 60,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json, text/event-stream', "Authorization: Bearer {$secreto}"],
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => (string) json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list', 'params' => (object) []]),
+            ]);
+            $cuerpo = json_decode((string) curl_exec($h), true);
+            return [(int) curl_getinfo($h, CURLINFO_RESPONSE_CODE), array_column((array) ($cuerpo['result']['tools'] ?? []), 'name')];
+        };
+        [$codigoViva, $herramientasViva] = $listar($secretoAdmin);
+        $check(!$politicaDelProyecto && !McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_ADMIN_GRAL) ? $codigoViva === 200 && $herramientasViva === [PublicationsMcp::TOOL_SEARCH] : $codigoViva === 200, 'P4c DISCRIMINANTE: de vuelta a lo de fábrica, la clave viva del administrador general sigue entrando por HTTP con su herramienta', $codigoViva . ' ' . json_encode($herramientasViva));
 
         //Una política guardada que deja crear solo a root.
         $guardarPolitica((object) ['creators' => [UsersModel::TYPE_USER_ROOT], 'grantable' => (object) [(string) UsersModel::TYPE_USER_ROOT => [PublicationsMcp::TOOL_SEARCH]]]);
@@ -267,9 +327,9 @@ CliActions::make('unit-tests:core/api-keys-screens', function ($args) {
         $rRoot = $crear($jwt['root'], 'p-root-con', ['password' => $clave]);
         $check($r['status'] !== 200 && !$etiquetaExiste('p-admin-sin'), 'P5 DISCRIMINANTE: con una política guardada que lo quita, el administrador general ya no crea', $corto($r));
         $check($rRoot['status'] === 200 && $etiquetaExiste('p-root-con'), 'P6 CANARIO: con esa política, root sí crea', $corto($rRoot));
-        $sinPolitica();
+        $conAdmin();
 
-        //Root suplantando al administrador: la petición es del administrador, que de fábrica sí crea.
+        //Root suplantando al administrador: la petición es del administrador, que con esta política sí crea.
         $datosRoot = BaseToken::getData($jwt['root']);
         $sidRoot = $datosRoot instanceof \stdClass && is_string($datosRoot->sid ?? null) ? $datosRoot->sid : '';
         $cookieSuplantar = [CONNECT_AS_ANOTHER_USER_ID_COOKIE_NAME => rawurlencode(Impersonation::cookieValue($sidRoot, $ids['root'], $ids['admin']))];
@@ -385,17 +445,42 @@ CliActions::make('unit-tests:core/api-keys-screens', function ($args) {
         $matrizSinAdmin = ['dryRun' => 'yes', 'types' => array_map('strval', $tipos), 'creators' => [(string) UsersModel::TYPE_USER_ROOT, (string) UsersModel::TYPE_USER_ADMIN_GRAL], 'grantable' => [(string) UsersModel::TYPE_USER_ROOT => [PublicationsMcp::TOOL_SEARCH], (string) UsersModel::TYPE_USER_ADMIN_ORG => [PublicationsMcp::TOOL_SEARCH]]];
         $filasAntesDry = $filasPolitica();
         $dryRoot = $pedir('POST', $politicaRuta, $jwt['root'], $matrizSinAdmin);
-        $dryAdmin = $pedir('POST', $politicaRuta, $jwt['admin'], $matrizSinAdmin);
+        //La ruta es solo de root (P530). La regla de las filas (D1) sigue para el tipo que añada un proyecto a POLICY_ALLOWED: el
+        //mismo método, llamado como lo llamaría esa ruta.
+        $rutaAdmin = $pedir('POST', $politicaRuta, $jwt['admin'], ['dryRun' => 'no'] + $matrizSinAdmin);
+        $rutaReset = $pedir('POST', $ruta('api-keys-admin-actions-policy-reset'), $jwt['admin']);
+        $comoAnadido = function (array $cuerpo) use ($ids): array {
+            $antes = [get_config('current_user'), get_config(ExternalServer::STORED_USER_CONFIG)];
+            set_config('current_user', (object) ['id' => $ids['admin']]);
+            set_config(ExternalServer::STORED_USER_CONFIG, null);
+            try {
+                $peticion = (new RequestRoute('POST', (new UriFactory())->createUri('http://localhost/zz-api-keys-policy'), new Headers(), [], [], (new StreamFactory())->createStream('')))
+                    ->withParsedBody($cuerpo)->withAttribute('route', null);
+                $respuesta = (new McpApiKeysAdminController())->savePolicy($peticion, new ResponseRoute());
+                SettingsModel::forgetCache();
+                return ['status' => $respuesta->getStatusCode(), 'json' => json_decode((string) $respuesta->getBody(), true), 'body' => (string) $respuesta->getBody(), 'headers' => []];
+            } finally {
+                set_config('current_user', $antes[0]);
+                set_config(ExternalServer::STORED_USER_CONFIG, $antes[1]);
+            }
+        };
+        $dryAdmin = $comoAnadido($matrizSinAdmin);
         $filasTrasDry = $filasPolitica();
         $nombradas = fn(array $r): array => array_map('intval', array_column((array) ($r['json']['losing'] ?? []), 'id'));
-        $check($filasAntesDry === [] && $filasTrasDry === [], 'D1 DISCRIMINANTE: el dryRun no escribe la opción (sin fila antes y sin fila después)', (string) json_encode($filasTrasDry));
+        $check($rutaAdmin['status'] === 403 && $rutaReset['status'] === 403 && $filasTrasDry === $filasAntesDry, 'D0 DISCRIMINANTE: el administrador general no guarda ni restablece la política por sus rutas (403), y no cambia nada', $corto($rutaAdmin) . ' · ' . $corto($rutaReset));
+        $check(count($filasAntesDry) === 1 && $filasTrasDry === $filasAntesDry, 'D1 DISCRIMINANTE: el dryRun no escribe la opción (la misma fila antes y después)', (string) json_encode($filasTrasDry));
         $check($dryRoot['status'] === 200 && ($dryRoot['json']['dryRun'] ?? null) === true && in_array($idCreada, $nombradas($dryRoot), true) && in_array($k['org'], $nombradas($dryRoot), true) === false, 'D2 CANARIO: lista la clave viva del administrador que perdería publications_search (y no la de organización, que no la pierde)', $corto($dryRoot));
         //Con D1, el administrador no cambia su fila ni las superiores: en su ensayo ni sus claves ni las de root pierden nada.
         $check($dryAdmin['status'] === 200 && !in_array($idCreada, $nombradas($dryAdmin), true) && !in_array($k['root'], $nombradas($dryAdmin), true) && (int) ($dryAdmin['json']['others'] ?? -1) === 0, 'D3 el ensayo del administrador no nombra sus claves ni cuenta las de root: esas filas no las cambia (D1)', $corto($dryAdmin));
         $sinOrg = $matrizSinAdmin;
         $sinOrg['grantable'][(string) UsersModel::TYPE_USER_ADMIN_ORG] = [];
-        $dryAdminOrg = $pedir('POST', $politicaRuta, $jwt['admin'], $sinOrg);
-        $check($dryAdminOrg['status'] === 200 && in_array($k['org'], $nombradas($dryAdminOrg), true) && $filasPolitica() === [], 'D3b y sí nombra la clave de un tipo inferior (administrador de organización) que perdería sus herramientas, sin escribir', $corto($dryAdminOrg));
+        $dryAdminOrg = $comoAnadido($sinOrg);
+        //Solo pierde lo que hoy tiene: si la política que rige ya no le concede publications_search, no hay qué nombrar.
+        if (!McpApiKeysPolicy::allowsToolIn($rige, UsersModel::TYPE_USER_ADMIN_ORG, PublicationsMcp::TOOL_SEARCH)) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m D3b: la política que rige ({$origenRige}) no concede publications_search al administrador de organización, así que su clave no tiene nada que perder.");
+        } else {
+            $check($dryAdminOrg['status'] === 200 && in_array($k['org'], $nombradas($dryAdminOrg), true) && $filasPolitica() === $filasAntesDry, 'D3b y sí nombra la clave de un tipo inferior (administrador de organización) que perdería sus herramientas, sin escribir', $corto($dryAdminOrg));
+        }
 
         //─── [G] save() conserva lo desconocido; resetToFactory() deja la ausencia ────────────────
         echoTerminal('');
@@ -418,6 +503,7 @@ CliActions::make('unit-tests:core/api-keys-screens', function ($args) {
         //─── [R9] Una ráfaga en paralelo no salta el tope de la reautenticación ─────────────────────
         echoTerminal('');
         echoTerminal('[R9] 16 intentos a la vez con la contraseña mala: como mucho ' . McpReauth::MAX_FAILURES_PER_IP_PER_HOUR . ' llegan a comparar');
+        $conAdmin();
         $multi = curl_multi_init();
         $rafaga = [];
         for ($i = 0; $i < 16; $i++) {
@@ -455,63 +541,273 @@ CliActions::make('unit-tests:core/api-keys-screens', function ($args) {
         $borrarReautenticacion->execute([$maxIntento, '%' . OTPRateLimiter::VIA_API_KEY_REAUTH . '%']);
         $check($compararon <= McpReauth::MAX_FAILURES_PER_IP_PER_HOUR && $compararon > 0, 'R9 DISCRIMINANTE: de 16 intentos simultáneos con la contraseña mala, como mucho ' . McpReauth::MAX_FAILURES_PER_IP_PER_HOUR . ' llegan a comparar (el fallo se anota antes de comparar)', "compararon {$compararon}");
         $check($trasRafaga['status'] === 400 && !$etiquetaExiste('r9-buena'), 'R9b con el tope lleno, ni la contraseña buena crea la clave', $corto($trasRafaga));
+        $sinPolitica();
 
         //─── [D1] Quien no es root no cambia su fila ni las superiores, ni repone ───────────────────
         echoTerminal('');
-        echoTerminal('[D1] El administrador general no cambia la fila de root ni la suya, ni vuelve a lo de fábrica; root, sí');
-        $sinPolitica();
-        $codigos = UserTypes::codes();
-        $enviarPolitica = fn(string $quien, array $creadores, array $concedibles): array => $pedir('POST', $ruta('api-keys-admin-actions-policy'), $jwt[$quien], ['types' => array_map('strval', $codigos), 'creators' => array_map('strval', $creadores), 'grantable' => $concedibles]);
-        $guardadaD1 = function () use ($filasPolitica): array {
-            $valor = json_decode((string) ($filasPolitica()[0]['value'] ?? ''), true);
-            return is_array($valor) ? $valor : [];
-        };
-        $ordenada = function (mixed $lista): array {
-            $lista = is_array($lista) ? array_values($lista) : [];
-            sort($lista);
-            return $lista;
-        };
-        $deFabrica = McpApiKeysPolicy::current();
-        $fabricaRoot = $ordenada(McpApiKeysPolicy::effectiveFor(UsersModel::TYPE_USER_ROOT, $deFabrica)['tools']);
-        $fabricaAdmin = $ordenada(McpApiKeysPolicy::effectiveFor(UsersModel::TYPE_USER_ADMIN_GRAL, $deFabrica)['tools']);
-        $rAdmin = $enviarPolitica('admin', [UsersModel::TYPE_USER_COMUNICACIONES], [
-            UsersModel::TYPE_USER_ROOT => [],
-            UsersModel::TYPE_USER_ADMIN_GRAL => [],
-            UsersModel::TYPE_USER_COMUNICACIONES => [PublicationsMcp::TOOL_SEARCH],
-        ]);
-        $trasAdmin = $guardadaD1();
-        $creadoresAdmin = array_map('intval', (array) ($trasAdmin['creators'] ?? []));
-        $concedidasAdmin = (array) ($trasAdmin['grantable'] ?? []);
-        $check($rAdmin['status'] === 200 && in_array(UsersModel::TYPE_USER_ROOT, $creadoresAdmin, true) && in_array(UsersModel::TYPE_USER_ADMIN_GRAL, $creadoresAdmin, true) && $fabricaRoot !== [] && $ordenada($concedidasAdmin[(string) UsersModel::TYPE_USER_ROOT] ?? null) === $fabricaRoot && $ordenada($concedidasAdmin[(string) UsersModel::TYPE_USER_ADMIN_GRAL] ?? null) === $fabricaAdmin, 'D1a DISCRIMINANTE: el administrador general manda vacías la fila de root y la suya, y quedan como estaban (de fábrica: crean y llevan sus herramientas)', $corto($rAdmin) . ' · ' . json_encode($trasAdmin));
-        $check(in_array(UsersModel::TYPE_USER_COMUNICACIONES, $creadoresAdmin, true) && ($concedidasAdmin[(string) UsersModel::TYPE_USER_COMUNICACIONES] ?? null) === [PublicationsMcp::TOOL_SEARCH], 'D1b CANARIO: la fila de un tipo de rango inferior (comunicaciones) sí cambia', (string) json_encode($trasAdmin));
-        $antesDelReset = $filasPolitica();
-        $rReset = $pedir('POST', $ruta('api-keys-admin-actions-policy-reset'), $jwt['admin']);
-        $check($rReset['status'] === 403 && $filasPolitica() === $antesDelReset, 'D1c DISCRIMINANTE: el administrador general no puede volver a lo de fábrica (403) y la política sigue igual', $corto($rReset));
-        $paginaAdmin = $pedir('GET', $lista, $jwt['admin'])['body'];
-        $paginaRoot = $pedir('GET', $lista, $jwt['root'])['body'];
-        $nota = __(McpLang::LANG_GROUP, 'Solo root cambia esta fila.');
-        $check(str_contains($paginaAdmin, $nota) && !str_contains($paginaAdmin, 'data-api-keys-policy-reset') && !str_contains($paginaRoot, $nota) && str_contains($paginaRoot, 'data-api-keys-policy-reset'), 'D1d la pantalla del administrador pinta esas filas de solo lectura y sin «Volver a lo de fábrica»; la de root, todo editable y con el botón');
-        $rRoot = $enviarPolitica('root', [UsersModel::TYPE_USER_ROOT], [UsersModel::TYPE_USER_ROOT => [PublicationsMcp::TOOL_SEARCH]]);
-        $trasRoot = $guardadaD1();
-        $check($rRoot['status'] === 200 && array_map('intval', (array) ($trasRoot['creators'] ?? [])) === [UsersModel::TYPE_USER_ROOT] && ($trasRoot['grantable'][(string) UsersModel::TYPE_USER_ROOT] ?? null) === [PublicationsMcp::TOOL_SEARCH] && ($trasRoot['grantable'][(string) UsersModel::TYPE_USER_ADMIN_GRAL] ?? null) === [], 'D1e CANARIO: root cambia la fila de root y la del administrador general', $corto($rRoot) . ' · ' . json_encode($trasRoot));
-        //Con política guardada: la fila de root lleva una herramienta que hoy no está en el catálogo (un módulo apagado).
-        $guardarPolitica((object) ['creators' => [UsersModel::TYPE_USER_ROOT], 'grantable' => (object) [
-            (string) UsersModel::TYPE_USER_ROOT => [PublicationsMcp::TOOL_SEARCH, 'zz_modulo_apagado_tool'],
-            (string) UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_GET],
-        ]]);
-        $rGuardada = $enviarPolitica('admin', [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL, UsersModel::TYPE_USER_COMUNICACIONES], [
-            UsersModel::TYPE_USER_ROOT => [],
-            UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_SEARCH],
-            UsersModel::TYPE_USER_COMUNICACIONES => [PublicationsMcp::TOOL_SEARCH],
-        ]);
-        $trasGuardada = $guardadaD1();
-        $check($rGuardada['status'] === 200 && $ordenada(array_map('intval', (array) ($trasGuardada['creators'] ?? []))) === $ordenada([UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_COMUNICACIONES]) && $ordenada($trasGuardada['grantable'][(string) UsersModel::TYPE_USER_ROOT] ?? null) === $ordenada([PublicationsMcp::TOOL_SEARCH, 'zz_modulo_apagado_tool']) && ($trasGuardada['grantable'][(string) UsersModel::TYPE_USER_ADMIN_GRAL] ?? null) === [PublicationsMcp::TOOL_GET] && ($trasGuardada['grantable'][(string) UsersModel::TYPE_USER_COMUNICACIONES] ?? null) === [PublicationsMcp::TOOL_SEARCH], 'D1g DISCRIMINANTE: con política guardada (y una herramienta de un módulo apagado en la fila de root), el administrador guarda; las filas de root y la suya quedan idénticas y la inferior cambia', $corto($rGuardada) . ' · ' . json_encode($trasGuardada));
-        $rResetRoot = $pedir('POST', $ruta('api-keys-admin-actions-policy-reset'), $jwt['root']);
-        $check($rResetRoot['status'] === 200 && !SettingsModel::optionExists(McpApiKeysPolicy::CONFIG_NAME), 'D1f root vuelve a lo de fábrica: la fila desaparece', $corto($rResetRoot));
-        $sinPolitica();
+        echoTerminal('[D1] Un tipo añadido por el proyecto no cambia la fila de root ni la suya; la política la guarda quien diga la ruta y la restablece solo root');
+        if ($politicaDelProyecto) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m D1: esta instalación fija su política de claves en config.php, distinta de la de fábrica, y estos casos miden lo de fábrica");
+        } else {
+            $sinPolitica();
+            $codigos = UserTypes::codes();
+            $enviarPolitica = function (string $quien, array $creadores, array $concedibles) use ($pedir, $ruta, $jwt, $codigos, $comoAnadido): array {
+                $cuerpo = ['types' => array_map('strval', $codigos), 'creators' => array_map('strval', $creadores), 'grantable' => $concedibles];
+                return $quien === 'admin' ? $comoAnadido($cuerpo) : $pedir('POST', $ruta('api-keys-admin-actions-policy'), $jwt[$quien], $cuerpo);
+            };
+            $guardadaD1 = function () use ($filasPolitica): array {
+                $valor = json_decode((string) ($filasPolitica()[0]['value'] ?? ''), true);
+                return is_array($valor) ? $valor : [];
+            };
+            $ordenada = function (mixed $lista): array {
+                $lista = is_array($lista) ? array_values($lista) : [];
+                sort($lista);
+                return $lista;
+            };
+            $deFabrica = McpApiKeysPolicy::current();
+            $fabricaRoot = $ordenada(McpApiKeysPolicy::effectiveFor(UsersModel::TYPE_USER_ROOT, $deFabrica)['tools']);
+            $fabricaAdmin = $ordenada(McpApiKeysPolicy::effectiveFor(UsersModel::TYPE_USER_ADMIN_GRAL, $deFabrica)['tools']);
+            $rAdmin = $enviarPolitica('admin', [UsersModel::TYPE_USER_COMUNICACIONES], [
+                UsersModel::TYPE_USER_ROOT => [],
+                UsersModel::TYPE_USER_ADMIN_GRAL => [],
+                UsersModel::TYPE_USER_COMUNICACIONES => [PublicationsMcp::TOOL_SEARCH],
+            ]);
+            $trasAdmin = $guardadaD1();
+            $creadoresAdmin = array_map('intval', (array) ($trasAdmin['creators'] ?? []));
+            $concedidasAdmin = (array) ($trasAdmin['grantable'] ?? []);
+            $check($rAdmin['status'] === 200 && in_array(UsersModel::TYPE_USER_ROOT, $creadoresAdmin, true) && !in_array(UsersModel::TYPE_USER_ADMIN_GRAL, $creadoresAdmin, true) && $fabricaRoot !== [] && $ordenada($concedidasAdmin[(string) UsersModel::TYPE_USER_ROOT] ?? null) === $fabricaRoot && $ordenada($concedidasAdmin[(string) UsersModel::TYPE_USER_ADMIN_GRAL] ?? null) === $fabricaAdmin, 'D1a DISCRIMINANTE: el administrador general manda vacías la fila de root y la suya, y quedan como estaban (de fábrica: crea solo root y cada uno lleva sus herramientas)', $corto($rAdmin) . ' · ' . json_encode($trasAdmin));
+            $check(in_array(UsersModel::TYPE_USER_COMUNICACIONES, $creadoresAdmin, true) && ($concedidasAdmin[(string) UsersModel::TYPE_USER_COMUNICACIONES] ?? null) === [PublicationsMcp::TOOL_SEARCH], 'D1b CANARIO: la fila de un tipo de rango inferior (comunicaciones) sí cambia', (string) json_encode($trasAdmin));
+            $antesDelReset = $filasPolitica();
+            $rReset = $pedir('POST', $ruta('api-keys-admin-actions-policy-reset'), $jwt['admin']);
+            $check($rReset['status'] === 403 && $filasPolitica() === $antesDelReset, 'D1c DISCRIMINANTE: el administrador general no puede volver a lo de fábrica (403) y la política sigue igual', $corto($rReset));
+            $paginaAdmin = $pedir('GET', $lista, $jwt['admin'])['body'];
+            $paginaRoot = $pedir('GET', $lista, $jwt['root'])['body'];
+            $soloLectura = 'data-api-keys-policy-read-only';
+            $formularioAdmin = (string) preg_replace('/^.*data-api-keys-policy-form/s', '', $paginaAdmin);
+            $formularioAdmin = (string) preg_replace('/<\/form>.*$/s', '', $formularioAdmin);
+            $check(substr_count($formularioAdmin, 'type="checkbox"') > 3 && str_contains($paginaAdmin, $soloLectura) && str_contains($paginaAdmin, 'data-tab="policy"') && !str_contains($paginaAdmin, 'data-api-keys-policy-reset') && !str_contains($formularioAdmin, 'type="submit"') && preg_match('/<input type="(checkbox|number)"(?![^>]*disabled)/', $formularioAdmin) === 0
+                && !str_contains($paginaRoot, $soloLectura) && str_contains($paginaRoot, 'data-api-keys-policy-reset') && str_contains($paginaRoot, 'type="submit"'), 'D1d la pestaña de la política: de solo lectura, sin botones y diciendo quién lo decide para el administrador general; root, todo editable y con «Volver a lo de fábrica»');
+            $accion = 'permite crear claves a';
+            //Una política en la que nadie que crea puede llevar una herramienta: así el aviso sale seguro.
+            $guardarPolitica((object) ['creators' => [UsersModel::TYPE_USER_ROOT], 'grantable' => (object) [(string) UsersModel::TYPE_USER_ROOT => [PublicationsMcp::TOOL_SEARCH]]]);
+            $paginaAdmin = $pedir('GET', $lista, $jwt['admin'])['body'];
+            $paginaRoot = $pedir('GET', $lista, $jwt['root'])['body'];
+            $check(str_contains($paginaRoot, 'data-api-keys-uncovered') && str_contains($paginaRoot, $accion) && str_contains($paginaAdmin, 'data-api-keys-uncovered') && !str_contains($paginaAdmin, $accion), 'D1h el aviso de lo que nadie puede usar solo propone el arreglo a quien puede hacerlo');
+            //La vista de un tipo añadido por el proyecto: el formulario se edita, y su fila y las superiores no, con su nota.
+            $nota = __(McpLang::LANG_GROUP, 'Solo root cambia esta fila.');
+            $matrizAnadido = (new \ReflectionMethod(McpApiKeysAdminController::class, 'policyMatrix'))->invoke(null, new UserDataPackage($ids['admin']));
+            $pintar = function (array $datos): string {
+                extract($datos);
+                ob_start();
+                try {
+                    include basepath('app/classes/PiecesPHP/Mcp/Views/api-keys/admin.php');
+                } finally {
+                    $html = (string) ob_get_clean();
+                }
+                return $html;
+            };
+            $vistaAnadido = $pintar(['langGroup' => McpLang::LANG_GROUP, 'title' => 'zz', 'description' => 'zz', 'helpController' => new \PiecesPHP\AdminPanel\Controllers\HelperController(), 'hasTable' => false, 'updateFile' => 'zz', 'processTableLink' => '', 'policyURL' => '/zz-guardar', 'policyResetURL' => '/zz-restablecer', 'policy' => $matrizAnadido, 'readOnly' => false, 'uncovered' => [], 'uploadLimits' => ['maxUploadMegabytes' => 1, 'ticketTtlMinutes' => 5, 'ceilingMegabytes' => 2, 'minMegabytes' => 1, 'minMinutes' => 5, 'maxMinutes' => 10]]);
+            $filaDe = fn(int $tipo): string => preg_match('/<input type="checkbox" id="api-keys-creator-' . $tipo . '"[^>]*>/', $vistaAnadido, $m) === 1 ? $m[0] : '';
+            $check(substr_count($vistaAnadido, escape_html($nota)) === 2 && str_contains($filaDe(UsersModel::TYPE_USER_ROOT), 'disabled') && str_contains($filaDe(UsersModel::TYPE_USER_ADMIN_GRAL), 'disabled') && $filaDe(UsersModel::TYPE_USER_COMUNICACIONES) !== '' && !str_contains($filaDe(UsersModel::TYPE_USER_COMUNICACIONES), 'disabled') && str_contains($vistaAnadido, 'data-api-keys-policy-reset') && str_contains($vistaAnadido, 'type="submit"'), 'D1j a un tipo añadido se le pinta el formulario con sus dos acciones, y su fila y la de root, de solo lectura con su nota', $filaDe(UsersModel::TYPE_USER_ROOT));
+            $bloqueadas = (new \ReflectionMethod(McpApiKeysAdminController::class, 'lockedTypes'))->invoke(null, new UserDataPackage($ids['admin']));
+            $check(in_array(UsersModel::TYPE_USER_ROOT, $bloqueadas, true) && in_array(UsersModel::TYPE_USER_ADMIN_GRAL, $bloqueadas, true) && !in_array(UsersModel::TYPE_USER_COMUNICACIONES, $bloqueadas, true) && McpApiKeysAdminController::POLICY_ALLOWED === [UsersModel::TYPE_USER_ROOT], 'D1i de fábrica solo root en la constante; a un tipo añadido se le bloquean su fila y las superiores', (string) json_encode($bloqueadas));
+            //Las rutas como quedarían en un proyecto que añade un tipo a POLICY_ALLOWED: el mismo archivo, con otra constante.
+            $fuente = (string) file_get_contents((string) (new \ReflectionClass(McpApiKeysAdminController::class))->getFileName());
+            $ampliada = (string) preg_replace(['/^<\?php/', '/^class McpApiKeysAdminController /m', '/(const POLICY_ALLOWED = \[UsersModel::TYPE_USER_ROOT)\]/'], ['', 'class ZzPolicyAllowedCopy ', '$1, UsersModel::TYPE_USER_ADMIN_GRAL]'], $fuente, -1, $cambios);
+            eval($ampliada);
+            $grupo = new class() extends \PiecesPHP\Core\RouteGroup {
+                /** @var array<string,int[]> */
+                public array $rolesByName = [];
+                public function __construct()
+                {
+                }
+                public function register($routes)
+                {
+                    foreach (is_array($routes) ? $routes : [$routes] as $route) {
+                        $name = $route->name();
+                        $roles = $route->rolesAllowed();
+                        if (is_string($name) && is_array($roles)) {
+                            $this->rolesByName[$name] = $roles;
+                        }
+                    }
+                    return $this;
+                }
+                public function addMiddleware($callable)
+                {
+                    return $this;
+                }
+                public function getGroupSegment()
+                {
+                    return 'zz';
+                }
+            };
+            ('PiecesPHP\\Mcp\\Controllers\\ZzPolicyAllowedCopy')::routes($grupo);
+            $check($cambios === 3 && $grupo->rolesByName['api-keys-admin-actions-policy'] === [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL] && $grupo->rolesByName['api-keys-admin-actions-policy-reset'] === [UsersModel::TYPE_USER_ROOT], 'D1k DISCRIMINANTE: un tipo añadido a POLICY_ALLOWED guarda la política, pero volver a lo de fábrica sigue siendo solo de root', (string) json_encode($grupo->rolesByName));
+            $rRoot = $enviarPolitica('root', [UsersModel::TYPE_USER_ROOT], [UsersModel::TYPE_USER_ROOT => [PublicationsMcp::TOOL_SEARCH]]);
+            $trasRoot = $guardadaD1();
+            $check($rRoot['status'] === 200 && array_map('intval', (array) ($trasRoot['creators'] ?? [])) === [UsersModel::TYPE_USER_ROOT] && ($trasRoot['grantable'][(string) UsersModel::TYPE_USER_ROOT] ?? null) === [PublicationsMcp::TOOL_SEARCH] && ($trasRoot['grantable'][(string) UsersModel::TYPE_USER_ADMIN_GRAL] ?? null) === [], 'D1e CANARIO: root cambia la fila de root y la del administrador general', $corto($rRoot) . ' · ' . json_encode($trasRoot));
+            //Con política guardada: la fila de root lleva una herramienta que hoy no está en el catálogo (un módulo apagado).
+            $guardarPolitica((object) ['creators' => [UsersModel::TYPE_USER_ROOT], 'grantable' => (object) [
+                (string) UsersModel::TYPE_USER_ROOT => [PublicationsMcp::TOOL_SEARCH, 'zz_modulo_apagado_tool'],
+                (string) UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_GET],
+            ]]);
+            $rGuardada = $enviarPolitica('admin', [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL, UsersModel::TYPE_USER_COMUNICACIONES], [
+                UsersModel::TYPE_USER_ROOT => [],
+                UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_SEARCH],
+                UsersModel::TYPE_USER_COMUNICACIONES => [PublicationsMcp::TOOL_SEARCH],
+            ]);
+            $trasGuardada = $guardadaD1();
+            $check($rGuardada['status'] === 200 && $ordenada(array_map('intval', (array) ($trasGuardada['creators'] ?? []))) === $ordenada([UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_COMUNICACIONES]) && $ordenada($trasGuardada['grantable'][(string) UsersModel::TYPE_USER_ROOT] ?? null) === $ordenada([PublicationsMcp::TOOL_SEARCH, 'zz_modulo_apagado_tool']) && ($trasGuardada['grantable'][(string) UsersModel::TYPE_USER_ADMIN_GRAL] ?? null) === [PublicationsMcp::TOOL_GET] && ($trasGuardada['grantable'][(string) UsersModel::TYPE_USER_COMUNICACIONES] ?? null) === [PublicationsMcp::TOOL_SEARCH], 'D1g DISCRIMINANTE: con política guardada (y una herramienta de un módulo apagado en la fila de root), el administrador guarda; las filas de root y la suya quedan idénticas y la inferior cambia', $corto($rGuardada) . ' · ' . json_encode($trasGuardada));
+            $rResetRoot = $pedir('POST', $ruta('api-keys-admin-actions-policy-reset'), $jwt['root']);
+            $check($rResetRoot['status'] === 200 && !SettingsModel::optionExists(McpApiKeysPolicy::CONFIG_NAME), 'D1f root vuelve a lo de fábrica: la fila desaparece', $corto($rResetRoot));
+            $sinPolitica();
 
-        //─── [T] Sin las tablas: aviso, nunca un 500 ──────────────────────────────────────────────
-        echoTerminal('');
+            //─── [E] El aviso de la pestaña distingue los tres estados (H767) ──────────────────────────
+            echoTerminal('');
+        }
+        echoTerminal('[E] «Qué puede cada tipo»: sin guardar, guardada igual que la de fábrica y guardada distinta');
+        if ($politicaDelProyecto) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m E: esta instalación fija su política de claves en config.php, distinta de la de fábrica: sin fila no se ve «sin guardar»");
+        } else {
+            $textoSinGuardar = escape_html(__(McpLang::LANG_GROUP, 'Sin guardar: rige lo de fábrica.'));
+            $textoIgual = escape_html(__(McpLang::LANG_GROUP, 'Guardada: hoy concede lo mismo que la de fábrica.'));
+            $textoDistinta = escape_html(__(McpLang::LANG_GROUP, 'Guardada: distinta de la de fábrica.'));
+            $estadoPintado = function () use ($pedir, $lista, $jwt, $textoSinGuardar, $textoIgual, $textoDistinta): string {
+                $pagina = $pedir('GET', $lista, $jwt['root'])['body'];
+                $vistos = array_keys(array_filter(['sin-guardar' => $textoSinGuardar, 'igual' => $textoIgual, 'distinta' => $textoDistinta], fn(string $texto): bool => str_contains($pagina, $texto)));
+                return implode('+', $vistos);
+            };
+            $fabrica = McpApiKeysPolicy::current();
+            $concedibleFabrica = [];
+            foreach ($codigos as $codigo) {
+                $concedibleFabrica[(string) $codigo] = McpApiKeysPolicy::effectiveFor($codigo, $fabrica)['tools'];
+            }
+            $estadoFabrica = $estadoPintado();
+            $check($estadoFabrica === 'sin-guardar' && McpApiKeysPolicy::equalsFactory(), 'E1 CANARIO: sin fila, la pestaña dice solo «sin guardar»', $estadoFabrica);
+            McpApiKeysPolicy::save(McpApiKeysPolicy::DEFAULT_CREATORS, $concedibleFabrica);
+            $estadoIgual = $estadoPintado();
+            $check(SettingsModel::optionExists(McpApiKeysPolicy::CONFIG_NAME) && McpApiKeysPolicy::current()['factory'] === false && McpApiKeysPolicy::equalsFactory() && $estadoIgual === 'igual', 'E2 DISCRIMINANTE: guardada con lo mismo que concede la fábrica, la pestaña dice «igual que la de fábrica» (y sigue habiendo fila)', $estadoIgual);
+            $topeOtro = $fabrica['ticketTtlMinutes'] < McpApiKeysPolicy::MAX_TICKET_TTL_MINUTES ? $fabrica['ticketTtlMinutes'] + 1 : $fabrica['ticketTtlMinutes'] - 1;
+            McpApiKeysPolicy::save(McpApiKeysPolicy::DEFAULT_CREATORS, $concedibleFabrica, null, $topeOtro);
+            $soloTope = McpApiKeysPolicy::equalsFactory();
+            $menos = $concedibleFabrica;
+            $menos[(string) UsersModel::TYPE_USER_ROOT] = array_slice($menos[(string) UsersModel::TYPE_USER_ROOT], 1);
+            McpApiKeysPolicy::save(McpApiKeysPolicy::DEFAULT_CREATORS, $menos, null, $fabrica['ticketTtlMinutes']);
+            $soloHerramienta = McpApiKeysPolicy::equalsFactory();
+            McpApiKeysPolicy::save([UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL], $concedibleFabrica);
+            $soloCreadores = McpApiKeysPolicy::equalsFactory();
+            $estadoDistinta = $estadoPintado();
+            $check($concedibleFabrica[(string) UsersModel::TYPE_USER_ROOT] !== [] && !$soloTope && !$soloHerramienta && !$soloCreadores && $estadoDistinta === 'distinta', 'E3 DISCRIMINANTE: un tope, una herramienta de root o los creadores distintos bastan para «distinta de la de fábrica», y la pestaña lo dice', var_export([$soloTope, $soloHerramienta, $soloCreadores], true) . ' · ' . $estadoDistinta);
+            $sinPolitica();
+
+            //─── [H] Los tipos que ya no se crean (H784) ─────────────────────────────────────────────
+            echoTerminal('');
+        }
+        echoTerminal('[H] «Qué puede cada tipo»: el que no se crea y no tiene usuarios se oculta; con usuarios, solo lectura; root, siempre editable');
+        if (!in_array(UsersModel::TYPE_USER_GENERAL, UserTypes::codes(), true) || !in_array(UsersModel::TYPE_USER_INSTITUCIONAL, UserTypes::codes(), true)) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m H: esta instalación no tiene el tipo general (2) o el institucional (3), con los que se arman sus casos (user-types.php)");
+        } else {
+            $show = fn(mixed $valor): string => (string) json_encode($valor);
+            $comunicaciones = UsersModel::TYPE_USER_COMUNICACIONES;
+            $institucional = UsersModel::TYPE_USER_INSTITUCIONAL;
+            $raiz = UsersModel::TYPE_USER_ROOT;
+            $buscar = PublicationsMcp::TOOL_SEARCH;
+            $matriz = new \ReflectionMethod(McpApiKeysAdminController::class, 'policyMatrix');
+            $conUsuarios = \PiecesPHP\UserSystem\UserTypesInUse::typesWithUsers();
+            //Un tipo propio de juguete, sin usuarios: un código libre que nadie usa en la base ni en los tipos de hoy.
+            $oculto = 900;
+            while (in_array($oculto, $conUsuarios, true) || in_array($oculto, UserTypes::codes(), true) || in_array($oculto, UserTypes::RESERVED, true)) {
+                $oculto++;
+            }
+            $filas = function () use ($matriz, $ids): array {
+                $porCodigo = [];
+                foreach ($matriz->invoke(null, new UserDataPackage($ids['root']))['types'] as $tipo) {
+                    $porCodigo[$tipo['code']] = $tipo;
+                }
+                return $porCodigo;
+            };
+            $enviar = function (array $cuerpo): array {
+                $peticion = (new RequestRoute('POST', (new UriFactory())->createUri('http://localhost/zz-api-keys-policy'), new Headers(), [], [], (new StreamFactory())->createStream('')))
+                    ->withParsedBody($cuerpo)->withAttribute('route', null);
+                $respuesta = (new McpApiKeysAdminController())->savePolicy($peticion, new ResponseRoute());
+                SettingsModel::forgetCache();
+                return [$respuesta->getStatusCode(), json_decode((string) $respuesta->getBody(), true)];
+            };
+            $rolesAntesH = Roles::getRoles();
+            set_config('current_user', (object) ['id' => $ids['root']]);
+            set_config(ExternalServer::STORED_USER_CONFIG, null);
+            try {
+                UserTypes::fromArray(['types' => [], 'retire' => []]);
+                $todosActivos = $filas();
+                $check(isset($todosActivos[$comunicaciones], $todosActivos[$institucional], $todosActivos[UsersModel::TYPE_USER_GENERAL]) && !$todosActivos[$comunicaciones]['frozen'] && !$todosActivos[$raiz]['locked'], 'H1 CANARIO: con todos los tipos activos se pintan comunicaciones, institucional y general, ninguno de solo lectura por H784', $show(array_keys($todosActivos)));
+
+                //El juguete: un tipo propio que no se crea y sin usuarios; comunicaciones no se crea y tiene usuarios (el
+                //«autor» de la suite); root no se crea; institucional, retirado.
+                Roles::registerRole("{$prefijo}-oculto", $oculto, []);
+                UserTypes::fromArray(['types' => [
+                    ['id' => $oculto, 'label' => "{$prefijo}-oculto", 'priority' => 3, 'creatable' => false],
+                    ['id' => $comunicaciones, 'creatable' => false],
+                    ['id' => $raiz, 'creatable' => false],
+                ], 'retire' => [$institucional]]);
+                $check(UserTypes::errors() === [] && UserTypes::retired() === [$institucional] && in_array($oculto, UserTypes::codes(), true) && !UserTypes::isCreatable($oculto) && !UserTypes::isCreatable($comunicaciones) && !UserTypes::isCreatable($raiz) && in_array($comunicaciones, \PiecesPHP\UserSystem\UserTypesInUse::typesWithUsers(), true), "H2 CANARIO: el juguete aplica (el {$oculto} vigente, sin crearse y sin usuarios; comunicaciones sin crearse y con usuarios; root sin crearse; institucional retirado)", $show([UserTypes::errors(), UserTypes::retired(), UserTypes::codes()]));
+                //Lo que rige antes de guardar desde la pantalla: los tres crean y llevan publications_search.
+                McpApiKeysPolicy::save([$raiz, $comunicaciones, $oculto], [(string) $raiz => [$buscar], (string) $comunicaciones => [$buscar], (string) $oculto => [$buscar]]);
+
+                $conJuguete = $filas();
+                $check(!isset($conJuguete[$oculto]) && !isset($conJuguete[$institucional]), "H3 DISCRIMINANTE: no se pinta el tipo que no se crea y no tiene usuarios (el {$oculto}) ni el retirado", $show(array_keys($conJuguete)));
+                $check(isset($conJuguete[$comunicaciones]) && $conJuguete[$comunicaciones]['frozen'] && $conJuguete[$comunicaciones]['locked'], 'H4 DISCRIMINANTE: comunicaciones, que no se crea pero tiene usuarios, se pinta de solo lectura', $show($conJuguete[$comunicaciones] ?? null));
+                $check(isset($conJuguete[$raiz]) && !$conJuguete[$raiz]['frozen'] && !$conJuguete[$raiz]['locked'], 'H5 DISCRIMINANTE: root se pinta y es editable aunque el proyecto lo declare no creable', $show($conJuguete[$raiz] ?? null));
+
+                //La página, como la ve root: la nota sale una vez, en la fila de comunicaciones.
+                $paginaH = 'sin medir';
+                $alternativasAntesH = get_config('alternatives_url');
+                $menusAntesH = get_config('menus');
+                set_config('alternatives_url', []);
+                Roles::setCurrentRole($raiz);
+                $silencioH = Roles::getSilentMode();
+                Roles::setSilentMode(true);
+                try {
+                    include basepath('app/config/menu.php');
+                } finally {
+                    Roles::setSilentMode($silencioH);
+                }
+                ob_start();
+                try {
+                    $peticionGet = (new RequestRoute('GET', (new UriFactory())->createUri('http://localhost/zz-api-keys'), new Headers(), [], [], (new StreamFactory())->createStream('')))->withAttribute('route', null);
+                    (new McpApiKeysAdminController())->listView($peticionGet, new ResponseRoute());
+                } finally {
+                    $paginaH = (string) ob_get_clean();
+                    set_config('alternatives_url', $alternativasAntesH);
+                    set_config('menus', $menusAntesH);
+                    $rolActual->setValue(null, $rolAntes);
+                }
+                $notaH = escape_html(__(McpLang::LANG_GROUP, 'Tipo que el proyecto ya no crea: sus claves conservan lo que tienen'));
+                $check(substr_count($paginaH, $notaH) === 1 && str_contains($paginaH, 'id="api-keys-creator-' . $comunicaciones . '" name="creators[]" value="' . $comunicaciones . '" checked disabled') && !str_contains($paginaH, 'id="api-keys-creator-' . $oculto . '"'), 'H6 la página pinta la nota una vez, la fila de comunicaciones deshabilitada y ninguna fila del oculto', mb_substr(strip_tags($paginaH), 0, 200));
+
+                //Un POST que intenta cambiar las dos filas protegidas (y quitarles crear), y cambia las editables.
+                $cuerpo = [
+                    'types' => array_map('strval', array_merge(array_keys($conJuguete), [$oculto])),
+                    'creators' => [(string) $raiz],
+                    'grantable' => [(string) $raiz => [], (string) $comunicaciones => [], (string) $oculto => [], (string) UsersModel::TYPE_USER_GENERAL => [$buscar]],
+                ];
+                $ensayo = $enviar($cuerpo + ['dryRun' => 'yes']);
+                $check($ensayo[0] === 200 && ($ensayo[1]['dryRun'] ?? null) === true && McpApiKeysPolicy::current()['grantable'][$comunicaciones] === [$buscar], 'H7 el ensayo del mismo POST responde y no escribe', $show($ensayo));
+                $guardado = $enviar($cuerpo);
+                $tras = McpApiKeysPolicy::current();
+                $check($guardado[0] === 200 && in_array($comunicaciones, $tras['creators'], true) && ($tras['grantable'][$comunicaciones] ?? null) === [$buscar], 'H8 DISCRIMINANTE: el POST no cambia la fila de solo lectura (comunicaciones sigue creando y con publications_search)', $show([$guardado, $tras]));
+                $check(in_array($oculto, $tras['creators'], true) && ($tras['grantable'][$oculto] ?? null) === [$buscar], "H9 DISCRIMINANTE: ni la oculta (el {$oculto} sigue creando y con publications_search)", $show($tras));
+                $check(($tras['grantable'][$raiz] ?? null) === [] && in_array($raiz, $tras['creators'], true) && ($tras['grantable'][UsersModel::TYPE_USER_GENERAL] ?? null) === [$buscar], 'H10 CANARIO: las editables sí cambian: root pierde publications_search y general la gana', $show($tras['grantable']));
+            } finally {
+                UserTypes::reload();
+                Roles::registerRoles($rolesAntesH, true);
+                set_config('current_user', $usuarioAntes[0]);
+                set_config(ExternalServer::STORED_USER_CONFIG, $usuarioAntes[1]);
+            }
+            $sinPolitica();
+
+            //─── [T] Sin las tablas: aviso, nunca un 500 ──────────────────────────────────────────────
+            echoTerminal('');
+        }
         echoTerminal('[T] Sin la tabla (la memoria de tableState() en false, en este proceso): vacío o aviso, sin lanzar');
         set_config('current_user', (object) ['id' => $ids['admin']]);
         set_config(ExternalServer::STORED_USER_CONFIG, null);
@@ -640,4 +936,4 @@ CliActions::make('unit-tests:core/api-keys-screens', function ($args) {
 
     return $balance();
 
-})->setDescription('ADR 0097, E2b y P474: la pantalla de claves solo para root y el administrador general; crear según la política guardada y nunca suplantando; el administrador ve, consulta y revoca las suyas y las de rango menor, y las de root y otro administrador dan 404 como una inexistente; crear pide la contraseña o, con doble factor, el código; «mías» no revoca una ajena; save() conserva tipos y herramientas desconocidos y resetToFactory() deja la ausencia de la fila; el dryRun no escribe; el secreto no vuelve a salir y va con no-store; sin la tabla, aviso y no 500. Crea y borra usuarios, claves, sesiones e intentos zz-agente-jsk- y deja la fila de la política como estaba.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('ADR 0097, E2b y P474: la pantalla de claves solo para root y el administrador general; crear según la política guardada y nunca suplantando; el administrador ve, consulta y revoca las suyas y las de rango menor, y las de root y otro administrador dan 404 como una inexistente; crear pide la contraseña o, con doble factor, el código; «mías» no revoca una ajena; save() conserva tipos y herramientas desconocidos y resetToFactory() deja la ausencia de la fila; el dryRun no escribe; «Qué puede cada tipo» pinta los tipos de «Agregar usuario» y guardar conserva la fila de los que no pinta (H784); el secreto no vuelve a salir y va con no-store; sin la tabla, aviso y no 500. Crea y borra usuarios, claves, sesiones e intentos zz-agente-jsk- y deja la fila de la política como estaba.')->setEffects([CliActions::EFFECT_DATABASE])->register();

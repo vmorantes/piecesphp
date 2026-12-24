@@ -1032,10 +1032,12 @@ class AdminPanelController extends BaseController
         }
 
         if ($this->user instanceof \stdClass) {
-            $view_data['user'] = $this->user;
-            $this->user->avatar = AvatarModel::getAvatar($this->user->id);
-            $this->user->hasAvatar = !is_null($this->user->avatar);
-            unset($this->user->password, $this->user->meta, $this->user->failedAttempts, $this->user->sessionsValidFrom);
+            //La vista recibe una copia: el usuario de la petición es compartido y otros controladores lo leen después.
+            $viewUser = clone $this->user;
+            $viewUser->avatar = AvatarModel::getAvatar($this->user->id);
+            $viewUser->hasAvatar = !is_null($viewUser->avatar);
+            unset($viewUser->password, $viewUser->meta, $viewUser->failedAttempts, $viewUser->sessionsValidFrom);
+            $view_data['user'] = $viewUser;
         }
 
         $this->setVariables($view_data);

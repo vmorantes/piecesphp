@@ -6,6 +6,8 @@
 
 namespace PiecesPHP\Core\Statics;
 
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
+
 /**
  * ProtectedUploads - Lo privado de uploads lo decide el NOMBRE en disco: foto.jpg.protected.
  *
@@ -208,12 +210,12 @@ class ProtectedUploads
     public static function moveUploadedToPrivate(string $temporaryFile, string $directory, ?string $basename = null, ?string $extension = null, bool $overwrite = true, ?callable $mover = null, ?string $suffix = null): string
     {
         $suffix ??= self::suffix();
-        if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
+        if (!InheritedDirectory::create($directory)) {
             return '';
         }
         $extension = self::safeExtension($temporaryFile, $extension ?? pathinfo($temporaryFile, \PATHINFO_EXTENSION));
         $basename ??= bin2hex(random_bytes(8));
-        $publicPath = str_replace(['//', '\\\\'], ['/', '\\'], $directory . \DIRECTORY_SEPARATOR . sprintf('%s.%0.8s', $basename, $extension));
+        $publicPath = self::uploadPath($directory, $basename, $extension);
         $privatePath = self::privatePath($publicPath, $suffix);
         foreach ([$publicPath, $privatePath] as $existing) {
             if (is_file($existing) && (!$overwrite || !@unlink($existing))) {
@@ -222,6 +224,19 @@ class ProtectedUploads
         }
         $mover ??= static fn (string $from, string $to): bool => move_uploaded_file($from, $to);
         return $mover($temporaryFile, $privatePath) ? $publicPath : '';
+    }
+
+    /**
+     * La ruta pública en disco de una subida: la misma cuenta al mover y al mirar antes si el nombre está ocupado.
+     *
+     * @param string $directory
+     * @param string $basename Sin extensión
+     * @param string $extension Se corta a 8 bytes
+     * @return string
+     */
+    public static function uploadPath(string $directory, string $basename, string $extension): string
+    {
+        return str_replace(['//', '\\\\'], ['/', '\\'], $directory . \DIRECTORY_SEPARATOR . sprintf('%s.%0.8s', $basename, $extension));
     }
 
     /**

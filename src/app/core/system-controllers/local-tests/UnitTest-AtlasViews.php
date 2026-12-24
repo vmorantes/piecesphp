@@ -463,36 +463,39 @@ PHP;
         $check(count($city) === 1 && $cityData !== [] && array_diff(array_keys($cityData), array_keys((array) $city[0]['globals'])) === [] && $city[0]['resolved'] === null && str_contains((string) ($city[0]['reason'] ?? ''), 'carpeta'), 'r6 localRender() de Locations: setVariables($data) hace globales las mismas claves de $data (lo global pisa); su carpeta (`?? __DIR__`) no se resuelve y lo dice', $show($city));
 
         echoTerminal("\e[36m[s] El cotejo con bin/censo-plantillas\e[39m");
-        $repository = dirname($src);
-        $output = [];
-        $status = 0;
-        //RETORNO-IGNORADO: `exec()` devuelve la última línea; lo que se lee es $output entero.
-        exec('cd ' . escapeshellarg($repository) . ' && bin/censo-plantillas --json 2>/dev/null', $output, $status);
-        $census = json_decode(implode("\n", $output), true);
-        $censusSites = is_array($census) && is_array($census['resueltas'] ?? null) ? $census['resueltas'] : [];
-        $check($status === 0 && count($censusSites) > 200, 's1 el censo responde y ve más de 200 llamadas (' . count($censusSites) . ')', "código {$status}");
-        $mine = [];
-        foreach ($real['sites'] as $site) {
-            $mine[$site['file'] . ':' . $site['line'] . ':' . $site['family']][] = $site['resolved'];
-        }
-        $same = 0;
-        $outside = 0;
-        $different = [];
-        foreach ($censusSites as $item) {
-            $file = mb_substr((string) $item['archivo'], 4);
-            if (str_contains($file, '/local-tests/')) {
-                $outside++;
-                continue;
+        //En la distribución, sin el censo (no viaja), s1 y s2 no aplican; aquí, que falte es su fallo.
+        if (\Terminal\Distribution::applies('s1 y s2', ['bin/censo-plantillas'])) {
+            $repository = dirname($src);
+            $output = [];
+            $status = 0;
+            //RETORNO-IGNORADO: `exec()` devuelve la última línea; lo que se lee es $output entero.
+            exec('cd ' . escapeshellarg($repository) . ' && bin/censo-plantillas --json 2>/dev/null', $output, $status);
+            $census = json_decode(implode("\n", $output), true);
+            $censusSites = is_array($census) && is_array($census['resueltas'] ?? null) ? $census['resueltas'] : [];
+            $check($status === 0 && count($censusSites) > 200, 's1 el censo responde y ve más de 200 llamadas (' . count($censusSites) . ')', "código {$status}");
+            $mine = [];
+            foreach ($real['sites'] as $site) {
+                $mine[$site['file'] . ':' . $site['line'] . ':' . $site['family']][] = $site['resolved'];
             }
-            $expected = mb_substr((string) $item['resuelta'], 4);
-            if (in_array($expected, $mine[$file . ':' . $item['linea'] . ':' . $item['familia']] ?? [], true)) {
-                $same++;
-            } else {
-                $different[] = $file . ':' . $item['linea'] . ' ' . $item['familia'] . ' → censo ' . $expected . ', índice ' . $show($mine[$file . ':' . $item['linea'] . ':' . $item['familia']] ?? null);
+            $same = 0;
+            $outside = 0;
+            $different = [];
+            foreach ($censusSites as $item) {
+                $file = mb_substr((string) $item['archivo'], 4);
+                if (str_contains($file, '/local-tests/')) {
+                    $outside++;
+                    continue;
+                }
+                $expected = mb_substr((string) $item['resuelta'], 4);
+                if (in_array($expected, $mine[$file . ':' . $item['linea'] . ':' . $item['familia']] ?? [], true)) {
+                    $same++;
+                } else {
+                    $different[] = $file . ':' . $item['linea'] . ' ' . $item['familia'] . ' → censo ' . $expected . ', índice ' . $show($mine[$file . ':' . $item['linea'] . ':' . $item['familia']] ?? null);
+                }
             }
+            echoTerminal("   iguales: {$same}; distintos: " . count($different) . "; del censo en local-tests (fuera del universo del índice): {$outside}");
+            $check($different === [] && $same > 200, "s2 DISCRIMINANTE: todo sitio que el censo resuelve fuera de local-tests, el índice lo resuelve igual, al mismo archivo ({$same})", implode(' | ', array_slice($different, 0, 5)));
         }
-        echoTerminal("   iguales: {$same}; distintos: " . count($different) . "; del censo en local-tests (fuera del universo del índice): {$outside}");
-        $check($different === [] && $same > 200, "s2 DISCRIMINANTE: todo sitio que el censo resuelve fuera de local-tests, el índice lo resuelve igual, al mismo archivo ({$same})", implode(' | ', array_slice($different, 0, 5)));
         $check(is_string(json_encode($real)), 's3 el resultado del árbol se serializa a JSON');
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getFile() . ':' . $e->getLine());

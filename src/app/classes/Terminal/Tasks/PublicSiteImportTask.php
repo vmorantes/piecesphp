@@ -18,6 +18,7 @@ use PiecesPHP\PublicSite\SiteImporter;
 use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\InstallationCommands;
 
 /**
  * PublicSiteImportTask - Importa la carpeta del diseñador como sitio público (ADR 0084): la comprueba entera y, si no hay
@@ -46,6 +47,8 @@ class PublicSiteImportTask extends TerminalTaskAbstract
             "\t  site=<nombre> El nombre del sitio: app/view/<nombre>/ y statics/<nombre>/\r\n",
             "\t  check=yes     Solo comprueba; no coloca nada\r\n",
             "\t  contract=no   Con check=yes, comprueba sin el contrato del proyecto (SiteContract): para las pruebas del framework\r\n",
+            "\t  remove-pages=yes Quita las páginas del sitio instalado que el paquete no trae (quedan en el respaldo).\r\n",
+            "\t                Sin él, si el paquete no trae alguna, la importación se para y no toca nada; check=yes las avisa\r\n",
         ]);
         $this->route = "{$startRoute}/public-site-import[/]";
         $this->controller = self::class . '::main';
@@ -77,8 +80,9 @@ class PublicSiteImportTask extends TerminalTaskAbstract
         $site = $terminal->getArgument('site', '');
         $onlyCheck = $terminal->getArgument('check', 'no') === 'yes';
         $withoutContract = $terminal->getArgument('contract', 'yes') === 'no';
+        $removePages = $terminal->getArgument('remove-pages', 'no') === 'yes';
         if (!is_string($folder) || $folder === '' || !is_string($site) || $site === '') {
-            echoTerminal("\e[31mERROR:\e[39m faltan parámetros. Uso: bin/cli public-site-import folder=<ruta> site=<nombre> [check=yes [contract=no]]");
+            echoTerminal("\e[31mERROR:\e[39m faltan parámetros. Uso: " . InstallationCommands::action('public-site-import folder=<ruta> site=<nombre> [check=yes [contract=no] | remove-pages=yes]'));
             exit(1);
         }
         if ($withoutContract) {
@@ -93,7 +97,7 @@ class PublicSiteImportTask extends TerminalTaskAbstract
         }
         $folder = self::resolveFolder($folder, dirname(rtrim(basepath(), '/')));
         $importer = new SiteImporter($folder, $site);
-        $result = $onlyCheck ? ['ok' => true, 'problems' => $importer->check(), 'backup' => null, 'pruned' => []] : $importer->import();
+        $result = $onlyCheck ? ['ok' => true, 'problems' => $importer->check(), 'backup' => null, 'pruned' => []] : $importer->import($removePages);
         $errors = self::printProblems($result['problems']);
         if ($onlyCheck || !$result['ok']) {
             //Con contract=no el verde no avala el sitio para este proyecto: el mensaje lo dice.

@@ -39,7 +39,7 @@ $tabClass = fn(string $tab): string => $tab === 'state' ? ' active' : '';
             <?php if ($task['lastResult'] === null) : ?>
             <?= StatusLabel::neutral(__($langGroup, 'Sin ejecuciones anotadas')); ?>
             <?php else : ?>
-            <?= $task['lastResult'] === 'success' ? StatusLabel::html(__($langGroup, 'Ejecutada'), StatusLabel::POSITIVE) : StatusLabel::html(__($langGroup, 'Fallida'), StatusLabel::NEGATIVE); ?>
+            <?= $task['lastResult'] === 'success' ? StatusLabel::html(__($langGroup, 'Ejecutada'), StatusLabel::POSITIVE) : StatusLabel::html($task['lastResult'] === \PiecesPHP\Terminal\CronJobTask::STATUS_NO_STATE ? __($langGroup, 'No pudo trabajar: permisos') : __($langGroup, 'Fallida'), StatusLabel::NEGATIVE); ?>
             <small class="ui muted text"><?= escape_html($task['lastAt']); ?></small>
             <?php endif; ?>
         </div>

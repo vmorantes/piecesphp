@@ -5,9 +5,14 @@
 //@areas nucleo
 
 use App\Controller\ContactFormsController;
+use Newsletter\Mappers\NewsletterSuscriberMapper;
+use Newsletter\NewsletterRoutes;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
+use PiecesPHP\GoogleReCaptchaV3\Controllers\GoogleReCaptchaV3Controller;
 use PiecesPHP\MailCatalog\Definitions\ContactFormMail;
+use PiecesPHP\Settings\ORM\SettingsModel;
+use PiecesPHP\SystemStatus\Mappers\MailLogMapper;
 use PiecesPHP\Terminal\CliActions;
 use Slim\Psr7\Factory\StreamFactory;
 use Slim\Psr7\Factory\UriFactory;
@@ -171,6 +176,85 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
         $check(($response['message'] ?? null) === $captchaFail, 'e6 con subject vacío, igual', $json($response['message'] ?? $response));
         $response = $post(array_diff_key($form, ['name' => true]));
         $check(($response['message'] ?? null) !== $captchaFail && ($response['success'] ?? null) === false, 'e7 CONTROL: sin name sigue rechazándose antes del CAPTCHA', $json($response['message'] ?? $response));
+        //Sin destinatarios, quien escribe ve un error y nunca «enviado» (H788): con un token que la propia aplicación dio
+        //por bueno (la lista de GoogleReCaptchaV3Controller), el CAPTCHA pasa sin red y se llega a la rama sin destinatarios.
+        $captchaSettings = new SettingsModel(GoogleReCaptchaV3Controller::CONFIG_NAME);
+        $captchaBefore = $captchaSettings->id !== null ? $captchaSettings->value : null;
+        set_config('GoogleReCaptchaV3TestSecretKey', 'zz-secreto-de-prueba');
+        if ($captchaSettings->id === null) {
+            $captchaSettings->name = GoogleReCaptchaV3Controller::CONFIG_NAME;
+            $captchaSettings->value = [['token' => 'zz-token-valido']];
+            $captchaSettings->save();
+        } else {
+            $captchaSettings->value = array_merge(array_values((array) $captchaBefore), [['token' => 'zz-token-valido']]);
+            $captchaSettings->update();
+        }
+        try {
+            //Con el correo no válido de $form nadie entra en el boletín: el caso no escribe suscriptores.
+            $response = $post(['tokenCaptcha' => 'zz-token-valido'] + $form);
+            $sent = (string) __(LANG_GROUP, 'El mensaje ha sido enviado.');
+            $unknown = (string) __(LANG_GROUP, 'Ha ocurrido un error desconocido, intente más tarde.');
+            $check(($response['success'] ?? null) === false && ($response['message'] ?? null) === $unknown && ($response['message'] ?? null) !== $sent, 'e8 DISCRIMINANTE: sin destinatarios, la respuesta es un error (success false, «error desconocido») y nunca «enviado»', $json($response));
+            if (NewsletterRoutes::ENABLE) {
+                //El boletín: solo un mensaje enviado suscribe, y un correo ya suscrito no se toca (antes, error interno).
+                $visitor = 'zz-prueba-contacto-' . bin2hex(random_bytes(3)) . '@example.com';
+                $nlTable = NewsletterSuscriberMapper::TABLE;
+                $nlDatabase = NewsletterSuscriberMapper::model()->getDatabase();
+                $subscribed = function () use ($nlDatabase, $nlTable, $visitor): int {
+                    $statement = $nlDatabase->prepare("SELECT COUNT(*) FROM `{$nlTable}` WHERE email = ?");
+                    $statement->execute([$visitor]);
+                    return (int) $statement->fetchColumn();
+                };
+                //Los correos de h1 se envían de verdad y quedan en el registro: se borran los suyos, nunca los de antes.
+                $mailLogTable = MailLogMapper::TABLE;
+                $mailLogDatabase = MailLogMapper::model()->getDatabase();
+                $mailLogRecipient = 'zz-prueba-contacto@mailinator.com';
+                $mailLogStartStatement = $mailLogDatabase->prepare("SELECT COALESCE(MAX(id), 0) FROM `{$mailLogTable}`");
+                $mailLogStartStatement->execute();
+                $mailLogStart = (int) $mailLogStartStatement->fetchColumn();
+                $mailLogMine = function () use ($mailLogDatabase, $mailLogTable, $mailLogStart, $mailLogRecipient): int {
+                    $statement = $mailLogDatabase->prepare("SELECT COUNT(*) FROM `{$mailLogTable}` WHERE id > ? AND recipients LIKE ?");
+                    $statement->execute([$mailLogStart, "%{$mailLogRecipient}%"]);
+                    return (int) $statement->fetchColumn();
+                };
+                $withToken = function (string $token) use ($captchaBefore): void {
+                    $settings = new SettingsModel(GoogleReCaptchaV3Controller::CONFIG_NAME);
+                    $settings->value = array_merge(array_values((array) ($settings->value ?? $captchaBefore ?? [])), [['token' => $token]]);
+                    $settings->update();
+                };
+                try {
+                    $withToken('zz-token-sin-destinatarios');
+                    $post(['email' => $visitor, 'tokenCaptcha' => 'zz-token-sin-destinatarios'] + $form);
+                    $check($subscribed() === 0, 'h2 DISCRIMINANTE: sin destinatarios el mensaje no se envía y el correo no se suscribe', (string) $subscribed());
+                    set_config('contact_form_recipients', [$mailLogRecipient]);
+                    $answers = [];
+                    foreach (['zz-token-uno', 'zz-token-dos'] as $token) {
+                        $withToken($token);
+                        $answer = $post(['email' => $visitor, 'tokenCaptcha' => $token] + $form);
+                        $answers[] = [$answer['success'] ?? null, $answer['message'] ?? null];
+                    }
+                    $check($answers === [[true, $sent], [true, $sent]], 'h1 DISCRIMINANTE: el mismo correo dos veces responde «enviado» las dos veces (antes, la segunda daba error interno)', $json($answers));
+                    $check($subscribed() === 1, 'h1b y queda suscrito una sola vez', (string) $subscribed());
+                } finally {
+                    $nlDatabase->prepare("DELETE FROM `{$nlTable}` WHERE email = ?")->execute([$visitor]);
+                    $mailLogDatabase->prepare("DELETE FROM `{$mailLogTable}` WHERE id > ? AND recipients LIKE ?")->execute([$mailLogStart, "%{$mailLogRecipient}%"]);
+                    set_config('contact_form_recipients', []);
+                }
+                $check($mailLogMine() === 0, 'h3 tras la suite no queda ninguna fila nueva de su destinatario en el registro de correo', (string) $mailLogMine());
+            } else {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m h1-h2: el boletín está apagado (NewsletterRoutes::ENABLE).");
+            }
+        } finally {
+            $restore = new SettingsModel(GoogleReCaptchaV3Controller::CONFIG_NAME);
+            if ($restore->id !== null) {
+                if ($captchaBefore === null) {
+                    $restore->value = [];
+                } else {
+                    $restore->value = $captchaBefore;
+                }
+                $restore->update();
+            }
+        }
     } finally {
         foreach ($originals as $configName => $original) {
             set_config($configName, $original === false ? null : $original);
@@ -185,4 +269,4 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('Los campos de más del formulario de contacto entran en el correo, escapados, acotados y sin los de protección.')->setEffects([CliActions::EFFECT_NONE])->register();
+})->setDescription('Los campos de más del formulario de contacto entran en el correo, escapados, acotados y sin los de protección; sin destinatarios, quien escribe ve un error; y el boletín solo suscribe lo enviado, una vez.')->setEffects([CliActions::EFFECT_DATABASE])->register();

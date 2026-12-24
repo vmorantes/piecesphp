@@ -15,6 +15,7 @@ use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\OTPSecretsUsersMapper;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\InstallationCommands;
 
 /**
  * SyncOTPRecordsTask.
@@ -93,7 +94,7 @@ class SyncOTPRecordsTask extends TerminalTaskAbstract
         if (!$apply) {
             echoTerminal("\e[33mSIMULACIÓN:\e[39m se crearían {$total} registro(s). No se ha escrito nada.");
             echoTerminal("\e[33mPara aplicarlo de verdad:\e[39m");
-            echoTerminal("  bin/cli sync-otp-records apply=yes");
+            echoTerminal('  ' . InstallationCommands::action('sync-otp-records apply=yes'));
             echoTerminal("\e[32m*** {$titleTask}, tarea finalizada ***\e[39m");
             exit(0);
         }

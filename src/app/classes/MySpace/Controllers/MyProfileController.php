@@ -84,6 +84,7 @@ class MyProfileController extends AdminPanelController
      */
     public function myProfileView(Request $request, Response $response)
     {
+        //Sin el inicio automático del panel (autoInit): esta pantalla inicia sus selects y su mapa con su propio JS.
         remove_imported_asset('locations');
         import_locations([], false, true);
         set_custom_assets([

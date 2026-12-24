@@ -62,6 +62,7 @@ class GatesTask extends TerminalTaskAbstract
         'unit-tests:core/cors' => [self::PERMISSIONS_MATRIX],
         'unit-tests:core/http-client' => ['bin/tools/sumidero-http/router.php'],
         'unit-tests:core/retire-agents' => ['bin/tools/retirar-usuarios.php'],
+        'unit-tests:core/clonar-proyecto' => ['bin/clonar-proyecto'],
         'unit-tests:core/lang-missing-english' => ['bin/tools/i18n/llamadas-i18n.js'],
         'unit-tests:core/injected-scripts' => [self::PERMISSIONS_MATRIX],
         'unit-tests:core/mail-log-screen' => [self::PERMISSIONS_MATRIX],
@@ -1088,7 +1089,7 @@ class GatesTask extends TerminalTaskAbstract
             'exit' => $status,
             'failedCases' => self::failedCases($plain),
             //Los casos que la suite se saltó dentro: su balance no los cuenta, y una suite verde no puede callarlos (H563).
-            'omitted' => preg_match_all('/\[OMITIDA\]/i', $plain),
+            'omitted' => preg_match_all('/\[OMITID[AO]\]/i', $plain),
         ];
     }
 

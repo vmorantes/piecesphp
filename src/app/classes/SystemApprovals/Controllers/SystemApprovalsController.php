@@ -519,6 +519,13 @@ class SystemApprovalsController extends AdminPanelController
             $currentOrganizationID ??= -1;
             $canModifyOrganizations = OrganizationMapper::canModifyAnyOrganization($currentUserType);
             $canApprovalAll = in_array($currentUserType, SystemApprovalsMapper::CAN_APPROVAL_ALL);
+            //Como canManage(): una organización desactivada no se ofrece a quien no puede modificar organizaciones.
+            if (!$canModifyOrganizations) {
+                $havingSegment->addGroup(new HavingItemGroup([
+                    new HavingItem('referenceOrganizationStatus', HavingItem::IS_NULL_OPERATOR, '', HavingItem::OR_OPERATOR),
+                    new HavingItem('referenceOrganizationStatus', HavingItem::NOT_EQUAL_OPERATOR, OrganizationMapper::INACTIVE, HavingItem::AND_OPERATOR),
+                ]));
+            }
             if (!$canModifyOrganizations && !$canApprovalAll) {
                 $havingSegment->addGroup(new HavingItemGroup([
                     new HavingItem('referenceOrganization', HavingItem::EQUAL_OPERATOR, $currentOrganizationID, HavingItem::AND_OPERATOR),
@@ -629,6 +636,11 @@ class SystemApprovalsController extends AdminPanelController
         if ($record === null) {
             return false;
         }
+        //Lo que su manejador excluye cuenta como inexistente para todos los tipos.
+        $handler = SystemApprovalManager::getInstance()->getHandler((string) $element->referenceTable);
+        if ($handler !== null && SystemApprovalManager::handlerExcludes($handler, (int) $element->referenceValue)) {
+            return false;
+        }
         $userType = (int) $user->type;
         //C3: lo propio, solo CAN_APPROVAL_SELF.
         if (!in_array($userType, SystemApprovalsMapper::CAN_APPROVAL_SELF, true) && (string) $record->referenceCreatedBy === (string) $user->id) {
@@ -643,8 +655,13 @@ class SystemApprovalsController extends AdminPanelController
                 return false;
             }
         }
-        //C5: sin permiso global, la organización del creador es la suya y él es su administrador.
+        //Una organización desactivada, solo quien puede modificar organizaciones: aprobarla la reactiva.
         $canModifyOrganizations = OrganizationMapper::canModifyAnyOrganization($userType);
+        $organizationStatus = $record->referenceOrganizationStatus ?? null;
+        if (!$canModifyOrganizations && $organizationStatus !== null && (int) $organizationStatus === OrganizationMapper::INACTIVE) {
+            return false;
+        }
+        //C5: sin permiso global, la organización del creador es la suya y él es su administrador.
         $canApprovalAll = in_array($userType, SystemApprovalsMapper::CAN_APPROVAL_ALL);
         if (!$canModifyOrganizations && !$canApprovalAll) {
             //Y lo que el listado exige a todos: pendiente, C1 (referencia activa) y C4 (perfiles de organizaciones sin aprobar).

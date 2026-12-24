@@ -3,6 +3,7 @@
 //Un texto nombra a una sola cuenta: el alta, la edición y la importación no crean cruces, y los que existan se resuelven igual.
 //Crea usuarios zz-prueba-idcol-* y los retira en el finally.
 //@areas nucleo
+//@requires-config type:2
 
 use DataImportExportUtility\Definitions\UsersImportDefinition;
 use EventsLog\Mappers\LogsMapper;

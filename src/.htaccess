@@ -2,22 +2,24 @@
 
 <IfModule mod_headers.c>
 
+    # Las cinco de seguridad, solo si la respuesta no la trae ya; con setifempty, bajo PHP-FPM, salían la de la aplicación y esta
+
     # Restricción de enmarcado (establece dónde puede ser puesto este sitio en un iframe)
-	Header set X-Frame-Options "SAMEORIGIN"
+	Header set X-Frame-Options "SAMEORIGIN" "expr=-z %{resp:X-Frame-Options}"
 
     # Obliga a que el navegador no cargue un elemento a menos que el MIME haya sido declarado correctamente
-	Header set X-Content-Type-Options "nosniff"
+	Header set X-Content-Type-Options "nosniff" "expr=-z %{resp:X-Content-Type-Options}"
 
     # X-XSS-Protection
-    Header set X-XSS-Protection "1; mode=block"
+    Header set X-XSS-Protection "1; mode=block" "expr=-z %{resp:X-XSS-Protection}"
 
     # Forzar HSTS a 44 semanas
     <If "%{HTTP_HOST} != 'localhost'">
-        Header set Strict-Transport-Security "max-age=26611200; includeSubDomains; preload"
+        Header set Strict-Transport-Security "max-age=26611200; includeSubDomains; preload" "expr=-z %{resp:Strict-Transport-Security}"
     </If>
 
     # Configurar política de contenido
-    Header set Content-Security-Policy "default-src https: data: blob: 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com https://api.mapbox.com https://twemoji.maxcdn.com; script-src https: 'self' 'unsafe-inline' https://twemoji.maxcdn.com; object-src 'none'; worker-src blob:"
+    Header set Content-Security-Policy "default-src https: data: blob: 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com https://api.mapbox.com https://twemoji.maxcdn.com; script-src https: 'self' 'unsafe-inline' https://twemoji.maxcdn.com; object-src 'none'; worker-src blob:" "expr=-z %{resp:Content-Security-Policy}"
     <IfModule mod_expires.c>
         # Desactivar módulo Expires
         ExpiresActive Off

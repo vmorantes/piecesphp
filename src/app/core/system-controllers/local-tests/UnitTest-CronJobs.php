@@ -113,6 +113,18 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
     $check($r5['status'] === CronJobTask::STATUS_FAILED && $estadoExc['lastError'] === 'excepción sintética' && mb_strpos($crudo, '#0 ') === false && !array_key_exists('trace', $r5),
         'una excepción es un fallo: el estado y la respuesta llevan el mensaje, nunca la traza');
     $check($excepcion->dueStatus($en('2026-09-15 00:01')) === CronJobTask::STATUS_EXHAUSTED, 'maxAttempts(1): un fallo ya agota');
+
+    $permiso = true;
+    $sinPermiso = $tarea('sin-permiso', function () use (&$permiso): array {
+        return ['success' => true, 'message' => 'zz carpeta ajena', CronJobTask::RESULT_NO_PERMISSION => $permiso];
+    })->dailyAt('00:00')->maxAttempts(1);
+    $r5b = $sinPermiso->run($en('2026-09-15 00:00'));
+    $estadoPermiso = $sinPermiso->getState();
+    $check($r5b['status'] === CronJobTask::STATUS_NO_STATE && $r5b['success'] === false && $r5b['attempt'] === 0 && $estadoPermiso['attemptsForSlot'] === 0 && $estadoPermiso['lastSuccessSlot'] === null && $estadoPermiso['lastResult'] === CronJobTask::STATUS_NO_STATE && $estadoPermiso['lastError'] === 'zz carpeta ajena' && $sinPermiso->permissionProblem() === 'zz carpeta ajena',
+        'un manejador que no pudo trabajar por permisos no gasta intento ni cuenta como hecho', (string) json_encode($r5b, JSON_UNESCAPED_UNICODE));
+    $permiso = false;
+    $r5c = $sinPermiso->run($en('2026-09-15 00:01'));
+    $check($r5c['status'] === CronJobTask::STATUS_EXECUTED && $r5c['attempt'] === 1 && $sinPermiso->permissionProblem() === null, 'y al minuto siguiente, ya con permisos, corre en su primer intento', $r5c['status']);
     echoTerminal(' ');
 
     //──── 3. Bloqueo ───────────────────────────────────────────────────────────────────────────

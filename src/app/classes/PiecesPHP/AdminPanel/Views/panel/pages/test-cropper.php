@@ -37,6 +37,7 @@ $withImage = true;
             </div>
             <br>
             <div class="field">
+                <?php //@envio-propio página de prueba del recortador: «Probar» no guarda: test-cropper.js intercepta el envío y anuncia el archivo recortado ?>
                 <button type="submit" class="ui primary button"><?= __($langGroup, 'Probar'); ?></button>
             </div>
         </form>

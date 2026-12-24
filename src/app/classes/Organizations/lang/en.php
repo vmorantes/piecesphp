@@ -83,6 +83,7 @@ return [
     "¿Seguro de eliminar el elemento?" => "Are you sure you want to delete this item?",
     "Añada las instituciones" => "Add the institutions",
     "Cambiar persona encargada" => "Change person in charge",
+    "Cerrar" => "Close",
     "Cambio de persona encargada" => "Change of person in charge",
     "Cancelar" => "Cancel",
     "Contacto" => "Contact",

@@ -189,6 +189,7 @@ CliActions::make('unit-tests:core/soft-errors', function ($args) {
         $script = $directorio . '/zz-escritor.php';
         $escrito = file_put_contents($script, '<?php
 require ' . var_export(basepath('app/core/psr4/PiecesPHP/Core/CustomErrorsHandlers/ErrorSeverity.php'), true) . ';
+require ' . var_export(basepath('app/core/psr4/PiecesPHP/Core/Logs/LogFile.php'), true) . ';
 require ' . var_export(basepath('app/core/psr4/PiecesPHP/Core/CustomErrorsHandlers/GenericHandler.php'), true) . ';
 [, $directory, $who, $count] = $argv;
 $relleno = str_repeat("x", 20000);

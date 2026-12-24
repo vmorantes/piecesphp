@@ -6,6 +6,7 @@
 
 namespace PiecesPHP\PublicSite;
 
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Utilities\Helpers\ExtraScripts;
 use PiecesPHP\Core\Utilities\Helpers\MetaTags;
 use PiecesPHP\Core\Utilities\Helpers\StructuredData;
@@ -270,9 +271,10 @@ final class SiteRenderer
      * @param string[] $pages
      * @param string[] $parts
      * @param array<string,string> $records Recurso => página de su ficha
+     * @param string[] $served Los prefijos que sirve el proyecto: cambian a dónde va un enlace
      * @return string
      */
-    private function fingerprint(string $engine, string $kind, string $name, string $html, array $pages, array $parts, array $records = []): string
+    private function fingerprint(string $engine, string $kind, string $name, string $html, array $pages, array $parts, array $records = [], array $served = []): string
     {
         return substr(hash('sha256', implode("\0", [
             $engine,
@@ -285,6 +287,7 @@ final class SiteRenderer
             implode(',', $pages),
             implode(',', $parts),
             json_encode($records) ?: '',
+            implode(',', $served),
             $kind,
             $name,
             hash('sha256', $html),
@@ -307,7 +310,8 @@ final class SiteRenderer
         $pages = $this->pages();
         $parts = $this->parts();
         $records = PublicSite::recordPagesIn($this->siteDirectory);
-        $fingerprint = $this->fingerprint(PublicSite::ENGINE_VERSION, $kind, $name, $html, $pages, $parts, $records);
+        $served = PublicSite::servedPrefixesIn($this->siteDirectory);
+        $fingerprint = $this->fingerprint(PublicSite::ENGINE_VERSION, $kind, $name, $html, $pages, $parts, $records, $served);
         $base = "{$this->cacheDirectory}/{$kind}-{$name}-{$fingerprint}";
         $metaRaw = is_file("{$base}.php") && is_file("{$base}.json") ? file_get_contents("{$base}.json") : false;
         $meta = is_string($metaRaw) ? json_decode($metaRaw, true) : null;
@@ -317,7 +321,7 @@ final class SiteRenderer
 
         self::$compilations++;
         //Con las fichas: un enlace a una ficha no lleva a ningún registro (T8) y no se reescribe a una página sin ruta.
-        $result = (new Compiler($this->site, $pages, $parts, $records))->compile($html, $kind, $name);
+        $result = (new Compiler($this->site, $pages, $parts, $records, $served))->compile($html, $kind, $name);
         $context = new MarkContext($this->site, $name);
         foreach ($result['problems'] as $problem) {
             MarkRegistry::report($context, "{$directory}/{$name}.html, línea {$problem['line']}: {$problem['message']}");
@@ -325,7 +329,7 @@ final class SiteRenderer
         $meta = self::normalizeMeta($result);
         $previousUmask = umask(0002);
         try {
-            if (!is_dir($this->cacheDirectory) && !mkdir($this->cacheDirectory, 0775, true) && !is_dir($this->cacheDirectory)) {
+            if (!InheritedDirectory::createOrWarn($this->cacheDirectory)) {
                 throw new \RuntimeException("No se pudo crear la caché del sitio público: {$this->cacheDirectory}");
             }
             self::writeAtomically("{$base}.php", $result['php']);

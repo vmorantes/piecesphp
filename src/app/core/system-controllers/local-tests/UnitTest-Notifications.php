@@ -5,6 +5,7 @@
 //@areas src/app/classes/PiecesPHP/Notifications/
 //@areas src/app/classes/News/
 //@requires-module PiecesPHP\Notifications\NotificationsRoutes
+//@requires-config type:2
 
 use News\Mappers\NewsCategoryMapper;
 use News\Mappers\NewsMapper;

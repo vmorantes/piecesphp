@@ -12,7 +12,7 @@ Ruta interna: `api-admin-users-actions` · acción `recovery-password`.
 
 Autenticación: sin sesión.
 
-Envía al correo del usuario un código para recuperar la contraseña. Responde igual exista o no el usuario, así que no sirve para saber si una cuenta existe: `send_mail` es true cuando los parámetros son correctos, exista o no el usuario. A un usuario dado de baja no se le envía nada: cuenta como inexistente. No usa sesión. El cuerpo debe traer solo username: con campos de más o de menos responde MISSING_OR_UNEXPECTED_PARAMS. Un código por usuario cada minuto y no más de cinco por hora; con el límite alcanzado no se envía nada y la respuesta es la misma. Solo con la bandera API_USERS.
+Envía al correo del usuario un código para recuperar la contraseña. Responde igual exista o no el usuario, así que no sirve para saber si una cuenta existe: `send_mail` es true cuando los parámetros son correctos, exista o no el usuario. A un usuario dado de baja no se le envía nada: cuenta como inexistente. No usa sesión. El cuerpo debe traer solo username: con campos de más o de menos responde MISSING_OR_UNEXPECTED_PARAMS. Un código por usuario cada minuto y no más de cinco por hora; con el límite alcanzado no se envía nada y la respuesta es la misma. La API de usuarios viene apagada de fábrica y se enciende con `API_USERS` en `src/app/config/constants.php`; apagada, la ruta responde 404.
 
 ### Cuerpo
 
@@ -74,7 +74,7 @@ Respuesta de las rutas que mandan un código por correo.
 
 #### 404
 
-El método no es POST.
+API_USERS está apagada (así viene de fábrica) o el método no es POST.
 
 #### 500 (InternalError)
 
@@ -108,7 +108,7 @@ Ruta interna: `api-admin-users-actions` · acción `change-password-code`.
 
 Autenticación: sin sesión.
 
-Cambia la contraseña con el código recibido por correo. El código solo vale para su usuario, y tras varios fallos la ruta responde 429 con la cabecera Retry-After (límite de otp_security). Al cambiar la contraseña se cierran las sesiones del usuario; si la petición lleva la sesión viva de ese mismo usuario, esa sesión se conserva y se cierran las demás. Si la contraseña nueva no se puede guardar, responde success false con NO_ERROR y un mensaje, y el código sigue valiendo. No usa sesión. El cuerpo debe traer exactamente username, code, password y repassword. `updated` informa si la contraseña se cambió. Solo con la bandera API_USERS.
+Cambia la contraseña con el código recibido por correo. El código solo vale para su usuario, y tras varios fallos la ruta responde 429 con la cabecera Retry-After (límite de otp_security). Al cambiar la contraseña se cierran las sesiones del usuario; si la petición lleva la sesión viva de ese mismo usuario, esa sesión se conserva y se cierran las demás. Si la contraseña nueva no se puede guardar, responde success false con NO_ERROR y un mensaje, y el código sigue valiendo. No usa sesión. El cuerpo debe traer exactamente username, code, password y repassword. `updated` informa si la contraseña se cambió. La API de usuarios viene apagada de fábrica y se enciende con `API_USERS` en `src/app/config/constants.php`; apagada, la ruta responde 404.
 
 ### Cuerpo
 
@@ -181,7 +181,7 @@ Tipo: object (CodeCheckResponse).
 
 #### 404
 
-El método no es POST.
+API_USERS está apagada (así viene de fábrica) o el método no es POST.
 
 #### 429 (TooManyAttempts)
 

@@ -36,6 +36,7 @@ use PiecesPHP\SystemStatus\Mappers\MailLogMapper;
 use PiecesPHP\Terminal\TaskRunMapper;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\ORM\UserTypeArchiveMapper;
+use Terminal\InstallationCommands;
 
 /**
  * SystemStatusRoutes - Avisos del sistema y mantenimiento: rutas, estáticos y los avisos que trae el núcleo.
@@ -209,7 +210,7 @@ class SystemStatusRoutes
         SystemAlertRegistry::register(new SystemAlert(
             'app-key-in-config',
             SystemAlert::SEVERITY_DANGER,
-            fn(): string => __(SystemStatusController::LANG_GROUP, 'La app_key está en config.php, que se versiona: un clon que la suba a su repositorio la publica. Muévala con bin/cli store-app-key (no la cambia) y quítela de config.php.'),
+            fn(): string => sprintf(__(SystemStatusController::LANG_GROUP, 'La app_key está en config.php, que se versiona: un clon que la suba a su repositorio la publica. Muévala con %s (no la cambia) y quítela de config.php.'), InstallationCommands::action('store-app-key')),
             fn(): bool => AppKeyring::get()->source() === AppKeyring::SOURCE_CONFIG && !Config::app_key_is_placeholder(),
             false,
             [UsersModel::TYPE_USER_ROOT],
@@ -335,10 +336,11 @@ class SystemStatusRoutes
                     ? (string) $ultimo->reason
                     : __(SystemStatusController::LANG_GROUP, 'sin motivo anotado');
                 return sprintf(
-                    __(SystemStatusController::LANG_GROUP, '%d correo(s) NO llegaron a ningún sitio en las últimas %d horas. El último falló por: %s. Mire el registro de correos para ver cuáles, y compruebe el servidor de correo con «bin/cli mail-doctor».'),
+                    __(SystemStatusController::LANG_GROUP, '%d correo(s) NO llegaron a ningún sitio en las últimas %d horas. El último falló por: %s. Mire el registro de correos para ver cuáles, y compruebe el servidor de correo con «%s».'),
                     $cuentas['failed'],
                     MailLogMapper::ALERT_WINDOW_HOURS,
-                    mb_substr($motivo, 0, 200)
+                    mb_substr($motivo, 0, 200),
+                    InstallationCommands::action('mail-doctor')
                 );
             },
             fn(): bool => MailLogMapper::recentCounts()['failed'] >= MailLogMapper::ALERT_FAILED_THRESHOLD,
@@ -607,20 +609,23 @@ class SystemStatusRoutes
      */
     public static function appKeyPlaceholderCause(?string $directory): string
     {
-        $fix = __(SystemStatusController::LANG_GROUP, 'dele el grupo del servidor web, con setgid y escritura de grupo (chgrp <grupo> <carpeta> && chmod 2770 <carpeta>), o ejecute permissions-and-property.sh; el próximo arranque genera la clave.');
+        //Un guion que no ajusta esa carpeta no se nombra: mandaría a cambiar permisos para nada.
+        $script = InstallationCommands::keysPermissionsScript($directory);
+        $orScript = $script !== null ? sprintf(__(SystemStatusController::LANG_GROUP, ', o ejecute %s'), $script) : '';
+        $fix = sprintf(__(SystemStatusController::LANG_GROUP, 'dele el grupo del servidor web, con setgid y escritura de grupo (chgrp <grupo> <carpeta> && chmod 2770 <carpeta>)%s; el próximo arranque genera la clave.'), $orScript);
         if ($directory === null) {
             return sprintf(__(SystemStatusController::LANG_GROUP, 'No hay carpeta de claves (secure-keys/ en la raíz, junto a src/, ni private/secure-keys/): créela y %s'), $fix);
         }
         $keyring = $directory . '/' . AppKeyring::FILE_NAME;
         if (is_file($keyring)) {
-            return sprintf(__(SystemStatusController::LANG_GROUP, 'El llavero %s existe pero este proceso no lo puede leer: lo tienen que poder leer el servidor web y la terminal (grupo del servidor web y 0640), o ejecute permissions-and-property.sh.'), $keyring);
+            return sprintf(__(SystemStatusController::LANG_GROUP, 'El llavero %s existe pero este proceso no lo puede leer: lo tienen que poder leer el servidor web y la terminal (grupo del servidor web y 0640)%s.'), $keyring, $orScript);
         }
         if (!is_writable($directory)) {
             $user = function_exists('posix_geteuid') && function_exists('posix_getpwuid') ? (posix_getpwuid(posix_geteuid())['name'] ?? '') : '';
             $who = $user !== '' ? sprintf(__(SystemStatusController::LANG_GROUP, ' (usuario %s)'), $user) : '';
             return sprintf(__(SystemStatusController::LANG_GROUP, 'La carpeta de claves %s no la puede escribir este proceso%s: %s'), $directory, $who, $fix);
         }
-        return sprintf(__(SystemStatusController::LANG_GROUP, 'Genere una con bin/cli generate-app-key (la guarda en %s).'), $keyring);
+        return sprintf(__(SystemStatusController::LANG_GROUP, 'Genere una con %s (la guarda en %s).'), InstallationCommands::action('generate-app-key'), $keyring);
     }
 
     /**

@@ -16,6 +16,7 @@ use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Settings\ORM\SettingsModel;
 use PiecesPHP\TerminalData;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\InstallationCommands;
 
 /**
  * RepairEscapedTextTask.
@@ -46,7 +47,7 @@ class RepairEscapedTextTask extends SchemeSqlTask
             "Deshace el escape (addslashes) que piecesphp/database 4 guardaba en las columnas de texto de los mappers.\r\n",
             "\tPOR DEFECTO SOLO CUENTA, por tabla.columna, sin imprimir valores.\r\n",
             "\tParámetros:\r\n",
-            "\t  apply=yes  aplica. Exige un volcado de la última hora en dumps/ (bin/cli db-backup)\r\n",
+            "\t  apply=yes  aplica. Exige un volcado de la última hora en dumps/ (" . InstallationCommands::action('db-backup') . ")\r\n",
             "\t             y corre una sola vez por base: deja una marca y se niega si ya la hay.\r\n",
             "\tNo distingue lo guardado después de actualizar el paquete ni lo insertado con SQL propio:\r\n",
             "\tun valor con barras legítimas también cuenta como candidato. Revisa la cuenta antes de aplicar.",
@@ -85,7 +86,7 @@ class RepairEscapedTextTask extends SchemeSqlTask
                 exit(1);
             }
             if (!self::hasRecentDump(basepath('dumps'), time())) {
-                echoTerminal("\e[31mERROR:\e[39m no hay un volcado de la última hora en dumps/. Haz bin/cli db-backup antes.");
+                echoTerminal("\e[31mERROR:\e[39m no hay un volcado de la última hora en dumps/. Haz " . InstallationCommands::action('db-backup') . " antes.");
                 exit(1);
             }
         }
@@ -139,7 +140,7 @@ class RepairEscapedTextTask extends SchemeSqlTask
             echoTerminal("\e[94mINFO:\e[39m {$totalRows} fila(s) actualizada(s) en {$totalColumns} columna(s). Marca '" . self::MARKER . "' guardada.");
         } else {
             echoTerminal("\e[94mINFO:\e[39m {$totalRows} fila(s) candidata(s) en {$totalColumns} columna(s).");
-            echoTerminal("\e[33mSOLO CUENTA:\e[39m no se ha cambiado nada. Para aplicar: bin/cli db-backup y después bin/cli repair-escaped-text apply=yes");
+            echoTerminal("\e[33mSOLO CUENTA:\e[39m no se ha cambiado nada. Para aplicar: " . InstallationCommands::action('db-backup') . " y después " . InstallationCommands::action('repair-escaped-text apply=yes'));
         }
         echoTerminal("\e[32m*** {$titleTask}, tarea finalizada ***\e[39m");
         exit(0);

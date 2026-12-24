@@ -87,8 +87,8 @@ one. It has the columns **Name**, **Route**, **Controller** and **Roles with acc
 <!-- ve: api-keys-admin-list -->
 
 Go to **“API keys”**. An API key lets an external program use, on behalf of a person, the platform tools that person
-has granted it; it can never do more than that person can do in the panel. Here you see the keys that exist and decide
-who can create them and with which tools. The screen has two tabs: **“Keys”** and **“What each type can do”**.
+has granted it; it can never do more than that person can do in the panel. Here you see the keys that exist and who
+can create them and with which tools, which root decides. The screen has two tabs: **“Keys”** and **“What each type can do”**.
 
 ![API keys](img/api-keys-admin-list.webp)
 
@@ -119,11 +119,13 @@ Under **“Actions”**:
 
 This is the policy: for each user type, a **“Can create keys”** switch and one checkbox for each tool that type can
 grant to a key. A tool the type cannot use because of its permissions appears switched off, with the note
-**“this type has no permission for this tool”**. Anyone who is not root sees the rows of their own type and of higher
-types as read-only: they can change only the rows of the types below theirs.
+**“this type has no permission for this tool”**.
 
-- While nothing is saved, the screen warns **“Not saved: the factory defaults apply.”**: root and the general
-  administrator create keys, and each type can carry the tools its permissions grant. What is checked is what the
+Root decides the policy. The general administrator sees it as read-only, with a notice that says so, and can still see the
+activity of the keys and revoke them.
+
+- While nothing is saved, the screen warns **“Not saved: the factory defaults apply.”**: only root creates
+  keys, and each type can carry the tools its permissions grant. What is checked is what the
   factory defaults grant today.
 - **“Save”** leaves the policy as you see it. Before saving, if the change makes some live key lose tools, the screen
   shows it (**“Keys that lose tools”**) and you have to confirm with **“Save anyway”**. Tightening the policy switches

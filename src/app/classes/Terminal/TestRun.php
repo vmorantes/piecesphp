@@ -9,7 +9,8 @@ namespace Terminal;
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 
 /**
- * TestRun - Las peticiones de las suites llevan el id de su corrida (ADR 0063 §1).
+ * TestRun - Las peticiones de las suites llevan el id de su corrida (ADR 0063 §1), y sus repositorios git de prueba no
+ * escriben en el real (dropGitEnvironment() y createToyRepository()).
  *
  * Un error que escribe el servidor mientras atiende a una suite lleva así la marca de esa corrida y se poda al
  * terminar. Sustituyen a curl_init(), curl_setopt() y curl_setopt_array() en las suites: la cabecera se añade también
@@ -81,6 +82,68 @@ class TestRun
         }
         $headers[] = GenericHandler::TEST_RUN_HEADER . ': ' . $run;
         return $headers;
+    }
+
+    /**
+     * Quita del proceso toda variable GIT_*: la heredan los git que lanza una suite, y con GIT_DIR o GIT_INDEX_FILE (los pone
+     * un gancho de git) escribirían en el repositorio real aunque lleven `-C <temporal>`. Se llama antes del primer git.
+     *
+     * @return string[] Los nombres quitados
+     */
+    public static function dropGitEnvironment(): array
+    {
+        $names = array_values(array_filter(array_map('strval', array_keys(getenv())), fn (string $name): bool => str_starts_with($name, 'GIT_')));
+        foreach ($names as $name) {
+            if (!putenv($name)) {
+                throw new \RuntimeException("no se pudo quitar {$name} del entorno: la prueba se para sin escribir.");
+            }
+        }
+        return $names;
+    }
+
+    /**
+     * Crea un repositorio git de prueba en una carpeta que ya existe, y para la prueba si git no escribiría en ella.
+     *
+     * @param string $directory
+     * @return void
+     * @throws \RuntimeException Antes de crear nada, si git ya apunta a otro repositorio; o si, creado, no es el de la carpeta
+     */
+    public static function createToyRepository(string $directory): void
+    {
+        $output = [];
+        $status = 0;
+        //Con el techo en su padre, una carpeta sin .git no encuentra ninguno: si git da uno, se lo impone el entorno.
+        //RETORNO-IGNORADO: aquí deciden el código de salida y la salida entera.
+        exec('GIT_CEILING_DIRECTORIES=' . escapeshellarg(dirname((string) realpath($directory))) . ' git -C ' . escapeshellarg($directory) . ' rev-parse --absolute-git-dir 2>/dev/null', $output, $status);
+        if (!is_dir($directory) || $status === 0) {
+            throw new \RuntimeException("git no escribiría en {$directory}, sino en " . ($output[0] ?? 'otro sitio') . ': la prueba se para sin escribir.');
+        }
+        //RETORNO-IGNORADO: aquí deciden el código de salida y la salida entera.
+        exec('git -C ' . escapeshellarg($directory) . ' init -q -b master 2>&1', $output, $status);
+        if ($status !== 0) {
+            throw new \RuntimeException("git init falló en {$directory}: " . implode(' ', $output));
+        }
+        self::assertToyRepository($directory);
+    }
+
+    /**
+     * Para la prueba si el git de esa carpeta no es enteramente suyo: su raíz, su .git, su índice y sus objetos. La raíz sola
+     * no basta: con GIT_DIR, `--show-toplevel` da la carpeta de `-C` mientras los commits van a otro repositorio.
+     *
+     * @param string $directory
+     * @return void
+     * @throws \RuntimeException
+     */
+    public static function assertToyRepository(string $directory): void
+    {
+        $real = (string) realpath($directory);
+        $output = [];
+        $status = 0;
+        //RETORNO-IGNORADO: aquí deciden el código de salida y la salida entera.
+        exec('git -C ' . escapeshellarg($directory) . ' rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir --git-path index --git-path objects 2>&1', $output, $status);
+        if ($real === '' || $status !== 0 || $output !== [$real, "{$real}/.git", "{$real}/.git", "{$real}/.git/index", "{$real}/.git/objects"]) {
+            throw new \RuntimeException("el git de {$directory} no es el suyo, sino: " . implode(', ', array_diff($output, [$real, "{$real}/.git"])) . '. La prueba se para sin escribir.');
+        }
     }
 
     /**

@@ -18,8 +18,9 @@ own, and <strong>“Close the other sessions”</strong> closes all of them exce
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['my-space-admin-user-security'])): ?>
 <h2 class="ui header" id="your-api-keys">Your API keys</h2>
 <p>An API key lets an external program use, on your behalf, the platform tools you choose. Treat it like a password. In
-<strong>“Security”</strong> the <strong>“API keys”</strong> tab appears if your user type can create keys or if you already have one; otherwise
-the tab does not appear. It does not appear while someone is impersonating you either.</p>
+<strong>“Security”</strong> the <strong>“API keys”</strong> tab appears if your user type can create keys, if you manage the platform's keys or if you
+already have one; otherwise the tab does not appear. If you cannot create keys, it says so: which types can is decided by
+whoever manages the key policy. It does not appear while someone is impersonating you either.</p>
 <p>The tab lists your keys with their <strong>status</strong> (<strong>Live</strong>, <strong>Expired</strong> or <strong>Revoked</strong>), when it <strong>expires</strong>, its <strong>last
 used</strong> time (or <strong>“Never”</strong>) and how many requests it has made today. On each live key, <strong>“Revoke”</strong> (asks for
 confirmation): the program using it loses access.</p>

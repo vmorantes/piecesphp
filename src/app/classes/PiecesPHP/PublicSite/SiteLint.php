@@ -59,6 +59,13 @@ final class SiteLint
     private static $found = [];
 
     /**
+     * Los prefijos que sirve el proyecto (pcs.json, `served`): una referencia a ellos no se busca en el paquete.
+     *
+     * @var string[]
+     */
+    private static $served = [];
+
+    /**
      * @param string $level
      * @param string $file
      * @param int $line
@@ -77,11 +84,13 @@ final class SiteLint
      *
      * @param array<string,array{text:string|null,size:int}> $files Ruta relativa a site/ => su texto (null si no es de texto) y su peso
      * @param string[] $handled Prefijos de atributo que el proyecto maneja con su JS (además de data-pcs-)
+     * @param string[] $served PublicSite::servedPrefixes() del pcs.json
      * @return array<int,array{level:string,file:string,line:int,message:string,fix:string}>
      */
-    public static function problems(array $files, array $handled = []): array
+    public static function problems(array $files, array $handled = [], array $served = []): array
     {
         self::$found = [];
+        self::$served = $served;
         $visible = [];
         foreach ($files as $path => $file) {
             if (preg_match(DesignerKit::HIDDEN_PATTERN, (string) $path) !== 1) {
@@ -364,6 +373,9 @@ final class SiteLint
             }
             //Los blancos de HTML, como check.js: un NBSP no es un blanco que se quite.
             $value = trim((string) ($node->attrs[$attribute] ?? ''), self::BLANKS);
+            if (PublicSite::servedPath($value, self::$served) !== null) {
+                continue;
+            }
             $target = self::localTarget('', $value);
             //Un <a> a otra página lo comprueban el compilador y check.js con su propio mensaje.
             if ($target === null || ($node->tag === 'a' && preg_match('/\.html?$/i', $target) === 1 && !str_contains($target, '/'))) {
@@ -391,7 +403,11 @@ final class SiteLint
         foreach ($all as $match) {
             $value = trim((string) $match[2][0], self::BLANKS);
             $target = self::localTarget($directory, $value);
-            if ($target !== null) {
+            //Una hoja de assets/ se copia sin reescribir y su url() relativa sale de statics/<sitio>/: no llega a lo servido.
+            $served = $target !== null ? PublicSite::servedPath($target, self::$served) : null;
+            if ($served !== null) {
+                self::report('error', DesignerKit::SITE_DIRECTORY . "/{$path}", self::lineOf($clean, (int) $match[0][1]), "«{$value}» es un archivo que sirve el proyecto, y una hoja de estilos de assets/ se copia tal cual: desde ahí no llega.", 'Pon esa url() en un style= o en un <style> de la página, que el sitio sí reescribe.');
+            } elseif ($target !== null) {
                 self::reportReference(DesignerKit::SITE_DIRECTORY . "/{$path}", self::lineOf($clean, (int) $match[0][1]), $value, $target, $visible, '', '');
             }
         }

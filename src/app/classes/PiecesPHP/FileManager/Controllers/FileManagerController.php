@@ -9,6 +9,7 @@ namespace PiecesPHP\FileManager\Controllers;
 use elFinder;
 use elFinderConnector;
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\RouteGroup;
@@ -770,9 +771,12 @@ class FileManagerController extends AdminPanelController
         }
         foreach ($createOrder as $iPath) {
             if (!file_exists($iPath)) {
-                mkdir($iPath, 0755, true);
-                chmod($iPath, 0755);
+                //RETORNO-IGNORADO: si no se pudo, avisa, y elFinder no monta ese volumen.
+                InheritedDirectory::createOrWarn($iPath);
             }
+        }
+        foreach ($options as $k => $i) {
+            $options[$k] += self::volumeModes($i['path']);
         }
 
         //Lo que se sube aquí se sirve por su URL: un SVG o un HTML no puede ejecutarse en nuestro origen.
@@ -782,6 +786,22 @@ class FileManagerController extends AdminPanelController
 
         return $options;
 
+    }
+
+    /**
+     * Los modos con los que elFinder crea dentro de un volumen, copiados de su carpeta: sin ellos usa los suyos (0777 en las
+     * miniaturas). Vacío si la carpeta no se puede leer.
+     *
+     * @param string $path
+     * @return array{dirMode?:int,tmbPathMode?:int,fileMode?:int}
+     */
+    public static function volumeModes(string $path): array
+    {
+        $directoryMode = is_dir($path) ? InheritedDirectory::modeInside($path) : null;
+        if ($directoryMode === null) {
+            return [];
+        }
+        return ['dirMode' => $directoryMode, 'tmbPathMode' => $directoryMode, 'fileMode' => $directoryMode & 0664];
     }
 
     /**

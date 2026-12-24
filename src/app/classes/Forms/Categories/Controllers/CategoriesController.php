@@ -416,9 +416,8 @@ class CategoriesController extends AdminPanelController
                         }
 
                     } else {
-
-                        $resultOperation->setMessage($notExistsMessage);
-
+                        //Lo inexistente y lo eliminado: 404 antes de escribir, como borrar (P380, H809).
+                        return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                     }
 
                 }
@@ -592,7 +591,7 @@ class CategoriesController extends AdminPanelController
 
                 } else {
                     //Lo inexistente y lo eliminado responden 404, como su formulario de edición (H489).
-                    return $response->withStatus(404)->withJson($resultOperation->setMessage($notExistsMessage));
+                    return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                 }
 
             } catch (HttpForbiddenException $e) {
@@ -929,6 +928,7 @@ class CategoriesController extends AdminPanelController
 
                     if ($id !== null) {
 
+                        $id = Validator::isInteger($id) ? (int) $id : -1;
                         $element = CategoriesMapper::getBy($id, 'id');
                         //Lo eliminado, como lo que no existe (P380): lo rechaza la acción con su mensaje.
                         $element = $element !== null && (int) $element->status !== CategoriesMapper::STATUS_INACTIVE ? $element : null;

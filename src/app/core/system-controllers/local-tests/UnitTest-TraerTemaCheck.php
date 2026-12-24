@@ -32,6 +32,7 @@ CliActions::make('unit-tests:core/traer-tema-check', function ($args) {
         return ['success' => $failed === 0 && $total > 0, 'message' => "{$passed}/{$total}"];
     };
 
+    \Terminal\TestRun::dropGitEnvironment();
     $proyecto = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
     $herramienta = "{$proyecto}/bin/traer-tema";
     $real = "{$proyecto}/src/statics/plugins/fomantic-piecesphp";
@@ -175,6 +176,42 @@ CliActions::make('unit-tests:core/traer-tema-check', function ($args) {
         //El mismo origen de prueba: --check compara con el mapa sin los *.rtl.*, sin depender del repositorio real del tema.
         $r = $correr(['PCSPHP_TEMA_DESTINO' => $destinoRtl, 'PCSPHP_TEMA_REPO' => $origenRtl]);
         $check($r['codigo'] === 0 && !str_contains($r['texto'], 'el origen está en'), 't5b --check sobre ese destino pasa sin avisar de archivos distintos en el origen', $r['texto']);
+
+        //t6: el origen es un repositorio y se hereda el git de otro; ROOT y ORIGEN.json no pueden salir del heredado.
+        $git = function (string $repositorio, string $argumentos): string {
+            $salida = [];
+            $codigo = 0;
+            //RETORNO-IGNORADO: lo que se mira es $salida entera y $codigo.
+            exec('git -c user.name=zz-suite -c user.email=zz-suite@example.invalid -C ' . escapeshellarg($repositorio) . " {$argumentos} 2>&1", $salida, $codigo);
+            if ($codigo !== 0) {
+                throw new \RuntimeException("git {$argumentos}: " . implode(' ', $salida));
+            }
+            return implode("\n", $salida);
+        };
+        $ajeno = "{$temporal}/zz-ajeno";
+        if (!mkdir($ajeno, 0775) || file_put_contents("{$ajeno}/zz.txt", 'zz') === false) {
+            throw new \RuntimeException('No se pudo crear el repositorio ajeno.');
+        }
+        foreach ([$origenRtl => '-- LICENSE.md dist-temas', $ajeno => '-- zz.txt'] as $repositorio => $rutas) {
+            \Terminal\TestRun::createToyRepository($repositorio);
+            $git($repositorio, "add {$rutas}");
+            $git($repositorio, 'commit -q -m ' . basename($repositorio));
+        }
+        $foto = fn (): string => $git($ajeno, 'rev-parse HEAD') . $git($ajeno, 'for-each-ref') . $git($ajeno, 'ls-files -s') . sha1_file("{$ajeno}/.git/config") . sha1_file("{$ajeno}/.git/index") . implode(',', scandir($ajeno) ?: []);
+        $antes = $foto();
+        $heredado = ['PCSPHP_TEMA_REPO' => $origenRtl, 'GIT_DIR' => "{$ajeno}/.git", 'GIT_INDEX_FILE' => "{$ajeno}/.git/index"];
+        $r = $correr(['PCSPHP_TEMA_DESTINO' => $destinoRtl] + $heredado, '');
+        $registroRtl = json_decode((string) @file_get_contents("{$destinoRtl}/ORIGEN.json"), true);
+        $suyo = $git($origenRtl, 'rev-parse --short HEAD');
+        $check(
+            $r['codigo'] === 0 && is_array($registroRtl) && ($registroRtl['commit'] ?? null) === $suyo && ($registroRtl['sin_commitear'] ?? null) === 0 && $suyo !== $git($ajeno, 'rev-parse --short HEAD'),
+            't6 DISCRIMINANTE: con el GIT_DIR y el GIT_INDEX_FILE de otro repositorio, ORIGEN.json lleva el commit del tema',
+            $r['texto']
+        );
+        //Sin PCSPHP_TEMA_DESTINO y con --check, que no escribe: la carpeta que mira es la de este repositorio, no la del ajeno.
+        $r = $correr($heredado + ['GIT_WORK_TREE' => $ajeno]);
+        $check($r['codigo'] === 0 && str_contains($r['texto'], "commit {$copiado},"), 't6b con el GIT_WORK_TREE de otro repositorio, la carpeta es la de este', $r['texto']);
+        $check($foto() === $antes, 't6c el otro repositorio queda igual: HEAD, referencias, índice, configuración y carpeta');
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
     } finally {
@@ -184,4 +221,4 @@ CliActions::make('unit-tests:core/traer-tema-check', function ($args) {
 
     return $balance();
 
-})->setDescription('bin/traer-tema --check (H258): pasa con la carpeta que registra ORIGEN.json aunque el tema haya avanzado (solo avisa), falla con un archivo cambiado o sin ORIGEN.json. Sobre una copia en un temporal propio, que retira.')->setEffects([CliActions::EFFECT_FILES])->register();
+})->setDescription('bin/traer-tema --check (H258): pasa con la carpeta que registra ORIGEN.json aunque el tema haya avanzado (solo avisa), falla con un archivo cambiado o sin ORIGEN.json; con el GIT_DIR de otro repositorio, lee el del tema. Sobre una copia en un temporal propio, que retira.')->setEffects([CliActions::EFFECT_FILES])->register();

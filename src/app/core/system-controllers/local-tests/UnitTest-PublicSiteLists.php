@@ -4,6 +4,7 @@
 //servidor y la ruta de datos.
 //@areas nucleo
 
+use PiecesPHP\PublicSite\Compiler;
 use PiecesPHP\PublicSite\DesignerKit;
 use PiecesPHP\PublicSite\MarkContext;
 use PiecesPHP\PublicSite\MarkRegistry;
@@ -117,6 +118,12 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
             'molde-anidado' => ['<div id="zz-l" data-pcs-list="zz-paged"><template><b>{{title}}</b><template><a onclick="{{title}}">x</a></template></template></div>', 'error'],
             'vacio-con-noscript' => ['<div id="zz-l" data-pcs-list="zz-paged"><template><b>{{title}}</b></template><template data-pcs-empty><noscript><p>ZZ sin JavaScript</p></noscript></template></div>', 'bien'],
             'anidada' => ['<div id="zz-l" data-pcs-list="zz-paged"><template><b>{{title}}</b><div data-pcs-list="zz-paged"><template><i>{{title}}</i></template></div></template></div>', 'error'],
+            //El indicador de espera (data-pcs-loading): fuera de la lista, con la imagen de marca, y también dentro de ella.
+            'con-espera' => ['<div id="zz-l" data-pcs-list="zz-paged" data-pcs-count="3"><p class="zz-dentro" data-pcs-loading="zz-l" hidden>ZZ cargando</p>'
+                . '<template><a class="zz-card" href="{{url}}">{{title}}</a></template></div><a href="#" data-pcs-more="zz-l">Más</a>'
+                . '<div class="zz-fuera" data-pcs-loading="zz-l" hidden><pcs-image brand="loader-animation" alt="ZZ"></pcs-image></div>', 'bien', 'zz-paged'],
+            'espera-a-id-que-no-existe' => ['<div id="zz-l" data-pcs-list="zz-paged"><template><b>{{title}}</b></template></div><div data-pcs-loading="zz-otra" hidden>ZZ</div>', 'error'],
+            'espera-sin-paginador' => ['<div id="zz-l" data-pcs-list="zz-flat"><template><b>{{title}}</b></template></div><div data-pcs-loading="zz-l" hidden>ZZ</div>', 'aviso'],
         ];
 
         echoTerminal('[1/5] El mismo veredicto en la importación y en CHECK.html');
@@ -155,6 +162,16 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $again = (new SiteImporter($folder('buena'), $site, "{$root}/view", "{$root}/statics", "{$root}/backups"))->import();
         $installed = json_decode((string) @file_get_contents("{$root}/view/{$site}/" . PublicSite::MANIFEST), true);
         $check(!$again['ok'] && str_contains((string) json_encode($again['problems'], JSON_UNESCAPED_UNICODE), 'cambia formatVersion') && ($installed['formatVersion'] ?? null) === MarkRules::formatVersion(), 'b4 el instalado guarda el formato vigente; el mismo paquete de formato 1 otra vez falla diciendo por qué (cambia formatVersion)', (string) json_encode($again['problems'], JSON_UNESCAPED_UNICODE));
+        echoTerminal(' ');
+
+        //Dentro de la lista, el indicador no lleva data-pcs-item y clear() no lo quita. Sin sitio activo la URL del guion sale
+        //vacía: se mide usesListControls.
+        $waitSite = 'zz-lists-espera';
+        $waitImport = (new SiteImporter($folder('con-espera'), $waitSite, "{$root}/view", "{$root}/statics", "{$root}/backups"))->import();
+        $waitHtml = $waitImport['ok'] ? (new SiteRenderer($waitSite, "{$root}/view/{$waitSite}", "{$root}/cache"))->renderPage('index') : '';
+        $outside = preg_match('/<div class="zz-fuera" data-pcs-loading="zz-l" hidden(="")?>(.*?)<\/div>/s', $waitHtml, $outsideMatch) === 1 ? $outsideMatch[2] : '';
+        $onlyIndicator = (new Compiler($waitSite, ['index'], [], []))->compile($page('<div id="zz-l" data-pcs-list="zz-paged"><template><b>{{title}}</b></template></div><div data-pcs-loading="zz-l" hidden>ZZ</div>'), Compiler::KIND_PAGE, 'index');
+        $check($waitImport['ok'] && preg_match('/<p class="zz-dentro" data-pcs-loading="zz-l" hidden(="")?>ZZ cargando<\/p>(<a class="zz-card" [^>]*data-pcs-item="">ZZ fila \d+<\/a>){3}<template /', $waitHtml) === 1 && !str_contains($outside, 'pcs-image') && str_contains($outside, '<img ') && $onlyIndicator['problems'] === [] && $onlyIndicator['usesListControls'] === true, 'b8 data-pcs-loading: el de dentro se queda antes de las filas y sin data-pcs-item, el de fuera resuelve <pcs-image>, y un indicador solo marca usesListControls', $waitImport['ok'] ? substr($waitHtml, (int) strpos($waitHtml, 'zz-dentro') - 60, 900) : (string) json_encode($waitImport['problems'], JSON_UNESCAPED_UNICODE));
         echoTerminal(' ');
 
         echoTerminal('[3/5] La ruta de datos');
@@ -310,7 +327,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
             $script = 'const a=JSON.parse(process.argv[1]);function List(){}'
                 . 'new Function("List","document","fillNode","CustomEvent",a.load)(List,{importNode:()=>({})},()=>{},function(){});'
                 . 'const l=Object.assign(new List(),{template:{content:{}},final:false,offset:a.offset,count:9,request:0,skip:0,container:{dispatchEvent(){}},'
-                . 'insert:()=>[],clear(){},update(){},fetch:()=>Promise.resolve(a.page)});'
+                . 'insert:()=>[],clear(){},update(){},waiting(){},fetch:()=>Promise.resolve(a.page)});'
                 . 'l.load(false).then(()=>process.stdout.write(JSON.stringify(l.offset)))';
             $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['load' => $match[0], 'offset' => $offset, 'page' => $page], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
             return is_int($decoded) ? $decoded : null;
@@ -319,6 +336,71 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         unset($legacy['next']);
         $check($jsOffset($listsJs, 9, $g1['body']) === 19, 'g5 pcs-lists.js usa next cuando llega: tras la página de g1 sigue en 19', (string) json_encode($jsOffset($listsJs, 9, $g1['body'])));
         $check($jsOffset($listsJs, 9, $legacy) === 18, 'g6 sin next (un servidor anterior), pcs-lists.js sigue sumando lo recibido: 18', (string) json_encode($jsOffset($listsJs, 9, $legacy)));
+        echoTerminal(' ');
+
+        echoTerminal('[4c/5] La espera: aria-busy, pcs:loading, pcs:loaded y el indicador');
+        //waiting(), load() y fetch() de pcs-lists.js con node y un contenedor de mentira que anota lo que le hacen.
+        $method = fn (string $name): string => preg_match('/\tList\.prototype\.' . $name . ' = function \([a-z, ]*\) \{.*?\n\t\}\n/s', $listsJs, $found) === 1 ? $found[0] : '';
+        $waitScript = <<<'JS'
+            const a = JSON.parse(process.argv[1]);
+            function List() {}
+            function CustomEvent(type, init) { this.type = type; this.detail = init.detail }
+            let pending = [];
+            const fetchStub = (url) => a.fetchMode === 'reject' ? Promise.reject(new Error('zz')) : Promise.resolve({ ok: a.fetchMode === 'ok', json: () => Promise.resolve({ items: [{}], isFinal: true }) });
+            new Function('List', 'document', 'fillNode', 'CustomEvent', 'window', 'fetch', 'location', 'URL', a.source)(List, { importNode: () => ({}), baseURI: 'https://zz.invalid/' }, () => {}, CustomEvent, {}, fetchStub, { pathname: '/zz' }, URL);
+            const make = (pages) => {
+                const log = [];
+                const indicator = { hidden: true };
+                const l = Object.assign(new List(), {
+                    template: { content: {}, getAttribute: () => '/zz/datos' }, empty: null, final: false, offset: 0, count: 3, request: 0, skip: 0, query: '', controls: [], indicators: [indicator],
+                    container: {
+                        setAttribute: (n, v) => log.push('set ' + n + '=' + v), removeAttribute: (n) => log.push('remove ' + n), hasAttribute: () => false,
+                        dispatchEvent: (e) => log.push(e.type + ' ' + JSON.stringify(Object.assign({}, e.detail, e.detail.nodes ? { nodes: e.detail.nodes.length } : {})) + ' hidden=' + indicator.hidden),
+                    },
+                    insert: () => [{}], clear() {}, update() {},
+                    fetch: () => new Promise((resolve) => pending.push(() => resolve(pages.shift()))),
+                });
+                return { l, log };
+            };
+            const flush = () => new Promise((r) => setTimeout(r, 0));
+            (async () => {
+                const out = {};
+                for (const [name, page] of Object.entries({ rows: { items: [{}, {}], isFinal: false }, none: { items: [], isFinal: true }, failed: { items: [], isFinal: true, error: true } })) {
+                    const { l, log } = make([page]);
+                    const done = l.load(name === 'none');
+                    log.push('busy-during hidden=' + l.indicators[0].hidden);
+                    pending.shift()();
+                    await done;
+                    out[name] = log;
+                }
+                //Dos búsquedas seguidas: la primera vuelve después de que la segunda empezó; solo la segunda cierra la espera.
+                const { l, log } = make([{ items: [{}], isFinal: true }, { items: [{}], isFinal: true }]);
+                const first = l.load(true);
+                const second = l.load(true);
+                pending.shift()();
+                await first;
+                await flush();
+                log.push('tras-la-sustituida');
+                pending.shift()();
+                await second;
+                out.superseded = log;
+                const real = Object.assign(new List(), { template: { getAttribute: () => '/zz/datos' }, container: { hasAttribute: () => false }, query: '', resource: 'zz' });
+                out.fetch = {};
+                for (const mode of ['ok', 'notok', 'reject']) {
+                    a.fetchMode = mode;
+                    out.fetch[mode] = await real.fetch(0, 3);
+                }
+                process.stdout.write(JSON.stringify(out));
+            })();
+            JS;
+        $waitSource = $method('waiting') . $method('load') . $method('fetch');
+        $waited = $waitSource !== '' ? json_decode((string) shell_exec('node -e ' . escapeshellarg($waitScript) . ' ' . escapeshellarg((string) json_encode(['source' => $waitSource, 'fetchMode' => 'ok'], JSON_UNESCAPED_UNICODE)) . ' 2>&1'), true) : null;
+        $waited = is_array($waited) ? $waited : [];
+        $check(($waited['rows'] ?? null) === ['set aria-busy=true', 'pcs:loading {"reset":false} hidden=false', 'busy-during hidden=false', 'pcs:items {"nodes":2} hidden=false', 'remove aria-busy', 'pcs:loaded {"nodes":2,"count":2,"final":false,"error":false} hidden=true'], 'h1 con filas: aria-busy y el indicador mientras espera; pcs:items antes de pcs:loaded, que dice cuántas y que no es la última', (string) json_encode($waited['rows'] ?? $waited));
+        $check(($waited['none'] ?? null) === ['set aria-busy=true', 'pcs:loading {"reset":true} hidden=false', 'busy-during hidden=false', 'remove aria-busy', 'pcs:loaded {"nodes":0,"count":0,"final":true,"error":false} hidden=true'], 'h2 una búsqueda sin resultados: pcs:loaded sale igual (0 filas, final), sin pcs:items', (string) json_encode($waited['none'] ?? null));
+        $check(($waited['failed'] ?? null) === ['set aria-busy=true', 'pcs:loading {"reset":false} hidden=false', 'busy-during hidden=false', 'remove aria-busy', 'pcs:loaded {"nodes":0,"count":0,"final":true,"error":true} hidden=true'], 'h3 con error: la espera se cierra y pcs:loaded lo dice (error: true)', (string) json_encode($waited['failed'] ?? null));
+        $check(($waited['superseded'] ?? null) === ['set aria-busy=true', 'pcs:loading {"reset":true} hidden=false', 'set aria-busy=true', 'pcs:loading {"reset":true} hidden=false', 'tras-la-sustituida', 'pcs:items {"nodes":1} hidden=false', 'remove aria-busy', 'pcs:loaded {"nodes":1,"count":1,"final":true,"error":false} hidden=true'], 'h4 una búsqueda sustituida no quita aria-busy ni emite pcs:loaded: lo hace solo la vigente', (string) json_encode($waited['superseded'] ?? null));
+        $check(($waited['fetch'] ?? null) === ['ok' => ['items' => [[]], 'isFinal' => true], 'notok' => ['items' => [], 'isFinal' => true, 'error' => true], 'reject' => ['items' => [], 'isFinal' => true, 'error' => true]], 'h5 fetch() marca error con una respuesta no OK y con un fallo de red; con una buena, lo del servidor tal cual', (string) json_encode($waited['fetch'] ?? null));
         echoTerminal(' ');
 
         echoTerminal('[5/5] Canarios');
@@ -330,6 +412,12 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $allFields = str_replace("return !wanted || field === null || normalized(valueOf(item, source.fields, field)).indexOf(wanted) !== -1", "return !wanted || Object.keys(source.fields).some(function (f) { return normalized(valueOf(item, source.fields, f)).indexOf(wanted) !== -1 })", $pcsJs);
         $check($allFields !== $pcsJs && ($previewSearch($allFields, $searchData, [['zz-con-titulo', 'trimestre']]) ?? [[]])[0] !== [], 'd4 CANARIO: una vista previa que busque en todos los campos encuentra «trimestre» en el resumen, y b6 caería');
         $check($withoutNested !== $checkJs && array_filter($jsProblems($folder('anidada'), $withoutNested) ?? [], fn (array $p): bool => str_contains($p['message'], 'dentro del molde')) === [], 'd3 CANARIO: check.js sin la comprobación de la lista anidada no la ve, y a-anidada perdería su error en CHECK.html');
+        $withoutLoading = str_replace(';[lists.more, lists.search, lists.loading].forEach(', ';[lists.more, lists.search].forEach(', $checkJs);
+        $check($withoutLoading !== $checkJs && $verdict($jsProblems($folder('espera-a-id-que-no-existe'), $withoutLoading)) === 'bien', 'd5 CANARIO: check.js sin data-pcs-loading en checkListControls() no ve el indicador a un id que no existe, y a-espera-a-id-que-no-existe caería');
+        //Sin waiting(false) tras la respuesta, aria-busy se queda puesto: h1 lo ve.
+        $loadWithoutWait = str_replace("\t\t\t\tself.waiting(false)\n", '', $method('load'));
+        $broken = $loadWithoutWait !== $method('load') ? json_decode((string) shell_exec('node -e ' . escapeshellarg($waitScript) . ' ' . escapeshellarg((string) json_encode(['source' => $method('waiting') . $loadWithoutWait . $method('fetch'), 'fetchMode' => 'ok'], JSON_UNESCAPED_UNICODE)) . ' 2>&1'), true) : null;
+        $check(is_array($broken) && !in_array('remove aria-busy', $broken['rows'] ?? ['remove aria-busy'], true), 'd6 CANARIO: un load() sin waiting(false) deja aria-busy puesto, y h1 caería', (string) json_encode($broken['rows'] ?? $broken));
         echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');

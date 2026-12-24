@@ -1,9 +1,11 @@
 <?php
 
 //Apache no ejecuta ni sirve scripts fuera del index.php de la raíz, ni la configuración de PHP, ni vendor/. Pide por HTTP
-//a la instalación servida; crea una carpeta temporal propia bajo statics/ y la retira.
+//a la instalación servida; crea una carpeta temporal propia bajo statics/ y la retira. Y las cabeceras de seguridad, una sola vez.
 //@areas nucleo
 
+use PiecesPHP\Mcp\Controllers\McpExternalController;
+use PiecesPHP\Mcp\McpRoutes;
 use PiecesPHP\Terminal\CliActions;
 
 CliActions::make('unit-tests:core/htaccess-scripts', function ($args) {
@@ -108,6 +110,60 @@ CliActions::make('unit-tests:core/htaccess-scripts', function ($args) {
         $root = $get('/');
         $check(in_array($root['status'], [200, 301, 302, 303], true), '2c la raíz (index.php de src/) responde', (string) $root['status']);
         echoTerminal(' ');
+
+        echoTerminal('[3] Las cabeceras de seguridad: el .htaccess solo pone la que la respuesta no trae');
+        $seguridad = ['X-Frame-Options', 'X-Content-Type-Options', 'X-XSS-Protection', 'Strict-Transport-Security', 'Content-Security-Policy'];
+        $htaccess = (string) file_get_contents(basepath('.htaccess'));
+        foreach ($seguridad as $nombre) {
+            $lineas = preg_match_all('/^[ \t]*Header\b.*\b' . preg_quote($nombre, '/') . '(?![\w-]).*$/mi', $htaccess, $encontradas) > 0 ? $encontradas[0] : [];
+            $check(count($lineas) === 1 && str_ends_with(rtrim($lineas[0]), '"expr=-z %{resp:' . $nombre . '}"'), "3a {$nombre}: una línea, condicionada a que no venga ya", implode(' / ', array_map('trim', $lineas)));
+        }
+        $cabeceras = function (string $path) use ($base): array {
+            $handle = \Terminal\TestRun::curlInit();
+            $recibidas = [];
+            \Terminal\TestRun::curlSetoptArray($handle, [
+                CURLOPT_URL => $base . $path,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => 0,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_TIMEOUT => 30,
+                CURLOPT_HEADERFUNCTION => function ($handle, string $linea) use (&$recibidas): int {
+                    $partes = explode(':', $linea, 2);
+                    if (count($partes) === 2) {
+                        $recibidas[mb_strtolower(trim($partes[0]))][] = trim($partes[1]);
+                    }
+                    return strlen($linea);
+                },
+            ]);
+            curl_exec($handle);
+            $recibidas['http'] = [(string) curl_getinfo($handle, CURLINFO_RESPONSE_CODE)];
+            return $recibidas;
+        };
+        //HSTS va en un <If> que excluye el Host «localhost» a secas; con puerto, sí sale.
+        $conHsts = parse_url($base, \PHP_URL_HOST) !== 'localhost' || parse_url($base, \PHP_URL_PORT) !== null;
+        foreach (['/' => 'la portada', "/statics/{$folderName}/x.css" => 'un estático'] as $path => $que) {
+            $recibidas = $cabeceras($path);
+            foreach ($seguridad as $nombre) {
+                $veces = count($recibidas[mb_strtolower($nombre)] ?? []);
+                $esperadas = $nombre === 'Strict-Transport-Security' && !$conHsts ? 0 : 1;
+                $check($veces === $esperadas, "3b {$que}: {$nombre}, {$esperadas} vez", "{$veces} veces");
+            }
+        }
+        if (!McpRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 3c: esta instalación tiene el módulo MCP apagado (McpRoutes::ENABLE), y su página de subida es la que pone las suyas.");
+        } else {
+            $url = (string) get_route(McpExternalController::ROUTE_NAME_UPLOAD_PAGE, [], true);
+            $path = '/' . ltrim(str_contains($url, '://') ? (string) parse_url($url, \PHP_URL_PATH) : $url, '/');
+            $prefijo = rtrim((string) parse_url($base, \PHP_URL_PATH), '/');
+            $recibidas = $cabeceras($prefijo !== '' && str_starts_with($path, $prefijo . '/') ? substr($path, strlen($prefijo)) : $path);
+            $propias = ['X-Frame-Options' => 'DENY', 'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => McpExternalController::UPLOAD_PAGE_CSP];
+            foreach ($propias as $nombre => $valor) {
+                $valores = $recibidas[mb_strtolower($nombre)] ?? [];
+                $check($valores === [$valor], "3c la página de subida del MCP: {$nombre}, una vez y la suya", 'HTTP ' . implode('', $recibidas['http'] ?? []) . ' ' . json_encode($valores));
+            }
+        }
+        echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
     } finally {
@@ -124,4 +180,4 @@ CliActions::make('unit-tests:core/htaccess-scripts', function ($args) {
 
     return ['success' => $failed === 0 && $total > 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('Los .htaccess: solo el index.php de la raíz ejecuta PHP; los scripts de cualquier extensión, la configuración de PHP y vendor/ se niegan.')->setEffects([CliActions::EFFECT_FILES])->register();
+})->setDescription('Los .htaccess: solo el index.php de la raíz ejecuta PHP; los scripts de cualquier extensión, la configuración de PHP y vendor/ se niegan. Y las cabeceras de seguridad del .htaccess salen una vez, sin repetir las que puso la aplicación.')->setEffects([CliActions::EFFECT_FILES])->register();

@@ -18,6 +18,7 @@ use PiecesPHP\Core\Database\Export\Plugins\GzipFileOutput;
 use PiecesPHP\Core\Database\Export\Plugins\SqlFormat;
 use PiecesPHP\Core\DataStructures\IntegerArray;
 use PiecesPHP\Core\DataStructures\StringArray;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
@@ -173,14 +174,8 @@ class DbBackupTask extends TerminalTaskAbstract
             $htaccess = "{$dumpDirectory}/.htaccess";
             $outputFile = "{$dumpDirectory}/{$fileName}";
 
-            $umask = umask(0);
-            try {
-                if (!file_exists($dumpDirectory)) {
-                    mkdir($dumpDirectory, 0755, true);
-                }
-            } finally {
-                umask($umask);
-            }
+            //RETORNO-IGNORADO: si no se pudo, avisa, y escribir el respaldo falla abajo.
+            InheritedDirectory::createOrWarn($dumpDirectory);
 
             if (!file_exists($htaccess)) {
                 $htaccessContent = "<IfVersion >= 2.4>\r\n";

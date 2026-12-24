@@ -91,11 +91,16 @@ if (\Publications\PublicationsRoutes::ENABLE) {
 $cronjobs[] = CronJobTask::make('Procesar la cola', function () {
 
     $result = \Terminal\Tasks\ProcessQueueTask::processPending();
+    $noTurn = $result['reason'] === \Terminal\Tasks\ProcessQueueTask::ABORTED_NO_TURN;
+    $aborted = $noTurn
+        ? __(\PiecesPHP\SystemStatus\SystemStatusLang::LANG_GROUP, 'No se pudo tomar turno en la cola: el usuario con el que corre esta tarea no puede escribir en la carpeta de turnos (tmp/process_queue_locks). No procesó nada.')
+        : __(\PiecesPHP\SystemStatus\SystemStatusLang::LANG_GROUP, 'Otra ejecución tenía la cola: esta pasada no procesó nada.');
 
     return [
         'success' => !$result['aborted'],
-        'message' => $result['aborted'] ? __(\PiecesPHP\SystemStatus\SystemStatusLang::LANG_GROUP, 'Otra ejecución tenía la cola: esta pasada no procesó nada.') : strReplaceTemplate(__(\PiecesPHP\SystemStatus\SystemStatusLang::LANG_GROUP, 'Procesadas ${processed} tarea(s) de la cola.'), ['${processed}' => (string) $result['processed']]),
+        'message' => $result['aborted'] ? $aborted : strReplaceTemplate(__(\PiecesPHP\SystemStatus\SystemStatusLang::LANG_GROUP, 'Procesadas ${processed} tarea(s) de la cola.'), ['${processed}' => (string) $result['processed']]),
         'extra_data' => $result['messages'],
+        CronJobTask::RESULT_NO_PERMISSION => $noTurn,
     ];
 })->when(fn () => true);
 

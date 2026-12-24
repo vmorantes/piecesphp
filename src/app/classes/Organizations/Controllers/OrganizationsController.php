@@ -135,6 +135,7 @@ class OrganizationsController extends AdminPanelController
     public function addForm(Request $request, Response $response)
     {
 
+        //Sin el inicio automático del panel (autoInit): esta pantalla llena sus selects de ubicación con su propio JS.
         remove_imported_asset('locations');
         import_locations([], false, true);
         import_cropper();
@@ -206,6 +207,7 @@ class OrganizationsController extends AdminPanelController
 
         if ($element->id !== null && OrganizationMapper::existsNotDeletedByID($element->id)) {
 
+            //Sin el inicio automático del panel (autoInit): esta pantalla llena sus selects de ubicación con su propio JS.
             remove_imported_asset('locations');
             import_locations([], false, true);
             import_cropper();
@@ -345,7 +347,19 @@ class OrganizationsController extends AdminPanelController
         if ($isEdit) {
             $body = $request->getParsedBody();
             $bodyID = is_array($body) && Validator::isInteger($body['id'] ?? null) ? (int) $body['id'] : null;
-            if ($bodyID !== null && OrganizationMapper::existsNotDeletedByID($bodyID) && !self::allowedRoute('forms-edit', ['id' => $bodyID])) {
+            //Lo no vivo al mirar da 404 AQUÍ: lo creado entre esta lectura y la de saveOrganization() se editaría sin permiso
+            //(H800). Sin id (-1) o no entero sigue su camino: el 400 de rejectOperationMismatch() o la validación.
+            if ($bodyID !== null && $bodyID !== -1 && !OrganizationMapper::existsNotDeletedByID($bodyID)) {
+                $notFound = new ResultOperations([], __(self::LANG_GROUP, 'Organización'));
+                $notFound->setSingleOperation(true);
+                $notFound->setSuccessOnSingleOperation(false);
+                $notFound->setValue('redirect', false);
+                $notFound->setValue('redirect_to', null);
+                $notFound->setValue('reload', false);
+                return $response->withStatus(404)->withJson($notFound->setMessage(__(self::LANG_GROUP, 'La organización que intenta modificar no existe.')));
+            }
+            //Con un cuerpo JSON o un ?id= distinto, la puerta no ve este id: esta es entonces la única comprobación.
+            if ($bodyID !== null && !self::allowedRoute('forms-edit', ['id' => $bodyID])) {
                 return throw403($request);
             }
         }
@@ -864,91 +878,92 @@ class OrganizationsController extends AdminPanelController
                         if ($phoneCode !== $invalidVal && !CountryMapper::acceptsPhoneCode($phoneCode, $mapper->phoneCode)) {
                             throw new SafeException($invalidPhoneCodeMessage);
                         }
-                        if ($name !== $invalidVal) {$mapper->setLangData($lang, 'name', $name);}
-                        if ($nit !== $invalidVal) {$mapper->setLangData($lang, 'nit', $nit);}
-                        if ($size !== $invalidVal) {$mapper->setLangData($lang, 'size', $size);}
-                        if ($actionLines !== $invalidVal) {$mapper->setLangData($lang, 'actionLines', $actionLines);}
-                        if ($esal !== $invalidVal) {$mapper->setLangData($lang, 'esal', $esal);}
-                        if ($country !== $invalidVal) {$mapper->setLangData($lang, 'country', $country);}
-                        if ($city !== $invalidVal) {$mapper->setLangData($lang, 'city', $city);}
-                        if ($longitude !== $invalidVal) {$mapper->longitude = $longitude;}
-                        if ($latitude !== $invalidVal) {$mapper->latitude = $latitude;}
-                        if ($address !== $invalidVal) {$mapper->setLangData($lang, 'address', $address);}
-                        if ($phoneCode !== $invalidVal) {$mapper->phoneCode = $phoneCode;}
-                        if ($phone !== $invalidVal) {$mapper->setLangData($lang, 'phone', $phone);}
-                        if ($linkedinLink !== $invalidVal) {$mapper->setLangData($lang, 'linkedinLink', $linkedinLink);}
-                        if ($websiteLink !== $invalidVal) {$mapper->setLangData($lang, 'websiteLink', $websiteLink);}
-                        if ($informativeEmail !== $invalidVal) {$mapper->setLangData($lang, 'informativeEmail', $informativeEmail);}
-                        if ($billingEmail !== $invalidVal) {$mapper->setLangData($lang, 'billingEmail', $billingEmail);}
-                        if ($affiliatedInstitutions !== $invalidVal) {$mapper->affiliatedInstitutions = $affiliatedInstitutions;}
-                        if (OrganizationMapper::canModifyAnyOrganization(getLoggedFrameworkUserOrFail()->type)) {
-                            if ($status !== null) {
-                                if ($status !== $invalidVal) {$mapper->setLangData($lang, 'status', $status);}
-                            }
-                            if ($administrator !== null) {
-                                if ($administrator !== $invalidVal) {
-                                    //El encargado tiene que ser de esta organización, como en «Mi organización».
-                                    $newAdminUser = UsersModel::getBy((int) $administrator);
-                                    if (!is_object($newAdminUser) || (int) ($newAdminUser->organization ?? 0) !== (int) $mapper->id) {
-                                        throw new SafeException(__(self::LANG_GROUP, 'El usuario seleccionado como encargado no pertenece a esta organización'));
-                                    }
-                                    $mapper->administrator = $administrator;
-                                }
-                            }
+                        //Nada se mueve, se sustituye ni se guarda hasta que TODO lo que llega pase su validación.
+                        /** @var FormUploadHandler $uploads */
+                        $uploads = FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)->deferred();
+                        foreach (self::uploadFields() as $uploadField => $uploadTypes) {
+                            self::validateUploadOrFail($uploadField, $uploadTypes);
                         }
 
-                        if ($activitySector !== $invalidVal) {
-                            if (is_array($activitySector)) {
-                                foreach ($activitySector as $l => $v) {
-                                    $mapper->setLangData($l, 'activitySector', $v);
-                                }
-                            } else {
-                                $mapper->setLangData($lang, 'activitySector', $activitySector);
-                            }
-                        }
-
-                        $rutSetted = $mapper->getLangData($lang, 'rut', false, null);
-                        $logoSetted = $mapper->getLangData($lang, 'logo', false, null);
-
-                        if (is_string($logoSetted) && mb_strlen(trim($logoSetted)) < 1) {
-                            $logoSetted = null;
-                        }
-
-                        if ($rutSetted !== null) {
-                            $rut = self::handlerUpload('rut', $mapper->folder, $rutSetted, self::RUT_ALLOWED_TYPES);
-                        } else {
-                            $rut = self::handlerUpload('rut', $mapper->folder, null, self::RUT_ALLOWED_TYPES);
-                        }
-
-                        if ($logoSetted !== null) {
-                            $logo = self::handlerUpload('logo', $mapper->folder, $logoSetted, self::LOGO_ALLOWED_TYPES);
-                        } else {
-                            $logo = self::handlerUpload('logo', $mapper->folder, null, self::LOGO_ALLOWED_TYPES);
-                        }
-
-                        if (mb_strlen($rut) > 0) {
-                            $mapper->setLangData($lang, 'rut', $rut);
-                        }
-                        if (mb_strlen($logo) > 0) {
-                            $mapper->setLangData($lang, 'logo', $logo);
-                        }
-
-                        //Entre comprobar y guardar median las subidas: se bloquea la fila y se vuelve a mirar, o una eliminada
-                        //entretanto volvería con el estado que se guarda (P380).
+                        $currentUser = getLoggedFrameworkUserOrFail();
                         $connection = $mapper->getModel()->getDatabase();
                         if ($connection === null) {
                             throw new SafeException(__(self::LANG_GROUP, 'No pudo conectarse a la base de datos'));
                         }
-                        $connection->beginTransaction();
-                        try {
-                            $lock = $connection->prepare('SELECT status FROM `' . OrganizationMapper::TABLE . '` WHERE id = :id FOR UPDATE');
-                            $currentStatus = $lock->execute([':id' => $mapper->id]) ? $lock->fetchColumn() : false;
-                            $stillExists = $currentStatus !== false && (int) $currentStatus !== OrganizationMapper::DELETED;
-                            $updated = $stillExists && $mapper->update();
-                            $updated = $connection->commit() && $updated;
-                        } catch (\Throwable $e) {
-                            $connection->rollBack();
-                            throw $e;
+                        //Entre comprobar y guardar puede cambiar la fila: se bloquea y se vuelve a mirar. Una eliminada
+                        //entretanto volvería con el estado que se guarda (P380), y el encargado y el permiso serían los de antes.
+                        $stillExists = false;
+                        $stillAllowed = false;
+                        $updated = $uploads->store($connection, function (\PDO $connection) use ($id, $lang, $invalidVal, $currentUser, $name, $nit, $size, $activitySector, $actionLines, $esal, $country, $city, $longitude, $latitude, $address, $phoneCode, $phone, $linkedinLink, $websiteLink, $informativeEmail, $billingEmail, $affiliatedInstitutions, $status, $administrator, &$stillExists, &$stillAllowed): bool {
+                            //Releída ya bloqueada: lo que se conserva y el archivo que se sustituye son los de ahora.
+                            /** @var OrganizationMapper|null $mapper */
+                            $mapper = OrganizationMapper::lockNotDeletedByID($connection, (int) $id);
+                            $stillExists = $mapper !== null;
+                            $stillAllowed = $mapper !== null && $mapper->canBeSavedBy($currentUser);
+                            if ($mapper === null || !$stillAllowed) {
+                                return false;
+                            }
+                            $storedAdministrator = $mapper->storedAdministratorID();
+                            $administratorRequested = false;
+                            if ($name !== $invalidVal) {$mapper->setLangData($lang, 'name', $name);}
+                            if ($nit !== $invalidVal) {$mapper->setLangData($lang, 'nit', $nit);}
+                            if ($size !== $invalidVal) {$mapper->setLangData($lang, 'size', $size);}
+                            if ($actionLines !== $invalidVal) {$mapper->setLangData($lang, 'actionLines', $actionLines);}
+                            if ($esal !== $invalidVal) {$mapper->setLangData($lang, 'esal', $esal);}
+                            if ($country !== $invalidVal) {$mapper->setLangData($lang, 'country', $country);}
+                            if ($city !== $invalidVal) {$mapper->setLangData($lang, 'city', $city);}
+                            if ($longitude !== $invalidVal) {$mapper->longitude = $longitude;}
+                            if ($latitude !== $invalidVal) {$mapper->latitude = $latitude;}
+                            if ($address !== $invalidVal) {$mapper->setLangData($lang, 'address', $address);}
+                            if ($phoneCode !== $invalidVal) {$mapper->phoneCode = $phoneCode;}
+                            if ($phone !== $invalidVal) {$mapper->setLangData($lang, 'phone', $phone);}
+                            if ($linkedinLink !== $invalidVal) {$mapper->setLangData($lang, 'linkedinLink', $linkedinLink);}
+                            if ($websiteLink !== $invalidVal) {$mapper->setLangData($lang, 'websiteLink', $websiteLink);}
+                            if ($informativeEmail !== $invalidVal) {$mapper->setLangData($lang, 'informativeEmail', $informativeEmail);}
+                            if ($billingEmail !== $invalidVal) {$mapper->setLangData($lang, 'billingEmail', $billingEmail);}
+                            if ($affiliatedInstitutions !== $invalidVal) {$mapper->affiliatedInstitutions = $affiliatedInstitutions;}
+                            if (OrganizationMapper::canModifyAnyOrganization($currentUser->type)) {
+                                if ($status !== null) {
+                                    if ($status !== $invalidVal) {$mapper->setLangData($lang, 'status', $status);}
+                                }
+                                if ($administrator !== null) {
+                                    if ($administrator !== $invalidVal) {
+                                        //El encargado tiene que ser de esta organización, como en «Mi organización».
+                                        $newAdminUser = UsersModel::getBy((int) $administrator);
+                                        if (!is_object($newAdminUser) || (int) ($newAdminUser->organization ?? 0) !== (int) $mapper->id) {
+                                            throw new SafeException(__(self::LANG_GROUP, 'El usuario seleccionado como encargado no pertenece a esta organización'));
+                                        }
+                                        $mapper->administrator = $administrator;
+                                        $administratorRequested = true;
+                                    }
+                                }
+                            }
+
+                            if ($activitySector !== $invalidVal) {
+                                if (is_array($activitySector)) {
+                                    foreach ($activitySector as $l => $v) {
+                                        $mapper->setLangData($l, 'activitySector', $v);
+                                    }
+                                } else {
+                                    $mapper->setLangData($lang, 'activitySector', $activitySector);
+                                }
+                            }
+
+                            foreach (self::uploadFields() as $uploadField => $uploadTypes) {
+                                $current = FormUploadHandler::replaceableRoute($mapper, $mapper->$uploadField, array_keys(self::uploadFields()));
+                                $stored = self::handlerUpload($uploadField, $mapper->folder, $current, $uploadTypes);
+                                if (mb_strlen($stored) > 0) {
+                                    $mapper->setLangData($lang, $uploadField, $stored);
+                                }
+                            }
+                            if (!$administratorRequested) {
+                                $mapper->administrator = $storedAdministrator;
+                            }
+                            return $mapper->update();
+                        });
+                        //Dejó de poder editarla entretanto: lo mismo que quien nunca pudo.
+                        if ($stillExists && !$stillAllowed) {
+                            return throw403($request);
                         }
                         $resultOperation->setSuccessOnSingleOperation($updated);
 
@@ -959,16 +974,18 @@ class OrganizationsController extends AdminPanelController
                                 ->setValue('redirect', true)
                                 ->setValue('redirect_to', self::routeName('list'));
 
+                        } elseif ($stillExists) {
+
+                            $resultOperation->setMessage($unknowErrorMessage);
+
                         } else {
-
-                            $resultOperation->setMessage($stillExists ? $unknowErrorMessage : $notExistsMessage);
-
+                            //Eliminada entre la comprobación y el bloqueo: 404, como la que ya no existía.
+                            return $response->withStatus(404)->withJson($resultOperation->setMessage($notExistsMessage));
                         }
 
                     } else {
-
-                        $resultOperation->setMessage($notExistsMessage);
-
+                        //Lo inexistente y lo eliminado responden 404, como borrar (P380, H800).
+                        return $response->withStatus(404)->withJson($resultOperation->setMessage($notExistsMessage));
                     }
 
                 }
@@ -977,6 +994,9 @@ class OrganizationsController extends AdminPanelController
 
                 $resultOperation->setMessage($e->getMessage());
 
+            } catch (HttpForbiddenException $e) {
+                //throw403() lanza: sin esto, los catch de \Exception se comen la denegación.
+                throw $e;
             } catch (\Exception $e) {
                 $reference = log_exception($e);
 
@@ -998,6 +1018,8 @@ class OrganizationsController extends AdminPanelController
             $resultOperation->setMessage($e->getMessage());
             log_exception($e);
 
+        } catch (HttpForbiddenException $e) {
+            throw $e;
         } catch (\Exception $e) {
             $reference = log_exception($e);
 
@@ -1073,18 +1095,28 @@ class OrganizationsController extends AdminPanelController
 
         //Por la API no hay $_FILES y nunca los habrá: ahí la cadena vacía es correcta. Por eso el RUT
         //solo se exige cuando el llamador pasa `requiredRutLabel`, y solo lo pasa el formulario del panel.
-        $rut = self::handlerUpload('rut', $mapper->folder, null, self::RUT_ALLOWED_TYPES);
-        $logo = self::handlerUpload('logo', $mapper->folder, null, self::LOGO_ALLOWED_TYPES);
+        /** @var FormUploadHandler $uploads */
+        $uploads = FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)->deferred();
+        $received = [];
+        foreach (self::uploadFields() as $uploadField => $uploadTypes) {
+            self::validateUploadOrFail($uploadField, $uploadTypes);
+            $received[$uploadField] = $uploads->received($uploadField);
+        }
 
         $requiredRutLabel = $values['requiredRutLabel'] ?? null;
-        if (is_string($requiredRutLabel) && mb_strlen(trim($rut)) < 1) {
+        if (is_string($requiredRutLabel) && !$received['rut']) {
             throw new SafeException(sprintf(__(self::LANG_GROUP, 'Falta un archivo obligatorio: %s.'), $requiredRutLabel));
         }
 
-        $mapper->setLangData($lang, 'rut', $rut);
-        $mapper->setLangData($lang, 'logo', $logo);
+        $saved = $uploads->store($mapper->getModel()->getDatabase(), function () use ($mapper, $lang): bool {
+            /** @var OrganizationMapper $mapper */
+            foreach (self::uploadFields() as $uploadField => $uploadTypes) {
+                $mapper->setLangData($lang, $uploadField, self::handlerUpload($uploadField, $mapper->folder, null, $uploadTypes));
+            }
+            return $mapper->save();
+        });
 
-        return $mapper->save() ? $mapper : null;
+        return $saved ? $mapper : null;
     }
 
     /**
@@ -1650,14 +1682,19 @@ class OrganizationsController extends AdminPanelController
                     $id = ($getParam)('id');
                     $id = Validator::isInteger($id) ? (int) $id : -1;
                     $organization = OrganizationMapper::getBy($id, 'id');
-                    //Lo eliminado se niega como lo que no existe (P380).
+                    //Lo eliminado cuenta como lo que no existe: no se decide aquí, responde 404 (P380, H800).
                     $organization = $organization !== null && (int) $organization->status !== OrganizationMapper::DELETED ? $organization : null;
-                    //Una organización que no existe no tiene meta: no hay encargado, y el `if` de abajo niega.
+                    //Una organización que no existe no tiene meta: su encargado queda en -1.
                     $organizationMeta = $organization !== null ? json_decode($organization->meta) : null;
                     $organizationAdministratorID = is_object($organizationMeta) && property_exists($organizationMeta, 'administrator') ? $organizationMeta->administrator : -1;
                     $isEditor = in_array($currentUserType, OrganizationMapper::EDITORS);
                     $initialInmutableID = OrganizationMapper::INITIAL_ID_GLOBAL;
                     $isAdministrator = $currentUserID == $organizationAdministratorID;
+                    //Lo inexistente y lo eliminado no se niegan por serlo: el formulario (editForm) y la acción (action)
+                    //responden 404, como borrar (P380, H489, H800); DISABLE_NORMAL_EDIT_FORM, abajo, sigue mandando.
+                    if ($organization === null) {
+                        $allow = true;
+                    }
 
                     if ($organization !== null) {
 
@@ -1693,6 +1730,36 @@ class OrganizationsController extends AdminPanelController
     }
 
     /**
+     * Los campos de archivo de una organización, con lo que admite cada uno.
+     *
+     * @return array<string,array>
+     */
+    private static function uploadFields(): array
+    {
+        return ['rut' => self::RUT_ALLOWED_TYPES, 'logo' => self::LOGO_ALLOWED_TYPES];
+    }
+
+    /**
+     * Lo que comprueba la subida antes de mover, sin mover nada. Sin archivo en el campo, no hace nada.
+     *
+     * @param string $nameOnFiles El campo en $_FILES
+     * @param array $allowedTypes Los mismos que pasa su handlerUpload()
+     * @return void
+     * @throws SafeException Con el mensaje que daría la subida
+     */
+    private static function validateUploadOrFail(string $nameOnFiles, array $allowedTypes): void
+    {
+        try {
+            //RETORNO-IGNORADO: si llegó o no lo dice received(); aquí solo importa que, si llega, valga.
+            FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)->check($nameOnFiles, $allowedTypes);
+        } catch (FormUploadRejectedException $e) {
+            //Un tipo no permitido es culpa de quien sube: se le explica, y no es un error interno que registrar.
+            /** @var FormUploadRejectedException $e */
+            throw new SafeException($e->getMessage());
+        }
+    }
+
+    /**
      * @param string $nameOnFiles
      * @param string $folder
      * @param string $currentRoute
@@ -1705,10 +1772,10 @@ class OrganizationsController extends AdminPanelController
     protected static function handlerUpload(?string $nameOnFiles, string $folder, ?string $currentRoute = null, ?array $allowedTypes = null, bool $setNameByInput = true, ?string $name = null)
     {
         try {
-            return FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)
+            //Dentro de store(), lo subido queda en su cuenta; fuera, el anterior se borra al momento.
+            return FormUploadHandler::current(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)
                 ->upload($nameOnFiles, $folder, $currentRoute, $allowedTypes ?? [FileValidator::TYPE_ANY], $setNameByInput, $name);
         } catch (FormUploadRejectedException $e) {
-            //Un tipo no permitido es culpa de quien sube: se le explica, y no es un error interno que registrar.
             throw new SafeException($e->getMessage());
         }
     }

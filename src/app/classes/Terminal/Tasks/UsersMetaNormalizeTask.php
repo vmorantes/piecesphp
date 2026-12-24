@@ -15,6 +15,7 @@ use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\InstallationCommands;
 
 /**
  * UsersMetaNormalizeTask.
@@ -47,9 +48,9 @@ class UsersMetaNormalizeTask extends TerminalTaskAbstract
         $this->description = new StringArray([
             "Reescribe con el formato del mapper el meta de los usuarios guardado con el de MySQL (el de las versiones anteriores).\r\n",
             "\tPOR DEFECTO SOLO CUENTA: a reescribir, ya bien, vacíos y los que no son un objeto JSON. No imprime valores.\r\n",
-            "\t  bin/cli users-meta-normalize\r\n",
-            "\t  apply=yes  reescribe. Exige un volcado de la última hora en dumps/ (bin/cli db-backup antes)\r\n",
-            "\t  bin/cli users-meta-normalize apply=yes\r\n",
+            "\t  " . InstallationCommands::action('users-meta-normalize') . "\r\n",
+            "\t  apply=yes  reescribe. Exige un volcado de la última hora en dumps/ (" . InstallationCommands::action('db-backup') . " antes)\r\n",
+            "\t  " . InstallationCommands::action('users-meta-normalize apply=yes') . "\r\n",
             "\tUna segunda pasada no encuentra nada que reescribir.",
         ]);
         $this->route = "{$startRoute}/users-meta-normalize[/]";
@@ -127,7 +128,7 @@ class UsersMetaNormalizeTask extends TerminalTaskAbstract
     {
         $result = ['refused' => null, 'rewritten' => 0, 'failed' => 0];
         if (!RepairEscapedTextTask::hasRecentDump(self::dumpsDirectory(), $now)) {
-            $result['refused'] = 'no hay un volcado de la última hora en dumps/. Haz bin/cli db-backup antes.';
+            $result['refused'] = 'no hay un volcado de la última hora en dumps/. Haz ' . InstallationCommands::action('db-backup') . ' antes.';
             return $result;
         }
         $database = (new BaseModel())->getDatabase();

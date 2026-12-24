@@ -83,6 +83,7 @@ $lang = [
     'También se reconoce como' => 'Also recognized as',
     'Tipo' => 'Type',
     'Tipo: no tienes permiso para importar usuarios de tipo «%s».' => 'Type: you are not allowed to import users of type “%s”.',
+    'Tipo: «%s» no se puede crear en esta instalación.' => 'Type: “%s” cannot be created in this installation.',
     'Tipo: «%s» no se puede importar.' => 'Type: “%s” cannot be imported.',
     'Tipos' => 'Types',
     'Usuario' => 'User',

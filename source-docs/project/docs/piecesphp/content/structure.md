@@ -252,7 +252,7 @@ El archivo `.htaccess` es fundamental para el funcionamiento del framework en Ap
 
 - **Routing:** Redirige todas las peticiones que no son archivos o carpetas reales hacia `index.php`.
 
-- **Seguridad:** Implementa cabeceras de seguridad modernas y niega el acceso a archivos sensibles: por extensión (`.sass`, `.scss`, `.htaccess`, `.php`, `.gitignore`, `.zip`,
+- **Seguridad:** Implementa cabeceras de seguridad modernas (si la aplicación ya puso una, manda la suya y no se repite) y niega el acceso a archivos sensibles: por extensión (`.sass`, `.scss`, `.htaccess`, `.php`, `.gitignore`, `.zip`,
   `.ts`, `.sh`) y por nombre (`composer.json`, `composer.lock` y `gulpfile.js`). Los `.json` no se bloquean en general:
   no dejes en ellos nada que no deba ser público. Solo `index.php` se puede ejecutar.
 

@@ -18,6 +18,10 @@ namespace PiecesPHP\PublicSite;
  * Si pcs.json viene y <sitio> está importado, su name y protected tienen que ser los del instalado, y su formatVersion, el
  * del instalado o el vigente del framework (contractDifferences()). Un formatVersion mayor que el vigente falla siempre.
  *
+ * Una página del sitio instalado que el paquete no trae se perdería al importar (H792): check() la avisa, aunque nadie la
+ * enlace, e import() se para sin tocar nada salvo con import(true) (`remove-pages=yes`). Las partes no: una parte que
+ * falta y se incluye ya es error, y una que nadie incluye no se sirve.
+ *
  * Coloca de forma atómica: prepara todo en carpetas temporales hermanas y cambia nombres; lo anterior se guarda en
  * app/backups/public-site/, fuera de lo que escribe la web y con modo 0700 (ADR 0094). Si algo falla, no queda nada a
  * medias y el sitio anterior sigue sirviendo.
@@ -73,6 +77,20 @@ final class SiteImporter
      * @var bool
      */
     private $manifestFromInstalled = false;
+
+    /**
+     * Los prefijos que sirve el proyecto, del pcs.json que vale (PublicSite::servedPrefixes()).
+     *
+     * @var string[]
+     */
+    private $served = [];
+
+    /**
+     * Las páginas del sitio instalado que el paquete no trae, de la última check(): al importar se perderían (H792).
+     *
+     * @var string[]
+     */
+    private $lostPages = [];
 
     /**
      * @var string
@@ -149,6 +167,8 @@ final class SiteImporter
     {
         $this->problems = [];
         $this->manifestFromInstalled = false;
+        $this->served = [];
+        $this->lostPages = [];
         $folder = rtrim($this->folder, '/');
         $siteRoot = $folder . '/' . DesignerKit::SITE_DIRECTORY;
         if (!PublicSite::isValidName($this->site) || in_array($this->site, self::RESERVED_SITES, true)) {
@@ -201,13 +221,14 @@ final class SiteImporter
             $this->warning('site/index.html', 0, 'No hay portada (site/index.html): la portada del proyecto seguirá siendo la del framework.', 'Si el sitio tiene portada, llámala index.html.');
         }
         $this->checkPageNames($pages);
+        $this->checkLostPages($pages);
         $declared = [];
         foreach ($pages as $name) {
             $declared[$name] = Compiler::declaredRecords((string) file_get_contents("{$siteRoot}/{$name}.html"));
         }
         $this->checkRecordPages($declared);
         $this->checkListsWithoutRecord($siteRoot, $pages, $parts, self::recordMap($declared));
-        $compiler = new Compiler($this->site, $pages, $parts, self::recordMap($declared));
+        $compiler = new Compiler($this->site, $pages, $parts, self::recordMap($declared), $this->served);
         $includes = ['' => [], 'parts/' => []];
         foreach (['' => $pages, 'parts/' => $parts] as $directory => $names) {
             foreach ($names as $name) {
@@ -250,7 +271,7 @@ final class SiteImporter
         foreach (PublicSite::filesIn($siteRoot) as $relative) {
             $lint[$relative] = ['text' => $texts[$relative] ?? null, 'size' => (int) filesize("{$siteRoot}/{$relative}")];
         }
-        foreach (SiteLint::problems($lint, SiteContract::handledAttributes()) as $problem) {
+        foreach (SiteLint::problems($lint, SiteContract::handledAttributes(), $this->served) as $problem) {
             if ($problem['level'] === 'error') {
                 $this->error($problem['file'], $problem['line'], $problem['message'], $problem['fix']);
             } else {
@@ -332,14 +353,26 @@ final class SiteImporter
     /**
      * Comprueba y, si no hay errores, coloca el sitio: las páginas de site/ van a app/view/<sitio>/pages/, sus partes a
      * parts/ y site/assets/ a statics/<sitio>/. site/data/ no se guarda: la exportación la genera de los recursos.
+     * Si el sitio instalado tiene páginas que el paquete no trae, se para sin tocar nada, salvo con $removePages.
      *
+     * @param bool $removePages true (`remove-pages=yes`): quitar las páginas del instalado que el paquete no trae
      * @return array{ok:bool,problems:array<int,array{level:string,file:string,line:int,message:string,fix:string}>,backup:string|null,pruned:string[]}
      */
-    public function import(): array
+    public function import(bool $removePages = false): array
     {
         $problems = $this->check();
         if (array_filter($problems, fn (array $p): bool => $p['level'] === 'error') !== []) {
             return ['ok' => false, 'problems' => $problems, 'backup' => null, 'pruned' => []];
+        }
+        $lostPages = $this->lostPages;
+        if ($lostPages !== []) {
+            $lostFiles = implode(', ', array_map(fn (string $name): string => DesignerKit::SITE_DIRECTORY . "/{$name}.html", $lostPages));
+            if (!$removePages) {
+                $problems[] = ['level' => 'error', 'file' => '', 'line' => 0, 'message' => MarkRules::printable('La importación se ha parado: el paquete no trae ' . count($lostPages) . " página(s) del sitio instalado «{$this->site}», que se perderían: {$lostFiles}."), 'fix' => 'No se ha tocado nada. Si esas páginas sobran, repite la orden con remove-pages=yes; si no, que vuelvan al paquete en site/.'];
+                return ['ok' => false, 'problems' => $problems, 'backup' => null, 'pruned' => []];
+            }
+            //Con remove-pages=yes, el aviso de «se perdería» lo sustituye, tras colocar, el de dónde quedó cada una.
+            $problems = array_values(array_filter($problems, fn (array $p): bool => !($p['level'] === 'aviso' && str_starts_with($p['message'], 'Si se importa, se perdería '))));
         }
         $siteRoot = rtrim($this->folder, '/') . '/' . DesignerKit::SITE_DIRECTORY;
         $suffix = date('YmdHis') . '-' . bin2hex(random_bytes(3));
@@ -391,9 +424,11 @@ final class SiteImporter
             foreach ($generated as $relative => $content) {
                 $hashes[$relative] = hash('sha256', $content);
             }
-            self::write("{$viewStaging}/" . PublicSite::MANIFEST, DesignerKit::manifest($this->site, $hashes));
+            self::write("{$viewStaging}/" . PublicSite::MANIFEST, DesignerKit::manifest($this->site, $hashes, null, $this->served));
             //Lo lee el motor al servir (PublicSite::recordPages()): las fichas no se buscan página a página en cada petición.
             self::write("{$viewStaging}/" . PublicSite::RECORDS_FILE, self::recordsJson(self::recordPages("{$viewStaging}/pages")));
+            //Igual con las listas (PublicSite::listPages()): el listado de fábrica de un módulo redirige a la suya (H788).
+            self::write("{$viewStaging}/" . PublicSite::LISTS_FILE, self::recordsJson(self::listPages("{$viewStaging}/pages")));
 
             //Solo el dueño entra: el grupo de la web no puede cambiar nada dentro de un respaldo.
             self::ensurePrivateDirectory($this->backupRoot);
@@ -447,6 +482,9 @@ final class SiteImporter
         }
         if ($legacy !== []) {
             $problems[] = ['level' => 'aviso', 'file' => '', 'line' => 0, 'message' => MarkRules::printable('Quedan respaldos de importaciones anteriores en ' . $this->legacyBackupRoot . ' (' . count($legacy) . '): ya no se usan ni se podan, porque los respaldos van ahora en ' . $this->backupRoot . '.'), 'fix' => MarkRules::printable('Si no los necesitas, bórralos a mano; si alguno sí, cópialo fuera antes.')];
+        }
+        foreach ($lostPages as $name) {
+            $problems[] = ['level' => 'aviso', 'file' => MarkRules::printable(DesignerKit::SITE_DIRECTORY . "/{$name}.html"), 'line' => 0, 'message' => MarkRules::printable("Se quitó la página site/{$name}.html del sitio (remove-pages=yes): el paquete no la traía. Está en el respaldo, {$backup}/view/" . PublicSite::PAGES_DIRECTORY . "/{$name}.html."), 'fix' => 'Si la querías, cópiala del respaldo a site/ del paquete y vuelve a importar.'];
         }
         $pruning = $this->pruneBackups($hasBackup ? $backup : null);
         foreach ($pruning['notes'] as [$message, $fix]) {
@@ -592,6 +630,24 @@ final class SiteImporter
     }
 
     /**
+     * Las páginas de una carpeta que listan cada recurso en su propio HTML (Compiler::declaredLists()).
+     *
+     * @param string $pagesDirectory
+     * @return array<string,string[]> Recurso => las páginas, ordenadas; con las claves ordenadas
+     */
+    public static function listPages(string $pagesDirectory): array
+    {
+        $lists = [];
+        foreach (PublicSite::namesIn($pagesDirectory) as $name) {
+            foreach (Compiler::declaredLists((string) file_get_contents("{$pagesDirectory}/{$name}.html")) as $resource) {
+                $lists[$resource][] = $name;
+            }
+        }
+        ksort($lists, \SORT_STRING);
+        return $lists;
+    }
+
+    /**
      * Recurso => su ficha, desde lo que declara cada página: la primera meta de cada una; con dos fichas del mismo recurso,
      * la primera por nombre (la importación ya lo da por error). La portada, contacto y una meta sin recurso no son fichas.
      *
@@ -613,9 +669,9 @@ final class SiteImporter
     }
 
     /**
-     * app/view/<sitio>/records.json: un objeto con las claves ordenadas, `{}` si no hay fichas.
+     * app/view/<sitio>/records.json (y lists.json): un objeto con las claves ordenadas, `{}` si no hay fichas.
      *
-     * @param array<string,string> $records
+     * @param array<string,string|string[]> $records
      * @return string
      */
     public static function recordsJson(array $records): string
@@ -726,6 +782,12 @@ final class SiteImporter
         if (!is_int($version) || $version > MarkRules::formatVersion()) {
             $this->error('pcs.json', 0, 'El sitio usa una versión del formato (' . json_encode($version) . ') que este proyecto no conoce (' . MarkRules::formatVersion() . ').', 'Actualiza el framework del proyecto, o exporta de nuevo el sitio desde él.');
         }
+        $served = $manifest['served'] ?? null;
+        $servedProblems = PublicSite::servedPrefixProblems($served, PublicSite::namesIn("{$folder}/" . DesignerKit::SITE_DIRECTORY));
+        foreach ($servedProblems as $problem) {
+            $this->error('pcs.json', 0, ucfirst($problem) . '.', 'Corrige «served» en el pcs.json: lo escribe el equipo del proyecto, no el diseñador.');
+        }
+        $this->served = $servedProblems === [] ? PublicSite::servedPrefixes($served) : [];
         if ($installed !== null && !$this->manifestFromInstalled) {
             $changed = self::contractDifferences($manifest, $installed);
             if ($changed !== []) {
@@ -757,7 +819,8 @@ final class SiteImporter
 
     /**
      * En qué difiere el contrato del paquete del instalado: name, formatVersion (vale también el vigente: el de exportar tras
-     * actualizar el framework) y protected, solo si el instalado lo guarda, que la importación no lo escribe.
+     * actualizar el framework) y protected y served, solo si el instalado los guarda (protected no lo escribe la
+     * importación; served, sí: un paquete que lo añade vale, uno que lo pierde o lo cambia, no).
      *
      * @param array<mixed> $package
      * @param array<mixed> $installed
@@ -786,7 +849,31 @@ final class SiteImporter
                 $changed[] = 'protected';
             }
         }
+        if (array_key_exists('served', $installed) && PublicSite::servedPrefixes($package['served'] ?? null) !== PublicSite::servedPrefixes($installed['served'])) {
+            $changed[] = 'served';
+        }
         return $changed;
+    }
+
+    /**
+     * Las páginas del sitio instalado con este nombre que el paquete no trae: al importar desaparecerían del sitio, aunque
+     * nadie las enlace (H792). Solo se mira un sitio importado (con su pcs.json) y una carpeta pages/ real.
+     *
+     * @param string[] $pages Las del paquete
+     * @return void
+     */
+    private function checkLostPages(array $pages): void
+    {
+        $view = "{$this->viewRoot}/{$this->site}";
+        $installedPages = "{$view}/" . PublicSite::PAGES_DIRECTORY;
+        if (is_link($view) || !is_file("{$view}/" . PublicSite::MANIFEST) || is_link($installedPages)) {
+            return;
+        }
+        $this->lostPages = array_values(array_diff(PublicSite::namesIn($installedPages), $pages));
+        foreach ($this->lostPages as $name) {
+            $file = DesignerKit::SITE_DIRECTORY . "/{$name}.html";
+            $this->warning($file, 0, "Si se importa, se perdería {$file}: el sitio instalado «{$this->site}» tiene esa página (app/view/{$this->site}/" . PublicSite::PAGES_DIRECTORY . "/{$name}.html) y el paquete no la trae. Al importar, la página deja de existir y solo queda en un respaldo.", "Si sobra, importa con remove-pages=yes: sin ese argumento la importación se para y no toca nada. Si no sobra, que el diseñador la devuelva en site/, o cópiala de app/view/{$this->site}/" . PublicSite::PAGES_DIRECTORY . "/{$name}.html a site/{$name}.html del paquete.");
+        }
     }
 
     /**

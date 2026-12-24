@@ -3,6 +3,7 @@
 //El perfil se crea en el alta y al cambiar a un tipo que lo lleva, nunca en cada petición (P266): ensureFor() es
 //idempotente y no toca los tipos sin perfil. Por HTTP el alta, con un root zz-agente- propio; todo se retira al final.
 //@areas nucleo
+//@requires-config type:2
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;

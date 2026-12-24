@@ -3,6 +3,7 @@
 //Importación de usuarios sobre DataTransfer: todo o nada en transacción, prioridad de tipos y contraseñas que solo salen una vez.
 //Escribe usuarios zz-prueba-imp-* y sus perfiles, y los borra en el finally: db-backup antes.
 //@areas src/app/classes/DataImportExportUtility/
+//@requires-config type:2
 
 use DataImportExportUtility\Definitions\UsersImportDefinition;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
@@ -347,6 +348,65 @@ CliActions::make('unit-tests:core/users-import', function ($args) {
         }
         $exento = $usuariosDelPrefijo("{$prefijo}-tr1");
         $check($errorExento === null && count($exento) === 1 && $exento[0]->organization === null, 'b5 un tipo exento se guarda sin organización y sin quejarse', $errorExento !== null ? get_class($errorExento) . ': ' . mb_substr($errorExento->getMessage(), 0, 120) : 'organización ' . var_export(count($exento) === 1 ? $exento[0]->organization : 'sin fila', true));
+
+        //─── H797 · El tipo, con la regla de «Agregar usuario» ───────────────────────────────────────────
+        //Lo que «Agregar usuario» no ofrecería (UsersController::offersTypeToCreate()) tampoco se importa, con tipo o sin él.
+        echoTerminal('[H797] Lo que no ofrece «Agregar usuario» no se importa');
+        $erroresDe = function (ImportReport $informe): array {
+            $errores = [];
+            foreach ($informe->rowResults() as $r) {
+                $errores[$r->position()] = implode(' | ', $r->errors());
+            }
+            return $errores;
+        };
+        $como($idRoot);
+        try {
+            UserTypes::fromArray(['types' => [], 'retire' => []]);
+            $informe = $correr($cabecerasCompletas, [$base('k1'), $base('k2', [4 => (string) UsersModel::TYPE_USER_GENERAL])]);
+            $check($informe->persisted() && count($usuariosDelPrefijo("{$prefijo}-vk1")) === 1 && count($usuariosDelPrefijo("{$prefijo}-vk2")) === 1, 'h797a CONTROL: con los tipos de fábrica, root importa un general sin tipo en la fila y otro con el tipo escrito', json_encode($erroresDe($informe), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+
+            //El general deja de crearse: ni escrito ni por omisión.
+            UserTypes::fromArray(['types' => [['id' => UsersModel::TYPE_USER_GENERAL, 'creatable' => false]], 'retire' => []]);
+            $check(UserTypes::errors() === [] && !UserTypes::isCreatable(UsersModel::TYPE_USER_GENERAL), 'h797b CANARIO: el juguete aplica (el general no se crea)', implode(' | ', UserTypes::errors()));
+            $informe = $correr($cabecerasCompletas, [$base('k3'), $base('k4', [4 => (string) UsersModel::TYPE_USER_GENERAL])]);
+            $errores = $erroresDe($informe);
+            $check(
+                !$informe->persisted() && count($usuariosDelPrefijo("{$prefijo}-vk3")) === 0 && count($usuariosDelPrefijo("{$prefijo}-vk4")) === 0
+                    && str_contains($errores[1] ?? '', 'no se puede crear en esta instalación') && str_contains($errores[2] ?? '', 'no se puede crear en esta instalación'),
+                'h797b DISCRIMINANTE: un tipo que no se crea se rechaza, sin tipo en la fila (el de omisión) y con él escrito',
+                json_encode($errores, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
+            );
+        } finally {
+            UserTypes::reload();
+        }
+
+        //Quien importa no tiene autoridad sobre el general: su tipo tiene MENOS prioridad (Google Play, -50). Escrito, ya
+        //lo frenaba la prioridad; sin tipo en la fila, no lo frenaba nada.
+        $sinAutoridad = new UsersModel();
+        $sinAutoridad->username = "{$prefijo}-gp";
+        $sinAutoridad->email = "{$prefijo}-gp@example.com";
+        $sinAutoridad->password = password_hash('zz-Clave-Gp-1', \PASSWORD_DEFAULT);
+        $sinAutoridad->firstname = 'Zz';
+        $sinAutoridad->secondname = '';
+        $sinAutoridad->firstLastname = 'Prueba';
+        $sinAutoridad->secondLastname = '';
+        $sinAutoridad->type = UsersModel::TYPE_USER_GOOGLE_PLAY;
+        $sinAutoridad->status = UsersModel::STATUS_USER_ACTIVE;
+        $sinAutoridad->failedAttempts = 0;
+        $sinAutoridad->createdAt = new \DateTime();
+        $sinAutoridad->modifiedAt = $sinAutoridad->createdAt;
+        $sinAutoridad->save();
+        $como($sinAutoridad->id !== null ? (int) $sinAutoridad->id : null);
+        $check($sinAutoridad->id !== null && !(new UsersModel((int) $sinAutoridad->id))->hasAuthorityOver(UsersModel::TYPE_USER_GENERAL), 'h797c CANARIO: el importador de la prueba no tiene autoridad sobre el general');
+        $informe = $correr($cabecerasCompletas, [$base('k5')]);
+        $errores = $erroresDe($informe);
+        $check(
+            !$informe->persisted() && count($usuariosDelPrefijo("{$prefijo}-vk5")) === 0 && str_contains($errores[1] ?? '', 'no tienes permiso'),
+            'h797c DISCRIMINANTE: sin autoridad sobre el tipo de omisión, la fila sin tipo se rechaza',
+            json_encode($errores, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
+        );
+        $como($idRoot);
+        echoTerminal(' ');
 
         //b6: la exportación nombra la organización por su código, y su archivo se reimporta sin tocarlo. Las etiquetas
         //y los valores son los del archivo —eso lo prueba core/data-transfer-export—, sin depender del formato.

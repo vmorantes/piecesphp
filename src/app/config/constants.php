@@ -119,7 +119,9 @@ define('AI_MODELS', [
 //API
 define('API_MODULE', true);
 define('API_CRONJOBS', true);
-define('API_USERS', true);
+//La API de usuarios (core/api/users/…): perfil, foto, recuperar la contraseña con código y renovar la sesión de una app.
+//En true solo si una app u otro cliente la usa: el panel y su inicio de sesión no la necesitan.
+define('API_USERS', false);
 //El alta de usuarios sin sesión por la API. Apagada, la ruta responde como una que no existe.
 define('API_PUBLIC_SIGNUP', false);
 define('API_REPORTS', true);

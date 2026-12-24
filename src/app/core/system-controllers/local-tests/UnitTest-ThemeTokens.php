@@ -3,6 +3,7 @@
 //La pantalla Colores: themeTokens(), su guardado por HTTP y las actualizaciones de datos del 2026-11-18 (en transacciones
 //que se deshacen). Crea tres usuarios zz-agente-colores-* y devuelve las opciones de color en crudo, como estaban.
 //@areas src/app/classes/PiecesPHP/Settings/
+//@requires-config type:2
 
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\SessionToken;

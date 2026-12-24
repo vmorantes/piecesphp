@@ -23,6 +23,7 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
 use Slim\Psr7\Factory\StreamFactory;
 use Slim\Psr7\Factory\UriFactory;
 use Slim\Psr7\Headers;
+use Terminal\Distribution;
 
 CliActions::make('unit-tests:core/system-status', function ($args) {
 
@@ -118,7 +119,13 @@ CliActions::make('unit-tests:core/system-status', function ($args) {
         $soporte = SystemAlertRegistry::get('support-recipients-placeholder');
         $check($soporte !== null && $soporte->severity() === SystemAlert::SEVERITY_WARNING && $soporte->audience() === [UsersModel::TYPE_USER_ROOT] && $soporte->isDismissible() && $soporte->showAsNag() && $soporte->fixRoute() === null, 'b14 DISCRIMINANTE: support-recipients-placeholder registrado: warning, SOLO root (el arreglo es config.php), ocultable, flotante y sin ruta de arreglo');
         $deFabrica = get_config('support_form_recipients');
-        $check($deFabrica === ['help@example.org'] && $soporte !== null && $soporte->evaluateActive(), 'b15 DISCRIMINANTE: de fábrica, support_form_recipients es [help@example.org] y el aviso está activo', (string) json_encode($deFabrica));
+        //En el framework lo de fábrica es contrato. En un clon (lleva la marca de la distribución) que puso los suyos, se
+        //prueba lo mismo contra lo que rige: el aviso sigue al predicado.
+        if (!Distribution::isDistribution() || $deFabrica === ['help@example.org']) {
+            $check($deFabrica === ['help@example.org'] && $soporte !== null && $soporte->evaluateActive(), 'b15 DISCRIMINANTE: de fábrica, support_form_recipients es [help@example.org] y el aviso está activo', (string) json_encode($deFabrica));
+        } else {
+            $check($soporte !== null && $soporte->evaluateActive() === $ejemplo($deFabrica), 'b15 DISCRIMINANTE: el proyecto cambió support_form_recipients, y el aviso está activo solo si lo que rige es una dirección de ejemplo', (string) json_encode($deFabrica));
+        }
         //El botón de la barra (topbar-data.php), pintado en proceso como un root de la base.
         $unRoot = UsersModel::model();
         $unRoot->resetAll();

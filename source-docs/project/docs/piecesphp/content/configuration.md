@@ -261,7 +261,8 @@ sin tocar el servidor web:
 
 | Clave | Tipo | De fábrica | Para qué |
 | :-- | :-- | :-- | :-- |
-| `contact_form_recipients` | `string[]` | `[]` | Destinatarios del formulario de contacto. |
+| `contact_form_recipients` | `string[]` | `[]` | Destinatarios del formulario de contacto. Con el contacto encendido (`PUBLIC_AREA_CONTACT_FORMS`) y la lista vacía, el formulario se sigue ofreciendo pero no envía a nadie (el visitante ve un error) y root ve el aviso «El formulario de contacto está encendido y no tiene destinatarios». |
+| `publications_protected_categories` | `int[]` | `[]` (declarada vacía en `config.php`) | Ids de categorías de Publicaciones que no se pueden borrar (por ejemplo, las que nombra el sitio público). Se suman a «Sin categoría», que nunca se borra. Una entrada que no sea un número se ignora y se registra; las demás siguen protegidas. |
 | `other_problems_recipients` | `string[]` | `[]` | Destinatarios del correo de «otros problemas» (si osTicket falta o falla). |
 | `support_form_recipients` | `string[]` | `['help@example.org']` | Destinatarios del formulario de soporte del panel (Ayuda › Contactar a soporte). De fábrica, una dirección de **ejemplo** (dominio reservado: nadie la recibe), para que el botón se vea; mientras siga ahí, root ve un aviso que pide cambiarla. Vacío a propósito, el botón no sale. La respuesta va a quien escribe, tomado de su sesión. |
 | `osTicketAPI`, `osTicketAPIKey` | `string` | no están en `config.php` desde la `10.77.0`: se guardan en Configuración | URL y llave de osTicket. Sin valor, no se usa. Desde la `10.1.2` solo la usa «otros problemas»; sale del framework en la `11.0.0`. |
@@ -835,7 +836,7 @@ Casi todo son banderas de módulos, en `true` o `false`. Cada módulo las lee en
 | `DIRECTORY_MODULE`, `GEO_MODULE`, `NOTIFICATIONS_MODULE`, `MCP_MODULE` | El Directorio, el Mapa de contenidos, las notificaciones (con Notificaciones apagada no hay campana ni se guardan avisos nuevos) y el asistente con sus herramientas. Si tu `constants.php` es anterior a la 10.54 y no las tiene, valen `true`. |
 | `SYSTEM_APPROVALS_MODULE` | Aprobaciones |
 | `ORGANIZATIONS_MODULE` | Organizaciones. **Se copia de `CRITICAL_CONSTANTS['ORGANIZATIONS_MODULE']`** en `critical-definitions.php`; se cambia allí. |
-| `API_MODULE`, `API_CRONJOBS`, `API_USERS`, `API_REPORTS` | La API y sus partes. `API_CRONJOBS` enciende la ruta del cron aunque las demás estén apagadas. `API_MODULE` también gobierna las cabeceras CORS. |
+| `API_MODULE`, `API_CRONJOBS`, `API_USERS`, `API_REPORTS` | La API y sus partes. `API_USERS` viene apagada en lo que se distribuye. `API_CRONJOBS` enciende la ruta del cron aunque las demás estén apagadas. `API_MODULE` también gobierna las cabeceras CORS. |
 | `API_TRANSLATION_MODULE`, `API_AI_TRANSLATIONS_ACTIVE` | La traducción automática de los formularios. |
 | `ACTIVE_TIMER` | El temporizador en la barra superior del panel. |
 | `HOME_IMAGE_BANNER` | Una ruta de edición de `GenericContentController` (el banner de inicio). |
@@ -1015,4 +1016,11 @@ QueueTask::addQueueHandlers([
 - **El centro de ayuda de la barra** (el icono de interrogación) sale si tiene algo que enseñar: «Contactar a soporte» con `support_form_recipients` no vacío (de fábrica, la dirección de ejemplo, con su aviso: arriba) y permiso sobre `admin-tickets-create`, y «Preguntas frecuentes» si tu proyecto pone su enlace en **`$config['help_faq_url']`**, que viene vacío.
 - **`$config['developer']`, `$config['developer_logo']` y `$config['developer_url']`**: el crédito del pie del menú. El framework trae marcadores: cámbialos en tu clon.
 - **`$config['developer_logo_invert_on_dark']`**: si el logo del desarrollador se pinta en blanco en modo oscuro (en el menú y el acceso; la página de error lleva los patrocinadores, no el crédito). `1` lo invierte y `0` no; sin poner (o `false`, que cuenta igual), solo se invierte el de fábrica, que es oscuro. Pide un PNG con fondo transparente: un fondo opaco saldría como un rectángulo blanco. Viene comentada junto a `developer_logo`.
+- **`API_USERS`** (`src/app/config/constants.php`): la API de usuarios (`core/api/users/…`): perfil, foto, recuperar la contraseña con
+  código y renovar la sesión de una app. En lo que se distribuye viene en `false`, y sus rutas responden 404. Ponla en `true` solo si
+  una app u otro cliente la usa; el panel y su inicio de sesión no la necesitan.
+- **`$config['documents_allowed_types']`**: los tipos de archivo que admite Documentos, con claves de `FileValidator` (`'pdf'`,
+  `'docx'`, `'zip'`…). De fábrica: PDF, Office, OpenDocument, texto, CSV, imágenes, ZIP, RAR y 7z; ni SVG ni HTML. Con `'any'`,
+  cualquiera. Vacía, o con una clave que no existe, rige la de fábrica y queda un aviso en el registro de errores. El formulario
+  enseña las extensiones admitidas. Lo ya guardado no se vuelve a comprobar.
 - **`API_PUBLIC_SIGNUP`** (`src/app/config/constants.php`): el alta de usuarios sin sesión por la API. De fábrica, `false`: la ruta responde 404.

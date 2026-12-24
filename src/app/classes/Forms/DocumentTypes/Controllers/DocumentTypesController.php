@@ -393,7 +393,8 @@ class DocumentTypesController extends AdminPanelController
                     //Existente
 
                     $mapper = new DocumentTypesMapper((int) $id);
-                    $exists = !is_null($mapper->id);
+                    //Lo eliminado (inactivo) no se guarda: responde como lo que no existe (P380, H809).
+                    $exists = $mapper->id !== null && (int) $mapper->status !== DocumentTypesMapper::STATUS_INACTIVE;
 
                     //Un POST no concede más que su GET: editar exige lo mismo que abrir su formulario (_allowedRoute).
                     if ($exists && !self::allowedRoute('forms-edit', ['id' => $mapper->id])) {
@@ -422,9 +423,8 @@ class DocumentTypesController extends AdminPanelController
                         }
 
                     } else {
-
-                        $resultOperation->setMessage($notExistsMessage);
-
+                        //Lo inexistente y lo eliminado: 404 antes de escribir (P380, H809).
+                        return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                     }
 
                 }
@@ -593,7 +593,8 @@ class DocumentTypesController extends AdminPanelController
                     }
 
                 } else {
-                    $resultOperation->setMessage($notExistsMessage);
+                    //Hoy no se llega: la puerta de borrar niega lo inexistente con 403 (H809).
+                    return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                 }
 
             } catch (SafeException $e) {
@@ -923,6 +924,7 @@ class DocumentTypesController extends AdminPanelController
 
                     if ($id !== null) {
 
+                        $id = Validator::isInteger($id) ? (int) $id : -1;
                         $element = DocumentTypesMapper::getBy($id, 'id');
 
                         if ($element !== null) {

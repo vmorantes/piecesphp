@@ -14,6 +14,7 @@ use PiecesPHP\Core\Crypto\EncryptedDataRegistry;
 use PiecesPHP\Core\Crypto\Sealed;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
+use Terminal\InstallationCommands;
 
 /**
  * MailLogMapper - Una línea por correo, con su resultado.
@@ -293,7 +294,7 @@ class MailLogMapper extends BaseEntityMapper
         try {
             //Fuera de `local`, con una clave conocida «cifrado» sería mentira: la fila va sin cuerpo (ADR 0052).
             if (static::bodyKey() === null) {
-                self::logBodyFailure('la clave de la aplicación es la de relleno (vacía o «TODO…») y esta instalación no se declara `local`: con esa clave el cifrado no protege nada; genere una con `bin/cli generate-app-key`', $recipients);
+                self::logBodyFailure('la clave de la aplicación es la de relleno (vacía o «TODO…») y esta instalación no se declara `local`: con esa clave el cifrado no protege nada; genere una con `' . InstallationCommands::action('generate-app-key') . '`', $recipients);
                 return null;
             }
             if (self::$bodyTransformer !== null) {

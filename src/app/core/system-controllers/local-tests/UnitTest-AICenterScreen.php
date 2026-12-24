@@ -29,6 +29,8 @@ use PiecesPHP\Settings\ORM\SettingsModel;
 use PiecesPHP\Terminal\CliActions;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
+use PiecesPHP\UserSystem\UserTypes;
+use PiecesPHP\UserSystem\UserTypesInUse;
 use Slim\Exception\HttpForbiddenException;
 use Slim\Psr7\Factory\StreamFactory;
 use Slim\Psr7\Factory\UriFactory;
@@ -391,6 +393,104 @@ CliActions::make('unit-tests:core/ai-center-screen', function ($args) {
         $check($traduccionS11 === ['', 'minimal', 'low*', 'medium', 'high'] && $vozS11 === [] && $nombreS11 !== false && $nombreS11->length === 1 && $nombreS11->item(0)?->nodeValue === AIGateway::CONFIG_NAME . '[capabilities][translation][reasoningEffort]', 's11a la traducción con OpenAI: «la de fábrica» y minimal-high, con «low» elegido; la voz a texto, sin desplegable', (string) json_encode([$traduccionS11, $vozS11]));
         echoTerminal(' ');
 
+        //─── s12 · Los tipos que ya no se crean (H784) ─────────────────────────────────────────────────
+        echoTerminal('[s12] «Quién la usa»: el tipo que no se crea y no tiene usuarios no sale; con usuarios, de solo lectura; root, nunca se ofrece; guardar conserva lo de los dos');
+        $mostrar = fn(mixed $valor): string => (string) json_encode($valor);
+        $tipoComunicaciones = UsersModel::TYPE_USER_COMUNICACIONES;
+        $tipoGeneral = UsersModel::TYPE_USER_GENERAL;
+        $tipoRaiz = UsersModel::TYPE_USER_ROOT;
+        $conUsuariosS12 = UserTypesInUse::typesWithUsers();
+        //Un tipo propio de juguete, sin usuarios: un código libre que nadie usa en la base ni en los tipos de hoy.
+        $tipoOculto = 900;
+        while (in_array($tipoOculto, $conUsuariosS12, true) || in_array($tipoOculto, UserTypes::codes(), true) || in_array($tipoOculto, UserTypes::RESERVED, true)) {
+            $tipoOculto++;
+        }
+        $rolesAntesS12 = Roles::getRoles();
+        $vistaIA = function (): string {
+            $langGroup = SettingsController::LANG_GROUP;
+            $title = 'zz';
+            $description = '';
+            $actionURL = '';
+            $indexLink = '';
+            $helpController = new \PiecesPHP\AdminPanel\Controllers\HelperController();
+            ob_start();
+            include basepath('app/classes/PiecesPHP/Settings/Views/panel/pages/app_configurations/ai.php');
+            return (string) ob_get_clean();
+        };
+        //Las opciones del selector «Quién la usa» de la traducción, y su bloque de solo lectura.
+        $leerS12 = function (string $html): array {
+            $domS12 = new \DOMDocument();
+            //RETORNO-IGNORADO: el HTML del panel trae etiquetas que libxml no conoce; lo que cuenta es lo que se busca después.
+            @$domS12->loadHTML('<?xml encoding="utf-8"?>' . $html);
+            $xpathS12 = new \DOMXPath($domS12);
+            $opcionesS12 = [];
+            foreach ($xpathS12->query("//*[@data-ai-capability='translation']//select[@data-ai-user-types]/option") ?: [] as $nodo) {
+                $opcionesS12[] = $nodo instanceof \DOMElement ? (int) $nodo->getAttribute('value') : -1;
+            }
+            $congelados = [];
+            foreach ($xpathS12->query("//*[@data-ai-capability='translation']//*[@data-ai-frozen-type]") ?: [] as $nodo) {
+                if ($nodo instanceof \DOMElement) {
+                    $casilla = $xpathS12->query('.//input', $nodo);
+                    $input = $casilla !== false ? $casilla->item(0) : null;
+                    $congelados[(int) $nodo->getAttribute('data-ai-frozen-type')] = [
+                        'checked' => $input instanceof \DOMElement && $input->hasAttribute('checked'),
+                        'disabled' => $input instanceof \DOMElement && $input->hasAttribute('disabled'),
+                        'name' => $input instanceof \DOMElement && $input->hasAttribute('name'),
+                    ];
+                }
+            }
+            $funciones = $xpathS12->query('//*[@data-ai-capability]');
+            return ['options' => $opcionesS12, 'frozen' => $congelados, 'capabilities' => $funciones !== false ? $funciones->length : 0];
+        };
+        $guardadoS12 = fn(array $tipos): array => ['enabled' => true, 'capabilities' => ['translation' => ['enabled' => true, 'userTypes' => $tipos]]];
+        $enviarS12 = fn(array $tipos, array $guardado): array => SettingsController::aiCenterFromInput(['enabled' => '1', 'capabilities' => ['translation' => $traduccion(['userTypes' => array_map('strval', $tipos)])]], $guardado)['capabilities']['translation']['userTypes'] ?? ['sin entrada'];
+        try {
+            UserTypes::fromArray(['types' => [], 'retire' => []]);
+            set_config(AIGateway::CONFIG_NAME, $guardadoS12([]));
+            $todos = $leerS12($vistaIA());
+            $check(in_array($tipoComunicaciones, $todos['options'], true) && in_array($tipoGeneral, $todos['options'], true) && !in_array($tipoRaiz, $todos['options'], true) && $todos['frozen'] === [], 's12a CANARIO: con todos los tipos activos, comunicaciones y general son opciones, root no, y no hay filas de solo lectura', $mostrar($todos));
+
+            //El juguete: un tipo propio que no se crea y sin usuarios; comunicaciones no se crea y tiene usuarios (el de s2);
+            //root no se crea.
+            Roles::registerRole("{$prefijo}-oculto", $tipoOculto, []);
+            UserTypes::fromArray(['types' => [
+                ['id' => $tipoOculto, 'label' => "{$prefijo}-oculto", 'priority' => 3, 'creatable' => false],
+                ['id' => $tipoComunicaciones, 'creatable' => false],
+                ['id' => $tipoRaiz, 'creatable' => false],
+            ], 'retire' => []]);
+            $filasS12 = UserTypesInUse::rows(UsersModel::getTypesUser());
+            $check(UserTypes::errors() === [] && in_array($tipoOculto, UserTypes::codes(), true) && !UserTypes::isCreatable($tipoOculto) && !UserTypes::isCreatable($tipoComunicaciones) && in_array($tipoComunicaciones, UserTypesInUse::typesWithUsers(), true) && !in_array($tipoOculto, UserTypesInUse::typesWithUsers(), true), "s12b CANARIO: el juguete aplica (el {$tipoOculto} vigente, sin crearse y sin usuarios; comunicaciones sin crearse y con usuarios)", $mostrar([UserTypes::errors(), UserTypes::codes(), $filasS12]));
+            $check($filasS12['frozen'] === [$tipoComunicaciones] && in_array($tipoOculto, $filasS12['hidden'], true) && isset($filasS12['painted'][$tipoRaiz]) && !in_array($tipoRaiz, $filasS12['hidden'], true), 's12c rows(): comunicaciones de solo lectura, el juguete oculto y root pintado (no oculto, aunque se declare no creable)', $mostrar($filasS12));
+
+            //La pantalla, con la traducción dada a comunicaciones y al oculto.
+            set_config(AIGateway::CONFIG_NAME, $guardadoS12([$tipoComunicaciones, $tipoOculto]));
+            $vistaJuguete = $vistaIA();
+            $juguete = $leerS12($vistaJuguete);
+            $check(!in_array($tipoOculto, $juguete['options'], true) && !isset($juguete['frozen'][$tipoOculto]) && !str_contains($vistaJuguete, "{$prefijo}-oculto"), "s12d DISCRIMINANTE: el {$tipoOculto}, que no se crea y no tiene usuarios, no sale ni como opción ni como fila de solo lectura", $mostrar($juguete));
+            $check(!in_array($tipoComunicaciones, $juguete['options'], true) && ($juguete['frozen'][$tipoComunicaciones] ?? null) === ['checked' => true, 'disabled' => true, 'name' => false], 's12e DISCRIMINANTE: comunicaciones no es una opción; sale de solo lectura, marcada, deshabilitada y sin name (no viaja)', $mostrar($juguete));
+            $notaS12 = escape_html(__(SettingsController::LANG_GROUP, 'Tipo que el proyecto ya no crea: conserva el acceso que tenga'));
+            $check($juguete['capabilities'] > 0 && substr_count($vistaJuguete, $notaS12) === $juguete['capabilities'], 's12f la nota sale una vez por función (una fila de solo lectura en cada una)', substr_count($vistaJuguete, $notaS12) . ' notas, ' . $juguete['capabilities'] . ' funciones');
+            $check(!in_array($tipoRaiz, $juguete['options'], true) && in_array($tipoGeneral, $juguete['options'], true), 's12g root sigue sin ofrecerse (siempre puede) y general sigue siendo una opción', $mostrar($juguete['options']));
+
+            //El guardado: un POST que quita las dos filas protegidas, y otro que intenta ponerlas.
+            $quita = $enviarS12([$tipoGeneral], $guardadoS12([$tipoComunicaciones, $tipoOculto]));
+            $check(in_array($tipoComunicaciones, $quita, true) && in_array($tipoOculto, $quita, true) && in_array($tipoGeneral, $quita, true), 's12h DISCRIMINANTE: un POST sin comunicaciones ni el oculto no se los quita, y general entra', $mostrar($quita));
+            $pone = $enviarS12([$tipoGeneral, $tipoComunicaciones, $tipoOculto], $guardadoS12([]));
+            $check($pone === [$tipoGeneral], 's12i DISCRIMINANTE: un POST que nombra comunicaciones y el oculto no se los da: solo general entra', $mostrar($pone));
+            $sinGuardar = $enviarS12([], ['enabled' => true, 'capabilities' => []]);
+            //Lo que rige sin nada guardado, medido por la puerta (AIGateway::settingsFor()) y no por la pantalla.
+            set_config(AIGateway::CONFIG_NAME, ['enabled' => true, 'capabilities' => []]);
+            $deFabrica = array_values(array_intersect(AIGateway::settingsFor('translation')['userTypes'], [$tipoComunicaciones, $tipoOculto]));
+            $check(array_values(array_intersect($sinGuardar, [$tipoComunicaciones, $tipoOculto])) === $deFabrica, 's12j sin nada guardado, lo protegido conserva lo de fábrica (o lo heredado), no se vacía', $mostrar([$sinGuardar, $deFabrica]));
+            $conRaiz = $enviarS12([$tipoRaiz, $tipoGeneral], $guardadoS12([]));
+            $check($conRaiz === [$tipoRaiz, $tipoGeneral], 's12k CANARIO: root y general, editables, se guardan como llegan (root, como hasta ahora)', $mostrar($conRaiz));
+        } finally {
+            UserTypes::reload();
+            Roles::registerRoles($rolesAntesS12, true);
+            set_config(AIGateway::CONFIG_NAME, false);
+        }
+        echoTerminal(' ');
+
         //─── s6 · Sin permiso ───────────────────────────────────────────────────────────────────────────
         echoTerminal('[s6] Permisos de las rutas (lo que index.php comprueba antes de llamar)');
         foreach (['configurations-integrations-ai', 'configurations-integrations-ai-usage-reset', 'configurations-integrations-ai-provider-models'] as $ruta) {
@@ -463,4 +563,4 @@ CliActions::make('unit-tests:core/ai-center-screen', function ($args) {
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('Configuración › IA (ADR 0074, ronda 3, y la revisión del ADR 0077): el primer guardado escribe la conversión (marca, convertidos, la clave «stored» en ai_provider_keys, la selección explícita y las opciones de antes intactas); guardar ai_center (capacidad apagada → 404 de la traducción, quién la usa → currentUserCanTranslate()), rechazo de lo inválido sin guardar a medias, lo que el formulario no trae se conserva, «Reiniciar el contador» (periodo nuevo, filas viejas intactas, 400 sin clave registrada) y permisos de las dos rutas.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('Configuración › IA (ADR 0074, ronda 3, y la revisión del ADR 0077): el primer guardado escribe la conversión (marca, convertidos, la clave «stored» en ai_provider_keys, la selección explícita y las opciones de antes intactas); guardar ai_center (capacidad apagada → 404 de la traducción, quién la usa → currentUserCanTranslate()), rechazo de lo inválido sin guardar a medias, lo que el formulario no trae se conserva (también «Quién la usa» de los tipos que ya no se crean, H784), «Reiniciar el contador» (periodo nuevo, filas viejas intactas, 400 sin clave registrada) y permisos de las dos rutas.')->setEffects([CliActions::EFFECT_DATABASE])->register();

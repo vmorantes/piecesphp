@@ -7,6 +7,7 @@
 //@areas src/app/classes/PiecesPHP/Notifications/
 //@areas src/app/classes/API/
 //@requires-module PiecesPHP\Mcp\McpRoutes
+//@requires-config type:2
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;

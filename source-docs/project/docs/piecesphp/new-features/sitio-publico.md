@@ -139,6 +139,19 @@ Las URLs de `assets/` (`assets/x`, `./assets/x`, `../assets/x`, también dentro 
 pasan a `statics/<sitio>/x`, y un enlace a `otra.html` (o `otra.html#ancla`) pasa a la dirección de esa página, en el idioma
 actual.
 
+**Prefijos que sirve el proyecto (`served`)**. Si el diseño enlaza archivos que no viajan en el paquete porque los sirve
+una ruta del propio proyecto (por ejemplo, los PDF de `documentos/{ruta}`), el `pcs.json` instalado los declara:
+`"served": ["documentos/"]`. Con eso, el lint (en la importación y en `CHECK.html`) no exige esos archivos en el paquete,
+y el sitio reescribe el enlace a la raíz del sitio (`documentos/x.pdf` y `/documentos/x.pdf` pasan a
+`baseurl('documentos/x.pdf')`, sin prefijo de idioma). Cada prefijo: minúsculas, números y guiones por tramo, sin barra
+inicial y con barra final; su primer tramo no puede ser una carpeta o una dirección reservada del framework (`app`,
+`vendor`, `tmp`, `dumps`, `statics`, `admin`…), un idioma configurado ni una página del sitio. Una ruta registrada por el
+proyecto no se rechaza: servirla es su propósito. Una referencia con `.` o `..` (también codificados) no cuenta como
+servida. Desde una hoja de `assets/` un prefijo servido da error: esas hojas se copian tal cual; la `url()` va en un
+`style=` o un `<style>` de la página. El diseñador no edita `pcs.json`: `served` lo escribe el proyecto, y exportar,
+importar y «Actualizar el paquete» lo conservan; un paquete que lo cambie o lo pierda da «cambia served». En la vista
+previa esos enlaces no abren nada (`CHECK.html` lo avisa); en el sitio, sí.
+
 La página lleva el `<base>` del framework, como el resto del sitio: un `href="#x"` del diseñador apunta a esa misma
 página (`#x`), no a la portada. Las URL que vienen de los datos de una lista admiten `http(s)://`, `mailto:`, `tel:` y las
 relativas; cualquier otra sale vacía.
@@ -278,7 +291,7 @@ En `srcset` y `data-srcset` cada campo pasa por el filtro de direcciones, como s
 ## La orden de importar
 
 ```bash
-bin/cli public-site-import folder=<ruta del paquete> site=<nombre> [check=yes [contract=no]]
+bin/cli public-site-import folder=<ruta del paquete> site=<nombre> [check=yes [contract=no] | remove-pages=yes]
 ```
 
 | Parámetro | Qué es |
@@ -287,6 +300,13 @@ bin/cli public-site-import folder=<ruta del paquete> site=<nombre> [check=yes [c
 | `site=` | El nombre del sitio: `app/view/<nombre>/` y `statics/<nombre>/`. Con la forma de un nombre y distinto de `backups` |
 | `check=yes` | Solo comprueba; no coloca nada |
 | `contract=no` | Solo con `check=yes`: comprueba sin el contrato del proyecto (`SiteContract`). Lo usan las pruebas; sin `check=yes`, la orden falla |
+| `remove-pages=yes` | Importa aunque el paquete no traiga alguna página del sitio instalado: esa página deja de existir y queda solo en el respaldo. Sin él, la importación se para |
+
+**Páginas que se perderían.** Si el sitio instalado tiene una página que el paquete nuevo no trae, `check=yes` avisa «se
+perdería site/<x>.html», aunque nadie la enlace, y la importación real **se para antes de tocar nada** (sin temporales,
+sin mover y sin respaldo) y las lista. Si de verdad sobran, se repite la orden con `remove-pages=yes`: entonces importa y
+dice en qué respaldo quedó cada página. Las partes no cuentan: una que falta y se incluye ya era un error, y una que
+nadie incluye no se sirve.
 
 **Devolver solo `site/`.** El diseñador puede devolver solo la carpeta `site/` (y su `DESIGN.md`, si lo cambió). Sin
 `pcs.json`, la orden toma el del sitio ya instalado con ese `site=` y lo dice en un aviso, y conserva su `DESIGN.md` si no
@@ -535,6 +555,16 @@ La primera responde `{items, isFinal, next}`: `next` es el `offset` de la págin
 excluida con `exclude` (la ficha en la que se está), así que no coincide con `offset + items.length`; el JavaScript de las
 listas lo usa, y quien pida páginas por su cuenta debe usarlo también.
 
+**Mientras una lista espera una página**, el JavaScript de las listas pone `aria-busy="true"` en su contenedor y emite
+dos eventos que burbujean: `pcs:loading` al pedirla (detalle `{reset}`: `true` si es una búsqueda que vuelve a empezar) y
+`pcs:loaded` al terminar (detalle `{nodes, count, final, error}`: los elementos nuevos, las filas recibidas, si ya no
+quedan y si la petición falló). Salen siempre, también sin resultados y con error, y también en la vista previa; una
+búsqueda que sustituye a otra solo cierra la espera de la última. `pcs:items` no cambia: sale antes de `pcs:loaded` y
+solo si hay elementos nuevos. Un elemento con `data-pcs-loading="<id de la lista>"`, escrito con `hidden`, es el
+indicador de espera del diseño: se ve solo mientras la lista espera, y dentro puede llevar
+`<pcs-image brand="loader-animation">`. Se comprueba como `data-pcs-more`: el id tiene que ser una lista de la página, y
+en un recurso sin paginador avisa de que no hará nada. Un error sigue dejando la lista como final, sin «Cargar más».
+
 ### La ficha de un recurso: la página del detalle
 
 Una lista enlaza cada elemento con su `{{url}}`; la **ficha** es la página a la que llega: una noticia, un servicio, una
@@ -569,6 +599,15 @@ recurso con una meta, y marca dónde van los datos con el mismo molde que una li
   error.
 - Esa página **no se sirve suelta** y no se enlaza con `<pcs-link>`: se llega a ella desde una lista, con `{{url}}`.
 - Un recurso tiene como mucho una ficha.
+
+**El listado de fábrica con un sitio activo.** Con un sitio por marcas activo, `/publications/list` y
+`/publications/list/{cat}` no pintan el tema de fábrica: redirigen (302) a la página del sitio que lista `publications`
+(`data-pcs-list="publications"`) si es **exactamente una** (si hay varias, la portada no cuenta); si no queda ninguna o
+quedan varias, dan 404. La importación
+escribe ese índice en `app/view/<sitio>/lists.json` (como `records.json`), solo con las listas del HTML propio de cada
+página (las de las partes no cuentan); un sitio importado antes se lee sin compilar hasta reimportarlo. `sitemap.xml` deja
+de anunciar el listado de fábrica y sus categorías (las fichas siguen), y `llms.txt` enlaza «Publicaciones» a la página del
+sitio si es una sola.
 
 En la vista previa, el clic en un elemento de una lista abre la ficha con ese ejemplo (`<página>.html?pcs-item=<n>`;
 sin parámetro, el primero), y `CHECK.html` comprueba la ficha con los mismos textos que la importación.

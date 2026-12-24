@@ -43,7 +43,7 @@ lleva a donde se arregla y, para root, la columna «Acciones». Algunos avisos s
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `app-key-placeholder` | grave | root y administrador general | sí | La `app_key` es la de relleno. A root le dice además por qué el arranque no la generó y qué hacer; a la administración general, que se lo pida a root. **Ocultable.** | `configurations-system-security` («Seguridad») |
 | `app-key-generated` | información | root | sí | El arranque acaba de generar la clave de la aplicación: guarda una copia del llavero (`app-key.json`, en la carpeta de claves) fuera del servidor. Dura 30 días. **Ocultable.** | — |
-| `app-keyring-unreadable` | grave | root | sí | El llavero `secure-keys/app-key.json` existe y este proceso no lo puede leer: se usa otra clave. | Sus permisos: lo leen el servidor web y la terminal |
+| `app-keyring-unreadable` | grave | root | sí | El llavero `secure-keys/app-key.json` existe y este proceso no lo puede leer: se usa otra clave. | Sus permisos: lo leen el servidor web y la terminal. Lo comprueba `app-key-status` ([cómo](clave-de-la-aplicacion.md#comprobar-que-la-web-la-lee)) |
 | `app-key-in-config` | grave | root | sí | La `app_key` está en `config.php`, que se versiona. | `bin/cli store-app-key` y quitarla de `config.php` |
 | `legacy-extensions-folder` | atención | root y administrador general | sí | Existe la carpeta vieja `app/config/final-configurations-includes`; se sigue cargando. | Moverla a `app/config/extensions` |
 | `backup-overdue` | atención | root | sí | La política de respaldos está encendida y el último respaldo es más viejo que dos veces el intervalo configurado, o no hay ninguno. | `configurations-system-backups` («Respaldos»); revisar que corran las tareas programadas |

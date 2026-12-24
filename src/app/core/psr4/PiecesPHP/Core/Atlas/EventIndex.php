@@ -118,7 +118,7 @@ final class EventIndex
      */
     const CANARY_LITERAL = ['symbol' => 'Terminal\\Tasks\\DbBackupTask::main', 'role' => self::ROLE_EMITTER, 'pair' => 'Backups:BackupCreated', 'precision' => self::LITERAL];
     const CANARY_DEFAULT = ['file' => 'app/core/extensions/add-dynamic-translations.php', 'role' => self::ROLE_EMITTER, 'pair' => 'AddDynamicTransaltions:added', 'precision' => self::CONSTANT];
-    const CANARY_BY_CLASS = ['symbol' => 'PiecesPHP\\Core\\BaseEntityMapper::update', 'role' => self::ROLE_EMITTER, 'pair' => 'Publications\\Mappers\\PublicationMapper:updated', 'precision' => self::BY_CLASS, 'call' => 'Publications\\Controllers\\PublicationsController::action'];
+    const CANARY_BY_CLASS = ['symbol' => 'PiecesPHP\\Core\\BaseEntityMapper::update', 'role' => self::ROLE_EMITTER, 'pair' => 'Publications\\Mappers\\PublicationMapper:updated', 'precision' => self::BY_CLASS, 'call' => 'Publications\\Mappers\\PublicationMapper::save'];
     const CANARY_INIT_ROUTES = ['file' => 'app/config/config.php', 'role' => self::ROLE_LISTENER, 'pair' => 'AppRoutes:InitRoutes', 'precision' => self::CONSTANT, 'emitterFile' => self::OUTSIDE_FILE];
     const CANARY_LIVE = ['symbol' => 'SystemApprovals\\Util\\SystemApprovalManager::__construct', 'role' => self::ROLE_LISTENER, 'event' => 'updated', 'precision' => self::LIVE, 'configurations' => 'app/classes/SystemApprovals/Util/configurations.php'];
     const CANARY_QUEUE = ['emitter' => 'PiecesPHP\\Core\\TestQueueRequest::handle', 'handlerFile' => 'app/core/extensions/queues.php', 'name' => 'PiecesPHP\\Core\\TestQueueRequest::QUEUE_NAME'];

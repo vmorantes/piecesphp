@@ -23,12 +23,8 @@ window.addEventListener('load', function () {
 		textareaTargetSelector: "textarea[name='content']",
 	})
 
-	//Adjuntos
-	/**
-	 * @type {AttachmentPlaceholder[]}
-	 */
-	let attachments = []
-	dynamicPublicationAttachments(attachments)
+	//Adjuntos: la pieza attachments-field.php
+	const attachmentsField = new AttachmentsField($(`${formSelector} [data-attachments-field="attachments"]`))
 
 	/* Configuraciones iniciales */
 	configFomanticDropdown('.ui.dropdown:not(.langs)') //Debe inciarse antes de genericFormHandler para la validación
@@ -42,16 +38,7 @@ window.addEventListener('load', function () {
 			}
 			formData.set('toTranslation', toFormEditForTranstation ? 'yes' : 'no')
 
-			let attachCounter = 0
-			for (const attachment of attachments) {
-				const fileSelected = attachment.getSelectedFile()
-				if (fileSelected !== null) {
-					attachCounter++
-					formData.append(`attachmentsID_${attachCounter}`, null)
-					formData.append(`attachmentsFile_${attachCounter}`, fileSelected)
-					formData.append(`attachmentsName_${attachCounter}`, attachment.getName())
-				}
-			}
+			attachmentsField.appendTo(formData)
 			return formData
 		},
 	})
@@ -78,44 +65,6 @@ window.addEventListener('load', function () {
 	form.find('.checkbox').checkbox()
 	//Solo los del formulario: uno global reiniciaba el de la navegación del shell sin su selector.ignore del riel.
 	form.find('.ui.accordion').accordion()
-
-	/**
-	 * Configura el comportamiento de los adjuntos
-	 * @param {AttachmentPlaceholder[]} attachments 
-	 */
-	function dynamicPublicationAttachments(attachments) {
-		const addTriggerID = 'add-trigger'
-		//Configuración de presentes
-		const baseAttr = 'data-dynamic-attachment'
-		const elements = Array.from(document.querySelectorAll(`[${baseAttr}]`))
-		for (const element of elements) {
-			const identifier = element.getAttribute(baseAttr)
-			if (typeof identifier == 'string' && identifier.trim().length > 0 && identifier != addTriggerID) {
-				attachments.push(new AttachmentPlaceholder($(`[${baseAttr}="${identifier}"]`)))
-			} else if (identifier != addTriggerID) {
-				element.remove()
-			}
-		}
-		//Adición
-		let attachsCounter = 0
-		const addTrigger = $(`[${baseAttr}="${addTriggerID}"]`)
-		const container = addTrigger.parent()
-		const template = document.querySelector('template[attach]').innerHTML
-		addTrigger.on('click', function (e) {
-			e.preventDefault()
-			attachsCounter++
-			const uniqueID = generateUniqueID()
-			const templateElement = $(template
-				.replace(/\{NUMBER\}/gim, attachsCounter)
-				.replace(/\{ID\}/gim, uniqueID)
-			)
-			const title = templateElement.find('.header > .title')
-			container.append(templateElement)
-			const attach = new AttachmentPlaceholder($(`[${baseAttr}="${uniqueID}"]`))
-			attach.setName(title.text())
-			attachments.push(attach)
-		})
-	}
 
 	removeGenericLoader('_CARGA_INICIAL_')
 

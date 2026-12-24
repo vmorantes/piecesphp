@@ -63,7 +63,7 @@ CliActions::make('unit-tests:core/newsletter-off-boot', function ($args) {
     echoTerminal('[0] El registro de rutas y la suscripción desde el contacto, en el código');
     $check(str_contains($code('app/classes/Newsletter/NewsletterRoutes.php'), 'if (self::ENABLE) { NewsletterController::routes($groupAdministration, $groupPublic, ProjectStart::publicData());'), '0a las rutas del boletín se registran dentro de la condición sobre ENABLE');
     $contacto = $code('app/controller/ContactFormsController.php');
-    $guarda = 'if (NewsletterRoutes::ENABLE && filter_var(trim($email), \\FILTER_VALIDATE_EMAIL) !== false) {';
+    $guarda = 'if ($sent && NewsletterRoutes::ENABLE && filter_var(trim($email), \\FILTER_VALIDATE_EMAIL) !== false && !NewsletterSuscriberMapper::existByEmail(trim($email))) {';
     $posGuarda = strpos($contacto, $guarda);
     $posMapper = strpos($contacto, 'new NewsletterSuscriberMapper()');
     $check($posGuarda !== false && $posMapper !== false && $posGuarda < $posMapper && substr_count($contacto, 'new NewsletterSuscriberMapper()') === 1, '0b el formulario de contacto solo suscribe (escribe en la tabla) dentro de la condición sobre ENABLE', $posGuarda === false ? 'sin la guarda' : '');

@@ -29,8 +29,9 @@ own, and **“Close the other sessions”** closes all of them except the one yo
 <!-- ve: my-space-admin-user-security -->
 
 An API key lets an external program use, on your behalf, the platform tools you choose. Treat it like a password. In
-**“Security”** the **“API keys”** tab appears if your user type can create keys or if you already have one; otherwise
-the tab does not appear. It does not appear while someone is impersonating you either.
+**“Security”** the **“API keys”** tab appears if your user type can create keys, if you manage the platform's keys or if you
+already have one; otherwise the tab does not appear. If you cannot create keys, it says so: which types can is decided by
+whoever manages the key policy. It does not appear while someone is impersonating you either.
 
 The tab lists your keys with their **status** (**Live**, **Expired** or **Revoked**), when it **expires**, its **last
 used** time (or **“Never”**) and how many requests it has made today. On each live key, **“Revoke”** (asks for

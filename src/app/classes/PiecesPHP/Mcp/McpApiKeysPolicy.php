@@ -23,7 +23,7 @@ use PiecesPHP\UserSystem\UserTypes;
  * o si no valen, rigen sus valores por omisión, recortados a lo que admite PHP.
  *
  * Falla CERRADA (DE20, DE25). Solo SIN NADA GUARDADO (la opción no existe: false, null o el texto vacío) rige lo de
- * fábrica: crean root y el administrador general, y cada tipo puede llevar lo que sus permisos le den. Guardada, manda
+ * fábrica: crea solo root (P530), y cada tipo puede llevar lo que sus permisos le den. Guardada, manda
  * tal cual y lo que no dice no se concede, también si es un objeto vacío: un tipo ausente de `grantable`, o con la lista
  * vacía, no lleva ninguna herramienta; sin `creators`, nadie crea.
  *
@@ -42,7 +42,10 @@ final class McpApiKeysPolicy
 {
     const CONFIG_NAME = 'mcp_api_keys_policy';
 
-    const DEFAULT_CREATORS = [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL];
+    /**
+     * Quién crea claves mientras no haya una política guardada. Solo se mira al crear: una clave ya emitida sigue valiendo.
+     */
+    const DEFAULT_CREATORS = [UsersModel::TYPE_USER_ROOT];
 
     const LOG_SAVED = 'MCP_API_KEYS_POLICY_SAVED';
 
@@ -223,6 +226,36 @@ final class McpApiKeysPolicy
             'canCreate' => in_array($userType, $policy['creators'] ?? [], true),
             'tools' => array_map(fn(McpTool $tool): string => $tool->key(), McpApiKeys::grantableTools($userType, $policy)),
         ];
+    }
+
+    /**
+     * Si la política concede hoy lo mismo que la de fábrica: crean los mismos tipos, cada tipo lleva las mismas
+     * herramientas (effectiveFor(), con sus permisos y el catálogo de hoy) y rigen los mismos topes de subida. Solo
+     * informa: una guardada sigue mandando aunque sea igual (lo que aparezca después no se concede solo).
+     *
+     * @param array{factory:bool, creators:list<int>, grantable:array<int,list<string>>, maxUploadMegabytes:int, ticketTtlMinutes:int}|null $policy Ya calculada; null: current()
+     * @return bool
+     */
+    public static function equalsFactory(?array $policy = null): bool
+    {
+        $policy = $policy ?? self::current();
+        if ($policy['factory']) {
+            return true;
+        }
+        $factory = ['factory' => true, 'creators' => self::DEFAULT_CREATORS, 'grantable' => []] + self::uploadLimits([]);
+        if ($policy['maxUploadMegabytes'] !== $factory['maxUploadMegabytes'] || $policy['ticketTtlMinutes'] !== $factory['ticketTtlMinutes']) {
+            return false;
+        }
+        foreach (UserTypes::codes() as $type) {
+            $saved = self::effectiveFor($type, $policy);
+            $expected = self::effectiveFor($type, $factory);
+            sort($saved['tools']);
+            sort($expected['tools']);
+            if ($saved !== $expected) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

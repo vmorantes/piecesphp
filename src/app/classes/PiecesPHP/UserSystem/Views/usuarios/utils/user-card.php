@@ -34,8 +34,12 @@ if ($mapper->type == UsersModel::TYPE_USER_GENERAL) {
 $fullName = $mapper->getFullName();
 $avatar = AvatarModel::getAvatar($mapper->id);
 //Pieza compartida: sin permiso de edición, routeName() da '' y el enlace no se pinta.
-$editURL = \PiecesPHP\UserSystem\Controllers\UsersController::routeName('form-edit', ['id' => $mapper->id]);
-$editText = __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Editar');
+//Un tipo sin rol aquí no se edita (H796): su acción es cambiar el tipo, si quien mira puede; si no, ninguna.
+$hasRole = \PiecesPHP\Core\Roles::roleExists((int) $mapper->type);
+$canChangeType = !$hasRole && \PiecesPHP\UserSystem\Controllers\UsersController::canChangeTypeOf((int) $mapper->id);
+$editURL = $hasRole ? \PiecesPHP\UserSystem\Controllers\UsersController::routeName('form-edit', ['id' => $mapper->id]) : ($canChangeType ? \PiecesPHP\UserSystem\Controllers\UsersController::routeName('change-type-form', ['id' => (int) $mapper->id]) : '');
+$editURL = is_string($editURL) ? $editURL : '';
+$editText = $hasRole ? __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Editar') : __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Cambiar tipo');
 $organizationName = $canModifyAll && $organizationMapper !== null ? (string) $organizationMapper->currentLangData('name') : '';
 ?>
 <article class="card" aria-label="<?= escape_html($fullName); ?>">
@@ -46,7 +50,7 @@ $organizationName = $canModifyAll && $organizationMapper !== null ? (string) $or
             <?php endif; ?>
             <h2 class="fluid ui small header" title="<?= escape_html($fullName); ?>"><?= escape_html($fullName); ?></h2>
             <?php if ($editURL !== ''): ?>
-            <a class="ui icon button" href="<?= $editURL; ?>" aria-label="<?= escape_html($editText . ': ' . $fullName); ?>" data-tooltip="<?= escape_html($editText); ?>" data-position="top center" data-inverted=""><i class="pencil alternate icon" aria-hidden="true"></i></a>
+            <a class="ui icon button" href="<?= escape_html($editURL); ?>" aria-label="<?= escape_html($editText . ': ' . $fullName); ?>" data-tooltip="<?= escape_html($editText); ?>" data-position="top center" data-inverted=""><?php if ($hasRole): ?><i class="pencil alternate icon" aria-hidden="true"></i><?php else: ?><i class="exchange alternate icon" aria-hidden="true"></i><?php endif; ?></a>
             <?php endif; ?>
         </div>
         <div class="fluid ui double top aligned flex">

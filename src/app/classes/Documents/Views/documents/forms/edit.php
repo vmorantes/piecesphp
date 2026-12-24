@@ -2,6 +2,7 @@
 defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");
 use Documents\Controllers\DocumentsController;
 use Documents\Mappers\DocumentsMapper;
+use Documents\Util\DocumentFileTypes;
 
 /**
  * @var DocumentsMapper $element
@@ -65,6 +66,9 @@ use Documents\Mappers\DocumentsMapper;
 
                     <div class="field required" document>
                         <label><?= __($langGroup, 'Documento'); ?></label>
+                        <?php if (DocumentFileTypes::extensionsText() !== null): ?>
+                        <div class="description ui muted text" document-file-types><?= escape_html(sprintf(__($langGroup, 'Tipos de archivo admitidos: %s.'), DocumentFileTypes::extensionsText())); ?></div>
+                        <?php endif; ?>
 
                         <div preview>
                             <a target="_blank" href="<?= escape_html($element->document); ?>" class="ui basic labeled icon button">
@@ -80,6 +84,7 @@ use Documents\Mappers\DocumentsMapper;
                                 'required' =>  false,
                                 'multiple' =>  false,
                                 'icon' => 'file outline',
+                                'accept' => DocumentFileTypes::acceptAttribute(),
                         ]); ?>
                     </div>
 

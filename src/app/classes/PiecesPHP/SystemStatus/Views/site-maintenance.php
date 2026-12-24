@@ -22,6 +22,11 @@ $escape = fn($value): string => htmlspecialchars(is_scalar($value) ? (string) $v
 //Pintada fuera del controlador (las suites la incluyen con sus propias variables): la cabecera, con lo que haya.
 $helpController = isset($helpController) && $helpController instanceof \PiecesPHP\AdminPanel\Controllers\HelperController ? $helpController : new \PiecesPHP\AdminPanel\Controllers\HelperController();
 $description = isset($description) && is_string($description) ? $description : '';
+//El tipo que ya no se crea no es una opción: con usuarios sale aparte, de solo lectura; sin ellos, no sale. Guardar
+//conserva lo suyo (H784, SystemStatusController::allowedRolesToSave()).
+$roleRows = \PiecesPHP\UserSystem\UserTypesInUse::rows(UsersModel::getTypesUser());
+$roleOptions = array_diff_key($roleRows['painted'], array_flip($roleRows['frozen']));
+$frozenRoles = array_intersect_key($roleRows['painted'], array_flip($roleRows['frozen']));
 ?>
 <section class="module-view-container site-maintenance-view">
 
@@ -63,10 +68,19 @@ $description = isset($description) && is_string($description) ? $description : '
         <div class="field">
             <label for="site-maintenance-roles"><?= __($langGroup, 'Roles que pueden seguir entrando'); ?></label>
             <select multiple class="ui fluid search dropdown" id="site-maintenance-roles" site-maintenance-roles>
-                <?= array_to_html_options(UsersModel::getTypesUser(), $allowedRoles, true); ?>
+                <?= array_to_html_options($roleOptions, $allowedRoles, true); ?>
             </select>
             <div class="description"><?= __($langGroup, 'Mientras dure el mantenimiento, estos roles usan el sitio y el panel como siempre. Si no eliges ninguno, solo entra el usuario principal.'); ?></div>
         </div>
+        <?php foreach ($frozenRoles as $frozenCode => $frozenName): ?>
+        <div class="field" data-site-maintenance-frozen-role="<?= (int) $frozenCode; ?>">
+            <div class="ui disabled checkbox">
+                <input type="checkbox" id="site-maintenance-frozen-<?= (int) $frozenCode; ?>"<?= in_array((int) $frozenCode, $allowedRoles, true) ? ' checked' : ''; ?> disabled>
+                <label for="site-maintenance-frozen-<?= (int) $frozenCode; ?>"><?= htmlspecialchars((string) $frozenName, ENT_QUOTES, 'UTF-8'); ?></label>
+            </div>
+            <p><small class="ui muted text"><?= htmlspecialchars(__(\PiecesPHP\SystemStatus\Controllers\SystemStatusController::LANG_GROUP, 'Tipo que el proyecto ya no crea: conserva lo que tenga'), ENT_QUOTES, 'UTF-8'); ?></small></p>
+        </div>
+        <?php endforeach; ?>
 
         <!-- La lista viaja como JSON: un selector múltiple sin nada marcado NO manda nada, y
              entonces «ningún rol» sería indistinguible de un error de escritura. -->

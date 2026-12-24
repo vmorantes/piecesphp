@@ -106,7 +106,7 @@ es un módulo»— caducó cuando los usuarios pasaron a `src/app/classes`). `Sc
 `EntityMapper` de `src/app/classes` salvo las carpetas de `IGNORED_DIRECTORIES` (`SchemeSqlTask.php:32`), y con
 `module=all` **emite 30 de las 32 tablas del esquema, las del núcleo incluidas** (medido: faltan `pcsphp_tokens` y
 `pcsphp_task_runs`, que no tienen `EntityMapper`). **Emite el SQL, no lo aplica.** Pero la verdad de una tabla del núcleo
-es `databases/piecesphp_structure.sql` —lo que instala un clon y lo que compara `core/schema-matches-database`—, no lo que
+es `databases/piecesphp_structure.sql` —lo que instala un clon y lo que compara `core/schema-matches-database` (que se omite entera sin la carpeta `databases/`, un despliegue de solo `src/`; en el framework, su falta la caza la comprobación 38 de `verify-integrity`)—, no lo que
 emite el generador; y **un `scheme-drop module=all` emitiría el `DROP` del núcleo entero: nunca se aplica tal cual**.
 **La siembra descubre sus tablas por el mismo camino** (`SeedPlanner::universe()` llama a `discover()`): un mapper hecho
 solo para sembrar entra también en `scheme-create` y `scheme-drop`. Para una tabla del núcleo o para modificar una que ya

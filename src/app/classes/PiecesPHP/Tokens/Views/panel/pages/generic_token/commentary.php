@@ -41,6 +41,7 @@ $langGroup = GenericTokenController::LANG_GROUP;
         </div>
 
         <div class="field">
+            <?php //@envio-propio página del enlace con token, fuera del panel y sin su marco: el formulario lo envía pcs-generic-handler-js ?>
             <button type="submit" class="ui primary button"><?= __($langGroup, 'Enviar'); ?></button>
         </div>
 

@@ -168,25 +168,15 @@ viendo como imagen. Lo hace por las dos vías:
   extensiones por su cuenta, lo público sale **sin** las cabeceras.
 
 **Qué hacer con nginx delante de Apache.** La mayoría de los paneles tienen una lista de extensiones que nginx sirve él
-mismo sin pasar por Apache. **Quita de esa lista** `svg`, `svgz`, `html`, `htm`, `xhtml`, `xml`, `xsl` y `xslt`; lo
-demás (imágenes, `css`, `js`, fuentes, comprimidos) puede quedarse. Así esos archivos los sirve Apache, con el
-`.htaccess`. El coste: cada SVG del sitio, también los del propio framework, pasa por Apache (un estático por Apache
-tarda del orden de medio milisegundo; medido en local, SIN VERIFICAR en cada servidor).
+mismo sin pasar por Apache. **Deja en ella solo imágenes (sin `svg`), `css`, `js`, fuentes, audio y vídeo**, y quita lo demás:
+`svg`, `svgz`, `html`, `htm`, `xhtml`, `xml`, `xsl`, `xslt`, `json`, `txt`, los documentos **y los comprimidos**. Lo que nginx sirve por
+su cuenta no pasa por el `.htaccess`: con `gz` en la lista, puede entregar un respaldo de `dumps/` a quien sepa su nombre. El coste:
+cada SVG del sitio, también los del propio framework, pasa por Apache (un estático por Apache tarda del orden de medio milisegundo;
+medido en local, SIN VERIFICAR en cada servidor).
 
-- **HestiaCP:** en la edición del dominio web, el campo «Proxy Extensions» (dónde está en el menú cambia con la
-  versión del panel). La lista que trae, por ejemplo:
-
-  ```text
-  jpg, jpeg, gif, png, ico, svg, css, zip, tgz, gz, rar, bz2, doc, xls, exe, pdf, ppt, txt, odt, ods, odp, odf, tar,
-  wav, bmp, rtf, js, mp3, avi, mpeg, flv, html, htm
-  ```
-
-  queda así:
-
-  ```text
-  jpg, jpeg, gif, png, ico, css, zip, tgz, gz, rar, bz2, doc, xls, exe, pdf, ppt, txt, odt, ods, odp, odf, tar,
-  wav, bmp, rtf, js, mp3, avi, mpeg, flv
-  ```
+- **HestiaCP:** en la edición del dominio web, el campo «Proxy Extensions» (dónde está en el menú cambia con la versión del panel).
+  **Un dominio nuevo trae la lista de fábrica, que incluye comprimidos y documentos.** La que hay que dejar está en un solo sitio, la
+  guía de HestiaCP de la documentación de entornos: «Seguridad de Archivos Estáticos (Nginx Bypass)».
 
 - **Otros paneles y nginx a mano:** busca el `location` de estáticos (suele ser
   `location ~* \.(jpg|jpeg|gif|png|svg|css|js|…)$`) y quita de él esas extensiones.

@@ -7,6 +7,7 @@
 //@areas src/app/classes/Publications/
 //@requires-module PiecesPHP\Mcp\McpRoutes
 //@requires-module Publications\PublicationsRoutes
+//@requires-config type:2
 
 use EventsLog\LogsRoutes;
 use EventsLog\Mappers\LogsMapper;
@@ -36,6 +37,7 @@ use PiecesPHP\UserSystem\ORM\UserSessionsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use PiecesPHP\UserSystem\UserDataPackage;
+use PiecesPHP\UserSystem\UserTypes;
 use Publications\Controllers\PublicationsController;
 use Publications\Mappers\PublicationCategoryMapper;
 use Publications\Mappers\PublicationMapper;
@@ -235,8 +237,17 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
     try {
         McpRouteDispatcher::registerLogMessages();
         McpApiKeys::registerLogMessages();
-        //La política de fábrica, salvo donde un caso la cambia: la de la base de esta instalación no cuenta aquí.
-        set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+        //Lo de fábrica, y que además cree el administrador general (de fábrica solo root, P530): casi todos los casos usan claves
+        //suyas. La política de la base de esta instalación no cuenta aquí.
+        $conAdmin = function (): void {
+            set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+            $concedibles = [];
+            foreach (UserTypes::codes() as $codigo) {
+                $concedibles[(string) $codigo] = McpApiKeysPolicy::effectiveFor($codigo)['tools'];
+            }
+            set_config(McpApiKeysPolicy::CONFIG_NAME, ['creators' => [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL], 'grantable' => $concedibles]);
+        };
+        $conAdmin();
         $ids = [
             'root' => $crearUsuario('root', UsersModel::TYPE_USER_ROOT),
             'admin' => $crearUsuario('admin', UsersModel::TYPE_USER_ADMIN_GRAL),
@@ -279,10 +290,10 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         set_config(McpApiKeysPolicy::CONFIG_NAME, ['creators' => [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL, UsersModel::TYPE_USER_GENERAL]]);
         $motivos['herramienta sin permiso del dueño (general)'] = [$rechazo(fn() => $emitir($ids['general'], 'e', $buscar)), strReplaceTemplate(__(McpLang::LANG_GROUP, 'El dueño de la clave no tiene permiso para la herramienta «%tool%».'), ['%tool%' => PublicationsMcp::TOOL_SEARCH])];
         //El administrador solo puede llevar publications_search (y la política guardada dice quién crea: sin eso, nadie).
-        set_config(McpApiKeysPolicy::CONFIG_NAME, ['creators' => McpApiKeysPolicy::DEFAULT_CREATORS, 'grantable' => [(string) UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_SEARCH]]]);
+        set_config(McpApiKeysPolicy::CONFIG_NAME, ['creators' => [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL], 'grantable' => [(string) UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_SEARCH]]]);
         $motivos['herramienta no permitida a su tipo por la política'] = [$rechazo(fn() => $emitir($ids['admin'], 'e', [PublicationsMcp::TOOL_SEARCH, PublicationsMcp::TOOL_EDIT])), strReplaceTemplate(__(McpLang::LANG_GROUP, 'La política de claves no permite la herramienta «%tool%» a tu tipo de usuario.'), ['%tool%' => PublicationsMcp::TOOL_EDIT])];
         $soloBuscar = $rechazo(fn() => $emitir($ids['admin'], 'e-solo-buscar', $buscar));
-        set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+        $conAdmin();
         foreach ($motivos as $caso => [$obtenido, $esperado]) {
             $check($obtenido === $esperado, "E DISCRIMINANTE: issue() rechaza {$caso}, con su mensaje", 'obtenido: ' . var_export($obtenido, true) . " · esperado: {$esperado}");
         }
@@ -323,7 +334,7 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
             public function jsonSerialize(): mixed
             {
                 $this->lecturas++;
-                return ['creators' => McpApiKeysPolicy::DEFAULT_CREATORS, 'grantable' => [(string) UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_SEARCH]]];
+                return ['creators' => [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL], 'grantable' => [(string) UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_SEARCH]]];
             }
         };
         $lecturasAntes = -1;
@@ -343,7 +354,7 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
             try {
                 $sAntes = $emitirConSesion('s-antes');
             } finally {
-                set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+                $conAdmin();
             }
             $lecturasAntes = $contador->lecturas;
             //La política, serializada en canCreate() entre las dos comprobaciones, cierra la sesión: un cierre en medio.
@@ -361,13 +372,13 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
                 {
                     $this->enganche['corrio']++;
                     UserSessions::close($this->sesion, $this->usuario, UserSessions::REASON_CLOSED_BY_USER);
-                    return ['creators' => McpApiKeysPolicy::DEFAULT_CREATORS, 'grantable' => [(string) UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_SEARCH]]];
+                    return ['creators' => [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL], 'grantable' => [(string) UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_SEARCH]]];
                 }
             });
             try {
                 $sDespues = $emitirConSesion('s-despues');
             } finally {
-                set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+                $conAdmin();
             }
             $idTrasDe2b = $emitir($ids['admin'], 's-tras-de-2b', $buscar)['id'];
             //La fila de sesión de otro usuario no vale para el dueño.
@@ -377,7 +388,7 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
             try {
                 $sAjena = $emitirConSesion('s-ajena');
             } finally {
-                set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+                $conAdmin();
             }
             $lecturasAjena = $contador->lecturas;
             //En la terminal, un usuario sin fila de sesión (el del terminalToken) cuenta como sin sesión.
@@ -421,7 +432,8 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         $limitesFabrica = ['maxUploadMegabytes' => min(McpApiKeysPolicy::DEFAULT_MAX_UPLOAD_MEGABYTES, McpApiKeysPolicy::phpUploadCeilingMegabytes()), 'ticketTtlMinutes' => McpApiKeysPolicy::DEFAULT_TICKET_TTL_MINUTES];
         $deFabrica = ['factory' => true, 'creators' => McpApiKeysPolicy::DEFAULT_CREATORS, 'grantable' => []] + $limitesFabrica;
         $cerrada = ['factory' => false, 'creators' => [], 'grantable' => []] + $limitesFabrica;
-        $check(McpApiKeysPolicy::current() === $deFabrica && McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_ROOT) && McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_ADMIN_GRAL) && !McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_COMUNICACIONES) && McpApiKeysPolicy::allowsTool(UsersModel::TYPE_USER_ADMIN_GRAL, PublicationsMcp::TOOL_EDIT), 'P0 sin nada guardado: lo de fábrica (crean root y el administrador general, y cada tipo lleva lo que sus permisos le den)', (string) json_encode(McpApiKeysPolicy::current()));
+        set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+        $check(McpApiKeysPolicy::current() === $deFabrica && McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_ROOT) && !McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_ADMIN_GRAL) && !McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_COMUNICACIONES) && McpApiKeysPolicy::allowsTool(UsersModel::TYPE_USER_ADMIN_GRAL, PublicationsMcp::TOOL_EDIT), 'P0 sin nada guardado: lo de fábrica (crea solo root, y cada tipo lleva lo que sus permisos le den)', (string) json_encode(McpApiKeysPolicy::current()));
         $avisosPolitica->setValue(null, []);
         $vacias = [];
         foreach (['objeto vacío' => new \stdClass(), 'lista vacía' => [], 'texto «{}»' => '{}'] as $caso => $valor) {
@@ -460,7 +472,7 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         $avisosPolitica->setValue(null, $avisosAntesDesborda + $avisosPolitica->getValue());
         set_config(McpApiKeysPolicy::CONFIG_NAME, (object) ['creators' => []]);
         $nadie = McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_ROOT);
-        set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+        $conAdmin();
         $anotados = array_keys($avisosPolitica->getValue());
         sort($anotados);
         $check($basura === [$cerrada, false, false], 'P1 DISCRIMINANTE: un texto que no es JSON → nadie crea y nada se concede', (string) json_encode($basura));
@@ -513,7 +525,7 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         $vidaMinima = McpApiKeysPolicy::ticketTtlMinutes();
         set_config(McpApiKeysPolicy::CONFIG_NAME, $base + ['ticketTtlMinutes' => McpApiKeysPolicy::MAX_TICKET_TTL_MINUTES]);
         $vidaMaxima = McpApiKeysPolicy::ticketTtlMinutes();
-        set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+        $conAdmin();
         $check([$vidaMinima, $vidaMaxima] === [5, 1440], 'P6e la vida del ticket admite sus extremos, 5 y 1440 minutos', (string) json_encode([$vidaMinima, $vidaMaxima]));
         $validaMb = function (mixed $valor): string {
             try {
@@ -551,15 +563,23 @@ CliActions::make('unit-tests:core/mcp-api-keys-write', function ($args) {
         $idU = $sembrar('u', $ids['autor']);
         $antesU = $fila($idU);
         $listaAbierta = $nombres($externoUso($kU, 'tools/list'));
-        set_config(McpApiKeysPolicy::CONFIG_NAME, ['creators' => McpApiKeysPolicy::DEFAULT_CREATORS, 'grantable' => [(string) UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_SEARCH]]]);
+        //De fábrica el administrador general no crea; la que ya tenía sigue valiendo: crear se mira al crear.
+        set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+        try {
+            $deFabricaU = [McpApiKeysPolicy::canCreate(UsersModel::TYPE_USER_ADMIN_GRAL), $rechazo(fn() => $emitir($ids['admin'], 'u-fabrica', $buscar)) !== null, $nombres($externoUso($kU, 'tools/list')) === $listaAbierta, isset($externoUso($kU, 'tools/call', ['name' => PublicationsMcp::TOOL_SEARCH, 'arguments' => ['query' => 'zz']])['result'])];
+        } finally {
+            $conAdmin();
+        }
+        $check($deFabricaU === [false, true, true, true] && $listaAbierta !== [], 'U0b DISCRIMINANTE: de fábrica el administrador general no crea claves, y la viva que ya tenía sigue listando y llamando sus herramientas', (string) json_encode($deFabricaU));
+        set_config(McpApiKeysPolicy::CONFIG_NAME, ['creators' => [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL], 'grantable' => [(string) UsersModel::TYPE_USER_ADMIN_GRAL => [PublicationsMcp::TOOL_SEARCH]]]);
         try {
             $listaDura = $nombres($externoUso($kU, 'tools/list'));
             $rU = $externoUso($kU, 'tools/call', ['name' => PublicationsMcp::TOOL_EDIT, 'arguments' => ['id' => $idU, 'title' => "{$prefijo}-pub-u-no"]]);
         } finally {
-            set_config(McpApiKeysPolicy::CONFIG_NAME, null);
+            $conAdmin();
         }
         $listaVuelve = $nombres($externoUso($kU, 'tools/list'));
-        $check(in_array(PublicationsMcp::TOOL_EDIT, $listaAbierta, true), 'U0 CANARIO: de fábrica, la clave lista publications_edit', implode(',', $listaAbierta));
+        $check(in_array(PublicationsMcp::TOOL_EDIT, $listaAbierta, true), 'U0 CANARIO: con la política de la prueba, la clave lista publications_edit', implode(',', $listaAbierta));
         $check(!in_array(PublicationsMcp::TOOL_EDIT, $listaDura, true) && in_array(PublicationsMcp::TOOL_SEARCH, $listaDura, true) && $desconocida($rU, PublicationsMcp::TOOL_EDIT) && $fila($idU) === $antesU && ($filaClave($kU['id'])['revokedAt'] ?? null) === null, 'U1 DISCRIMINANTE: endurecida la política, publications_edit deja de listarse, su llamada es «desconocida», la fila no cambia y la clave NO se revoca', implode(',', $listaDura) . ' · ' . json_encode($rU));
         $check(in_array(PublicationsMcp::TOOL_EDIT, $listaVuelve, true), 'U2 restaurada la política, vuelve a listarse', implode(',', $listaVuelve));
         //Y que server() de verdad pasa por grantedTools(): su única llamada a ExternalServer::handle lleva el filtro.

@@ -52,6 +52,7 @@ $(document).ready(function (e) {
 				selector: `${selector} button[type="submit"]`,
 				title: asText(form.data('confirmation-title')),
 				message: asText(form.data('confirmation-message')),
+				confirmClass: 'red',
 			},
 		})
 	}
@@ -108,6 +109,7 @@ $(document).ready(function (e) {
 				selector: `${selector} button[type="submit"]`,
 				title: asText(form.data('confirmation-title')),
 				message: asText(form.data('confirmation-message')),
+				confirmClass: 'red',
 			},
 		})
 		handler.find(`[name="organization"][hidden]`).closest('.field').hide()

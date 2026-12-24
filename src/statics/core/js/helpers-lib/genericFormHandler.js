@@ -30,6 +30,7 @@ function genericFormHandler(selectorForm = 'form[pcs-generic-handler-js]', optio
 	 * @property {String} [message]	Mensaje de advertencia
 	 * @property {String} [positive] Texto afirmativo
 	 * @property {String} [negative] Texto negativo
+	 * @property {String} [confirmClass] La clase del botón de confirmar (confirmAction); 'red' en lo destructivo. Por omisión, 'blue'
 	 * @property {{Function(buttonConfirmation: $):Boolean}} [condition]
 	 */
 	let ignore
@@ -350,6 +351,7 @@ function genericFormHandler(selectorForm = 'form[pcs-generic-handler-js]', optio
 							message: options.confirmation.message,
 							confirmText: `${options.confirmation.positive}`,
 							cancelText: `${options.confirmation.negative}`,
+							confirmClass: options.confirmation.confirmClass,
 						}).then((confirmed) => {
 							waitForConfirmation = false
 							if (confirmed) {

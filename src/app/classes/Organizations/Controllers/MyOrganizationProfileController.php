@@ -145,6 +145,7 @@ class MyOrganizationProfileController extends AdminPanelController
 
             if (!$setAdministratorForm) {
 
+                //Sin el inicio automático del panel (autoInit): esta pantalla inicia sus selects y su mapa con su propio JS.
                 remove_imported_asset('locations');
                 import_locations([], false, true);
                 import_cropper();
@@ -193,6 +194,7 @@ class MyOrganizationProfileController extends AdminPanelController
 
             } else {
 
+                //Sin las ubicaciones del panel: asignar encargado no tiene selects de ubicación ni mapa.
                 remove_imported_asset('locations');
                 set_custom_assets([
                     OrganizationsRoutes::staticRoute(self::BASE_JS_DIR . '/my-organization-profile-assign-administrator.js'),
@@ -376,8 +378,29 @@ class MyOrganizationProfileController extends AdminPanelController
 
             try {
 
-                $organizationMapper->administrator = $newUserAdminID;
-                $updated = $organizationMapper->update();
+                //Mismo bloqueo que el guardado del perfil: se comprueba y se escribe sobre la fila releída, sin pisar uno en vuelo.
+                $connection = $organizationMapper->getModel()->getDatabase();
+                if ($connection === null) {
+                    throw new SafeException(__(self::LANG_GROUP, 'No pudo conectarse a la base de datos'));
+                }
+                $connection->beginTransaction();
+                try {
+                    /** @var OrganizationMapper|null $current */
+                    $current = OrganizationMapper::lockNotDeletedByID($connection, (int) $organizationMapper->id);
+                    $stillAllowed = $current !== null && ($specialSuperiorPrivileges || self::administratorIDOf($current) == $currentUser->id);
+                    $updated = false;
+                    if ($current !== null && $stillAllowed) {
+                        $current->administrator = $newUserAdminID;
+                        $updated = $current->update();
+                    }
+                    $updated = $connection->commit() && $updated;
+                } catch (\Throwable $e) {
+                    $connection->rollBack();
+                    throw $e;
+                }
+                if (!$stillAllowed) {
+                    return throw403($request);
+                }
                 $resultOperation->setSuccessOnSingleOperation($updated);
 
                 if ($updated) {
@@ -396,6 +419,8 @@ class MyOrganizationProfileController extends AdminPanelController
 
                 $resultOperation->setMessage($e->getMessage());
 
+            } catch (HttpForbiddenException $e) {
+                throw $e;
             } catch (\Exception $e) {
                 $reference = log_exception($e);
 

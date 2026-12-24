@@ -151,12 +151,14 @@ final class Compiler
      * @param string[] $pages Las páginas que existen
      * @param string[] $parts Las partes que existen
      * @param array<string,string> $records Recurso => la página que es su ficha: un enlace a ella no lleva a ningún registro
+     * @param string[] $served Los prefijos que sirve el proyecto (PublicSite::servedPrefixes()): van a la raíz del sitio
      */
     public function __construct(
         private readonly string $site,
         private readonly array $pages,
         private readonly array $parts,
         private readonly array $records = [],
+        private readonly array $served = [],
     ) {
     }
 
@@ -492,6 +494,32 @@ final class Compiler
     {
         $document = \Dom\HTMLDocument::createFromString(self::voidMarks($html) ?? $html, \LIBXML_NOERROR);
         return array_map(fn (\Dom\Element $meta): string => trim((string) $meta->getAttribute('content')), self::recordMetas($document));
+    }
+
+    /**
+     * Los recursos que lista una página en su propio HTML (data-pcs-list o <pcs-list resource>), sin repetir y ordenados;
+     * las listas de sus partes no cuentan.
+     *
+     * @param string $html La página entera
+     * @return string[]
+     */
+    public static function declaredLists(string $html): array
+    {
+        if (!str_contains($html, 'pcs-list')) {
+            return [];
+        }
+        $document = \Dom\HTMLDocument::createFromString(self::voidMarks($html) ?? $html, \LIBXML_NOERROR);
+        $resources = [];
+        foreach ($document->querySelectorAll('pcs-list[resource], [' . MarkRules::LIST_ATTRIBUTE . ']') as $list) {
+            /** @var \Dom\Element $list */
+            $resource = trim((string) $list->getAttribute($list->localName === 'pcs-list' ? 'resource' : MarkRules::LIST_ATTRIBUTE));
+            if ($resource !== '') {
+                $resources[$resource] = true;
+            }
+        }
+        $resources = array_keys($resources);
+        sort($resources, \SORT_STRING);
+        return $resources;
     }
 
     /**
@@ -1703,7 +1731,8 @@ final class Compiler
     }
 
     /**
-     * Apunta un «Cargar más» (data-pcs-more) o una búsqueda (data-pcs-search) para comprobar a qué lista van.
+     * Apunta un «Cargar más» (data-pcs-more), una búsqueda (data-pcs-search) o un indicador de espera (data-pcs-loading)
+     * para comprobar a qué lista van.
      *
      * @param \Dom\Element $element
      * @return void
@@ -1711,7 +1740,7 @@ final class Compiler
     private function noteListControl(\Dom\Element $element): void
     {
         $rules = MarkRules::listRules();
-        foreach ([$rules['more'], $rules['search']] as $attribute) {
+        foreach ([$rules['more'], $rules['search'], $rules['loading']] as $attribute) {
             if (!$element->hasAttribute($attribute)) {
                 continue;
             }
@@ -1860,6 +1889,11 @@ final class Compiler
         $asset = self::assetPath(trim($url));
         if ($asset !== null) {
             return $this->slot('<?php echo escape_html(baseurl(' . var_export(PublicSite::staticPath($this->site, $asset), true) . ')); ?>');
+        }
+        //Lo que sirve el proyecto, a la raíz del sitio: también «/documentos/…» con la aplicación en una subcarpeta.
+        $served = PublicSite::servedPath(trim($url), $this->served);
+        if ($served !== null) {
+            return $this->slot('<?php echo escape_html(baseurl(' . var_export($served, true) . ')); ?>');
         }
         //Con el <base> del framework, «#x» iría a la portada: va a la página que se pinta, también desde una parte.
         if ($mayBePage && str_starts_with(trim($url), '#')) {

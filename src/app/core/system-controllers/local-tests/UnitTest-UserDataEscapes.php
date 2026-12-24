@@ -8,6 +8,7 @@
 //@areas src/app/classes/PiecesPHP/Settings/
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/SystemApprovals/
+//@requires-config type:2 type:3
 
 use Documents\Mappers\DocumentsMapper;
 use Organizations\Mappers\OrganizationMapper;
@@ -951,7 +952,7 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
                 continue;
             }
             $fuente = (string) file_get_contents($ruta);
-            $cuantas = preg_match_all('/\$_FILES\[[^\]]+\]\[\'name\'\]/', $fuente, $hallados, \PREG_OFFSET_CAPTURE);
+            $cuantas = preg_match_all('/(?:\$_FILES\[[^\]]+\]|getFileInformation\(\))\[\'name\'\]/', $fuente, $hallados, \PREG_OFFSET_CAPTURE);
             if ($cuantas > 0) {
                 $lecturas[(string) mb_substr($ruta, mb_strlen(rtrim(str_replace('\\', '/', basepath('')), '/')) + 1)] = [$fuente, $hallados[0]];
             }
@@ -977,8 +978,8 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
             }
         }
         $declaradosVistos = count(array_intersect_key($exentos, $lecturas));
-        $check($sinSanear === [] && $saneados === 1 && $declaradosVistos === count($exentos), 'v6 censo de $_FILES[…][\'name\'] en src/app: la lectura que llega al disco (FormUploadHandler, ADR 0068) se sanea antes de mover, y las 4 exentas (en 2 archivos) están declaradas con su motivo', "saneadas {$saneados}/1; exentos vistos {$declaradosVistos}/" . count($exentos) . '; ' . implode(', ', $sinSanear));
-        //Esperados: 12 sitios = 10 atributos + 2 nodos de texto. Cada uno por su forma escapada literal.
+        $check($sinSanear === [] && $saneados === 2 && $declaradosVistos === count($exentos), 'v6 censo del nombre que manda el navegador ($_FILES[…][\'name\'] y getFileInformation()[\'name\']) en src/app: las dos lecturas que llegan al disco (FormUploadHandler, ADR 0068) se sanean antes de mover, y las 4 exentas (en 2 archivos) están declaradas con su motivo', "saneadas {$saneados}/2; exentos vistos {$declaradosVistos}/" . count($exentos) . '; ' . implode(', ', $sinSanear));
+        //Esperados: 9 sitios = 8 atributos + 1 nodo de texto. Cada uno por su forma escapada literal.
         $sitios = [
             'app/view/panel/built-in/content/image-card.php' => [
                 ' src="<?= escape_html($imageURL); ?>" alt="' => 1,
@@ -986,16 +987,12 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
             'app/view/panel/built-in/utilities/simple-upload-placeholder/workspace.php' => [
                 'href="<?= escape_html($currentFileURL); ?>"' => 1,
             ],
-            'app/classes/Publications/Views/publications/forms/edit.php' => [
-                'value="<?= escape_html($attachmentElement->getDisplayName()); ?>"' => 1,
-                'data-file-name="<?= escape_html($attachmentElement->getDisplayName()); ?>"' => 1,
-                "\"{\$existingFileAttr}='\" . escape_html(\$fileLocation) . \"'\"" => 1,
-                '<div class="title"><?= escape_html($attachmentElement->getDisplayName()); ?></div>' => 1,
-            ],
-            'app/classes/Publications/Views/publications/forms/add.php' => [
-                "\"{\$existingFileAttr}='\" . escape_html(\$fileLocation) . \"'\"" => 1,
-                'value="<?= escape_html($attachmentElement->getDisplayName()); ?>"' => 1,
-                '<div class="title"><?= escape_html($attachmentElement->getDisplayName()); ?></div>' => 1,
+            //Los anexos de Publicaciones (alta y edición) los pinta la pieza de adjuntos.
+            'app/view/panel/built-in/content/attachments-field.php' => [
+                '$card[\'urlAttr\'] . \'="\' . escape_html($card[\'url\']) . \'"\'' => 1,
+                'value="<?= escape_html($card[\'name\']); ?>"' => 1,
+                '\' data-file-name="\' . escape_html($card[\'name\']) . \'"\'' => 1,
+                '<div class="title"><?= escape_html($card[\'name\']); ?></div>' => 1,
             ],
             'app/view/panel/built-in/utilities/cropper/workspace.php' => [
                 "<canvas data-image='<?= escape_html(\$image); ?>'>" => 1,
@@ -1014,11 +1011,14 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
                 }
             }
         }
-        $check($encontrados === 12 && $faltan === [], 'v4 los 12 sitios van dentro de escape_html(): 10 atributos (tarjeta de imagen 1, archivo actual 1, edición de publicación 3, alta 2, recortador 3) y 2 nodos de texto (el título del anexo en la edición y en el alta)', "{$encontrados}/12 " . implode(', ', $faltan));
+        $check($encontrados === 9 && $faltan === [], 'v4 los 9 sitios van dentro de escape_html(): 8 atributos (tarjeta de imagen 1, archivo actual 1, pieza de adjuntos 3, recortador 3) y 1 nodo de texto (el título del anexo en la pieza)', "{$encontrados}/9 " . implode(', ', $faltan));
         $fuenteAlta = (string) file_get_contents(basepath('app/classes/Publications/Views/publications/forms/add.php'));
-        $check(substr_count($fuenteAlta, 'getDisplayName()') === 2 && substr_count($fuenteAlta, 'getDisplayName()') === substr_count($fuenteAlta, 'escape_html($attachmentElement->getDisplayName())'), 'v5b Publications/forms/add.php tampoco pinta getDisplayName() sin escape_html(', (string) substr_count($fuenteAlta, 'getDisplayName()'));
+        $check(substr_count($fuenteAlta, 'getDisplayName()') === 0 && str_contains($fuenteAlta, 'attachments-field.php'), 'v5b Publications/forms/add.php no pinta el nombre de un anexo: lo pasa a la pieza de adjuntos', (string) substr_count($fuenteAlta, 'getDisplayName()'));
         $fuenteEdicion = (string) file_get_contents(basepath('app/classes/Publications/Views/publications/forms/edit.php'));
-        $check(substr_count($fuenteEdicion, 'getDisplayName()') === 3 && substr_count($fuenteEdicion, 'getDisplayName()') === substr_count($fuenteEdicion, 'escape_html($attachmentElement->getDisplayName())'), 'v5 Publications/forms/edit.php no pinta getDisplayName() sin escape_html( en ningún sitio, ni atributo ni texto', (string) substr_count($fuenteEdicion, 'getDisplayName()'));
+        $fuentePieza = (string) file_get_contents(basepath('app/view/panel/built-in/content/attachments-field.php'));
+        $hayEcos = preg_match_all('/<\?=(.*?)\?>/s', $fuentePieza, $ecos);
+        $ecosSinEscapar = array_filter($ecos[1], fn(string $eco): bool => preg_match('/\$card\[\'(name|url)\'\]/', $eco) === 1 && preg_match_all('/escape_html\(\$card\[\'(name|url)\'\]\)/', $eco) !== preg_match_all('/\$card\[\'(name|url)\'\](?!\s*(!==|===|\?\?))/', $eco));
+        $check(substr_count($fuenteEdicion, 'getDisplayName()') === 0 && str_contains($fuenteEdicion, 'attachments-field.php') && $hayEcos > 0 && $ecosSinEscapar === [], 'v5 Publications/forms/edit.php no pinta el nombre de un anexo, y la pieza no imprime nombre ni url sin escape_html(', implode(' | ', $ecosSinEscapar));
     } finally {
         echoTerminal(' ');
         echoTerminal('[z] Limpieza');

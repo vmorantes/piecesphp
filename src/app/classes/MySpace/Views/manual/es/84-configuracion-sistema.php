@@ -138,7 +138,7 @@ una. Tiene las columnas <strong>Nombre</strong>, <strong>Ruta</strong>, <strong>
 <h2 class="ui header" id="claves-de-api">Claves de API</h2>
 <p>Entra por <strong>«Claves de API»</strong>. Una clave de API deja que un programa externo use, en nombre de una persona, las
 herramientas de la plataforma que esa persona le haya concedido; nunca puede más de lo que esa persona puede hacer en el
-panel. Aquí ves las claves que existen y decides quién puede crearlas y con qué herramientas. La pantalla tiene dos
+panel. Aquí ves las claves que existen y quién puede crearlas y con qué herramientas, que lo decide root. La pantalla tiene dos
 pestañas: <strong>«Claves»</strong> y <strong>«Qué puede cada tipo»</strong>.</p>
 <p><img class="ui image" alt="Claves de API" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/api-keys-admin-list.webp')); ?>"></p>
 <h3 class="ui header">Claves</h3>
@@ -164,12 +164,12 @@ momento de crearla.</p>
 <h3 class="ui header">Qué puede cada tipo</h3>
 <p>Es la política: para cada tipo de usuario, un interruptor <strong>«Puede crear claves»</strong> y una casilla por cada herramienta que
 ese tipo puede concederle a una clave. Una herramienta que el tipo no puede usar por sus permisos aparece apagada, con la
-nota <strong>«su tipo no tiene permiso para esta herramienta»</strong>. Quien no es root ve en solo lectura las filas de su propio tipo y
-de los tipos superiores: solo cambia las de los tipos por debajo del suyo.</p>
+nota <strong>«su tipo no tiene permiso para esta herramienta»</strong>.</p>
+<p>La política la decide root. El administrador general la ve en solo lectura, con un aviso que lo dice, y sigue pudiendo ver la
+actividad de las claves y revocarlas.</p>
 <ul>
-<li>Mientras no se guarde nada, la pantalla avisa con <strong>«Sin guardar: rige lo de fábrica.»</strong>: crean claves root y el
-  administrador general, y cada tipo puede llevar las herramientas que le dan sus permisos. Lo marcado es lo que concede
-  hoy la fábrica.</li>
+<li>Mientras no se guarde nada, la pantalla avisa con <strong>«Sin guardar: rige lo de fábrica.»</strong>: solo root crea claves,
+  y cada tipo puede llevar las herramientas que le dan sus permisos. Lo marcado es lo que concede hoy la fábrica.</li>
 <li><strong>«Guardar»</strong> deja la política como la ves. Antes de guardar, si el cambio hace que alguna clave viva pierda
   herramientas, la pantalla lo enseña (<strong>«Claves que pierden herramientas»</strong>) y hay que confirmarlo con
   <strong>«Guardar igualmente»</strong>. Endurecer la política apaga lo ya emitido sin revocarlo: la clave sigue ahí, pero ya no puede

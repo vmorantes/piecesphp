@@ -100,6 +100,12 @@ CliActions::make('unit-tests:core/data-transfer-export-parameters', function ($a
         $dia = $parse($unaFecha, ['day' => '2026-09-18']);
         $check($dia[0] === 'ok' && $fecha($dia[1]) === '2026-09-18 00:00:00', 'a10 date estricto a las 00:00:00');
         $check($parse($unaFecha, ['day' => '18/09/2026'])[0] === 'error', 'a11 date en otro formato → error');
+        //La del calendario del panel (date-field.php) y la de siempre, las dos estrictas.
+        $calendario = $parse($unaFecha, ['day' => '18-09-2026']);
+        $check($calendario[0] === 'ok' && $fecha($calendario[1]) === '2026-09-18 00:00:00', 'a12 date con d-m-Y, la del calendario del panel, a las 00:00:00');
+        $check($parse($unaFecha, ['day' => '30-02-2026'])[0] === 'error' && $parse($unaFecha, ['day' => '8-9-2026'])[0] === 'error' && $parse($unaFecha, ['day' => '18-09-26'])[0] === 'error', 'a13 DISCRIMINANTE: d-m-Y estricto: 30-02, sin ceros o con año de dos cifras → error');
+        $rangoCalendario = $parse(ExportParameter::dateRange('created', 'Creado'), ['created_from' => '10-01-2026', 'created_to' => '2026-03-01']);
+        $check($rangoCalendario[0] === 'ok' && $fecha($rangoCalendario[1]->from()) === '2026-01-10 00:00:00' && $fecha($rangoCalendario[1]->to()) === '2026-03-01 23:59:59', 'a14 un rango con un extremo de cada formato (un filtro guardado antes y el calendario)');
         echoTerminal(' ');
 
         //─── b · Rango ──────────────────────────────────────────────────────────────────────────────────

@@ -4,6 +4,7 @@
 //crea dos usuarios zz-agente-prov-*: todo se borra o se repone (ai_center, ai_provider_keys y ai_provider_models, por sha1).
 //@areas nucleo
 //@areas src/app/classes/PiecesPHP/Mcp/
+//@requires-config type:2
 
 use API\APIRoutes;
 use EventsLog\Mappers\LogsMapper;

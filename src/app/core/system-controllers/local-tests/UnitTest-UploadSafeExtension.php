@@ -278,7 +278,14 @@ CliActions::make('unit-tests:core/upload-safe-extension', function ($args) {
         $enDisco = fn (string $carpeta): array => array_values(array_map('basename', glob("{$carpeta}/*") ?: []));
 
         echoTerminal('');
-        echoTerminal('[b] moveUploadedToPrivate(), por Documents (`document` admite cualquier tipo)');
+        echoTerminal('[b] moveUploadedToPrivate(), por Documents, con cualquier tipo admitido');
+        //De fábrica Documentos rechaza los dos disfraces antes de moverlos: aquí se mide el movimiento.
+        $tiposDocumentos = \Documents\Util\DocumentFileTypes::CONFIG_NAME;
+        $consulta = $database->prepare("SELECT value FROM `{$tablaOpciones}` WHERE BINARY name = ?");
+        $consulta->execute([$tiposDocumentos]);
+        $valor = $consulta->fetchColumn();
+        $opcionesAntes[$tiposDocumentos] = $valor === false ? null : (string) $valor;
+        $check(SettingsModel::setConfigValue($tiposDocumentos, [\PiecesPHP\Core\Forms\FileValidator::TYPE_ANY]), 'b0 CANARIO: Documentos admite cualquier tipo mientras corre el bloque');
         $database->prepare('INSERT INTO `' . DocumentTypesMapper::TABLE . '` (documentTypeName, folder, status, createdAt, createdBy, meta) VALUES (?, ?, ?, ?, ?, ?)')->execute(["{$prefijo}-tipo", "{$prefijo}-tipo", 1, $ahora, $usuario, $meta]);
         $tipo = (int) $database->lastInsertId();
         $filas[DocumentTypesMapper::TABLE][] = $tipo;

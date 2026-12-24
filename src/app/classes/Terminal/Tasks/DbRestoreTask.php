@@ -15,6 +15,7 @@ use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\InstallationCommands;
 
 /**
  * DbRestoreTask.
@@ -47,7 +48,7 @@ class DbRestoreTask extends TerminalTaskAbstract
         $this->description = new StringArray([
             "Restaura la base de datos por defecto desde un volcado. DESTRUYE LOS DATOS ACTUALES.\r\n",
             "\tParámetros:\r\n",
-            "\t  file=<ruta>       volcado .sql a aplicar. Obligatorio\r\n",
+            "\t  file=<ruta>       volcado .sql o .sql.gz (el de db-backup) a aplicar. Obligatorio\r\n",
             "\t  confirm=yes       confirmación explícita. Obligatorio\r\n",
             "\t  database=<nombre> base destino. Por defecto: la configurada\r\n",
         ]);
@@ -72,7 +73,7 @@ class DbRestoreTask extends TerminalTaskAbstract
         $confirm = TerminalData::instance()->getArgument('confirm', '');
 
         if ($file === '') {
-            echoTerminal("\e[31mERROR:\e[39m falta file=<ruta>. Ejemplo: bin/cli db-restore file=dumps/x.sql confirm=yes");
+            echoTerminal("\e[31mERROR:\e[39m falta file=<ruta>. Ejemplo: " . InstallationCommands::action('db-restore file=dumps/x.sql confirm=yes'));
             exit(1);
         }
 
@@ -80,10 +81,12 @@ class DbRestoreTask extends TerminalTaskAbstract
         if ($resolved === null) {
             $src = rtrim(str_replace('\\', '/', basepath('')), '/');
             $root = dirname($src);
-            echoTerminal("\e[31mERROR:\e[39m «{$file}» no existe ni en {$src} ni en {$root}. Ejemplo: bin/cli db-restore file=dumps/x.sql confirm=yes");
+            echoTerminal("\e[31mERROR:\e[39m «{$file}» no existe ni en {$src} ni en {$root}. Ejemplo: " . InstallationCommands::action('db-restore file=dumps/x.sql confirm=yes'));
             exit(1);
         }
         $file = $resolved;
+        //Una ruta relativa se busca en tres carpetas: antes de decidir se ve cuál es, y no la de otro sitio con el mismo nombre.
+        echoTerminal("\e[94mINFO:\e[39m " . self::describeDump($file));
 
         //DESTRUYE DATOS: sin confirmación explícita no se hace nada.
         if ($confirm !== 'yes') {
@@ -100,7 +103,14 @@ class DbRestoreTask extends TerminalTaskAbstract
         $target = TerminalData::instance()->getArgument('database', '');
         $target = is_string($target) && trim($target) !== '' ? trim($target) : (string) $database->getDatabaseName();
 
-        $statements = self::statementsOf((string) file_get_contents($file));
+        $readError = null;
+        $sql = self::readDump($file, $readError);
+        if ($sql === null) {
+            echoTerminal("\e[31mERROR:\e[39m «{$file}» {$readError}. No se aplicó nada.");
+            exit(1);
+        }
+
+        $statements = self::statementsOf($sql);
         if (count($statements) === 0) {
             echoTerminal("\e[31mERROR:\e[39m el archivo no contiene ninguna sentencia.");
             exit(1);
@@ -134,12 +144,32 @@ class DbRestoreTask extends TerminalTaskAbstract
         foreach ($failures as $line) {
             echoTerminal("\e[31mFALLO:\e[39m {$line}");
         }
+        //Cero aplicadas y todas fallidas es un volcado que no es SQL: se dice, no se deja en una lista de FALLO.
+        if ($applied === 0 && count($failures) > 0) {
+            echoTerminal("\e[31mERROR:\e[39m no se aplicó ninguna sentencia y fallaron todas: el volcado no parece SQL válido. Primera causa: {$failures[0]}");
+        }
         echoTerminal("\e[94mINFO:\e[39m {$applied} aplicada(s), " . count($failures) . ' fallida(s).');
 
         self::writeTrace($file, $target, $applied, count($failures));
 
         echoTerminal("\e[32m*** {$titleTask}, tarea finalizada ***\e[39m");
         exit(count($failures) > 0 ? 1 : 0);
+    }
+
+    /**
+     * Qué archivo es: su ruta real, su tamaño y su fecha.
+     *
+     * @param string $path
+     * @return string
+     */
+    protected static function describeDump(string $path): string
+    {
+        clearstatcache(true, $path);
+        $size = @filesize($path);
+        $time = @filemtime($path);
+        return 'archivo: ' . (realpath($path) ?: $path)
+            . ' · ' . ($size !== false ? number_format($size, 0, ',', '.') . ' bytes' : 'tamaño desconocido')
+            . ' · ' . ($time !== false ? date('Y-m-d H:i:s', $time) : 'fecha desconocida');
     }
 
     /**
@@ -158,6 +188,68 @@ class DbRestoreTask extends TerminalTaskAbstract
             }
         }
         return null;
+    }
+
+    /**
+     * El texto del volcado, comprimido con gzip o no.
+     *
+     * Decide por los dos primeros bytes (0x1f 0x8b), no por la extensión: db-backup comprime por omisión, y un
+     * .sql.gz renombrado o un .sql comprimido a mano también tienen que leerse. Camino aparte del de
+     * `DbBackupTask::objectsInDump()` a propósito (LEY 19).
+     *
+     * Un gzip TRUNCADO no hace fallar a gzread(): devuelve lo que hay. Se detecta con su cola (ISIZE, los 4 últimos
+     * bytes: el tamaño descomprimido módulo 2^32), que vale para un gzip de UN miembro, el que escribe db-backup
+     * (GzipFileOutput: un gzopen() y un gzclose() por volcado). Uno de varios miembros concatenados se rechaza
+     * aunque esté entero, salvo que los anteriores al último sumen 0 módulo 2^32 (un miembro vacío): mejor no
+     * restaurar que restaurar la mitad.
+     *
+     * @param string $path
+     * @param string|null $error Por qué no se pudo leer, si devuelve null.
+     * @return string|null null si no se puede leer, o si es gzip y no se descomprime entero
+     */
+    protected static function readDump(string $path, ?string &$error = null): ?string
+    {
+        $head = is_readable($path) ? @file_get_contents($path, false, null, 0, 2) : false;
+        if ($head === false) {
+            $error = 'no se puede leer (permisos o lectura fallida)';
+            return null;
+        }
+        if ($head !== "\x1f\x8b") {
+            $plain = @file_get_contents($path);
+            if ($plain === false) {
+                $error = 'no se puede leer (permisos o lectura fallida)';
+                return null;
+            }
+            return $plain;
+        }
+        $error = 'parece comprimido (gzip) y no se pudo descomprimir';
+        $handle = @gzopen($path, 'rb');
+        if ($handle === false) {
+            return null;
+        }
+        $content = '';
+        while (!gzeof($handle)) {
+            $chunk = @gzread($handle, 262144);
+            if ($chunk === false) {
+                //RETORNO-IGNORADO: ya se devuelve el fallo de lectura; cerrar mal no cambia nada.
+                gzclose($handle);
+                return null;
+            }
+            $content .= $chunk;
+        }
+        //RETORNO-IGNORADO: el contenido ya está leído; cerrar mal no cambia nada.
+        gzclose($handle);
+        $size = @filesize($path);
+        $tail = is_int($size) && $size >= 4 ? @file_get_contents($path, false, null, $size - 4, 4) : false;
+        $declared = is_string($tail) && strlen($tail) === 4 ? unpack('V', $tail) : false;
+        $read = strlen($content) % 4294967296;
+        if (!is_array($declared) || $declared[1] !== $read) {
+            $error = 'parece comprimido (gzip) y está TRUNCADO o tiene varios miembros: se descomprimieron ' . strlen($content)
+                . ' bytes y su cola declara ' . (is_array($declared) ? (string) $declared[1] : 'nada legible');
+            return null;
+        }
+        $error = null;
+        return $content;
     }
 
     /**

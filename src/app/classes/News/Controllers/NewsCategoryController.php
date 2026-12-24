@@ -15,8 +15,9 @@ use News\NewsRoutes;
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;
-use PiecesPHP\Core\Forms\FileUpload;
 use PiecesPHP\Core\Forms\FileValidator;
+use PiecesPHP\Core\Forms\FormUploadHandler;
+use PiecesPHP\Core\Forms\FormUploadRejectedException;
 use PiecesPHP\Core\Pagination\PageQuery;
 use PiecesPHP\Core\Pagination\PaginationResult;
 use PiecesPHP\Core\Route;
@@ -400,6 +401,10 @@ class NewsCategoryController extends AdminPanelController
             if ($isEdit !== ($id !== -1)) {
                 return self::rejectOperationMismatch($request, $response, $isEdit, $id);
             }
+            //Lo inexistente da 404 antes de subir nada, como borrar (H809): editarlo no escribe.
+            if ($isEdit && !NewsCategoryMapper::existsByID($id)) {
+                return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
+            }
 
             try {
 
@@ -413,6 +418,23 @@ class NewsCategoryController extends AdminPanelController
                     $lang = get_config('default_lang');
                 }
 
+                //Nada se mueve, se sustituye ni se guarda hasta que lo que llega pase su validación.
+                /** @var FormUploadHandler $uploads */
+                $uploads = FormUploadHandler::forModule(self::UPLOAD_DIR, FormUploadHandler::MODE_PRIVATE)->deferred();
+                $iconTypes = [FileValidator::TYPE_ALL_IMAGES];
+                try {
+                    //RETORNO-IGNORADO: el icono es opcional; aquí solo importa que, si llega, valga.
+                    $uploads->check('iconImage', $iconTypes);
+                } catch (FormUploadRejectedException $e) {
+                    /** @var FormUploadRejectedException $e */
+                    $message = $e->getMessage();
+                    if (str_contains($message, __(FileValidator::LANG_GROUP, 'Tipo de archivo inválido.'))) {
+                        $extensions = array_map(fn (string $extension): string => ".{$extension}", FileValidator::extensionsFor(FileValidator::TYPE_ALL_IMAGES));
+                        $message = trim($message) . ' ' . sprintf(__(self::LANG_GROUP, 'El icono admite estas imágenes: %s.'), implode(', ', $extensions));
+                    }
+                    throw new SafeException($message);
+                }
+
                 if (!$isEdit) {
                     //Nuevo
 
@@ -423,27 +445,13 @@ class NewsCategoryController extends AdminPanelController
                     $mapper->setLangData($lang, 'name', $name);
                     $mapper->setLangData($lang, 'color', $color);
 
-                    $fileManagerIconImage = new FileUpload('iconImage', [FileValidator::TYPE_ALL_IMAGES]);
-                    $iconImage = null;
-
-                    if ($fileManagerIconImage->hasInput()) {
-
-                        //NACE PRIVADO, y directamente: va a su nombre de disco sin pasar por el público; la ruta que se guarda no
-                        //lleva el sufijo. Si no se puede mover, el icono queda sin subir.
-                        $information = $fileManagerIconImage->getFileInformation();
-                        $destination = $fileManagerIconImage->validate()
-                            ? \PiecesPHP\Core\Statics\ProtectedUploads::moveUploadedToPrivate((string) $information['tmp_name'], append_to_path_system($this->uploadDir, uniqid()), null, pathinfo((string) $information['name'], \PATHINFO_EXTENSION))
-                            : '';
-
-                        if ($destination !== '') {
-                            $iconImage = trim(str_replace(basepath(), '', $destination), \DIRECTORY_SEPARATOR);
-                        }
-
-                    }
-
-                    $mapper->iconImage = $iconImage;
-
-                    $saved = $mapper->save();
+                    $saved = $uploads->store($mapper->getModel()->getDatabase(), function () use ($mapper, $uploads, $iconTypes): bool {
+                        /** @var FormUploadHandler $uploads */
+                        /** @var NewsCategoryMapper $mapper */
+                        $iconImage = $uploads->upload('iconImage', uniqid(), null, $iconTypes, false, bin2hex(random_bytes(8)));
+                        $mapper->iconImage = $iconImage !== '' ? $iconImage : null;
+                        return $mapper->save();
+                    });
 
                     $mapper->id = $mapper->getInsertIDOnSave();
 
@@ -469,51 +477,34 @@ class NewsCategoryController extends AdminPanelController
 
                     if ($exists) {
 
-                        $mapper->setLangData($lang, 'name', $name);
-                        $mapper->setLangData($lang, 'color', $color);
-
-                        $fileManagerIconImage = new FileUpload('iconImage', [FileValidator::TYPE_ALL_IMAGES]);
-                        $iconImage = $mapper->iconImage;
-
-                        if ($fileManagerIconImage->hasInput()) {
-
-                            $oldDirectory = null;
-                            $oldFile = null;
-
-                            if ($iconImage !== null && mb_strlen($iconImage) > 1 && $iconImage != NewsCategoryMapper::DEFAULT_ICON) {
-                                //En disco puede llevar el sufijo de lo privado: resolve() lo encuentra con o sin él.
-                                [$oldFile] = \PiecesPHP\Core\Statics\ProtectedUploads::resolve(basepath($iconImage));
-                                $oldDirectory = $oldFile !== null ? dirname($oldFile) . \DIRECTORY_SEPARATOR : null;
+                        $replacedIcon = null;
+                        $stillExists = false;
+                        $updated = $uploads->store($mapper->getModel()->getDatabase(), function (\PDO $connection) use ($id, $lang, $name, $color, $uploads, $iconTypes, &$replacedIcon, &$stillExists): bool {
+                            /** @var FormUploadHandler $uploads */
+                            $lock = $connection->prepare('SELECT id FROM `' . NewsCategoryMapper::TABLE . '` WHERE id = :id FOR UPDATE');
+                            $stillExists = $lock->execute([':id' => $id]) && $lock->fetchColumn() !== false;
+                            if (!$stillExists) {
+                                return false;
                             }
-
-                            //NACE PRIVADO, y directamente: va a su nombre de disco sin pasar por el público. Si no se puede
-                            //mover, el icono anterior se conserva.
-                            $information = $fileManagerIconImage->getFileInformation();
-                            $destination = $fileManagerIconImage->validate()
-                                ? \PiecesPHP\Core\Statics\ProtectedUploads::moveUploadedToPrivate((string) $information['tmp_name'], append_to_path_system($this->uploadDir, uniqid()), null, pathinfo((string) $information['name'], \PATHINFO_EXTENSION))
-                                : '';
-
-                            if ($destination !== '') {
-
-                                $iconImage = trim(str_replace(basepath(), '', $destination), \DIRECTORY_SEPARATOR);
-
-                                if (!is_null($oldFile) && file_exists($oldFile)) {
-                                    //El anterior puede no estar ya; si no se puede borrar, se registra y el guardado sigue.
-                                    if (is_file($oldFile) && (!is_writable(dirname($oldFile)) || !unlink($oldFile))) {
-                                        log_exception(new \RuntimeException('No se pudo borrar el archivo anterior: ' . $oldFile));
-                                    }
-                                }
-
-                                if (!is_null($oldDirectory) && file_exists($oldDirectory)) {
-                                    rmdir($oldDirectory);
-                                }
-
+                            //Se relee ya bloqueada: el icono que se sustituye es el que la fila tiene ahora, no el de antes de esperar.
+                            $mapper = new NewsCategoryMapper((int) $id);
+                            $mapper->setLangData($lang, 'name', $name);
+                            $mapper->setLangData($lang, 'color', $color);
+                            $iconImage = $uploads->upload('iconImage', uniqid(), null, $iconTypes, false, bin2hex(random_bytes(8)));
+                            if ($iconImage !== '') {
+                                $replacedIcon = $mapper->iconImage;
+                                $mapper->iconImage = $iconImage;
                             }
+                            return $mapper->update();
+                        });
 
+                        if (!$updated && !$stillExists) {
+                            return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                         }
-                        $mapper->iconImage = $iconImage;
-
-                        $updated = $mapper->update();
+                        //Tras confirmar: otra categoría puede usar el mismo, y entonces se queda.
+                        if ($updated && is_string($replacedIcon)) {
+                            $this->removeCategoryIcon($replacedIcon);
+                        }
 
                         $resultOperation->setSuccessOnSingleOperation($updated);
 
@@ -531,9 +522,8 @@ class NewsCategoryController extends AdminPanelController
                         }
 
                     } else {
-
-                        $resultOperation->setMessage($notExistsMessage);
-
+                        //Borrada tras la comprobación de arriba: el mismo 404.
+                        return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                     }
 
                 }
@@ -716,7 +706,8 @@ class NewsCategoryController extends AdminPanelController
                     }
 
                 } else {
-                    $resultOperation->setMessage($notExistsMessage);
+                    //Lo inexistente responde 404, como su formulario de edición (H809).
+                    return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
                 }
 
             } catch (SafeException $e) {

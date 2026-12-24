@@ -7,6 +7,7 @@
 namespace PiecesPHP\Core\Statics;
 
 use GuzzleHttp\Psr7\LimitStream;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use Slim\Psr7\Factory\StreamFactory;
 use \PiecesPHP\Core\Routing\RequestRoute as Request;
 use \PiecesPHP\Core\Routing\ResponseRoute as Response;
@@ -1458,11 +1459,11 @@ class ServerStatics
      */
     private static function writeAtomically(string $directory, string $target, string $data): bool
     {
-        //umask 0002: carpeta 0775 y archivos 0664 del grupo heredado (app/cache es setgid). Con el 0755 de Apache, la CLI
-        //no podía borrar la caché; con esto, sí, si su usuario es del grupo.
+        //umask 0002: archivos 0664 del grupo heredado (app/cache es setgid); la carpeta copia el modo de la que la contiene.
+        //Con el 0755 de Apache, la CLI no podía borrar la caché; con esto, sí, si su usuario es del grupo.
         $oldUmask = umask(0002);
         try {
-            if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+            if (!InheritedDirectory::createOrWarn($directory)) {
                 return false;
             }
             $temporary = $target . '.' . bin2hex(random_bytes(6)) . '.tmp';
@@ -1507,9 +1508,8 @@ class ServerStatics
             $targetPath = basepath($relativePath);
 
             // Crear directorios si no existen
-            if (!is_dir($symlinkDir)) {
-                mkdir($symlinkDir, 0755, true);
-            }
+            //RETORNO-IGNORADO: si no se pudo, avisa, y el enlace falla abajo.
+            InheritedDirectory::createOrWarn($symlinkDir);
             if (!file_exists($targetPath)) {
                 return $finalPath;
             }

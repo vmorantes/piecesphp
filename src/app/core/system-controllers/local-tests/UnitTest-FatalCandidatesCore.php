@@ -3,6 +3,7 @@
 //Los posibles 500 de fatal-candidates en el núcleo: cada guarda con el valor vacío provocado y con el dato válido dando lo de
 //siempre. DataTablesHelper lee países de la base sin escribir; el exportador vuelca una tabla a memoria.
 //@areas nucleo
+//@requires-config type:2
 
 use PiecesPHP\App\Locations\Mappers\CountryMapper;
 use PiecesPHP\Core\BaseModel;

@@ -1,7 +1,13 @@
-<!-- `calendar-js` lo inicia el panel al cargar (configurations.js, configCalendars()); `calendar-type`: date, datetime, month o time. -->
+<?php
+//La pieza pinta el field entero con `calendar-js`, que el panel inicia al cargar; `type`: date, datetime o time.
+?>
 <div class="ui form">
-    <div class="field required" calendar-js calendar-type="date">
-        <label><?= __($langGroup, 'Fecha'); ?></label>
-        <input type="text" name="publicDate" required autocomplete="off">
-    </div>
+    <?php
+        $this->helpController->_render('panel/built-in/content/date-field.php', [
+            'id' => 'design-sheet-date',
+            'inputName' => 'publicDate',
+            'label' => __($langGroup, 'Fecha'),
+            'required' => true,
+        ]);
+    ?>
 </div>

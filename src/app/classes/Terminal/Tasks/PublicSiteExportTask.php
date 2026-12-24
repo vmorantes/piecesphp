@@ -15,6 +15,7 @@ use PiecesPHP\PublicSite\SiteExporter;
 use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\InstallationCommands;
 
 /**
  * PublicSiteExportTask - Arma desde el proyecto la carpeta del diseñador del sitio público (ADR 0084), con su kit, sus
@@ -81,7 +82,7 @@ class PublicSiteExportTask extends TerminalTaskAbstract
             }
         }
         if (!is_string($site) || $site === '' || !is_string($destination) || $destination === '') {
-            echoTerminal("\e[31mERROR:\e[39m faltan parámetros. Uso: bin/cli public-site-export (site=<nombre> | from=<carpeta> [site=<nombre>]) destination=<ruta> [project-file=<ruta>] [zip=yes]");
+            echoTerminal("\e[31mERROR:\e[39m faltan parámetros. Uso: " . InstallationCommands::action('public-site-export (site=<nombre> | from=<carpeta> [site=<nombre>]) destination=<ruta> [project-file=<ruta>] [zip=yes]'));
             exit(1);
         }
         $result = (new SiteExporter($site, $destination, $terminal->getArgument('zip', 'no') === 'yes', from: $from, projectFile: $projectFile))->export();

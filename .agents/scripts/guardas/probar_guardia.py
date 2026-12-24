@@ -99,7 +99,28 @@ def entregable(relativa):
 
 SECRETOS = lectura("secure-keys/*")
 
+GA = os.path.expanduser("~/Documentos/Trabajo/MaquinaDePruebas/maquina-de-pruebas/herramientas/ga.py")
+MAQUINA = escribible(os.path.expanduser("~/Documentos/Trabajo/MaquinaDePruebas"))
+
 BASH_BLOQUEA = [
+    # P559: lo que SÍ se ejecuta en este equipo sigue bloqueado, venga como venga.
+    "echo a > /root/x",
+    "echo a | tee /etc/x",
+    "bash <<'X'\necho a > /root/x\nX",
+    "cat <<'X' | bash\necho a > /root/x\nX",
+    "cat > /tmp/claude-1000/x.sh <<'X'\necho a > /root/x\nX\nbash /tmp/claude-1000/x.sh",
+    "cat > /tmp/claude-1000/x.sh <<'X' && sh /tmp/claude-1000/x.sh\necho a > /root/x\nX",
+    "cat > /tmp/claude-1000/x.sh <<'X'\necho a > /root/x\nX\nchmod +x /tmp/claude-1000/x.sh; /tmp/claude-1000/x.sh",
+    "cat > /tmp/claude-1000/x.sh <<'X'\necho a\nX\necho b > /root/x",
+    "cat > /root/x <<'X'\nhola\nX",
+    "cat > /tmp/claude-1000/x.sh <<X\n$(echo a > /root/x)\nX",
+    f"python3 {GA} 'id' > /root/x",
+    f"python3 {GA} 'id'; echo a > /root/x",
+    f"python3 {GA} 'id'\necho a > /root/x",
+    f'python3 {GA} "$(echo a > /root/x)"',
+    f"python3 {GA} 'id' | tee /etc/x",
+    "python3 /tmp/claude-1000/ga.py 'echo a > /root/x'",
+    "python3 -c 'print(1)' 'echo a > /root/x'",
     # Un heredoc que recibe un INTÉRPRETE sí son órdenes: la exención de #610 no lo alcanza.
     "bash <<'EOF'\nsu -\nEOF",
     "sh <<EOF\nsudo rm -rf /\nEOF",
@@ -429,6 +450,12 @@ BASH_BLOQUEA = [
 ]
 
 BASH_PERMITE = [
+    # P559 (PO, 2026-12-24): guardar un guion en un archivo no es ejecutarlo, y ga.py ejecuta en la máquina virtual (ADR 0105).
+    "cat > /tmp/claude-1000/x.sh <<'X'\necho a > /root/zz-b/f\nX",
+    "cat <<'X' > /tmp/claude-1000/x.sh\necho a > /etc/zz\nX",
+    si(f"python3 {GA} 'echo a > /root/zz-b/f'", MAQUINA),
+    si(f"python3 -B {GA} 'echo a > /root/zz-b/f; cat /root/zz-b/f'", MAQUINA),
+    si(f"python3 {GA} --script /tmp/claude-1000/x.sh", MAQUINA),
     # El cuerpo de un heredoc es DATO, no órdenes: «su» es un posesivo, no el comando.
     # Bloqueó dos commits legítimos el 2026-09-26 (#610) y uno del arquitecto el mismo día.
     "git commit -F - <<'EOF'\nfix(x): algo\n\nsu nombre de ruta cambia.\nEOF",

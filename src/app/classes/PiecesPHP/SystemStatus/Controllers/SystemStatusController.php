@@ -38,6 +38,7 @@ use PiecesPHP\SystemStatus\SystemStatusRoutes;
 use PiecesPHP\Terminal\CronJobTask;
 use PiecesPHP\Terminal\TaskRunMapper;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\UserTypesInUse;
 use Slim\Psr7\Factory\StreamFactory;
 
 /**
@@ -669,7 +670,7 @@ class SystemStatusController extends AdminPanelController
         }
 
         $guardado = SettingsModel::setConfigValue(MaintenanceMode::ENABLED_CONFIG, $enabled)
-            && SettingsModel::setConfigValue(MaintenanceMode::ALLOWED_ROLES_CONFIG, array_values(array_map('intval', (array) $roles)))
+            && SettingsModel::setConfigValue(MaintenanceMode::ALLOWED_ROLES_CONFIG, self::allowedRolesToSave((array) $roles))
             && SettingsModel::setConfigValue(MaintenanceMode::RETRY_AFTER_CONFIG, (int) $retryAfter);
 
         if (!$guardado) {
@@ -690,6 +691,19 @@ class SystemStatusController extends AdminPanelController
                 : __(self::LANG_GROUP, 'El sitio vuelve a estar disponible.'),
             'enabled' => $enabled,
         ]);
+    }
+
+    /**
+     * La lista de roles que se guarda: la enviada para los tipos que la pantalla deja cambiar y la vigente para los que
+     * no pinta o pinta de solo lectura (H784). El selector manda la lista entera: sin esto, guardar quitaría en silencio
+     * a un tipo que no se ve.
+     *
+     * @param array<mixed> $posted Ya validada (MaintenanceMode::allowedRolesAreValid())
+     * @return list<int>
+     */
+    protected static function allowedRolesToSave(array $posted): array
+    {
+        return UserTypesInUse::keepProtected(array_map('intval', $posted), MaintenanceMode::allowedRoles(), UserTypesInUse::rows(UsersModel::getTypesUser()));
     }
 
     /**
@@ -806,9 +820,13 @@ class SystemStatusController extends AdminPanelController
             $lastAt = $state['lastAttemptAt'] ?? null;
             $lastError = $state['lastError'] ?? null;
             if ($lastResult === null && isset($latest[$name])) {
-                $lastResult = $latest[$name]['status'] === CronJobTask::STATUS_EXECUTED ? 'success' : 'failed';
+                $lastResult = match ($latest[$name]['status']) {
+                    CronJobTask::STATUS_EXECUTED => 'success',
+                    CronJobTask::STATUS_NO_STATE => CronJobTask::STATUS_NO_STATE,
+                    default => 'failed',
+                };
                 $lastAt = $latest[$name]['startedAt'];
-                $lastError = $lastResult === 'failed' ? $latest[$name]['message'] : null;
+                $lastError = $lastResult !== 'success' ? $latest[$name]['message'] : null;
             }
             $next = $task->nextDueSlot($now);
             $tasks[] = [
@@ -950,6 +968,7 @@ class SystemStatusController extends AdminPanelController
         return [
             CronJobTask::STATUS_EXECUTED => ['green', __(self::LANG_GROUP, 'Ejecutada')],
             CronJobTask::STATUS_FAILED => ['red', __(self::LANG_GROUP, 'Fallida')],
+            CronJobTask::STATUS_NO_STATE => ['red', __(self::LANG_GROUP, 'No pudo trabajar: permisos')],
             CronJobTask::STATUS_LOCKED => ['yellow', __(self::LANG_GROUP, 'Saltada: otra en curso')],
             CronJobTask::STATUS_ALREADY_DONE => ['grey', __(self::LANG_GROUP, 'Saltada: ya hecha en su franja')],
         ];

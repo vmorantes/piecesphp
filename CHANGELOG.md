@@ -1,3 +1,241 @@
+# 10.86.2 (24-12-2026)
+
+## Al actualizar a esta versión
+
+- **Al actualizar**: si alguna orden de la terminal o el cron se lanzó como root, ANTES de actualizar para el cron, espera a que
+  termine la pasada en curso y devuelve los archivos del sitio a su usuario; `run-cronjobs` sale con 1 y dice qué carpeta falta.
+- **Al actualizar**: donde la web corre con otro usuario que el dueño de los archivos (un equipo de desarrollo), pasa una vez el guion de
+  permisos: las carpetas que nacieron en 0755 no cambian solas. En HestiaCP no hace falta: corren con el mismo usuario.
+- **Al actualizar**: busca en tu código los `catch` con un nombre viejo de clase (por ejemplo, `MissingRequiredParamaterException`) y pon el
+  nuevo. Los nombres viejos siguen valiendo en un `use`, pero PHP no los resuelve en un `catch`, que deja de atrapar sin avisar. La lista, en
+  `PiecesPHP\Core\LegacyClassAliases::MAP`.
+- **Al actualizar**: si una app u otro cliente usa la API de usuarios, pon `API_USERS` en `true` en `src/app/config/constants.php`. Si no,
+  se sigue entrando en la app, pero el perfil sale vacío y la sesión caduca sin renovarse.
+- **Al actualizar**: si en Documentos se suben tipos fuera de PDF, Office, OpenDocument, texto, imágenes y comprimidos, añádelos a
+  `$config['documents_allowed_types']`.
+- **Al actualizar**: si un administrador general crea claves de API, root lo permite en Configuración › Claves de API.
+- **Al actualizar**: si un registro de errores de `app/logs/`, o una de sus carpetas (`olds/`, `error-traces/`, `error-soft/`), es un enlace a
+  otro sitio, deja de usarse. Para guardar los registros en otro disco, enlaza `app/logs` entera.
+- **Al actualizar**: abre el sitio y ejecuta `app-key-status`, desde la carpeta de la aplicación: dice si la web lee la clave.
+
+## ⚠ CAMBIOS INCOMPATIBLES — una orden de la terminal lanzada como root trabaja como el dueño del sitio; un registro de errores que es un enlace deja de usarse; la API de usuarios viene apagada; Documentos admite una lista de tipos de archivo; las claves de API las decide root; `verify-integrity` falla con fechas nativas, archivos sueltos y guardados fuera de la barra común; importar un diseño que pierde páginas se para
+
+- **Una orden de la terminal lanzada como root trabaja como el dueño de la carpeta de la aplicación**, también desde un cron de
+  root. Antes, lo que creaba quedaba de root y el sitio no podía leerlo ni cambiarlo. Se para, con código 1, si esa carpeta es
+  de root o si a PHP le faltan las funciones `posix`. Con `--as-root` sigue como root. **Qué hacer ANTES de actualizar**, si
+  alguna vez se lanzó una orden o el cron como root: parar el cron, esperar a que termine la pasada en curso y devolver los archivos del
+  sitio a su usuario. Y si el cron es de root, lo mejor es pasarlo al usuario del sitio.
+
+- **`run-cronjobs` termina con código 1 si una tarea no puede correr por no poder escribir su estado, o si hay un error general**,
+  y lo dice por la salida de error; antes salía con 0 y las tareas se quedaban sin ejecutar en silencio. **Qué revisar**: quien
+  vigile esa salida. Una tarea que falla por lo suyo no cambia el código, como antes.
+
+- **Un registro de errores que es un enlace deja de usarse**, y también una de sus carpetas. Si en el sitio de uno hay un enlace, el sistema no
+  escribe ahí y lo avisa en Avisos del sistema › Salud de la instalación, bloque «Carpetas», y en el registro de PHP. **Qué hacer**: si era
+  a propósito, por ejemplo para llevarlos a otro disco, enlazar la carpeta `app/logs` entera, que sigue valiendo.
+- **`bin/cli clean-logs` borra solo lo que crea el framework.** Lo ajeno que haya en `app/logs/olds/`, en las carpetas de trazas y contadores o
+  en el buzón de correo retenido se queda, y la orden dice cuántos archivos son. **Qué hacer**: si se usaba para vaciar otras cosas
+  guardadas ahí, borrarlas aparte.
+- **La política de las claves de API la decide solo root, y de fábrica solo root crea claves.** Antes, también el administrador
+  general. Sigue viendo las claves que alcanza y su actividad, y las revoca; la política, de solo lectura. Las claves ya emitidas
+  siguen valiendo. **Qué hacer**: si un administrador general u otro tipo tiene que crear claves, root lo marca en Configuración ›
+  Claves de API; si además tiene que decidir la política, el proyecto añade su tipo a
+  `McpApiKeysAdminController::POLICY_ALLOWED`. Una política ya guardada, o fijada en `config.php`, no cambia.
+- **La API de usuarios viene apagada de fábrica** (`API_USERS`, en `src/app/config/constants.php`): editar el perfil y la foto,
+  consultar los propios datos, recuperar la contraseña y renovar la sesión de una app por `core/api/users/…` responden 404. El
+  inicio de sesión de una app no depende de ella, pero sin ella la sesión no se renueva. El panel no la usa. **Qué hacer**: en
+  `true` si una app u otro cliente la usa. Actualizar cambia la línea a quien no la tocó, sin conflicto que lo avise.
+- **Documentos solo admite los tipos de archivo de una lista**: PDF, Office, OpenDocument, texto, CSV, imágenes, ZIP, RAR y 7z. Antes
+  admitía cualquiera. Vale para el formulario y para los programas que usan el MCP; los documentos ya guardados no se tocan, y se
+  editan sin cambiar su archivo aunque su tipo no esté. **Qué hacer**: la lista de cada proyecto, en
+  `$config['documents_allowed_types']`; con `'any'`, cualquiera.
+- **`process-queue` termina con código 1 si no puede tomar turno por permisos**, y `run-cronjobs` también si la cola no pudo
+  trabajar por eso; antes, con 0.
+- **`bin/cli verify-integrity` falla también con un «Guardar» fuera de la barra común (comprobación 84) y con un alta o
+  edición de módulo cuya plantilla no pinta su formulario (85)**, también en un proyecto clonado: un `type="submit"` en una
+  vista del panel fuera de `form-action-bar.php`, `form-modal.php` o `filter-actions.php`, o un `<button>` sin `type`
+  dentro de un `<form>`. **Qué hacer**: pasar el guardar a la pieza; un `<button>` que no envía, con `type="button"`; un
+  envío propio legítimo, con el marcador `<?php //@envio-propio <motivo> ?>` en la línea anterior a la etiqueta. La orden dice archivo y línea.
+
+- **`bin/cli public-site-import` se para si el paquete nuevo no trae una página del sitio instalado**, antes de tocar
+  nada; antes la borraba sin avisar (quedaba solo en un respaldo). **Qué hacer**: si esas páginas sobran, repetir la orden
+  con `remove-pages=yes`. `check=yes` ya las avisa.
+
+- **La comprobación 83 de `bin/cli verify-integrity` corre también en un proyecto clonado**: una vista con
+  `<input type="date">` (o `datetime-local`, `time`, `month`, `week`) o con un `<input type="file">` fuera de una pieza o de
+  un `attach-placeholder` hace fallar la orden. **Qué hacer**: cambiar esos campos por la pieza `date-field.php` (o el
+  atributo `calendar-js`) y meter los archivos en el patrón de adjuntos de Publicaciones; la orden dice archivo y línea.
+
+## Registros y verificación
+
+- **Un registro de errores que no se puede usar ya no calla**: lo dice la Salud de la instalación y deja una línea en el registro de PHP. Antes,
+  el error se perdía sin aviso.
+- **La rotación de los registros de errores deja el registro en su sitio**: copia lo viejo a `app/logs/olds/` y vacía el actual. Los nombres, el
+  tamaño y dónde se consultan no cambian.
+- **`bin/verify --help`** dice qué opciones hay, y una opción que no existe se rechaza sin ejecutar nada. Antes arrancaba una verificación entera.
+
+## Sitio público por marcas
+
+- **Con la sesión del panel abierta, las listas del sitio que pintan publicaciones ya no salen vacías**: la zona pública
+  le quitaba datos al usuario de la petición, que comparten los controladores que se pintan después. Ningún controlador
+  lo modifica ya: la vista recibe una copia. Y **si el lector de un recurso falla, se
+  registra** con el nombre del recurso (y en local se ve el error) en vez de pintar «sin resultados» en silencio.
+- **Las listas avisan mientras esperan una página** («Cargar más» y la búsqueda): el contenedor lleva
+  `aria-busy="true"`, y salen los eventos `pcs:loading` y `pcs:loaded` (este con los elementos nuevos, las filas
+  recibidas, si ya no quedan y si hubo un error), también sin resultados y con error. Un elemento del diseño con
+  `data-pcs-loading="<id de la lista>"` y `hidden` es su indicador de espera, por ejemplo con la animación de la marca.
+  `pcs:items` no cambia. Un sitio ya importado no necesita nada; para usar el indicador, se añade en el diseño.
+- **Con un sitio por marcas activo, el listado de Publicaciones de fábrica ya no se pinta**: `/publications/list` y
+  `/publications/list/{cat}` redirigen a la página del sitio que lista publicaciones (si hay varias, la portada no cuenta), o dan
+  404 si no queda exactamente una; el mapa del sitio y `llms.txt` dejan de anunciarlo. **Qué hacer**: nada para que
+  funcione; reimportar el diseño escribe el índice `lists.json` (sin él, se lee en cada petición).
+- **Un proyecto puede servir sus propios archivos desde el diseño**: `"served": ["documentos/"]` en el `pcs.json`
+  instalado hace que el lint no exija esos archivos en el paquete y que el sitio enlace a la raíz del sitio. Ver
+  «Prefijos que sirve el proyecto» en la guía del sitio público.
+
+## Recursos de las páginas
+
+- **`add_global_asset()` añade siempre al final**: antes tomaba como número la cantidad de recursos, y si antes se había
+  quitado uno (`remove_global_asset()`, `remove_imported_asset()` o al reimportar una librería con otros plugins), el
+  nuevo **sustituía en silencio** a otro que ya estaba. En el framework, la pantalla de acceso perdía
+  `locations-config.js`; ahora lo carga. Ninguna otra pantalla del panel cambia sus recursos (recorridas 16).
+- **`remove_global_required_asset()` quita de verdad el recurso requerido** (y con ella `remove_imported_asset()` cuando
+  una librería comparte archivo con un requerido): antes no guardaba la lista de requeridos y el recurso se quedaba.
+  **Qué revisar en un proyecto**: si contaba con que un requerido sobreviviera a `remove_imported_asset()`, ahora se va.
+
+- **El inicio automático de Ubicaciones ya no pide la lista de países si la pantalla no tiene selector de país**: la
+  pantalla de acceso, que lo carga desde que `add_global_asset()` dejó de pisar recursos, ya no hace una petición
+  síncrona en cada visita.
+
+## Aprobaciones y Organizaciones
+
+- **Una organización eliminada no se puede aprobar ni rechazar**: su aprobación responde 404, como lo que no existe. **Una
+  desactivada solo la resuelve quien puede modificar organizaciones** (de fábrica, root y el administrador general); a los
+  demás ya no se les ofrece en el listado.
+- **Guardar una organización o cambiar su encargado comprueba el permiso y el encargado en el momento de escribir**: si se
+  perdió el permiso mientras se guardaba, responde 403 y no cambia nada en la base.
+- **Qué revisar en un proyecto**: (1) un manejador de aprobaciones propio que redefina `excludesElement()` ahora también
+  hace que el formulario y la acción de esas filas respondan 404; si excluye muchas, que redefina `initCondition()` para que
+  no se lean en cada petición. (2) Si se abrió la edición de organizaciones a otro tipo de usuario cambiando
+  `_allowedRoute()`, hay que añadirlo a `CAN_MODIFY_ALL`, `PROFILE_EDITOR_SUPER` o `EDITORS` de `OrganizationMapper`, o
+  recibirá 403 al guardar.
+
+## Modo mantenimiento y cabeceras de seguridad
+
+- **Con el mantenimiento encendido, las direcciones del MCP para programas responden 503 en JSON**, no la página: un
+  asistente externo entiende que tiene que esperar. Un módulo propio declara las suyas con
+  `MaintenanceMode::registerDataRoute('<nombre de la ruta>')`. El JSON del mantenimiento lleva ahora también
+  `"success": false`; `error` y `message` no cambian.
+- **El `.htaccess` pone cada cabecera de seguridad solo si la respuesta no la trae ya**: la que manda la aplicación, que
+  puede ser más estricta, ya no sale repetida.
+- **Qué revisar al actualizar**: que el sitio responde y que las cinco cabeceras siguen saliendo (`curl -I <tu sitio>`). Está
+  probado en Apache 2.4.58 con PHP-FPM; no en mod_php ni en LiteSpeed. Si tu servidor pone por su cuenta alguna de esas
+  cabeceras, ahora queda la suya.
+
+## Carpetas que crea la aplicación
+
+- **Las carpetas nuevas (subidas, caché, gestor de archivos, respaldos) copian los permisos de la carpeta que las contiene**,
+  sin abrir nunca la escritura a otros usuarios del servidor. Antes nacían casi siempre en 0755, y lo que creaba la web no lo
+  podía cambiar la terminal, ni al revés. Las miniaturas del gestor ya no nacen en 0777.
+- **`bin/cli verify-integrity` no deja entrar en el framework un `mkdir()` nuevo que fije sus propios permisos** (comprobación
+  86). No corre en un proyecto clonado.
+- **`make_directory()` ya no cambia los permisos de una carpeta que existe** (la rebajaba a 0755).
+- **Un módulo propio crea las suyas con `PiecesPHP\Core\Helpers\Directories\InheritedDirectory::create($ruta)`**, que
+  devuelve si la carpeta existe al terminar.
+- **Qué hacer al actualizar**: pasar una vez el guion de permisos. Las carpetas que ya nacieron en 0755 siguen así, y lo
+  nuevo que se cree dentro lo copia. Y quien use `FreezeRequest` sin darle una carpeta base, que le dé una propia: en la
+  temporal del sistema, otro usuario del grupo ya no puede borrar lo que deja.
+
+## Terminal
+
+- **Orden nueva, `app-key-status`: dice si el servidor web usa la misma clave de la aplicación que la terminal**, y qué falta
+  si no. Hasta ahora, una clave creada desde la terminal podía quedar ilegible para la web sin que nadie lo notara. Solo lee, y
+  nunca imprime la clave. **Qué hacer al actualizar**: abrir el sitio y ejecutarla una vez en cada instalación. Las órdenes que
+  crean, mueven o cambian la clave terminan recordándolo.
+- **Los avisos del panel y de la terminal que mandan a una orden dicen la que existe en esa instalación**: en un servidor, donde
+  se publica el contenido de `src/`, nombraban `bin/cli` o un guion que ahí no están. Un módulo propio la obtiene con
+  `Terminal\InstallationCommands::action('<acción>')`.
+- **Las tareas programadas y la cola recuperan solas los bloqueos que dejó otro usuario**, por ejemplo un cron que corría como
+  root, si nadie los está usando. Y la cola dice cuándo no pudo trabajar por permisos, en vez de culpar a otra ejecución.
+- **`db-restore` dice la ruta real, el tamaño y la fecha del archivo que va a restaurar**, antes de tocar nada.
+- **`bin/cli db-restore` restaura también los volcados comprimidos (`.sql.gz`)**, que es lo que `db-backup` genera por
+  omisión: antes los leía sin descomprimir y no aplicaba nada. Reconoce el formato por el contenido, no por la extensión.
+  Si un `.gz` no se puede descomprimir, **está truncado** (una descarga o una copia cortada) o trae varios miembros, sale
+  con error **sin aplicar nada**; antes, un volcado cortado se aplicaba hasta el corte, con sus `DROP TABLE`. Un archivo
+  que existe pero no se puede leer lo dice así, y no «sin sentencias». Y si no se aplica ninguna sentencia porque todas
+  fallan, lo dice con una línea de ERROR, además de la lista de fallos.
+
+## Pruebas
+
+- **`core/schema-matches-database` no aplica en una instalación sin la carpeta `databases/`** (un despliegue de solo
+  `src/`, que no trae el esquema declarado): sale como omisión con su motivo, no como fallo. Si la carpeta existe y le
+  falta un archivo, sigue fallando.
+- **`gates` cuenta también las omisiones escritas `[OMITIDO]`** (además de `[OMITIDA]`).
+- **Las suites del framework ya no caen en un proyecto clonado por sus decisiones legítimas** (tipos retirados, contacto
+  apagado, otra política de claves, otros destinatarios): eligen la configuración del proyecto, o se omiten con su motivo
+  («NO APLICA A LA CONFIGURACIÓN» o «NO APLICA EN LA DISTRIBUCIÓN»). En el repositorio del framework prueban lo mismo que
+  antes.
+
+## Panel
+
+- **Editar o borrar por su acción un registro que no existe o está eliminado responde 404, sin escribir nada**, también en
+  Publicaciones y sus categorías, Noticias y sus categorías, el boletín, Banners, Documentos y las categorías y tipos de
+  documento de Formularios (antes, 200 con un mensaje). Un id que falta sigue respondiendo 400. Un tipo de documento
+  eliminado ya no se puede guardar. **Qué revisar**: un cliente que leyera ese 200 con «no existe».
+- **Organizaciones: editar por su acción una organización que no existe o está eliminada responde 404** (antes, 403 o
+  200 con un mensaje, según el caso), sin escribir nada, como al borrarla. Un id que falta sigue respondiendo 400. **Qué
+  revisar**: un cliente que esperara 403 en ese caso. Y una edición con cuerpo JSON que tiene permiso ya no recibe 403.
+- **Un usuario cuyo tipo no está activo en la instalación** (por ejemplo, un administrador de organización con
+  Organizaciones apagado) ya no da 404 al editarlo: quien puede cambiarle el tipo ve un aviso y el botón «Cambiar tipo»,
+  y los demás reciben 403. En el listado, su tarjeta ofrece «Cambiar tipo» en vez de «Editar».
+- **Editar tampoco pierde el archivo vigente en Banners, Organizaciones, «Mi organización», Publicaciones, la portada ni las
+  categorías de noticias**, con el mismo arreglo que Documentos (abajo). Dos archivos con el mismo nombre en un envío ya no se pisan.
+- **Un icono de categoría de noticias que no vale se rechaza y se dice**; antes se ignoraba y respondía «guardado». **Lo mismo con
+  la imagen para compartir de SEO**: si se rechaza, no guarda nada y lo dice. Y una publicación no se crea si falla uno de sus anexos.
+- **Documentos: editar ya no pierde el archivo vigente** si el otro archivo del formulario se rechaza o si no se puede guardar.
+  Antes, el anterior ya se había borrado. Ahora se comprueban todos antes de mover ninguno, y lo sustituido se retira al
+  confirmar el guardado; un alta que falla no deja archivos sueltos. Un módulo propio lo consigue con
+  `FormUploadHandler::deferred()`.
+- **Nueva pieza de adjuntos** (`panel/built-in/content/attachments-field.php`, con su JS `AttachmentsField.js`, que la
+  pantalla carga con `set_custom_assets()`): varios archivos, renombrar y **quitar**, con el protocolo de siempre
+  (`<campo>{ID,File,Name}_N`) más `<campo>Delete_N` para las bajas. En el servidor, `AttachmentsPayload` solo lee el
+  protocolo; las bajas las aplica el controlador de cada módulo con su implementación de `AttachmentStore`: una baja
+  solo vale si el anexo es de lo que se edita (lo comprueba el almacén del módulo), la fila se borra dentro de la
+  transacción del guardado y el archivo, después de confirmarla. La pieza no borra nada por sí misma.
+- **Publicaciones: los anexos se pueden quitar**, con la pieza; dos anexos con el mismo título ya no comparten archivo.
+- **Categorías de Publicaciones protegidas**: la opción `publications_protected_categories` (ids) impide borrarlas, por
+  la lista y por la acción; «Eliminar» deja de salir en ellas.
+- **El formulario de contacto sin destinatarios avisa a root** en el panel, con la opción que hay que poner. El visitante
+  sigue viendo un error al enviar.
+- **El formulario de contacto ya no da «error interno» a quien escribe dos veces con el mismo correo**, y solo suscribe al
+  boletín si el mensaje se envió.
+- **La IA (tipos con acceso) y el modo mantenimiento (tipos que siguen entrando) muestran solo los tipos que el proyecto
+  usa**, con la misma regla que la política de claves, y conservan lo guardado de los que no salen.
+- **El formulario de editar una organización inexistente o eliminada responde 404**, como borrarla (antes, 403).
+- **El perfil y la contraseña de la barra superior guardan con la barra común**; cambia el marcado, no el comportamiento.
+- **Importar usuarios no crea tipos que el alta no ofrecería** (los no creables o fuera de la autoridad de quien importa,
+  también en una fila sin tipo): esa fila da «Tipo: «…» no se puede crear en esta instalación.».
+- **Los avisos de usuarios del panel no cuentan a los inactivos** («N administradores de organización no pueden
+  entrar…» y el de tipos no válidos). Los usuarios de ejemplo de una instalación nueva tienen ahora correos `@example.com`
+  (antes `@localhost`, que el aviso de correos no admitidos contaba) y nacen **desactivados** (solo `root` entra); el aviso
+  cuenta solo a quien podría entrar (activos y bloqueados por intentos). Una instalación existente conserva los suyos.
+- **La política de las claves de API («Qué puede cada tipo») muestra solo los tipos que el proyecto usa**: un tipo que ya
+  no se crea y no tiene usuarios no sale; si tiene usuarios, sale de solo lectura con una nota y sus claves conservan lo que
+  tienen; root sale siempre.
+- **Nueva pieza para fechas y horas**: `panel/built-in/content/date-field.php` pinta el campo con el calendario del
+  tema (fecha, fecha con hora u hora) y documenta el formato que llega al servidor. «Exportar datos» la usa, y acepta
+  también el formato anterior (año-mes-día) en los filtros guardados.
+- **`bin/cli verify-integrity` falla con controles nativos** (comprobación 83), **también en un proyecto clonado**: un
+  `<input type="date">`, `datetime-local`, `time`, `month` o `week` en una vista, o un `<input type="file">` suelto fuera de
+  una pieza o de un `attach-placeholder`. **Qué hacer al actualizar**: cambiar esos campos por la pieza `date-field.php`
+  (o el atributo `calendar-js`) y meter los archivos en el patrón de adjuntos; la orden dice archivo y línea.
+- **Más confirmaciones destructivas con el «Sí» en rojo**: cerrar todas las sesiones de un usuario, cambiar su tipo y
+  encender el mantenimiento. `genericFormHandler` acepta `confirmation.confirmClass` (por ejemplo `'red'`); sin ella, todo
+  sigue como antes.
+- **La edición de Publicaciones, Documentos, Categorías y Tipos de documento comprueba mejor lo que recibe.** Es un arreglo
+  de seguridad del panel: conviene actualizar pronto. Si un módulo propio nació de una copia de uno de estos, compara su
+  controlador con el nuevo.
+
 # 10.86.1 (18-12-2026)
 
 ## MCP
@@ -27,8 +265,8 @@
 - **La pieza de la acción principal (`panel/built-in/content/main-action.php`) puede enviar su formulario**: parámetro
   `buttonType` (`'button'` por omisión, o `'submit'`) y `titleId` para enlazar su título; lo de hoy no cambia. «Cerrar
   todas sus sesiones», en la ficha de usuario, la usa con su confirmación.
-- **Registros › Errores**: el texto secundario de cada error vuelve a salir apagado. **Aprobaciones**: «Cualquiera» sale
-  una sola vez en cada filtro.
+- **Registros › Errores**: el texto secundario de cada error vuelve a salir apagado. **Aprobaciones**: la opción «cualquiera» de
+  cada filtro sale una sola vez («Todos», «En cualquier momento»).
 - **Las pestañas del panel dejan de llevar la clase `tab-element`**, que nunca tuvo estilo; `ui tab` y `data-tab` siguen.
   Una vista de un proyecto que la use no cambia nada.
 

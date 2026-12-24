@@ -2,7 +2,7 @@
 
 # Usuarios
 
-Alta, edición y consulta del propio usuario. Solo con la bandera `API_USERS`.
+Alta, edición y consulta del propio usuario. Viene apagada de fábrica: se enciende con `API_USERS` en `src/app/config/constants.php`, y solo hace falta si una app u otro cliente la usa.
 
 - Las rutas de edición, foto y consulta solo aceptan el **propio** `id` del usuario en sesión; con el de otro, o sin sesión, responden `403`.
 - **El alta pública no usa la firma del tipo** (`signedType()`) que usa el panel desde la `10.0.0`: cambiarla rompería a quien ya integra esa ruta, y se hará en la `11.0.0`.
@@ -15,7 +15,7 @@ Ruta interna: `api-admin-users-actions` · acción `register`.
 
 Autenticación: sin sesión.
 
-ACCIÓN CONDICIONAL: solo existe si la instalación enciende API_PUBLIC_SIGNUP (apagada de fábrica) y la bandera API_USERS; si no, responde 404 como una ruta que no existe. No usa sesión.
+ACCIÓN CONDICIONAL: solo existe si la instalación enciende API_PUBLIC_SIGNUP y la API de usuarios, API_USERS (las dos apagadas de fábrica, en `src/app/config/constants.php`); si no, responde 404 como una ruta que no existe. No usa sesión.
 
 **Obligatorios** (medido en APIController::usersActions() y UsersController::createUserFromRequest()): `email`, `password`, `password2`, `firstname` y `first_lastname`; cada uno puede llegar con su nombre en camelCase (`passwordConfirm`, `firstName`, `firstLastName`). Sin alguno de ellos el alta falla con success false. El usuario se crea con su correo como nombre de usuario (`username` se ignora), de tipo «usuario general» o «administrador de organización», y nace pendiente de aprobación: puede iniciar sesión y completar su perfil, pero no opera hasta que lo aprueben. Recibe un correo avisándolo.
 
@@ -158,7 +158,7 @@ Ejemplo:
 
 #### 404
 
-API_PUBLIC_SIGNUP está apagada o el método no es POST.
+API_USERS o API_PUBLIC_SIGNUP están apagadas (así vienen de fábrica) o el método no es POST.
 
 #### 500 (InternalError)
 
@@ -192,7 +192,7 @@ Ruta interna: `api-admin-users-actions` · acción `edit`.
 
 Autenticación: [sessionHeader](index.md#autenticacion) (cabecera `JWTAuth`) o [sessionCookie](index.md#autenticacion) (cookie `JWTAuth`).
 
-Edita el perfil del usuario en sesión. Solo acepta su propio id: con el de otro usuario, o sin sesión, responde 403 (la ruta no exige sesión en su declaración; la comprueba el controlador). Lo que no se envía no se trata igual en todos los campos. username, email, firstname y first_lastname conservan su valor guardado: el servidor lo reenvía tal cual a la edición, y por eso también les aplica la normalización de siempre (username y email en minúsculas; mayúscula inicial en cada palabra de nombres y apellidos), aunque estuvieran guardados de otra forma. secondname y second_lastname, en cambio, SE VACÍAN si no se envían: para conservarlos hay que reenviarlos. Para cambiar la contraseña hay que mandar current-password, password y password2 juntos; current-password se pide también para cambiar username o email a un valor distinto del guardado. Solo con la bandera API_USERS.
+Edita el perfil del usuario en sesión. Solo acepta su propio id: con el de otro usuario, o sin sesión, responde 403 (la ruta no exige sesión en su declaración; la comprueba el controlador). Lo que no se envía no se trata igual en todos los campos. username, email, firstname y first_lastname conservan su valor guardado: el servidor lo reenvía tal cual a la edición, y por eso también les aplica la normalización de siempre (username y email en minúsculas; mayúscula inicial en cada palabra de nombres y apellidos), aunque estuvieran guardados de otra forma. secondname y second_lastname, en cambio, SE VACÍAN si no se envían: para conservarlos hay que reenviarlos. Para cambiar la contraseña hay que mandar current-password, password y password2 juntos; current-password se pide también para cambiar username o email a un valor distinto del guardado. La API de usuarios viene apagada de fábrica y se enciende con `API_USERS` en `src/app/config/constants.php`; apagada, la ruta responde 404.
 
 **Caracteres válidos (10.75.0).** Desde la 10.75.0, un nombre de usuario NUEVO o CAMBIADO solo admite letras sin tildes, números y los signos . _ @ + -, de 3 a 255 caracteres (UserIdentity::USERNAME_PATTERN, `/^[A-Za-z0-9._@+-]{3,255}$/D`; el máximo, desde la 10.76.0). Desde la 10.75.0, un correo NUEVO o CAMBIADO tiene que pasar FILTER_VALIDATE_EMAIL de PHP y no llevar comillas dobles, espacios ni caracteres de control (`\x00`-`\x1F`, `\x7F`), ni los signos < y > (UserIdentity::emailIsValid()). En la edición la regla solo se aplica si el valor CAMBIA, comparando en minúsculas: un usuario guardado antes de la regla con caracteres que ya no se admiten sigue guardándose mientras conserve su nombre de usuario y su correo (por ejemplo, al editar solo su nombre). Se comprueba antes que los duplicados y que current-password. El rechazo llega con HTTP 200, success false y uno de estos dos mensajes en el idioma activo, sin nombre de campo: «El nombre de usuario solo admite letras sin tildes, números y los signos . _ @ + -, de 3 a 255 caracteres.» (en: «The username only allows letters without accents, numbers and the signs . _ @ + -, from 3 to 255 characters.»; hasta la 10.75.0 decía «con al menos 3 caracteres») y «El correo no es válido: sin comillas, espacios ni los signos < y >.» (en: «The email is not valid: no quotes, spaces or the signs < and >.»). Los usuarios que no cumplen la regla no se señalan en la API: solo un aviso del panel para quien administra cuenta cuántos hay. La regla de current-password no cambia: se pide si username o email, ya en minúsculas, no son IGUALES al guardado, así que con un valor guardado con mayúsculas cualquier edición la sigue pidiendo. Si el nombre de usuario y el correo no cumplen a la vez, sale el mensaje del nombre de usuario (se comprueba primero). FILTER_VALIDATE_EMAIL acepta un dominio de IP literal entre corchetes (`a@[127.0.0.1]`, `a@[IPv6:::1]`; medido con PHP 8.5), así que en la edición ese correo pasa; sin corchetes (`a@127.0.0.1`) o sin dominio con punto (`a@localhost`), no.
 
@@ -287,7 +287,7 @@ Sin sesión, o el id no es el del usuario en sesión.
 
 #### 404
 
-El método no es POST.
+API_USERS está apagada (así viene de fábrica) o el método no es POST.
 
 #### 500 (InternalError)
 
@@ -321,7 +321,7 @@ Ruta interna: `api-admin-users-actions` · acción `profile-image`.
 
 Autenticación: [sessionHeader](index.md#autenticacion) (cabecera `JWTAuth`) o [sessionCookie](index.md#autenticacion) (cookie `JWTAuth`).
 
-Cambia la foto de perfil del usuario en sesión. Solo acepta su propio id: con el de otro usuario, o sin sesión, responde 403. Un archivo que no es una imagen aceptada responde success false con el motivo en message. Solo con la bandera API_USERS.
+Cambia la foto de perfil del usuario en sesión. Solo acepta su propio id: con el de otro usuario, o sin sesión, responde 403. Un archivo que no es una imagen aceptada responde success false con el motivo en message. La API de usuarios viene apagada de fábrica y se enciende con `API_USERS` en `src/app/config/constants.php`; apagada, la ruta responde 404.
 
 ### Cuerpo
 
@@ -358,7 +358,7 @@ Sin sesión, o el id no es el del usuario en sesión.
 
 #### 404
 
-El método no es POST.
+API_USERS está apagada (así viene de fábrica) o el método no es POST.
 
 #### 500 (InternalError)
 
@@ -392,7 +392,7 @@ Ruta interna: `api-admin-users-actions` · acción `get-data-user`.
 
 Autenticación: [sessionHeader](index.md#autenticacion) (cabecera `JWTAuth`) o [sessionCookie](index.md#autenticacion) (cookie `JWTAuth`).
 
-Devuelve los datos del usuario en sesión. Solo acepta su propio id: con el de otro usuario, o sin sesión, responde 403 (la ruta no exige sesión en su declaración; la comprueba el controlador). La API quita la contraseña, los intentos fallidos (`failedAttempts`), la marca de revocación (`sessionsValidFrom`) y la meta; las meta-propiedades pasan a misc. A diferencia del `userData` del inicio de sesión, **no es una lista corta**: trae todos los campos de UserDataFull. Las claves van en camelCase. Solo con la bandera API_USERS.
+Devuelve los datos del usuario en sesión. Solo acepta su propio id: con el de otro usuario, o sin sesión, responde 403 (la ruta no exige sesión en su declaración; la comprueba el controlador). La API quita la contraseña, los intentos fallidos (`failedAttempts`), la marca de revocación (`sessionsValidFrom`) y la meta; las meta-propiedades pasan a misc. A diferencia del `userData` del inicio de sesión, **no es una lista corta**: trae todos los campos de UserDataFull. Las claves van en camelCase. La API de usuarios viene apagada de fábrica y se enciende con `API_USERS` en `src/app/config/constants.php`; apagada, la ruta responde 404.
 
 ### Parámetros
 
@@ -460,7 +460,7 @@ Sin sesión, o el id no es el del usuario en sesión.
 
 #### 404
 
-El método no es GET.
+API_USERS está apagada (así viene de fábrica) o el método no es GET.
 
 #### 500 (InternalError)
 
@@ -494,7 +494,7 @@ Ruta interna: `api-admin-users-actions` · acción `recovery-password`.
 
 Autenticación: sin sesión.
 
-Envía al correo del usuario un código para recuperar la contraseña. Responde igual exista o no el usuario, así que no sirve para saber si una cuenta existe: `send_mail` es true cuando los parámetros son correctos, exista o no el usuario. A un usuario dado de baja no se le envía nada: cuenta como inexistente. No usa sesión. El cuerpo debe traer solo username: con campos de más o de menos responde MISSING_OR_UNEXPECTED_PARAMS. Un código por usuario cada minuto y no más de cinco por hora; con el límite alcanzado no se envía nada y la respuesta es la misma. Solo con la bandera API_USERS.
+Envía al correo del usuario un código para recuperar la contraseña. Responde igual exista o no el usuario, así que no sirve para saber si una cuenta existe: `send_mail` es true cuando los parámetros son correctos, exista o no el usuario. A un usuario dado de baja no se le envía nada: cuenta como inexistente. No usa sesión. El cuerpo debe traer solo username: con campos de más o de menos responde MISSING_OR_UNEXPECTED_PARAMS. Un código por usuario cada minuto y no más de cinco por hora; con el límite alcanzado no se envía nada y la respuesta es la misma. La API de usuarios viene apagada de fábrica y se enciende con `API_USERS` en `src/app/config/constants.php`; apagada, la ruta responde 404.
 
 ### Cuerpo
 
@@ -556,7 +556,7 @@ Respuesta de las rutas que mandan un código por correo.
 
 #### 404
 
-El método no es POST.
+API_USERS está apagada (así viene de fábrica) o el método no es POST.
 
 #### 500 (InternalError)
 
@@ -590,7 +590,7 @@ Ruta interna: `api-admin-users-actions` · acción `change-password-code`.
 
 Autenticación: sin sesión.
 
-Cambia la contraseña con el código recibido por correo. El código solo vale para su usuario, y tras varios fallos la ruta responde 429 con la cabecera Retry-After (límite de otp_security). Al cambiar la contraseña se cierran las sesiones del usuario; si la petición lleva la sesión viva de ese mismo usuario, esa sesión se conserva y se cierran las demás. Si la contraseña nueva no se puede guardar, responde success false con NO_ERROR y un mensaje, y el código sigue valiendo. No usa sesión. El cuerpo debe traer exactamente username, code, password y repassword. `updated` informa si la contraseña se cambió. Solo con la bandera API_USERS.
+Cambia la contraseña con el código recibido por correo. El código solo vale para su usuario, y tras varios fallos la ruta responde 429 con la cabecera Retry-After (límite de otp_security). Al cambiar la contraseña se cierran las sesiones del usuario; si la petición lleva la sesión viva de ese mismo usuario, esa sesión se conserva y se cierran las demás. Si la contraseña nueva no se puede guardar, responde success false con NO_ERROR y un mensaje, y el código sigue valiendo. No usa sesión. El cuerpo debe traer exactamente username, code, password y repassword. `updated` informa si la contraseña se cambió. La API de usuarios viene apagada de fábrica y se enciende con `API_USERS` en `src/app/config/constants.php`; apagada, la ruta responde 404.
 
 ### Cuerpo
 
@@ -663,7 +663,7 @@ Tipo: object (CodeCheckResponse).
 
 #### 404
 
-El método no es POST.
+API_USERS está apagada (así viene de fábrica) o el método no es POST.
 
 #### 429 (TooManyAttempts)
 

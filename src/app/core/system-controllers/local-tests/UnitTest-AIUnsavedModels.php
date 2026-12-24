@@ -3,6 +3,7 @@
 //«Actualizar modelos» de un proveedor SIN GUARDAR (Configuración › IA), con un cliente HTTP simulado: sin red. Escribe la
 //caché de modelos (la repone por sha1) y crea dos usuarios zz-agente-modelos-* que borra.
 //@areas nucleo
+//@requires-config type:2
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;

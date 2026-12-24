@@ -27,6 +27,7 @@ window.addEventListener('load', function () {
 				message: form.data('confirmation-message'),
 				positive: _i18n(langGroup, 'Sí'),
 				negative: _i18n(langGroup, 'No'),
+				confirmClass: 'red',
 			},
 		})
 	}

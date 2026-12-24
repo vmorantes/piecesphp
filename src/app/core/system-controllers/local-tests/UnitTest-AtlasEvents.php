@@ -414,7 +414,7 @@ PHP;
             $mappers[] = (string) (new \ReflectionClass($handler))->getStaticPropertyValue('MAPPER_NAME');
         }
         $canaries = EventIndex::canaryFailures($real, \PiecesPHP\Core\TestQueueRequest::QUEUE_NAME, $mappers, $liveReal);
-        $check(count($mappers) === $enabled && $canaries === [], 'r1 los canarios por símbolo: literal, por defecto, por clase (con PublicationsController::action), INIT_ROUTES desde src/index.php, el vivo de SystemApprovalManager con los mappers de configurations.php y la cola de prueba', $show(['fallos' => $canaries, 'mappers' => $mappers]));
+        $check(count($mappers) === $enabled && $canaries === [], 'r1 los canarios por símbolo: literal, por defecto, por clase (con PublicationMapper::save), INIT_ROUTES desde src/index.php, el vivo de SystemApprovalManager con los mappers de configurations.php y la cola de prueba', $show(['fallos' => $canaries, 'mappers' => $mappers]));
         $broken = $real;
         $broken['emitters'] = array_values(array_filter($real['emitters'], fn(array $item): bool => $item['symbol'] !== EventIndex::CANARY_LITERAL['symbol']));
         $broken['queues'] = [];

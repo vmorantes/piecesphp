@@ -6,6 +6,7 @@ window.PCS_RULES = {
 	"fragmentPattern": "^[A-Za-z][-A-Za-z0-9_:.]*$",
 	"classListPattern": "^-?[_a-zA-Z][-_a-zA-Z0-9]*( +-?[_a-zA-Z][-_a-zA-Z0-9]*)*$",
 	"sizesPattern": "^[-a-zA-Z0-9 (),.:%+*/]+$",
+	"servedPattern": "^[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*/$",
 	"globalAttributes": ["class", "id", "style", "title", "role", "aria-*", "data-*"],
 	"knownHosts": {
 		"fonts": ["fonts.googleapis.com", "fonts.gstatic.com", "use.typekit.net"],
@@ -42,6 +43,7 @@ window.PCS_RULES = {
 		"item": "data-pcs-item",
 		"empty": "data-pcs-empty",
 		"more": "data-pcs-more",
+		"loading": "data-pcs-loading",
 		"search": "data-pcs-search",
 		"searchInput": "q",
 		"maxLimit": 50

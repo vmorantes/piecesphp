@@ -41,6 +41,11 @@ class UsersImportDefinition extends ImportDefinition
     const LANG_GROUP = DataImportExportUtilityLang::LANG_GROUP;
 
     /**
+     * @var UsersModel|null
+     */
+    private ?UsersModel $importerModel = null;
+
+    /**
      * @return string
      */
     public function key(): string
@@ -154,6 +159,13 @@ class UsersImportDefinition extends ImportDefinition
 
             //P62: encendido no se cae en la global; la fila la trae, la hereda de quien importa, o falla. Apagado, la global.
             $type = $this->resolveType($row->get('type')) ?? UsersModel::TYPE_USER_GENERAL;
+            //Sin tipo en la fila, el de omisión: la columna no lo juzga (su validador no ve celdas vacías) y aquí sí.
+            if ($row->get('type') === null) {
+                $typeError = $this->creationError($type, UsersModel::getTypesUser()[$type] ?? UserTypes::labels()[$type] ?? (string) $type);
+                if ($typeError !== null) {
+                    $errors[$position][] = $typeError;
+                }
+            }
             if (
                 UserTypes::requiresOrganization((int) $type)
                     && $row->get('organization') === null
@@ -343,7 +355,30 @@ class UsersImportDefinition extends ImportDefinition
         if ($importerPriority === null || UserTypes::priority($type) >= $importerPriority) {
             return sprintf(__(self::LANG_GROUP, 'Tipo: no tienes permiso para importar usuarios de tipo «%s».'), $value);
         }
-        return null;
+        return $this->creationError($type, $value);
+    }
+
+    /**
+     * Lo que no ofrecería «Agregar usuario» tampoco se importa (H797): la regla es la suya, no una copia.
+     *
+     * @param int $type
+     * @param string $shown Lo que se cita en el error: la celda, o la etiqueta del tipo por omisión.
+     * @return string|null
+     */
+    private function creationError(int $type, string $shown): ?string
+    {
+        $importer = getLoggedFrameworkUser();
+        if ($importer !== null && $this->importerModel?->id !== $importer->id) {
+            //Una consulta por importación, no por fila.
+            $this->importerModel = new UsersModel($importer->id);
+        }
+        if ($importer !== null && $this->importerModel !== null && UsersController::offersTypeToCreate($this->importerModel, $type)) {
+            return null;
+        }
+        if (!UserTypes::isCreatable($type)) {
+            return sprintf(__(self::LANG_GROUP, 'Tipo: «%s» no se puede crear en esta instalación.'), $shown);
+        }
+        return sprintf(__(self::LANG_GROUP, 'Tipo: no tienes permiso para importar usuarios de tipo «%s».'), $shown);
     }
 
     /**

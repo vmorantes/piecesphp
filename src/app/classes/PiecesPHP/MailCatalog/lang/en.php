@@ -29,6 +29,7 @@ return [
     'Enviar prueba no está disponible: la entrega del correo no está retenida.' => 'Send test is not available: email delivery is not held.',
     'Ese correo no está en el catálogo.' => 'That email is not in the catalog.',
     'Este correo no se pudo pintar con sus datos de muestra (referencia %s): el registro de errores dice por qué.' => 'This email could not be rendered with its sample data (reference %s): the error log says why.',
+    'El formulario de contacto está encendido y no tiene destinatarios: cada mensaje se pierde. Pon al menos una dirección en $config[\'contact_form_recipients\'] (src/app/config/config.php).' => 'The contact form is on and has no recipients: every message is lost. Add at least one address to $config[\'contact_form_recipients\'] (src/app/config/config.php).',
     'Formulario de contacto' => 'Contact form',
     'La dirección que se escribe en esa prueba.' => 'The address typed in that test.',
     'La «Entrega del correo» está en «Real»: una prueba saldría de esta máquina. Para enviar pruebas, ponla en «Retenido» en Configuración › Sistema › Servidor de correo.' => '«Email delivery» is set to «Real»: a test would leave this machine. To send tests, set it to «Held» in Settings › System › Mail server.',

@@ -141,7 +141,10 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
      (`data-pcs-search`) los hace el kit, con un mismo JavaScript en la vista previa (sobre los datos de ejemplo) y
      servido (sobre los datos reales): no los programes ni los dejes al JavaScript del diseño. Funcionan si el recurso
      se puede paginar (`site/data/<recurso>.js` dice `"paginated": true`); si no, `CHECK.html` avisa. Si el JavaScript
-     del diseño animaba las tarjetas, que escuche el evento `pcs:items` de la lista.
+     del diseño animaba las tarjetas, que escuche el evento `pcs:items` de la lista. Si el diseño tenía un cargador
+     propio para la espera, va en un elemento con `data-pcs-loading="<id de la lista>"` y `hidden` (el kit lo enseña
+     y lo oculta; dentro, si el proyecto lo quiere, `<pcs-image brand="loader-animation">`); y lo que el JavaScript del
+     diseño hiciera al empezar o terminar la espera, con `pcs:loading` y `pcs:loaded`.
    - Para ver la lista vacía, abre la página con `?pcs-vacio=<recurso>` (varios, separados por coma; `?pcs-vacio` sin
      valor, todas) y comprueba que el diseño la resuelve.
    - Si un recurso aún no existe en el proyecto, el proyecto registra un contrato estimado (con sus campos y al menos

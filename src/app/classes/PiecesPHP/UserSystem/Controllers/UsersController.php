@@ -371,8 +371,17 @@ class UsersController extends AdminPanelController
 
                 $buttons = [];
 
-                $editLink = self::routeName('form-edit', ['id' => $element->id]);
+                //Un tipo sin rol en esta instalación no se edita (formEditByType lo manda a cambiar su tipo): se ofrece eso.
+                $hasRole = Roles::roleExists((int) $element->type);
+                $editLink = $hasRole ? self::routeName('form-edit', ['id' => $element->id]) : '';
                 $editLink = is_string($editLink) ? $editLink : '';
+                if (!$hasRole && self::canChangeTypeOf((int) $element->id)) {
+                    $changeTypeLink = self::routeName('change-type-form', ['id' => (int) $element->id]);
+                    if (is_string($changeTypeLink) && mb_strlen($changeTypeLink) > 0) {
+                        $changeTypeText = '<i class="icon exchange alternate"></i>' . __(self::LANG_GROUP, 'Cambiar tipo');
+                        $buttons[] = "<a class='ui button' href='" . escape_html($changeTypeLink) . "'>{$changeTypeText}</a>";
+                    }
+                }
 
                 if (mb_strlen($editLink) > 0) {
                     $editText = '<i class="icon edit"></i>' . __(self::LANG_GROUP, 'Editar');
@@ -384,7 +393,7 @@ class UsersController extends AdminPanelController
 
                 //Leer no escribe: un usuario cuyo tipo ya no existe sale tal cual, con su tipo rotulado (H20).
                 $typeName = $element->typeName;
-                if (!Roles::roleExists((int) $element->type)) {
+                if (!$hasRole) {
                     $typeName = __(self::LANG_GROUP, 'Tipo desconocido');
                 }
 
@@ -747,7 +756,7 @@ class UsersController extends AdminPanelController
             $type_encrypt = self::signedType((int) $key);
 
             //Un tipo con creatable en false (user-types.php) no se ofrece: los que ya lo tienen siguen igual.
-            $hasAuthority = $currentUser->hasAuthorityOver($key) && UserTypes::isCreatable((int) $key);
+            $hasAuthority = self::offersTypeToCreate($currentUser, (int) $key);
 
             if ($hasAuthority) {
 
@@ -871,6 +880,31 @@ class UsersController extends AdminPanelController
         $user = new UsersModel($id);
 
         $currentUser = new UsersModel($this->user->id);
+
+        //Existe con un tipo sin rol aquí (retirado, o de un módulo apagado): no es «no existe» (P380); se dice y root puede
+        //cambiarle el tipo (H796). El usuario del sistema no entra: responde como lo que no existe.
+        if (!is_null($user->id) && (int) $user->status !== UsersModel::STATUS_USER_DELETED && !UsersModel::isSystemUser((int) $user->id) && !Roles::roleExists($user->type)) {
+            if (!self::canChangeTypeOf((int) $user->id)) {
+                return throw403($req, [
+                    'url' => self::routeName('list'),
+                ]);
+            }
+            $data = [];
+            $data['pageTitle'] = __(self::LANG_GROUP, 'Editar usuario');
+            $data['pageDescription'] = trim("{$user->firstname} {$user->firstLastname}");
+            $data['breadcrumbs'] = $this->usersBreadcrumbs($data['pageTitle']);
+            $data['noticeText'] = __(self::LANG_GROUP, 'El tipo de este usuario no está activo en esta instalación');
+            $data['noticeDescription'] = __(self::LANG_GROUP, 'Mientras no tenga un tipo activo no puede entrar ni editarse. Cámbiale el tipo.');
+            $data['changeTypeAction'] = [
+                'text' => __(self::LANG_GROUP, 'Cambiar tipo'),
+                'url' => self::routeName('change-type-form', ['id' => (int) $user->id]),
+                'icon' => 'exchange alternate',
+            ];
+            $this->helpController->render('panel/layout/header');
+            $this->render('usuarios/inactive-type', $data);
+            $this->helpController->render('panel/layout/footer');
+            return $res;
+        }
 
         //La autoridad se mira con el usuario ya encontrado: con un id que no existe, type es null y reventaba (500).
         //Un eliminado (su baja propia) no se abre, ni para root: responde como un id que no existe (P380).
@@ -2259,6 +2293,19 @@ class UsersController extends AdminPanelController
     }
 
     /**
+     * Si «Agregar usuario» le ofrece a quien actúa ese tipo: asignable con rol, creable y bajo su autoridad. La misma
+     * regla para la pantalla, el alta y la importación (H797): una copia en otro sitio se desviaría.
+     *
+     * @param UsersModel $actor
+     * @param int $type
+     * @return bool
+     */
+    public static function offersTypeToCreate(UsersModel $actor, int $type): bool
+    {
+        return isset(UsersModel::getTypesUser()[$type]) && UserTypes::isCreatable($type) && $actor->hasAuthorityOver($type);
+    }
+
+    /**
      * Lo mismo para el alta: lo que ofrece el formulario de creación de ese tipo.
      *
      * @param UsersModel $actor
@@ -2269,7 +2316,7 @@ class UsersController extends AdminPanelController
      */
     private static function canCreateUser(UsersModel $actor, int $type, ?int $organization, int $status): bool
     {
-        if (!Roles::hasPermissions('users-form-create', (int) $actor->type, true) || !isset(UsersModel::getTypesUser()[$type]) || !UserTypes::isCreatable($type) || !$actor->hasAuthorityOver($type)) {
+        if (!Roles::hasPermissions('users-form-create', (int) $actor->type, true) || !self::offersTypeToCreate($actor, $type)) {
             return false;
         }
         //Lista blanca: los estados que ofrece el formulario de alta.

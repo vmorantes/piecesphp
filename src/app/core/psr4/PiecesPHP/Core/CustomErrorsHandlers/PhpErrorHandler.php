@@ -5,6 +5,8 @@
  */
 namespace PiecesPHP\Core\CustomErrorsHandlers;
 
+use PiecesPHP\Core\Logs\LogFile;
+
 /**
  * PhpErrorHandler - El manejador de set_error_handler() de bootstrap.php: graves y suaves (ADR 0060).
  *
@@ -60,8 +62,10 @@ final class PhpErrorHandler
         $logLine = '[' . date('c') . "] {$message} en {$file}:{$line}" . PHP_EOL;
         if (in_array($type, [E_DEPRECATED, E_USER_DEPRECATED], true) && defined('LOG_ERRORS_PATH')) {
             $deprecationsLog = rtrim((string) constant('LOG_ERRORS_PATH'), '/\\') . DIRECTORY_SEPARATOR . 'deprecations.log';
-            //RETORNO-IGNORADO: este archivo es un extra; el suave queda en el registro de errores justo debajo.
-            @file_put_contents($deprecationsLog, $logLine, FILE_APPEND | LOCK_EX);
+            //Este archivo es un extra: el suave queda en el registro de errores justo debajo.
+            if (!LogFile::append($deprecationsLog, $logLine)) {
+                GenericHandler::reportUnusable($deprecationsLog);
+            }
         }
 
         if (GenericHandler::logSoft(new \ErrorException($message, 0, $type, $file, $line), ErrorSeverity::typeName($type)) === '') {

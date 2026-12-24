@@ -25,6 +25,7 @@ function AttachmentPlaceholder(attachContainer) {
 	let selectedFile = null
 	let wasChange = false
 	let id = null
+	let removed = false
 
 	/**
 	 * @param {AttachmentPlaceholder} instance
@@ -76,7 +77,7 @@ function AttachmentPlaceholder(attachContainer) {
 	 * @returns {File|null}
 	 */
 	this.getSelectedFile = function () {
-		return selectedFile
+		return removed ? null : selectedFile
 	}
 
 	/**
@@ -183,6 +184,24 @@ function AttachmentPlaceholder(attachContainer) {
 	this.setName = function (name) {
 		inputName.val(name)
 		return this
+	}
+
+	/**
+	 * Quita su elemento del DOM; desde entonces no entrega archivo ni cuenta como cambiado.
+	 * @returns {AttachmentPlaceholder}
+	 */
+	this.remove = function () {
+		removed = true
+		wasChange = false
+		attachContainer.remove()
+		return instance
+	}
+
+	/**
+	 * @returns {Boolean}
+	 */
+	this.isRemoved = function () {
+		return removed
 	}
 
 	//──── Inicialización ────────────────────────────────────────────────────────────────────

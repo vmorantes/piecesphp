@@ -33,7 +33,7 @@ Implementadas en `src/app/classes/Terminal/Tasks/`:
 | Acción | Clase | Parámetros | Qué hace |
 | :-- | :-- | :-- | :-- |
 | `db-backup` | `DbBackupTask` | `gz`, `data`, `routines`, `views`, `definer` (yes/no) | Respalda la BD por defecto en `dumps/`. Usa `Database\Export\Exporter`, ya no `mysqldump` |
-| `db-restore` | `DbRestoreTask` | `file=`, `confirm=yes`, `database=` | **Restaura** desde un volcado. DESTRUYE datos: exige `confirm=yes`. Deja rastro en `files/dev/last-restore.json` |
+| `db-restore` | `DbRestoreTask` | `file=`, `confirm=yes`, `database=` | **Restaura** desde un volcado `.sql` o `.sql.gz` (por los bytes mágicos, no por la extensión). DESTRUYE datos: exige `confirm=yes`. Deja rastro en `files/dev/last-restore.json`. `gzread` NO falla con un gzip truncado: `readDump()` compara lo leído con el ISIZE de la cola (un solo miembro, que es lo que escribe `db-backup`: `GzipFileOutput.php:25`, `:45`) y sale sin aplicar nada si no cuadra |
 | `bundle` | `BundleTask` | `app`, `statics`, `all`, `zip` (yes/no) | Empaqueta la app y/o estáticos en `bundle/` |
 | `clean-cache` | `CleanCacheTask` | — | Renueva la marca global de estáticos (cambia la versión de todos), borra los enlaces de `server-delegated` que el usuario del terminal pueda borrar (los de `www-data` suelen quedarse, 281.4) y purga la caché de WebP. Ya no lo dispara compilar (ADR 0034) |
 | `clean-logs` | `CleanLogsTask` | — | Limpia logs de errores y sesiones expiradas |
@@ -49,7 +49,8 @@ Implementadas en `src/app/classes/Terminal/Tasks/`:
 | `route-inventory` | `RouteInventoryTask` | `output=` | Rutas registradas en JSON. Solo lectura |
 | `cronjobs-status` | `CronjobsStatusTask` | — | Estado de cada cronjob. Solo lectura |
 | `scan-invalid-utf8` | `ScanInvalidUtf8Task` | `table`, `limit` | UTF-8 inválido en columnas de texto. Solo lectura |
-| `generate-app-key` | `GenerateAppKeyTask` | — | Imprime una `app_key`; no escribe |
+| `generate-app-key` | `GenerateAppKeyTask` | — | Crea el llavero si no hay; imprime solo la huella |
+| `app-key-status` | `AppKeyStatusTask` | — | Compara la clave de la web (su marca, `app/cache/web-process.json`) con la de la terminal; solo lee (ADR 0104 §5) |
 | `sync-otp-records` | `SyncOTPRecordsTask` | `apply=yes` | Crea registros OTP faltantes; sin `apply` solo informa |
 | `statics-protect-migrate` | `StaticsProtectMigrateTask` | `--dry-run`, `--run`, `--revert` | Protección por sufijo de `uploads/` |
 | `repair-escaped-text` | `RepairEscapedTextTask` | `apply=yes` | Ruptura 30; sin `apply` solo cuenta |
@@ -57,6 +58,13 @@ Implementadas en `src/app/classes/Terminal/Tasks/`:
 | `help` / `h` | `HelpTask` | — | Lista las acciones disponibles |
 | — | `FixWebmDurationTask` | — | Corrige la duración de archivos WebM |
 
+> **En un servidor se publica el CONTENIDO de `src/`** (la carpeta de la aplicación ES `public_html`): no hay `bin/cli` ni
+> `permissions-and-property.sh`, sino `php8.5 index.php cli <acción>`, sin `--local`, y `permissions.sh`. Un texto que manda a
+> una persona a una orden la escribe con `Terminal\InstallationCommands::action()`, nunca con `bin/cli` a mano.
+>
+> **Lanzada como root, una orden trabaja como el dueño de la carpeta de la aplicación** (`PiecesPHP\Core\TerminalUser`, en
+> `bootstrap.php`, antes de escribir nada; ADR 0104 §4). `--as-root` se retira de los argumentos como `--local`: una acción no lo ve.
+>
 > El comando CLI **ignora `max_execution_time`**, pero no el límite de memoria.
 > Algunas tareas requieren usuario root del framework.
 > Salidas: backups en `dumps/`, bundles en `bundle/`.
@@ -154,7 +162,7 @@ la base.
 Un solo crontab del sistema dispara todo:
 
 ```cron
-* * * * * php /ruta/al/proyecto/src/index.php cli run-cronjobs run
+* * * * * php8.5 /ruta/de/la/instalacion/index.php cli run-cronjobs run
 ```
 
 > **SIN `--local`. NUNCA con `--local` en un servidor.**
@@ -213,6 +221,9 @@ la misma razón que los cronjobs: ese flag elige la base de datos.
 Estados, **medidos en `QueueJobMapper` el 2026-10-02**: `pending`, **`running`** (la documentación decía
 `processing`, que nunca existió), `completed`, `failed`. Se registran el último error y el número de intentos.
 
+> **Un cerrojo por archivo se toma con `PiecesPHP\Terminal\FileLock`** (tareas y cola), nunca con `fopen()` y `flock()` a mano:
+> sustituye el que dejó otro usuario sin que entren dos, y solo vale quien tiene el flock del archivo que AHORA está en la ruta.
+>
 > **El turno va por `flock`** (bloque CO): dos pasadas no se pisan y un proceso que muere lo libera al instante.
 > **Y la FILA la recupera `ProcessQueueTask::reclaimAbandoned()`** (bloque CU), al empezar cada pasada y antes de
 > tomar nada nuevo: lo que lleve más de `ABANDONED_AFTER_MINUTES` (30) en `running` vuelve a `pending` si le quedan

@@ -408,11 +408,15 @@ CliActions::make('unit-tests:core/user-types', function ($args) {
     $pdo->beginTransaction();
     try {
         $rootRow = $pdo->query("SELECT id FROM `" . UsersModel::TABLE . "` WHERE username = 'zz-agente-root'")->fetchColumn();
+        //zz-agente-root es de la base de desarrollo del framework: un clon no lo tiene, y sirve el root activo más antiguo.
+        if ($rootRow === false) {
+            $rootRow = $pdo->query('SELECT id FROM `' . UsersModel::TABLE . '` WHERE type = ' . UsersModel::TYPE_USER_ROOT . ' AND status = ' . UsersModel::STATUS_USER_ACTIVE . ' ORDER BY id LIMIT 1')->fetchColumn();
+        }
         $country = $pdo->query('SELECT id FROM `' . \PiecesPHP\App\Locations\Mappers\CountryMapper::PREFIX_TABLE . \PiecesPHP\App\Locations\Mappers\CountryMapper::TABLE . '` ORDER BY id LIMIT 1')->fetchColumn();
         $country = $country === false ? null : (int) $country;
         $pdo->prepare("INSERT INTO `" . UsersModel::TABLE . "` (organization, username, password, firstname, firstLastname, email, meta, type, status, failedAttempts, createdAt)
-            SELECT organization, 'zz-agente-suite-perfil', password, 'Zzperfilsuite', 'Tipotres', 'zz-agente-suite-perfil@example.invalid', meta, ?, ?, 0, NOW() FROM `" . UsersModel::TABLE . "` WHERE username = 'zz-agente-root'")
-            ->execute([UsersModel::TYPE_USER_INSTITUCIONAL, UsersModel::STATUS_USER_ACTIVE]);
+            SELECT organization, 'zz-agente-suite-perfil', password, 'Zzperfilsuite', 'Tipotres', 'zz-agente-suite-perfil@example.invalid', meta, ?, ?, 0, NOW() FROM `" . UsersModel::TABLE . "` WHERE id = ?")
+            ->execute([UsersModel::TYPE_USER_INSTITUCIONAL, UsersModel::STATUS_USER_ACTIVE, (int) $rootRow]);
         $userID = (int) $pdo->lastInsertId();
         $pdo->prepare('INSERT INTO `' . \PiecesPHP\UserSystem\Profile\UserProfileMapper::TABLE . '` (country, publicVisible, belongsTo, createdAt, createdBy) VALUES (?, 1, ?, NOW(), ?)')->execute([$country, $userID, (int) $rootRow]);
         $pdo->prepare('INSERT INTO `' . \SystemApprovals\Mappers\SystemApprovalsMapper::TABLE . "` (referenceAlias, referenceValue, referenceTable, referenceDate, createdAt, createdBy, status) VALUES ('zz-suite', ?, ?, NOW(), NOW(), ?, 'APPROVED')")

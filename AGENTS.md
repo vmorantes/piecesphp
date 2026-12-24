@@ -22,7 +22,7 @@ producción», sino «no embarques una trampa».
 
 | Vas a… | Lee primero |
 | :-- | :-- |
-| Crear o modificar un módulo | `.agents/context/07-modulos.md` y `13-recetas.md` |
+| Crear o modificar un módulo | `.agents/context/07-modulos.md` y `13-recetas.md` (receta 1: con las piezas; su 7 bis, el formulario) |
 | Tocar rutas o permisos | `.agents/context/05-routing-y-permisos.md` |
 | Tocar mappers o base de datos | `.agents/context/06-orm-mappers.md` y `11-base-de-datos.md` |
 | Clonar un módulo desde Publications | `.agents/context/15-plantilla-clonar-publications.md` |

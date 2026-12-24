@@ -135,7 +135,12 @@ CliActions::make('unit-tests:core/datatables-scope', function ($args) {
 
         //─── b · El total del administrador de organización ─────────────────────────────────────────────
         echoTerminal('[b] Con alcance: el total es lo que el administrador de organización puede ver');
-        $check($orgAdminID !== null, 'b0 existe el administrador de organización zz-prueba-orgadmin-a');
+        //Es un dato de la base de desarrollo del framework: en la distribución, sin él, b se omite; aquí, que falte es b0.
+        if ($orgAdminID === null && \Terminal\Distribution::isDistribution()) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m b0 y b: la base de esta instalación no tiene el administrador de organización zz-prueba-orgadmin-a, que es un dato de la base de desarrollo del framework");
+        } else {
+            $check($orgAdminID !== null, 'b0 existe el administrador de organización zz-prueba-orgadmin-a');
+        }
         //Sin Organizaciones, el administrador de organización no tiene rol: no hay alcance que medir.
         if ($orgAdminID !== null && !\Organizations\OrganizationsRoutes::ENABLE) {
             echoTerminal('   [OMITIDO] b: Organizations apagado');

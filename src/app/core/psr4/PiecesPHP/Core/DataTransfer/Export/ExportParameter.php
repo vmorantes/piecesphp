@@ -431,12 +431,15 @@ final class ExportParameter
     private function parseDate($raw, string $queryKey): \DateTimeImmutable
     {
         $text = is_scalar($raw) ? trim((string) $raw) : '';
-        //Estricto: 2026-02-30 se desborda a marzo y el formato de vuelta no coincide.
-        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $text);
-        if ($date === false || $date->format('Y-m-d') !== $text) {
-            $this->fail(sprintf(__(ImportRunner::LANG_GROUP, '«%s» no es una fecha válida (AAAA-MM-DD)'), $text));
+        //d-m-Y, la del calendario del panel (date-field.php); Y-m-d sigue valiendo para lo ya guardado (los filtros con nombre)
+        //y quien la pida sin formulario. Estricto: 30-02-2026 se desborda a marzo y el formato de vuelta no coincide.
+        foreach (['d-m-Y', 'Y-m-d'] as $format) {
+            $date = \DateTimeImmutable::createFromFormat("!{$format}", $text);
+            if ($date !== false && $date->format($format) === $text) {
+                return $date;
+            }
         }
-        return $date;
+        $this->fail(sprintf(__(ImportRunner::LANG_GROUP, '«%s» no es una fecha válida (DD-MM-AAAA)'), $text));
     }
 
     /**

@@ -7,6 +7,7 @@ namespace PiecesPHP\Core;
 
 use Collator;
 use PiecesPHP\Core\Crypto\AppKeyring;
+use PiecesPHP\Core\Crypto\WebProcessMark;
 use PiecesPHP\LangInjector;
 use ReflectionClass;
 
@@ -32,6 +33,10 @@ class Config
      */
     const APP_KEY_GENERATED_MARKER = 'app/cache/app-key-generated.json';
     const APP_KEY_GENERATED_DAYS = 30;
+    /**
+     * La marca en la que la web dice quién es y qué clave usa (ADR 0104 §5); la compara bin/cli app-key-status.
+     */
+    const WEB_PROCESS_MARKER = 'app/cache/web-process.json';
 
     const DATABASE_CONFIG_DEFAULT_GROUP = '';
 
@@ -1187,6 +1192,36 @@ class Config
         //RETORNO-IGNORADO: sin la marca no sale el aviso, y la clave ya está generada y guardada.
         @file_put_contents($markerPath ?? basepath(self::APP_KEY_GENERATED_MARKER), (string) json_encode($marker));
         self::$generatedKeyFingerprint = null;
+    }
+
+    /**
+     * La web deja dicho quién es y qué clave usa, para que bin/cli app-key-status lo compare (ADR 0104 §5). La terminal no la
+     * escribe, ni un `php -S`, que corre con su usuario y no dice nada del servidor web. Nunca rompe la petición ni escribe en el registro de errores.
+     *
+     * @param string|null $markerPath Otra marca que la de src/app/cache: solo para las suites.
+     * @param string|null $keyringPath Con otra marca, el llavero de la prueba.
+     * @param string $sapi Solo para las suites, que corren en la terminal.
+     * @param int|null $now Solo para las suites.
+     * @param int|null $keyringTime Solo para las suites.
+     * @return bool Si la escribió
+     */
+    public static function note_web_process(?string $markerPath = null, ?string $keyringPath = null, string $sapi = \PHP_SAPI, ?int $now = null, ?int $keyringTime = null): bool
+    {
+        if (in_array($sapi, ['cli', 'cli-server'], true)) {
+            return false;
+        }
+        try {
+            $now ??= time();
+            $keyringPath = $markerPath === null ? AppKeyring::defaultPath() : $keyringPath;
+            $markerPath ??= basepath(self::WEB_PROCESS_MARKER);
+            $keyringTime = WebProcessMark::keyringTime($keyringPath, $keyringTime);
+            $current = WebProcessMark::describe(AppKeyring::get(), $keyringTime);
+            return WebProcessMark::needsWriting(WebProcessMark::read($markerPath), $current, $keyringTime, $now)
+                && WebProcessMark::write($markerPath, $current, $now);
+        } catch (\Throwable $e) {
+            //Un dato de diagnóstico no tumba la petición: sin la marca, app-key-status dice que falta.
+            return false;
+        }
     }
 
     /**

@@ -7,7 +7,9 @@
 namespace Documents;
 
 use Documents\Controllers\DocumentsController;
+use Documents\Util\DocumentFileTypes;
 use Forms\DocumentTypes\DocumentTypesRoutes;
+use PiecesPHP\Core\ConfigHelpers\ConfigOptions;
 use PiecesPHP\Core\Menu\MenuGroup;
 use PiecesPHP\Core\Menu\MenuGroupCollection;
 use PiecesPHP\Core\Menu\MenuItem;
@@ -81,6 +83,8 @@ class DocumentsRoutes
      */
     public static function routes(RouteGroup $groupAdministration)
     {
+        //Fuera del if, como las demás: la fila existe aunque el módulo esté apagado.
+        ConfigOptions::declare(DocumentFileTypes::CONFIG_NAME, DocumentFileTypes::class, ConfigOptions::SHAPE_JSON);
         if (self::ENABLE) {
 
             $groupAdministration = DocumentsController::routes($groupAdministration);
@@ -92,6 +96,8 @@ class DocumentsRoutes
             DocumentsMcp::register();
 
             \PiecesPHP\Core\Routing\InvocationStrategy::appendBeforeCallMethod(function () {
+                //La fila de la base se aplica después de registrar las rutas: la puerta anuncia los tipos que rigen ya.
+                DocumentsMcp::refreshFileTypes();
                 self::init();
             });
 

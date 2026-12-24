@@ -3,6 +3,7 @@
 //Un usuario eliminado (status 6, la baja propia) no vuelve por la interfaz (P380): sus rutas por id responden como un id
 //que no existe, el guardado no le escribe, nadie pone el 6 por POST y él no entra. Por HTTP, con usuarios zz-.
 //@areas nucleo
+//@requires-config type:2
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;

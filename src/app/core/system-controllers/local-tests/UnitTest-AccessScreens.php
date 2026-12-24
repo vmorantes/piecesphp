@@ -476,8 +476,12 @@ CliActions::make('unit-tests:core/access-screens', function ($args) {
             $proyecto = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
             $git = proc_open(['git', '--no-optional-locks', '-C', $proyecto, 'show', 'v10.41.0:src/statics/images/logo.png'], [1 => ['file', basepath($viejo), 'w'], 2 => ['file', '/dev/null', 'w']], $tuberias);
             $sacado = is_resource($git) && proc_close($git) === 0 && sha1_file(basepath($viejo)) === '9cf27f1fbb82e550d03fbaca632f9c6563eec81a';
-            set_config('logo', $viejo);
-            $check($sacado && $esImagen(), 'f2 el logo de fábrica anterior (el de v10.41.0) también', $sacado ? '' : 'no se pudo sacar de git');
+            if (!$sacado && \Terminal\Distribution::isDistribution()) {
+                echoTerminal("   \e[33m" . \Terminal\Distribution::NOT_APPLICABLE . " f2: pide la etiqueta v10.41.0 del framework en la historia de git, que un clon no guarda\e[39m");
+            } else {
+                set_config('logo', $viejo);
+                $check($sacado && $esImagen(), 'f2 el logo de fábrica anterior (el de v10.41.0) también', $sacado ? '' : 'no se pudo sacar de git');
+            }
             set_config('logo', 'statics/images/framework/main_logo.svg');
             $check(\PiecesPHP\Settings\Controllers\SettingsController::brandImageDarkMode('logo') === 'same', 'f3 otra imagen, sin opciones, «Igual»');
             set_config($opcionLogo, 1);

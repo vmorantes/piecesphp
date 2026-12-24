@@ -136,8 +136,10 @@ use PiecesPHP\Core\Utilities\Helpers\StatusLabel;
         ?>
 
     </form>
-    <?php elseif ($rows !== []): ?>
-    <div class="ui message"><?= __($langGroup, 'Tu tipo de usuario no puede crear claves nuevas. Puedes revocar las que tienes.'); ?></div>
+    <?php else: ?>
+    <div class="ui message" data-api-keys-cannot-create>
+        <p><?= $rows !== [] ? __($langGroup, 'Tu tipo de usuario no puede crear claves nuevas. Puedes revocar las que tienes.') : __($langGroup, 'Tu tipo de usuario no puede crear claves.'); ?> <?= __($langGroup, 'Qué tipos pueden lo decide quien administra la política de claves de la plataforma.'); ?></p>
+    </div>
     <?php endif; ?>
 
     <div class="ui small modal" data-api-keys-secret-modal>

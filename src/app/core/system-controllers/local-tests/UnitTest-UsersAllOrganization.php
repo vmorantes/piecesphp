@@ -46,8 +46,15 @@ CliActions::make('unit-tests:core/users-all-organization', function ($args) {
         $todos = (int) $database->query("SELECT COUNT(*) FROM `{$tabla}` WHERE id != {$sistema}")->fetchColumn();
         $organizacion = (int) $database->query("SELECT organization FROM `{$tabla}` WHERE organization IS NOT NULL AND organization > 0 AND id != {$sistema} GROUP BY organization ORDER BY COUNT(*) DESC LIMIT 1")->fetchColumn();
         $deEsa = (int) $database->query("SELECT COUNT(*) FROM `{$tabla}` WHERE organization = {$organizacion} AND id != {$sistema}")->fetchColumn();
-        $check(getLoggedFrameworkUser() === null && $todos > 0 && $organizacion > 0 && $deEsa > 0 && $deEsa < $todos,
-            'c1 CANARIO: sin sesión en el terminal, y hay una organización con usuarios que no son todos', "todos {$todos}, organización {$organizacion} con {$deEsa}");
+        //Los usuarios con organización son datos de la base de desarrollo del framework: en la distribución, sin ninguno,
+        //c1 y a2 se omiten (a2 pasaría sin probar nada); aquí, que falten es el fallo de c1.
+        $sinOrganizaciones = $organizacion === 0 && \Terminal\Distribution::isDistribution();
+        if ($sinOrganizaciones) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c1 y a2: la base de esta instalación no tiene usuarios con organización (organization > 0), que son datos de la base de desarrollo del framework");
+        } else {
+            $check(getLoggedFrameworkUser() === null && $todos > 0 && $organizacion > 0 && $deEsa > 0 && $deEsa < $todos,
+                'c1 CANARIO: sin sesión en el terminal, y hay una organización con usuarios que no son todos', "todos {$todos}, organización {$organizacion} con {$deEsa}");
+        }
         $check(!OrganizationMapper::canModifyAnyOrganization(UsersModel::TYPE_USER_ADMIN_ORG) && OrganizationMapper::canModifyAnyOrganization(UsersModel::TYPE_USER_ROOT),
             'c2 CANARIO: el administrador de organización no ve todas; root sí');
 
@@ -60,9 +67,11 @@ CliActions::make('unit-tests:core/users-all-organization', function ($args) {
             }
         }
 
-        $suyos = UsersModel::all($pide(UsersModel::TYPE_USER_ADMIN_ORG, $organizacion));
-        $ajenos = array_filter($suyos, fn($fila) => (int) $fila->organization !== $organizacion);
-        $check(count($suyos) === $deEsa && $ajenos === [], 'a2 con organización, solo los de la suya', count($suyos) . " de {$deEsa}; ajenos " . count($ajenos));
+        if (!$sinOrganizaciones) {
+            $suyos = UsersModel::all($pide(UsersModel::TYPE_USER_ADMIN_ORG, $organizacion));
+            $ajenos = array_filter($suyos, fn($fila) => (int) $fila->organization !== $organizacion);
+            $check(count($suyos) === $deEsa && $ajenos === [], 'a2 con organización, solo los de la suya', count($suyos) . " de {$deEsa}; ajenos " . count($ajenos));
+        }
 
         $sinUsuario = UsersModel::all();
         $check(count($sinUsuario) === $todos && !in_array($sistema, $ids($sinUsuario), true), 'a3 sin usuario, todos (menos el de sistema)', count($sinUsuario) . " de {$todos}");

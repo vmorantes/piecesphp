@@ -280,6 +280,8 @@ class SystemApprovalsMapper extends EntityMapperExtensible
         $referenceUserSecondLastNameSegment = "(SELECT IF({$tableUsers}.secondLastname IS NOT NULL, CONCAT(' ', {$tableUsers}.secondLastname), '') FROM {$tableUsers} WHERE {$tableUsers}.id = (SELECT referenceCreatedBy))";
         //Apagado, el encargado no existe y su tabla no se lee (H381).
         $referenceOrganizationAdministrator = \Organizations\OrganizationsRoutes::enabled() ? "(SELECT JSON_UNQUOTE(JSON_EXTRACT({$tableOrganizations}.meta, '$.administrator')) FROM {$tableOrganizations} WHERE {$tableOrganizations}.id = (SELECT referenceOrganization))" : 'NULL';
+        //El estado de la organización cuando es ella lo que se aprueba; NULL en lo demás. Apagado, su tabla no se lee.
+        $referenceOrganizationStatus = \Organizations\OrganizationsRoutes::enabled() ? "(SELECT {$tableOrganizations}.status FROM {$tableOrganizations} WHERE {$table}.referenceTable = '{$tableOrganizations}' AND {$tableOrganizations}.id = {$table}.referenceValue)" : 'NULL';
         //Una organización puede tener dos filas (el índice no es único): la de menor id, la que leen isApproved() y systemApprovalStatus.
         $referenceOrtanizationApprovalValue = "(SELECT subMain.status FROM {$table} AS subMain WHERE subMain.referenceTable = '{$tableOrganizations}' AND subMain.referenceValue = (SELECT referenceOrganization) ORDER BY subMain.id ASC LIMIT 1)";
 
@@ -297,6 +299,7 @@ class SystemApprovalsMapper extends EntityMapperExtensible
             "TRIM({$referenceUserOrganizationID}) AS referenceOrganization",
             "{$referenceUserType} AS referenceUserType",
             "TRIM({$referenceOrganizationAdministrator}) AS referenceOrganizationAdministrator",
+            "{$referenceOrganizationStatus} AS referenceOrganizationStatus",
             "TRIM({$referenceOrtanizationApprovalValue}) AS referenceOrtanizationApprovalValue",
             "TRIM({$referenceUserFirstNameSegment}) AS referenceUserFirstName",
             "TRIM({$referenceUserSecondNameSegment}) AS referenceUserSecondName",

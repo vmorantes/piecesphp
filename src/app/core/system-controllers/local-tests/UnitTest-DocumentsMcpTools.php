@@ -9,6 +9,7 @@ use Documents\Controllers\DocumentsController;
 use Documents\DocumentsMcp;
 use Documents\DocumentsRoutes;
 use Documents\Mappers\DocumentsMapper;
+use Documents\Util\DocumentFileTypes;
 use EventsLog\Mappers\LogsMapper;
 use Forms\DocumentTypes\Controllers\DocumentTypesController;
 use Forms\DocumentTypes\DocumentTypesRoutes;
@@ -200,7 +201,7 @@ CliActions::make('unit-tests:core/documents-mcp-tools', function ($args) {
         $check($puerta !== null && $puerta->writes() && !$puerta->isDestructive() && $puerta->isRouteDoor() && $puerta->routeDoorProblem() === null, '0a documents_create está registrada, escribe sin borrar y es una puerta válida', (string) $puerta?->routeDoorProblem());
         $check($puerta?->permissionRoute() === DocumentsMcp::ACTION_ROUTE_ADD && $puerta->actionRoute() === DocumentsMcp::ACTION_ROUTE_ADD && $puerta->audiences() === [McpTool::AUDIENCE_ASSISTANT, McpTool::AUDIENCE_EXTERNAL], '0b su permiso y su acción son la ruta del alta; para el asistente y para programas externos (ADR 0102)');
         $campos = array_column($puerta?->fileFields() ?? [], null, 'name');
-        $check(array_keys($campos) === ['document', 'documentImage'] && ($campos['document']['required'] ?? null) === true && ($campos['document']['accept'] ?? null) === [] && ($campos['documentImage']['required'] ?? null) === false && $puerta?->fileTypes('documentImage') === [\PiecesPHP\Core\Forms\FileValidator::TYPE_JPEG, \PiecesPHP\Core\Forms\FileValidator::TYPE_JPG], '0c pide el documento (obligatorio, de cualquier tipo) y la imagen (opcional, solo JPEG)', (string) json_encode($puerta?->fileFields()));
+        $check(array_keys($campos) === ['document', 'documentImage'] && ($campos['document']['required'] ?? null) === true && ($campos['document']['accept'] ?? null) === array_map(fn (string $e): string => ".{$e}", DocumentFileTypes::extensions()) && $puerta?->fileTypes('document') === DocumentFileTypes::validatorTypes() && ($campos['documentImage']['required'] ?? null) === false && $puerta->fileTypes('documentImage') === [\PiecesPHP\Core\Forms\FileValidator::TYPE_JPEG, \PiecesPHP\Core\Forms\FileValidator::TYPE_JPG], '0c pide el documento (obligatorio, con los tipos que admite Documentos) y la imagen (opcional, solo JPEG)', (string) json_encode($puerta?->fileFields()));
         $propias = [DocumentsMcp::TOOL_CREATE, DocumentsMcp::TOOL_TYPES, DocumentsMcp::TOOL_EDIT, DocumentsMcp::TOOL_DELETE];
         $otras = array_filter(McpToolRegistry::all(), fn (McpTool $t): bool => !in_array($t->key(), $propias, true) && (str_starts_with($t->key(), 'documents_') || in_array($t->actionRoute(), [DocumentsMcp::ACTION_ROUTE_ADD, DocumentsMcp::ACTION_ROUTE_EDIT, DocumentsMcp::ACTION_ROUTE_DELETE], true)));
         $check($otras === [], '0d DISCRIMINANTE: ninguna otra herramienta de documentos que el alta, la lectura de tipos, la edición y el borrado', implode(', ', array_keys($otras)));
@@ -303,7 +304,7 @@ CliActions::make('unit-tests:core/documents-mcp-tools', function ($args) {
         $r = $confirmado($argumentos, $root);
         $eligeDocumento = McpProtocol::text('Elige el archivo «${label}» antes de confirmar.', ['${label}' => __(DocumentsMcp::LANG_GROUP, 'Documento')]);
         $check(($r['ok'] ?? null) === false && ($r['error'] ?? null) === $eligeDocumento && $documentos() === [], 'c2 DISCRIMINANTE: con el «sí» y sin archivo → «' . $eligeDocumento . '», sin llegar a la acción, y nada creado', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
-        $noSeAdmite = McpProtocol::text('El archivo «${label}» no se admite.', ['${label}' => __(DocumentsMcp::LANG_GROUP, 'Documento')]);
+        $noSeAdmite = McpProtocol::text('El archivo «${label}» no es de un tipo admitido (${accept}).', ['${label}' => __(DocumentsMcp::LANG_GROUP, 'Documento'), '${accept}' => (string) DocumentFileTypes::extensionsText()]);
         $fallosC3 = [];
         foreach (['zz.php', 'zz.phtml', 'zz.php.pdf', '.htaccess'] as $nombre) {
             $r = $confirmado($argumentos, $root, ['document' => $subida("{$temporal}/zz.php", $nombre)]);
@@ -311,7 +312,7 @@ CliActions::make('unit-tests:core/documents-mcp-tools', function ($args) {
                 $fallosC3[] = "{$nombre}: " . json_encode($r, \JSON_UNESCAPED_UNICODE);
             }
         }
-        $check($fallosC3 === [] && $documentos() === [], 'c3 DISCRIMINANTE: un ejecutable (.php, .phtml, .php.pdf, .htaccess) en el documento, que admite cualquier tipo → «' . $noSeAdmite . '», y nada creado', implode(' | ', $fallosC3));
+        $check($fallosC3 === [] && $documentos() === [], 'c3 DISCRIMINANTE: un ejecutable (.php, .phtml, .php.pdf, .htaccess) en el documento → «' . $noSeAdmite . '», y nada creado', implode(' | ', $fallosC3));
         $r = $confirmado($argumentos, $root, ['document' => $subida("{$temporal}/zz.pdf", 'zz.pdf')]);
         $check(($r['ok'] ?? null) === false && ($r['error'] ?? null) !== $noSeAdmite && ($r['error'] ?? null) !== $eligeDocumento && $documentos() === [], 'c3.1 CANARIO: un PDF de disco pasa el nombre y el tipo, y solo lo para la subida real (en el terminal)', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
 

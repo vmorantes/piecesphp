@@ -15,6 +15,7 @@ use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\InstallationCommands;
 
 /**
  * DbUpdateTask.
@@ -87,17 +88,17 @@ class DbUpdateTask extends TerminalTaskAbstract
             "\tLo aplicado queda registrado en la tabla pcsphp_db_updates, que db-update crea si falta. Cuatro modos:\r\n",
             "\t  sin file=          lista las actualizaciones: aplicada (fecha), marcada (fecha) o pendiente, y avisa si\r\n",
             "\t                     el archivo cambió desde que se aplicó. No escribe nada\r\n",
-            "\t                     bin/cli db-update\r\n",
+            "\t                     " . InstallationCommands::action('db-update') . "\r\n",
             "\t  file=<nombre>      SIMULA: cuenta las sentencias y enseña el principio de cada una. No toca la base\r\n",
-            "\t                     bin/cli db-update file=2026-11-13-consumo-de-la-ia\r\n",
+            "\t                     " . InstallationCommands::action('db-update file=2026-11-13-consumo-de-la-ia') . "\r\n",
             "\t  file=<nombre> apply=yes  aplica sentencia a sentencia y PARA en la primera que falla (las de antes\r\n",
             "\t                     quedan aplicadas: el DDL no se deshace) sin registrar el archivo. Si sale bien, lo\r\n",
             "\t                     registra. Una ya registrada se niega: again=yes la vuelve a aplicar. from=N empieza en la\r\n",
             "\t                     sentencia N (1 = la primera), para seguir tras corregir lo que falló\r\n",
-            "\t                     bin/cli db-update file=2026-11-13-consumo-de-la-ia apply=yes\r\n",
+            "\t                     " . InstallationCommands::action('db-update file=2026-11-13-consumo-de-la-ia apply=yes') . "\r\n",
             "\t  file=<nombre> mark=yes  la registra como «marcada» SIN ejecutar nada: para lo que se aplicó a mano antes\r\n",
             "\t                     de existir el registro\r\n",
-            "\tapply=yes y mark=yes exigen un volcado de la última hora en dumps/ (bin/cli db-backup antes).\r\n",
+            "\tapply=yes y mark=yes exigen un volcado de la última hora en dumps/ (" . InstallationCommands::action('db-backup') . " antes).\r\n",
             "\tEl nombre es el de un archivo .sql de esa carpeta, con o sin «.sql»: nunca una ruta.\r\n",
             "\tSale con 1 si una sentencia falla o la orden se niega.",
         ]);
@@ -147,7 +148,7 @@ class DbUpdateTask extends TerminalTaskAbstract
 
         $path = self::resolveUpdate($file);
         if ($path === null) {
-            echoTerminal("\e[31mERROR:\e[39m «{$file}» no es el nombre de una actualización de " . self::updatesDirectory() . '. Lístalas con bin/cli db-update');
+            echoTerminal("\e[31mERROR:\e[39m «{$file}» no es el nombre de una actualización de " . self::updatesDirectory() . '. Lístalas con ' . InstallationCommands::action('db-update'));
             exit(1);
         }
 
@@ -385,7 +386,7 @@ class DbUpdateTask extends TerminalTaskAbstract
     private static function writableDatabase(int $now, ?string &$refused): ?\PDO
     {
         if (!RepairEscapedTextTask::hasRecentDump(self::dumpsDirectory(), $now)) {
-            $refused = 'no hay un volcado de la última hora en dumps/. Haz bin/cli db-backup antes.';
+            $refused = 'no hay un volcado de la última hora en dumps/. Haz ' . InstallationCommands::action('db-backup') . ' antes.';
             return null;
         }
         $database = (new BaseModel())->getDatabase();

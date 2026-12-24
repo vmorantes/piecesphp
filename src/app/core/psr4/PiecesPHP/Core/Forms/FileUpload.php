@@ -5,6 +5,7 @@
  */
 namespace PiecesPHP\Core\Forms;
 
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Statics\ProtectedUploads;
 
 /**
@@ -412,7 +413,8 @@ class FileUpload
     public static function moveFileTo(string $directory, string $file, ?string $basename = null, ?string $extension = null, bool $overwrite = true)
     {
         if (!file_exists($directory)) {
-            mkdir($directory, 0755, true);
+            //RETORNO-IGNORADO: si no se pudo, avisa, y mover el archivo falla abajo.
+            InheritedDirectory::createOrWarn($directory);
         }
 
         if (is_null($extension)) {
@@ -423,9 +425,7 @@ class FileUpload
             $basename = bin2hex(random_bytes(8)); // see http://php.net/manual/en/function.random-bytes.php
         }
 
-        $filename = sprintf('%s.%0.8s', $basename, $extension);
-        $filepath = $directory . DIRECTORY_SEPARATOR . $filename;
-        $filepath = str_replace(['//', '\\\\'], ['/', '\\'], $filepath);
+        $filepath = ProtectedUploads::uploadPath($directory, $basename, $extension);
 
         $exists = file_exists($filepath);
         $uploaded = false;
@@ -453,7 +453,8 @@ class FileUpload
     public static function copyFileTo(string $directory, string $file, ?string $basename = null, ?string $extension = null, bool $overwrite = true)
     {
         if (!file_exists($directory)) {
-            mkdir($directory, 0755, true);
+            //RETORNO-IGNORADO: si no se pudo, avisa, y mover el archivo falla abajo.
+            InheritedDirectory::createOrWarn($directory);
         }
 
         if (is_null($extension)) {

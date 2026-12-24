@@ -57,6 +57,21 @@ Para que las tareas se ejecuten, se debe configurar una única entrada en el `cr
 
 La ruta es la del `index.php` de la aplicación: en el repositorio de desarrollo está dentro de `src/`; en un servidor,
 donde se despliega el contenido de `src/`, está en la raíz desplegada.
+
+**Pon esa entrada en el crontab del usuario del sitio, no en el de root.** Lanzada como root trabaja igual como el usuario del
+sitio (ver [Lanzada como root](../content/terminal.md#lanzada-como-root)), pero así no depende de ello.
+
+**Código de salida**: `run-cronjobs` termina con `1` si alguna tarea no pudo correr porque no puede escribir su estado, o si hubo
+un error general, y lo dice por la salida de error con la ruta y el usuario. Las demás tareas se intentan igual. Una tarea
+fallida, agotada, en curso o fuera de su ventana no cambia el código: queda en su registro.
+
+**Tu tarea puede decir que no pudo trabajar por permisos**: devuelve `CronJobTask::RESULT_NO_PERMISSION => true` en su resultado. No
+gasta un intento, `run-cronjobs` termina con `1` y «Tareas programadas» enseña «No pudo trabajar: permisos». Si tiene franja, se
+vuelve a intentar en cada pasada mientras dure su ventana.
+
+**Un bloqueo que dejó otro usuario** (por ejemplo, un cron que antes corría como root) se sustituye solo, si nadie lo está usando
+y la carpeta es del usuario del sitio. Si la carpeta entera es de otro usuario, la orden lo dice: devuélvela al del sitio.
+
 Root la ve ya escrita, con la ruta real de su instalación, en **Registros › Tareas programadas** (arriba, plegable;
 abierta si ninguna tarea **registrada** se ejecutó en las últimas 24 horas). Solo cuentan las tareas que están en
 `cronjobs.php`: una fila del libro de una tarea retirada, renombrada o sembrada no dice si el cron corre hoy

@@ -17,6 +17,7 @@ use PiecesPHP\Core\Routing\ResponseRoute as Response;
 use PiecesPHP\Core\Sitemap\Sitemap;
 use PiecesPHP\Core\Sitemap\SitemapItem;
 use PiecesPHP\Core\Utilities\Helpers\MetaTags;
+use PiecesPHP\PublicSite\PublicSite;
 use PiecesPHP\Settings\ORM\SettingsModel;
 use Publications\Controllers\PublicationsPublicController;
 use Publications\PublicationsRoutes;
@@ -151,6 +152,9 @@ class SiteFilesController extends BaseController
     {
         $urls = [baseurl()];
         foreach (get_routes_by_controller(PublicAreaController::class) as $routeInfo) {
+            if (!self::isSitemapPage($routeInfo)) {
+                continue;
+            }
             $url = get_route_sample($routeInfo['name']);
             if (is_string($url) && $url !== '' && !str_contains($url, '{')) {
                 $urls[] = str_contains($url, '://') ? $url : baseurl(ltrim($url, '/'));
@@ -163,6 +167,19 @@ class SiteFilesController extends BaseController
             }
         }
         return $items;
+    }
+
+    /**
+     * Si una ruta de PublicAreaController es una página para el sitemap: el JavaScript de las listas del sitio por marcas
+     * (publicSiteListsScript) no lo es, aunque no lleve parámetros.
+     *
+     * @param array<mixed> $routeInfo Una entrada de get_routes_by_controller()
+     * @return bool
+     */
+    public static function isSitemapPage(array $routeInfo): bool
+    {
+        $controller = $routeInfo['controller'] ?? null;
+        return !is_string($controller) || !str_ends_with($controller, ':publicSiteListsScript');
     }
 
     /**
@@ -234,7 +251,12 @@ class SiteFilesController extends BaseController
         $description = SettingsModel::getConfigValue(SettingsController::SEO_OPTION_DESCRIPTION, true);
         $sections = ['- [' . lang(SettingsController::LANG_GROUP, 'Inicio', $defaultLang) . '](' . baseurl() . ')'];
         if (PublicationsRoutes::ENABLE) {
-            $sections[] = '- [' . lang(SettingsController::LANG_GROUP, 'Publicaciones', $defaultLang) . '](' . self::absoluteURL((string) PublicationsPublicController::routeName('list', [], true)) . ')';
+            //Con un sitio por marcas activo, la página del sitio que lista las publicaciones; sin una sola, nada (H788).
+            $listingPage = PublicSite::listingPage(PublicationsPublicController::SITE_RESOURCE);
+            $publicationsURL = PublicSite::activeSite() === null ? (string) PublicationsPublicController::routeName('list', [], true) : ($listingPage !== null ? PublicSite::pageURL($listingPage) : '');
+            if ($publicationsURL !== '') {
+                $sections[] = '- [' . lang(SettingsController::LANG_GROUP, 'Publicaciones', $defaultLang) . '](' . self::absoluteURL($publicationsURL) . ')';
+            }
         }
         return implode("\n", array_merge([
             '# ' . (is_string($title) ? $title : ''),

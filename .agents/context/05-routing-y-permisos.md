@@ -387,6 +387,15 @@ el que se construyó el registro**, para que la puerta no pueda separarse del cr
 no es un controlador— cuenta como sobrescritura del trait y la puerta falla. Por eso `LogTab` (Registros) lo llama
 `permissionRoute()` (`#1306` D3).
 
+### Lo inexistente al editar por la acción: 404 ANTES de guardar (P380; H800, JUV `1b12d765b`)
+
+Si `_allowedRoute` deja de negar lo inexistente para que responda el método, **la comprobación de que existe va en
+`action()`, antes de llamar al método que guarda**: con un id entero que no está vivo, 404 sin escribir nada; con un id
+vivo, la recomprobación de permiso de siempre (`allowedRoute('forms-edit', ['id' => …])`), y solo entonces se guarda.
+Si el 404 lo diera solo el método que guarda, lo creado entre la puerta y el guardado se editaría sin permiso (con un
+cuerpo JSON la puerta ni siquiera ve el id). Un id que FALTA sigue con el 400 de `BaseController::rejectOperationMismatch`
+(:386-407), y el `-1` también. Referencia: `OrganizationsController::action()`; aplicado igual en Publications, PublicationsCategory, News, NewsCategory, Newsletter, BuiltInBanner, Documents, Forms/Categories y Forms/DocumentTypes (JUW). **Locations/Point no encaja**: decide la operación por el cuerpo, no por la ruta (sin `isEditRoute`). Para el 404, `$response->withJson($data, 404)` y no `withStatus(404)->withJson(...)`: `withStatus()` no declara su retorno y el mapa del código resuelve la segunda llamada solo por nombre (baja su trinquete).
+
 ### Los tres patrones de sobreescritura, para copiar
 
 Ver [13-recetas.md](./13-recetas.md), con un ejemplo de cada uno:

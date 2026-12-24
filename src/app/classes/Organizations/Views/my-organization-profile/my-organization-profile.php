@@ -19,6 +19,9 @@ use PiecesPHP\UserSystem\UserDataPackage;
  * @var string $publicVisibleLabel
  * @var array<string|int,string|array{url:string}> $breadcrumbs
  * @var \Organizations\Controllers\HelperController $helpController El que pinta las piezas del panel.
+ * @var string $actionChangeAdministrator
+ * @var string $optionsUsersAdministrators
+ * @var \Organizations\Controllers\MyOrganizationProfileController $this Pinta la ventana de cambiar encargado.
  */
 //La cuenta y el perfil público son dos ámbitos, con los mismos nombres e iconos en personas y organizaciones (PO, 2026-10-10).
 $secondaryActions = [];
@@ -174,7 +177,7 @@ $classNumberFieldByQty = $classNumberFieldByQty[count($allowedLangs)];
                                             <i class="angle right icon"></i>
                                         </a>
                                         <?php endif; ?>
-                                        <button class="ui basic button" change-organization-admin-trigger>
+                                        <button type="button" class="ui basic button" change-organization-admin-trigger>
                                             <?= __($langGroup, 'Cambiar'); ?>
                                         </button>
                                     </div>
@@ -255,18 +258,10 @@ $classNumberFieldByQty = $classNumberFieldByQty[count($allowedLangs)];
 
 <?php $helpController->_render('panel/built-in/content/image-editor.php'); ?>
 
-<div class="ui tiny modal" change-organization-admin-modal data-confirm-message="<?= escape_html(__($langGroup, '¿Cambiar a la persona encargada de esta organización?')); ?>">
-    <i class="close icon"></i>
-    <div class="header"><?= __($langGroup, 'Cambiar persona encargada'); ?></div>
-    <div class="content">
-        <form action="<?= $actionChangeAdministrator; ?>" class="ui form" id="change-organization-admin-form">
-            <div class="field">
-                <label hidden><?= __($langGroup, 'Persona encargada'); ?></label>
-                <select required name="newUserAdminID" class="ui dropdown search auto"><?= $optionsUsersAdministrators; ?></select>
-            </div>
-        </form>
-    </div>
-    <div class="actions">
-        <button type="submit" form="change-organization-admin-form" class="ui primary button"><?= __($langGroup, 'Cambiar'); ?></button>
-    </div>
-</div>
+<?php
+$this->render('change-administrator-modal', [
+    'langGroup' => $langGroup,
+    'actionChangeAdministrator' => $actionChangeAdministrator,
+    'optionsUsersAdministrators' => $optionsUsersAdministrators,
+]);
+?>

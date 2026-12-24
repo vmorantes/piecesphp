@@ -10,6 +10,7 @@ use DateInterval;
 use DateTime;
 use DateTimeImmutable;
 use Exception;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\StringManipulate;
 
 /**
@@ -43,6 +44,12 @@ class CronJobTask
     const STATUS_EXHAUSTED = 'exhausted';
     const STATUS_NOT_DUE = 'not-due';
     const STATUS_NO_STATE = 'no-state';
+
+    /**
+     * Lo que un manejador devuelve en true cuando no pudo trabajar por permisos. No es un fallo de la tarea: no gasta intento y
+     * run-cronjobs sale con 1, que es como se entera quien vigila el cron.
+     */
+    const RESULT_NO_PERMISSION = 'noPermission';
 
     const DEFAULT_RECOVERY_WINDOW = 60;
     const DEFAULT_MAX_ATTEMPTS = 3;
@@ -94,6 +101,11 @@ class CronJobTask
      * @var string|null Si es null, app/cache/cronjobs
      */
     protected ?string $stateDirectory = null;
+
+    /**
+     * @var string|null Lo que dijo el manejador en la última pasada, si no pudo trabajar por permisos
+     */
+    protected ?string $permissionProblem = null;
 
     /**
      * @var string Quién la dispara, para el libro: TaskRunMapper::TRIGGER_CLI o TRIGGER_HTTP
@@ -401,6 +413,7 @@ class CronJobTask
      */
     public function run(DateTime $now): array
     {
+        $this->permissionProblem = null;
         if ($this->slotResolver === null) {
             //Sin franja: sin estado ni reintentos, pero con el mismo bloqueo (dos disparos a la vez corrían dos veces).
             if (!$this->shouldExecute()) {
@@ -408,11 +421,7 @@ class CronJobTask
             }
             [$lock, $handle] = $this->acquireLock();
             if ($handle === null) {
-                $message = $lock === self::STATUS_LOCKED ? 'En curso: otra ejecución tiene el bloqueo.' : 'Sin directorio de estado escribible: no se ejecuta.';
-                if ($lock === self::STATUS_NO_STATE) {
-                    self::logLine("cron «{$this->name}»: {$message}");
-                }
-                return $this->runResult($lock, false, $message, 0, null);
+                return $this->withoutLock($lock);
             }
             try {
                 //Otra vez con el bloqueo: quien acaba de soltarlo pudo dejar la condición en falso (un respaldo ya hecho).
@@ -420,6 +429,10 @@ class CronJobTask
                     return $this->runResult(self::STATUS_NOT_DUE, false, self::describeStatus(self::STATUS_NOT_DUE), 0, null);
                 }
                 [$success, $message] = $this->runHandlerRecorded(null, 1);
+                if ($this->permissionProblem() !== null) {
+                    self::logLine("cron «{$this->name}»: no pudo trabajar: {$message}");
+                    return $this->runResult(self::STATUS_NO_STATE, false, $message, 0, null);
+                }
                 if (!$success) {
                     self::logLine("cron «{$this->name}»: falló: {$message}");
                 }
@@ -433,11 +446,7 @@ class CronJobTask
 
         [$lock, $handle] = $this->acquireLock();
         if ($handle === null) {
-            $message = $lock === self::STATUS_LOCKED ? 'En curso: otra ejecución tiene el bloqueo.' : 'Sin directorio de estado escribible: no se ejecuta.';
-            if ($lock === self::STATUS_NO_STATE) {
-                self::logLine("cron «{$this->name}»: {$message}");
-            }
-            return $this->runResult($lock, false, $message, 0, null);
+            return $this->withoutLock($lock);
         }
 
         try {
@@ -461,9 +470,14 @@ class CronJobTask
             }
 
             [$success, $message] = $this->runHandlerRecorded($slotKey, $attempt);
-            $state['lastResult'] = $success ? 'success' : 'failed';
+            $unable = $this->permissionProblem() !== null;
+            $state['lastResult'] = $unable ? self::STATUS_NO_STATE : ($success ? 'success' : 'failed');
             $state['lastError'] = $success ? null : $message;
-            if ($success) {
+            if ($unable) {
+                $attempt--;
+                $state['attemptsForSlot'] = $attempt;
+                self::logLine("cron «{$this->name}»: no pudo trabajar en la franja {$slotKey}: {$message}");
+            } elseif ($success) {
                 $state['lastSuccessSlot'] = $slotKey;
             } else {
                 self::logLine("cron «{$this->name}»: falló el intento {$attempt} de {$this->maxAttemptsPerSlot} de la franja {$slotKey}: {$message}");
@@ -472,7 +486,8 @@ class CronJobTask
                 self::logLine("cron «{$this->name}»: no se pudo guardar el resultado en {$this->getStatePath()}.");
             }
 
-            return $this->runResult($success ? self::STATUS_EXECUTED : self::STATUS_FAILED, $success, $message, $attempt, $slotKey);
+            $status = $unable ? self::STATUS_NO_STATE : ($success ? self::STATUS_EXECUTED : self::STATUS_FAILED);
+            return $this->runResult($status, $success, $message, $attempt, $slotKey);
         } finally {
             if (!$this->releaseLock($handle)) {
                 self::logLine("cron «{$this->name}»: no se pudo liberar el bloqueo {$this->getLockPath()}.");
@@ -493,7 +508,9 @@ class CronJobTask
         $start = hrtime(true);
         [$success, $message] = $this->runHandlerSafely();
         $durationMs = (int) round((hrtime(true) - $start) / 1e6);
-        TaskRunMapper::record($this->name, $slotKey, $this->triggeredBy, $success ? self::STATUS_EXECUTED : self::STATUS_FAILED, $attempt, $startedAt, new DateTime(), $durationMs, $message);
+        $unable = $this->permissionProblem() !== null;
+        $status = $unable ? self::STATUS_NO_STATE : ($success ? self::STATUS_EXECUTED : self::STATUS_FAILED);
+        TaskRunMapper::record($this->name, $slotKey, $this->triggeredBy, $status, $unable ? $attempt - 1 : $attempt, $startedAt, new DateTime(), $durationMs, $message);
         return [$success, $message];
     }
 
@@ -637,7 +654,22 @@ class CronJobTask
         }
         $success = (bool) ($result['success'] ?? false);
         $message = $result['error'] ?? $result['message'] ?? '';
-        return [$success, is_scalar($message) ? (string) $message : ''];
+        $message = is_scalar($message) ? (string) $message : '';
+        if (($result[self::RESULT_NO_PERMISSION] ?? false) === true) {
+            $this->permissionProblem = $message;
+            $success = false;
+        }
+        return [$success, $message];
+    }
+
+    /**
+     * Lo que dijo el manejador si en la última pasada no pudo trabajar por permisos (RESULT_NO_PERMISSION); si no, null.
+     *
+     * @return string|null
+     */
+    public function permissionProblem(): ?string
+    {
+        return $this->permissionProblem;
     }
 
     /**
@@ -731,16 +763,47 @@ class CronJobTask
         if (!$this->ensureStateDirectory()) {
             return [self::STATUS_NO_STATE, null];
         }
-        $handle = fopen($this->getLockPath(), 'c');
-        if ($handle === false) {
-            return [self::STATUS_NO_STATE, null];
+        [$lock, $handle] = FileLock::acquire($this->getLockPath());
+        if ($lock === FileLock::TAKEN && $handle !== null) {
+            return [self::STATUS_DUE, $handle];
         }
-        if (!flock($handle, \LOCK_EX | \LOCK_NB)) {
-            //RETORNO-IGNORADO: el handle sin bloqueo solo se cierra; si fallara, la tarea se salta igual.
-            fclose($handle);
-            return [self::STATUS_LOCKED, null];
+        return [$lock === FileLock::BUSY ? self::STATUS_LOCKED : self::STATUS_NO_STATE, null];
+    }
+
+    /**
+     * El resultado de una pasada que no pudo tomar el bloqueo.
+     *
+     * @param string $lock STATUS_LOCKED o STATUS_NO_STATE
+     * @return array{status: string, success: bool, message: string, attempt: int, maxAttempts: int, slot: string|null}
+     */
+    protected function withoutLock(string $lock): array
+    {
+        if ($lock === self::STATUS_LOCKED) {
+            return $this->runResult($lock, false, 'En curso: otra ejecución tiene el bloqueo.', 0, null);
         }
-        return [self::STATUS_DUE, $handle];
+        self::logLine("cron «{$this->name}»: no se ejecuta. {$this->stateProblem()}");
+        //La ruta no va en el resultado: también es la respuesta de cron-jobs/run.
+        return $this->runResult($lock, false, 'Sin directorio de estado escribible: no se ejecuta.', 0, null);
+    }
+
+    /**
+     * Qué archivo o carpeta impide guardar el estado y qué hacer, con su ruta: para la terminal y el registro.
+     *
+     * @return string
+     */
+    public function stateProblem(): string
+    {
+        $directory = $this->getStateDirectory();
+        $files = array_filter([$this->getLockPath(), $this->getStatePath()], fn(string $path): bool => is_link($path) || (file_exists($path) && !is_writable($path)));
+        $path = is_writable($directory) && $files !== [] ? (string) reset($files) : $directory;
+        if (is_link($path)) {
+            return "{$path} es un enlace, y no se usa: bórrelo.";
+        }
+        if (is_writable($path)) {
+            return "No se pudo escribir en {$path}: compruebe el espacio en disco y que ese sistema de archivos admita cerrojos.";
+        }
+        $user = function_exists('posix_geteuid') && function_exists('posix_getpwuid') ? posix_getpwuid(posix_geteuid()) : false;
+        return "No se puede escribir en {$path}: ese archivo, o su carpeta, tiene que ser del usuario con el que corre la tarea" . ($user !== false ? " ({$user['name']})" : '') . '.';
     }
 
     /**
@@ -759,7 +822,8 @@ class CronJobTask
     protected function ensureStateDirectory(): bool
     {
         $directory = $this->getStateDirectory();
-        return is_dir($directory) || mkdir($directory, 0775, true) || is_dir($directory);
+        //Sin el aviso de mkdir(), que en local corta todas las tareas: quien llama lo dice con su ruta.
+        return InheritedDirectory::create($directory);
     }
 
     /**

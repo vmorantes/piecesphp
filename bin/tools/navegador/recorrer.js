@@ -206,7 +206,10 @@ async function mira(pagina, ruta) {
     const enConsola = (m) => { if (m.type() === 'error') consola.push(m.text().slice(0, 200)) }
     const enFallo = (p) => fallidas.push({ url: p.url(), motivo: (p.failure() && p.failure().errorText) || 'desconocido' })
     const enRespuesta = (r) => { if (r.status() >= 400) fallidas.push({ url: r.url(), motivo: 'HTTP ' + r.status() }) }
+    //Una excepción no capturada no pasa por 'console': sin esto, «X is not defined» no salía nunca (H807).
+    const enExcepcion = (e) => consola.push('EXCEPCIÓN: ' + String((e && e.message) || e).split('\n')[0].slice(0, 500))
     pagina.on('console', enConsola)
+    pagina.on('pageerror', enExcepcion)
     pagina.on('requestfailed', enFallo)
     pagina.on('response', enRespuesta)
 
@@ -260,6 +263,7 @@ async function mira(pagina, ruta) {
     }
 
     pagina.off('console', enConsola)
+    pagina.off('pageerror', enExcepcion)
     pagina.off('requestfailed', enFallo)
     pagina.off('response', enRespuesta)
 

@@ -7,6 +7,7 @@ use PiecesPHP\Core\Config;
 use Publications\Mappers\PublicationMapper;
 use Publications\Util\AttachmentPackage;
 use Publications\Util\FieldTranslationUtility;
+use Publications\Util\PublicationAttachmentStore;
 
 /**
  * @var PublicationMapper $element
@@ -302,63 +303,21 @@ $withAttachments = PublicationMapper::WITH_ATTACHMENTS;
 
                         <?php $this->helpController->_render('panel/built-in/content/section-header.php', ['title' => __($langGroup, 'Adjuntos y/o anexos')]); ?>
 
-                        <div class="form-attachments-regular">
-
-                            <?php $uniqueIdentifier = "add-trigger"; ?>
-                            <div class="attach-placeholder tall" data-dynamic-attachment="<?= $uniqueIdentifier; ?>" data-mappe>
-                                <div class="ui top right attached basic green label">
-                                    <i class="paperclip icon"></i>
-                                </div>
-                                <label for="<?= $uniqueIdentifier; ?>">
-                                    <div data-image="" class="image mark" data-on-change-text="<?= __($langGroup, 'Cambiar'); ?>">
-                                        <i class="icon upload"></i>
-                                        <div class="caption"><?= __($langGroup, 'Anexar'); ?></div>
-                                    </div>
-                                    <div class="text">
-                                        <div class="filename"></div>
-                                        <div class="header">
-                                            <div class="title"><?= __($langGroup, 'Agregar un nuevo anexo'); ?></div>
-                                        </div>
-                                        <div class="description ui muted text"><?= __($langGroup, 'Tamaño máximo del archivo 2MB'); ?></div>
-                                    </div>
-                                </label>
-                                <input type="file">
-                            </div>
-
-                            <?php foreach($element->getAttachmentsByLang($langCode, true) as $attachmentMapper): ?>
-                            <?php $attachmentElement = new AttachmentPackage($element->id, $attachmentMapper->id, $attachmentMapper->attachmentName, false, $attachmentMapper->lang); ?>
-                            <?php $attachmentMapper = $attachmentElement->getMapper(); ?>
-                            <?php $hasAttachment = $attachmentElement->hasAttachment() && $attachmentMapper !== null; ?>
-                            <?php $fileLocation = $hasAttachment ? $attachmentMapper->fileLocation : ''; ?>
-                            <?php $isImage = $hasAttachment ? $attachmentMapper->fileIsImage() : ''; ?>
-                            <?php $existingFileAttr = $isImage ? "data-image" : "data-file"; ?>
-                            <?php $existingFileAttr = "{$existingFileAttr}='" . escape_html($fileLocation) . "'"; ?>
-                            <?php $uniqueIdentifier = "attach-id-" . uniqid(); ?>
-                            <div class="attach-placeholder" data-dynamic-attachment="<?= $uniqueIdentifier; ?>" data-mapper-id="<?= $attachmentMapper !== null ? $attachmentMapper->id : ''; ?>">
-                                <div class="ui top right attached basic green label">
-                                    <i class="paperclip icon"></i>
-                                </div>
-                                <label for="<?= $uniqueIdentifier; ?>">
-                                    <div <?= $existingFileAttr; ?> class="image" data-on-change-text="<?= __($langGroup, 'Cambiar'); ?>">
-                                        <i class="icon upload"></i>
-                                        <div class="caption"><?= __($langGroup, 'Anexar'); ?></div>
-                                    </div>
-                                    <div class="text">
-                                        <div class="filename"></div>
-                                        <div class="header">
-                                            <div class="title"><?= escape_html($attachmentElement->getDisplayName()); ?></div>
-                                        </div>
-                                    </div>
-                                </label>
-                                <input <?= $attachmentElement->isRequired() ? 'required' : ''; ?> type="file" accept="image/*,.pdf" id="<?= $uniqueIdentifier; ?>">
-                                <?php //Fuera del <label for> del archivo: dentro, un clic en el anexo caía en el título (H535). ?>
-                                <div class="field name">
-                                    <label for="<?= $uniqueIdentifier; ?>-name"><?= __($langGroup, 'Título'); ?></label>
-                                    <input type="text" attachment-name id="<?= $uniqueIdentifier; ?>-name" value="<?= escape_html($attachmentElement->getDisplayName()); ?>" data-file-name="<?= escape_html($attachmentElement->getDisplayName()); ?>">
-                                </div>
-                            </div>
-                            <?php endforeach; ?>
-                        </div>
+                        <?php
+                            $attachmentItems = [];
+                            foreach ($element->getAttachmentsByLang($langCode, true) as $attachmentMapper) {
+                                $attachmentItems[] = (new AttachmentPackage($element->id, $attachmentMapper->id, $attachmentMapper->attachmentName, false, $attachmentMapper->lang))->toFieldItem();
+                            }
+                            $this->helpController->_render('panel/built-in/content/attachments-field.php', [
+                                'field' => 'attachments',
+                                'items' => $attachmentItems,
+                                'slots' => 0,
+                                'accept' => PublicationAttachmentStore::acceptAttribute(),
+                                'maxSizeText' => __($langGroup, 'Tamaño máximo del archivo 2MB'),
+                                'removable' => true,
+                                'attributes' => [],
+                            ]);
+                        ?>
 
                     </div>
 
@@ -389,27 +348,3 @@ $withAttachments = PublicationMapper::WITH_ATTACHMENTS;
 </section>
 
 <?php $this->helpController->_render('panel/built-in/content/image-editor.php'); ?>
-<template attach>
-    <div class="attach-placeholder" data-dynamic-attachment="{ID}">
-        <div class="ui top right attached basic green label">
-            <i class="paperclip icon"></i>
-        </div>
-        <label for="{ID}">
-            <div data-image="" class="image" data-on-change-text="<?= __($langGroup, 'Cambiar'); ?>">
-                <i class="icon upload"></i>
-                <div class="caption"><?= __($langGroup, 'Anexar'); ?></div>
-            </div>
-            <div class="text">
-                <div class="filename"></div>
-                <div class="header">
-                    <div class="title"><?= __($langGroup, 'Anexo'); ?> #{NUMBER}</div>
-                </div>
-            </div>
-        </label>
-        <input type="file" accept="image/*,.pdf" id="{ID}">
-        <div class="field name">
-            <label for="{ID}-name"><?= __($langGroup, 'Título'); ?></label>
-            <input type="text" attachment-name id="{ID}-name" value="">
-        </div>
-    </div>
-</template>

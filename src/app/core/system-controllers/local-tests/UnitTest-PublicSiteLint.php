@@ -384,6 +384,74 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
         }
     }
 
+    //─── [8] Lo que sirve el proyecto (served, H750): el mismo veredicto en las dos puertas ──────────────────────
+    echoTerminal('[8] Los prefijos servidos: no se exigen en el paquete, y lo que intenta salirse sigue dando «no existe»');
+    $root8 = rtrim(sys_get_temp_dir(), '/') . '/zz-site-lint8-' . getmypid() . '-' . bin2hex(random_bytes(3));
+    $previousContract8 = \PiecesPHP\PublicSite\SiteContract::swapForTesting(null);
+    $previousHandled8 = \PiecesPHP\PublicSite\SiteContract::swapHandledForTesting(null);
+    try {
+        //Una referencia por línea (de la 5 a la 15) y el CSS; served, o no.
+        $links = ['documentos/informe.pdf', '/documentos/sub/b.pdf?v=1#p', 'documentos/%2e%2e/app/x.php', 'documentos/../app/x.php', 'Documentos/x.pdf', 'documentos/', './documentos/x.pdf', 'documentos%2f..%2fapp/x', 'documentos\\..\\app\\x', 'documentos/%2E%2E/app/x', 'otros/x.pdf'];
+        $makePackage8 = function (string $name, ?array $served) use ($root8, $links): string {
+            $folder = "{$root8}/{$name}";
+            $body = implode("\n", array_map(fn (string $href): string => '<a href="' . htmlspecialchars($href, ENT_QUOTES) . '">x</a>', $links));
+            SiteImporter::write("{$folder}/site/index.html", "<!DOCTYPE html>\n<html lang=\"es\">\n<head><meta charset=\"utf-8\"><title>ZZ</title><link rel=\"stylesheet\" href=\"assets/css/s.css\"><script src=\".pcs/pcs.js\"></script></head>\n<body>\n{$body}\n</body>\n</html>\n");
+            SiteImporter::write("{$folder}/site/assets/css/s.css", "body{background:url(../../documentos/fondo.jpg)}\n");
+            $manifest = ['name' => 'zz-lint8', 'formatVersion' => MarkRules::formatVersion(), 'files' => new \stdClass()] + ($served === null ? [] : ['served' => $served]);
+            SiteImporter::write("{$folder}/pcs.json", (string) json_encode($manifest));
+            foreach (\PiecesPHP\PublicSite\DesignerKit::dataScripts() as $relative => $content) {
+                SiteImporter::write("{$folder}/site/{$relative}", $content);
+            }
+            return $folder;
+        };
+        $php8 = fn (string $folder): array => (new SiteImporter($folder, 'zz-lint8', "{$root8}/view", "{$root8}/statics", "{$root8}/backups"))->check();
+        $js8 = function (string $folder, string $source): array {
+            $files = ['pcs.json' => ['text' => (string) file_get_contents("{$folder}/pcs.json")]];
+            foreach (\PiecesPHP\PublicSite\PublicSite::filesIn("{$folder}/site") as $relative) {
+                $files["site/{$relative}"] = ['text' => (string) file_get_contents("{$folder}/site/{$relative}")];
+            }
+            SiteImporter::write("{$folder}/../check-input.json", (string) json_encode(['check' => $source, 'files' => $files, 'rules' => MarkRules::rules()], JSON_UNESCAPED_UNICODE));
+            $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg('const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")),m={exports:{}};new Function("module",a.check)(m);process.stdout.write(JSON.stringify(m.exports.run(a.files,a.rules).problems))') . ' ' . escapeshellarg("{$folder}/../check-input.json") . ' 2>&1'), true);
+            return is_array($decoded) ? $decoded : [];
+        };
+        //Las líneas de la portada con error de referencia, y el error del CSS, de cada puerta.
+        $verdict8 = function (array $problems): array {
+            $lines = [];
+            $css = [];
+            foreach ($problems as $p) {
+                if ($p['level'] === 'error' && $p['file'] === 'site/index.html' && (str_contains($p['message'], 'no existe') || str_contains($p['message'], 'mayúsculas'))) {
+                    $lines[] = (int) $p['line'];
+                }
+                if ($p['level'] === 'error' && $p['file'] === 'site/assets/css/s.css') {
+                    $css[] = $p['message'];
+                }
+            }
+            sort($lines);
+            return ['lines' => $lines, 'css' => $css];
+        };
+        $checkJs8 = (string) file_get_contents("{$kit}/pcs/check.js");
+        $served8 = $makePackage8('con-served', ['documentos/']);
+        $phpWith = $verdict8($php8($served8));
+        $jsWith = $verdict8($js8($served8, $checkJs8));
+        //5 y 6 se sirven; de la 7 a la 15, «no existe» (o mayúsculas): codificado, «..», «\», «./», el prefijo solo y otro.
+        $expected = ['lines' => range(7, 15), 'css' => ['«../../documentos/fondo.jpg» es un archivo que sirve el proyecto, y una hoja de estilos de assets/ se copia tal cual: desde ahí no llega.']];
+        $check($phpWith === $expected && $jsWith === $expected, 's1 con served: lo de documentos/ no se exige (líneas 5 y 6); «%2e%2e», «..», «%2f..%2f», «\..\», «./», mayúsculas, el prefijo solo y otra carpeta, «no existe»; el url() de una hoja de assets/, su error propio; igual en la importación y en CHECK.html', (string) json_encode(['php' => $phpWith, 'js' => $jsWith], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $plain8 = $makePackage8('sin-served', null);
+        $phpWithout = $verdict8($php8($plain8));
+        $jsWithout = $verdict8($js8($plain8, $checkJs8));
+        $check($phpWithout['lines'] === range(5, 15) && $jsWithout === $phpWithout && count($phpWithout['css']) === 1 && str_contains($phpWithout['css'][0], 'no existe'), 's2 DISCRIMINANTE: sin served, las once dan «no existe» y el CSS también, en las dos', (string) json_encode(['php' => $phpWithout, 'js' => $jsWithout], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        //Canario: un check.js que no decodifica deja pasar «%2e%2e» como servido, y s1 caería.
+        $noDecode = str_replace(".replace(/%([0-7][0-9a-fA-F])/g, function (all, hex) {\n\t\t\treturn String.fromCharCode(parseInt(hex, 16))\n\t\t})", '', $checkJs8);
+        $check($noDecode !== $checkJs8 && !in_array(7, $verdict8($js8($served8, $noDecode))['lines'], true), 's9 CANARIO: check.js sin decodificar en servedPath() da por servido «documentos/%2e%2e/app/x.php» (línea 7), y s1 caería');
+    } catch (\Throwable $e) {
+        $check(false, 's9x la sección terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+    } finally {
+        \PiecesPHP\PublicSite\SiteContract::swapForTesting($previousContract8);
+        \PiecesPHP\PublicSite\SiteContract::swapHandledForTesting($previousHandled8);
+        $left8 = is_dir($root8) ? SiteImporter::removeTree($root8) : 0;
+        $check($left8 === 0 && !is_dir($root8), 'z4 el temporal de [8] se borró', "{$left8} sin borrar");
+    }
+
     return $balance();
 
 })->setDescription('Lo que dicen CHECK y la importación más allá de las marcas: el diseño sin adaptar, la «İ», los comentarios, la ruta disfrazada, las exclusiones de los bloques, y mayúsculas, archivos que no existen, guiones, peso de las imágenes y lo manejado, con el mismo veredicto en PHP y en check.js')->setEffects([CliActions::EFFECT_FILES])->register();

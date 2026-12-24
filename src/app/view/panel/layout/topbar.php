@@ -213,9 +213,7 @@ $assistantSuggestions = [
                                 'fieldExtra' => '<div class="description">' . escape_html(__(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Para cambiar tu usuario o tu correo, escribe tu contraseña actual.')) . '</div>',
                             ]);
                         ?>
-                        <div class="actions">
-                            <button class="ui primary button" type="submit"><?= __(AdminPanelController::ADMIN_LANG_GROUP, 'Guardar'); ?></button>
-                        </div>
+                        <?php $this->_render('panel/built-in/content/form-action-bar.php', ['saveText' => __(AdminPanelController::ADMIN_LANG_GROUP, 'Guardar')]); ?>
                     </form>
                 </div>
                 <div class="content-view password" data-view="password">
@@ -245,10 +243,14 @@ $assistantSuggestions = [
                             <label><?= __(AdminPanelController::ADMIN_LANG_GROUP, 'Confirmar contraseña'); ?></label>
                             <input type="password" name="password2" placeholder="">
                         </div>
-                        <div class="actions">
-                            <button close-profile class="ui basic button" type="reset"><?= __(AdminPanelController::ADMIN_LANG_GROUP, 'Cancelar'); ?></button>
-                            <button class="ui primary button" type="submit"><?= __(AdminPanelController::ADMIN_LANG_GROUP, 'Guardar'); ?></button>
-                        </div>
+                        <?php
+                            $this->_render('panel/built-in/content/form-action-bar.php', [
+                                'saveText' => __(AdminPanelController::ADMIN_LANG_GROUP, 'Guardar'),
+                                'secondaryActions' => [
+                                    ['text' => __(AdminPanelController::ADMIN_LANG_GROUP, 'Cancelar'), 'type' => 'reset', 'attributes' => ['close-profile' => '']],
+                                ],
+                            ]);
+                        ?>
                     </form>
                 </div>
             </div>

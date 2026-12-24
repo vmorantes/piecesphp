@@ -3,6 +3,7 @@
 //La 500 fuera de local: con la marca, el mensaje genérico y la referencia, y NADA de la excepción (P56); la suelta si falla.
 //Con PCSPHP_500_HTML_OUT=<ruta> guarda el HTML, con su <base> en la instalación servida, para abrirlo en un navegador.
 //@areas nucleo
+//@requires-config type:2
 
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
 use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;

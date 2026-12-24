@@ -45,7 +45,7 @@ $lang = [
     'no es una opción válida' => 'is not a valid option',
     'no puede pasar de %d caracteres' => 'cannot exceed %d characters',
     'obligatorio' => 'required',
-    '«%s» no es una fecha válida (AAAA-MM-DD)' => '“%s” is not a valid date (YYYY-MM-DD)',
+    '«%s» no es una fecha válida (DD-MM-AAAA)' => '“%s” is not a valid date (DD-MM-YYYY)',
     '«%s» no es una opción válida' => '“%s” is not a valid option',
     '¿Borrar los filtros guardados «%r»?' => 'Delete the saved filters “%r”?',
 ];

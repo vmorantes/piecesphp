@@ -4,6 +4,7 @@
 //node), con un contrato genérico sobre el sitio de ejemplo del kit.
 //@areas nucleo
 
+use PiecesPHP\PublicSite\FormActionRegistry;
 use PiecesPHP\PublicSite\MarkRegistry;
 use PiecesPHP\PublicSite\MarkRules;
 use PiecesPHP\PublicSite\PublicSite;
@@ -121,6 +122,13 @@ CliActions::make('unit-tests:public-site/contract', function ($args) {
     $savedContract = SiteContract::swapForTesting([]);
     $savedFiles = SiteContract::swapFilesForTesting(null);
     $savedHandled = SiteContract::swapHandledForTesting([]);
+    //El ejemplo del kit pide <pcs-form action="contact">, que el framework registra solo con PUBLIC_AREA_CONTACT_FORMS:
+    //en un clon que lo apaga, una acción contact de prueba mientras corre (aquí solo cuenta que exista).
+    $contactStandIn = !FormActionRegistry::has('contact');
+    if ($contactStandIn) {
+        FormActionRegistry::register('contact', fn (): array => ['url' => 'https://zz-contacto.invalid/zz-contract', 'attributes' => [], 'js' => []]);
+        echoTerminal("   \e[33mAVISO:\e[39m esta instalación no registra la acción contact (PUBLIC_AREA_CONTACT_FORMS apagado): la suite registra una de prueba mientras corre.");
+    }
     try {
         SiteImporter::write($projectSource, "//La integración de un proyecto de prueba.\n");
         SiteImporter::write($starterSource, "<div id=\"zz-starter\"></div>\n");
@@ -222,6 +230,9 @@ CliActions::make('unit-tests:public-site/contract', function ($args) {
     } catch (\Throwable $e) {
         $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
     } finally {
+        if ($contactStandIn) {
+            FormActionRegistry::remove('contact');
+        }
         MarkRegistry::swapForTesting($savedMarks);
         SiteContract::swapForTesting($savedContract);
         SiteContract::swapFilesForTesting($savedFiles);

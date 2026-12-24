@@ -5,6 +5,7 @@
  */
 namespace PiecesPHP\Core\Forms;
 
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Statics\ProtectedUploads;
 
 /**
@@ -380,7 +381,8 @@ class UploadedFileAdapter
     public static function moveFileTo(string $directory, string $file, ?string $basename = null, ?string $extension = null, bool $overwrite = true)
     {
         if (!file_exists($directory)) {
-            mkdir($directory, 0755, true);
+            //RETORNO-IGNORADO: si no se pudo, avisa, y mover el archivo falla abajo.
+            InheritedDirectory::createOrWarn($directory);
         }
 
         if (is_null($extension)) {
@@ -422,7 +424,8 @@ class UploadedFileAdapter
     public static function copyFileTo(string $directory, string $file, ?string $basename = null, ?string $extension = null, bool $overwrite = true, bool $removeOriginal = false)
     {
         if (!file_exists($directory)) {
-            mkdir($directory, 0755, true);
+            //RETORNO-IGNORADO: si no se pudo, avisa, y mover el archivo falla abajo.
+            InheritedDirectory::createOrWarn($directory);
         }
 
         if (is_null($extension)) {

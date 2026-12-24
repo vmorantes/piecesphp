@@ -223,13 +223,41 @@ CliActions::make('unit-tests:core/organizations-deleted-gone', function ($args) 
         $medida('forms-edit, eliminada', $formularioBorrada);
         $check($formularioBorrada['status'] === $formularioNada['status'] && $formularioBorrada['status'] !== 200 && !str_contains($formularioBorrada['body'], $nombreEliminada), 'b2 su formulario de edición responde como el de un id que no existe', $resumen($formularioBorrada) . ' / inexistente ' . $resumen($formularioNada));
 
+        $check($formularioNada['status'] === 404 && $formularioBorrada['status'] === 404, 'b2b DISCRIMINANTE: el formulario de editar un id inexistente y el de una eliminada dan 404, no 403, como borrar (P380)', $resumen($formularioNada) . ' / eliminada ' . $resumen($formularioBorrada));
+        //Uno de la activa (la eliminada ya dejó sin sesión a su encargado) pide el formulario de otra que existe.
+        $ajena = $pedir($formulario($inactiva), UserSessions::issueToken($crearUsuario('ajeno', UsersModel::TYPE_USER_ADMIN_ORG, $activa)));
+        $check($ajena['status'] === 403, 'b2c DISCRIMINANTE: el formulario de una organización que existe y no puede editar sigue dando 403 (el rol manda)', $resumen($ajena));
         $editarNada = $editar($inexistente);
         $editarBorrada = $editar($eliminada);
         $medida('actions-edit, inexistente', $editarNada);
         $medida('actions-edit, eliminada', $editarBorrada);
+        $check($editarNada['status'] === 404 && $editarBorrada['status'] === 404, 'b3b DISCRIMINANTE: la acción de editar un id inexistente y una eliminada dan 404, no 403 ni 200, como borrar (H800)', $resumen($editarNada) . ' / eliminada ' . $resumen($editarBorrada));
         $despues = $fila($eliminada);
         $check($editarBorrada['status'] === $editarNada['status'] && $mensaje($editarBorrada) === $mensaje($editarNada) && !$exito($editarBorrada), 'b3 DISCRIMINANTE: su POST de edición responde como el de un id que no existe', $resumen($editarBorrada) . ' / inexistente ' . $resumen($editarNada));
         $check($despues['status'] === OrganizationMapper::DELETED && $despues['name'] === $nombreEliminada, 'b4 y sigue en 0, sin el cambio', "estado {$despues['status']}, nombre {$despues['name']}");
+        $check($fila($inexistente)['status'] === -1, 'b4b y la de un id inexistente no crea ninguna fila con ese id', 'estado ' . $fila($inexistente)['status']);
+        //La puerta ya no niega lo inexistente: lo vivo sigue exigiendo su permiso, también con un cuerpo JSON. Con
+        //DISABLE_NORMAL_EDIT_FORM en true el 403 lo da la puerta, no la recomprobación de action() (H810).
+        $withoutPermission = UserSessions::issueToken($crearUsuario('sin-permiso', UsersModel::TYPE_USER_ADMIN_ORG, $activa));
+        $foreignBefore = $fila($inactiva);
+        $editForeign = $pedir($camino('actions-edit'), $withoutPermission, ['id' => (string) $inactiva, 'lang' => $lang, 'name' => "{$prefijo}-ajena-cambiada"]);
+        $jsonHandle = \Terminal\TestRun::curlInit();
+        \Terminal\TestRun::curlSetoptArray($jsonHandle, [
+            CURLOPT_URL => $base . '/' . ltrim($camino('actions-edit'), '/'),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => (string) json_encode(['id' => $inactiva, 'lang' => $lang, 'name' => "{$prefijo}-ajena-json"]),
+            CURLOPT_HTTPHEADER => ["{$cabeceraToken}: {$withoutPermission}", 'X-Requested-With: XMLHttpRequest', 'Content-Type: application/json'],
+        ]);
+        $jsonBody = curl_exec($jsonHandle);
+        $editForeignJson = ['status' => (int) curl_getinfo($jsonHandle, CURLINFO_RESPONSE_CODE), 'body' => is_string($jsonBody) ? $jsonBody : ''];
+        $medida('actions-edit de una viva sin permiso', $editForeign);
+        $medida('actions-edit de una viva sin permiso, cuerpo JSON', $editForeignJson);
+        $check($editForeign['status'] === 403 && $editForeignJson['status'] === 403 && $fila($inactiva) === $foreignBefore, 'b3c CONTROL: editar por la acción una organización VIVA sin permiso sigue dando 403, también con cuerpo JSON, y la fila no cambia', $resumen($editForeign) . ' / JSON ' . $resumen($editForeignJson));
 
         $eliminarNada = $eliminar($inexistente);
         $eliminarOtraVez = $eliminar($eliminada);

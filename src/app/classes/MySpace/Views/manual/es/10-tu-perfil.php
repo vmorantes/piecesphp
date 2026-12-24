@@ -17,8 +17,9 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['my-space-admin-user-security'])): ?>
 <h2 class="ui header" id="tus-claves-de-api">Tus claves de API</h2>
 <p>Una clave de API deja que un programa externo use, en tu nombre, las herramientas de la plataforma que elijas. Trátala
-como una contraseña. En <strong>«Seguridad»</strong> aparece la pestaña <strong>«Claves de API»</strong> si tu tipo de usuario puede crear claves o
-si ya tienes alguna; si no, la pestaña no aparece. Tampoco aparece mientras alguien te suplanta.</p>
+como una contraseña. En <strong>«Seguridad»</strong> aparece la pestaña <strong>«Claves de API»</strong> si tu tipo de usuario puede crear claves,
+si administras las de la plataforma o si ya tienes alguna; si no, la pestaña no aparece. Si no puedes crear, lo dice: qué tipos
+pueden lo decide quien administra la política de claves. Tampoco aparece mientras alguien te suplanta.</p>
 <p>La pestaña lista tus claves con su <strong>estado</strong> (<strong>Viva</strong>, <strong>Caducada</strong> o <strong>Revocada</strong>), cuándo <strong>caduca</strong>, su <strong>último
 uso</strong> (o <strong>«Nunca»</strong>) y cuántas peticiones lleva hoy. En cada clave viva, <strong>«Revocar»</strong> (pide confirmación): el programa
 que la use deja de tener acceso.</p>

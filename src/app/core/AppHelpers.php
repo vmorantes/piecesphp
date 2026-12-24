@@ -510,7 +510,8 @@ function static_files_cache_stamp(bool $update = false, ?bool &$written = null)
     $fileCache = static_files_cache_stamp_file();
     $fileCacheDir = dirname($fileCache);
     if (!is_dir($fileCacheDir)) {
-        mkdir($fileCacheDir, 0755, true);
+        //RETORNO-IGNORADO: si no se pudo, avisa; abajo se mira si se puede escribir.
+        \PiecesPHP\Core\Helpers\Directories\InheritedDirectory::createOrWarn($fileCacheDir);
     }
 
     if (file_exists($fileCache) && !$update) {
@@ -1405,21 +1406,22 @@ function add_global_asset(string $asset, string $type)
 
             if ($type == "js") {
 
-                $global_assets['js'][count($global_assets['js'])] = $asset;
+                //Al final, nunca en count(): tras quitar uno, count() es la clave de otro y lo pisaría (H803).
+                $global_assets['js'][] = $asset;
                 set_config('global_assets', $global_assets);
 
                 return true;
 
             } else if ($type == "css") {
 
-                $global_assets['css'][count($global_assets['css'])] = $asset;
+                $global_assets['css'][] = $asset;
                 set_config('global_assets', $global_assets);
 
                 return true;
 
             } else if ($type == "font") {
 
-                $global_assets['font'][count($global_assets['font'])] = $asset;
+                $global_assets['font'][] = $asset;
                 set_config('global_assets', $global_assets);
 
                 return true;
@@ -1605,6 +1607,8 @@ function remove_global_required_asset(string $asset, string $type)
     if ($index !== null) {
         $global_requireds_assets = get_config('global_requireds_assets');
         unset($global_requireds_assets[$type][$index]);
+        //Guardado ANTES: remove_global_asset() se niega a quitar lo que siga figurando como requerido.
+        set_config('global_requireds_assets', $global_requireds_assets);
         remove_global_asset($asset, $type);
     }
 
@@ -2316,9 +2320,11 @@ function import_google_captcha_v3_adapter(array $plugins = [], bool $all = true)
 /**
  * Registra locations como assets globales y los plugins definidos por parámetro
  *
- * @param array $plugins Plugins disponibles: autoInit
- * @param bool $all
- * @param bool $locationsPointBehavior Usa import_mapbox y statics/features/locations/js/locations-config.js
+ * @param array $plugins Plugins disponibles: autoInit (statics/features/locations/js/locations-config.js, que inicia los
+ *                       selects y el mapa de la pantalla que los tenga)
+ * @param bool $all Todos los plugins, autoInit incluido (y, como autoInit, importa también mapbox con su adaptador)
+ * @param bool $locationsPointBehavior Importa mapbox con su adaptador (import_mapbox([], true)); NO carga
+ *                                     locations-config.js, que solo llega con autoInit o con $all
  * @return void
  */
 function import_locations(array $plugins = [], bool $all = false, bool $locationsPointBehavior = false)

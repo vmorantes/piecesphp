@@ -81,7 +81,13 @@ cuerpo, precisamente por eso; no lo metas tú a mano.
 - **Cuánto duran**: la tarea diaria «Purgar registros viejos» borra los contadores de suaves de más de 30 días
   (`GenericHandler::SOFT_RETENTION_DAYS`) y las trazas de más de 90 (`TRACE_RETENTION_DAYS`). Una entrada cuya traza
   ya se purgó se sigue abriendo, sin la traza.
-- `bin/cli clean-logs` vacía todo lo anterior de una vez.
+- `bin/cli clean-logs` vacía todo lo anterior de una vez. Borra solo lo que crea el framework; lo ajeno que haya en esas carpetas se queda, y
+  dice cuántos archivos son.
+
+**Si un registro es un enlace, no se usa.** Ni el archivo ni las carpetas `olds/`, `error-traces/` y `error-soft/` pueden ser enlaces: el sistema no
+escribe a través de ellos. Lo avisa la [Salud de la instalación](system-health.md), bloque «Carpetas», y deja una línea en el registro de PHP
+(`error_log`). Para guardarlos en otro disco, enlaza la carpeta `app/logs` entera. Tampoco se anota si el proceso no puede leer y escribir el
+archivo: el usuario recibe su referencia, pero no habrá entrada con ese código.
 
 Root ve además un aviso flotante, «Hay N errores nuevos desde tu última visita», que lleva a Registros › Errores; se
 oculta desde Avisos del sistema.

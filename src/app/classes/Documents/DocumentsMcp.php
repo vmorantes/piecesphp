@@ -8,6 +8,7 @@ namespace Documents;
 
 use Documents\Controllers\DocumentsController;
 use Documents\Mappers\DocumentsMapper;
+use Documents\Util\DocumentFileTypes;
 use Forms\DocumentTypes\Controllers\DocumentTypesController;
 use Forms\DocumentTypes\Mappers\DocumentTypesMapper;
 use PiecesPHP\Core\Config;
@@ -76,6 +77,13 @@ final class DocumentsMcp
     private static bool $instructionsRegistered = false;
 
     /**
+     * La puerta del alta que puso este módulo: solo esa se rehace.
+     *
+     * @var McpTool|null
+     */
+    private static ?McpTool $ownCreateTool = null;
+
+    /**
      * Registra las herramientas del módulo en el catálogo MCP. La llama DocumentsRoutes con el módulo encendido y después
      * de sus textos: las herramientas se traducen al crearse. Un clon las quita con McpToolRegistry::remove().
      *
@@ -84,7 +92,8 @@ final class DocumentsMcp
     public static function register(): void
     {
         if (McpToolRegistry::get(self::TOOL_CREATE) === null) {
-            McpToolRegistry::register(self::createTool());
+            self::$ownCreateTool = self::createTool();
+            McpToolRegistry::register(self::$ownCreateTool);
         }
         if (McpToolRegistry::get(self::TOOL_TYPES) === null) {
             McpToolRegistry::register(self::typesTool());
@@ -111,7 +120,35 @@ final class DocumentsMcp
      */
     public static function externalInstructions(): string
     {
-        return __(self::LANG_GROUP, 'Documentos: 1) documents_types da los tipos y su id. 2) documents_create, con el nombre, el id del tipo y, si se quiere, una descripción, no crea todavía: devuelve un ticket de subida. 3) Al subir con ese ticket el archivo (campo «document», obligatorio; cualquier tipo salvo los que el servidor ejecutaría, como .php, .phtml o .htaccess) y, si se quiere, una imagen JPEG o WEBP (campo «documentImage»), se crea el documento y la respuesta trae su id. El tamaño máximo de cada archivo lo da «fields» (maxBytes) en la respuesta del ticket. Con ese id, documents_edit cambia el nombre, el tipo o la descripción (no los archivos) y documents_delete lo elimina.');
+        return strtr(__(self::LANG_GROUP, 'Documentos: 1) documents_types da los tipos y su id. 2) documents_create, con el nombre, el id del tipo y, si se quiere, una descripción, no crea todavía: devuelve un ticket de subida. 3) Al subir con ese ticket el archivo (campo «document», obligatorio; ${types}) y, si se quiere, una imagen JPEG o WEBP (campo «documentImage»), se crea el documento y la respuesta trae su id. El tamaño máximo de cada archivo lo da «fields» (maxBytes) en la respuesta del ticket. Con ese id, documents_edit cambia el nombre, el tipo o la descripción (no los archivos) y documents_delete lo elimina.'), ['${types}' => self::fileTypesText()]);
+    }
+
+    /**
+     * Lo que acepta el campo «document», para las instrucciones.
+     *
+     * @return string
+     */
+    private static function fileTypesText(): string
+    {
+        $extensions = DocumentFileTypes::extensionsText();
+        return $extensions === null
+            ? __(self::LANG_GROUP, 'cualquier tipo salvo los que el servidor ejecutaría, como .php, .phtml o .htaccess')
+            : sprintf(__(self::LANG_GROUP, 'solo estos tipos: %s'), $extensions);
+    }
+
+    /**
+     * Rehace la puerta del alta si los tipos que rigen no son los que anuncia. Quitada o sustituida por un clon, no se toca:
+     * perdería sus comprobaciones o su lista más estrecha.
+     *
+     * @return void
+     */
+    public static function refreshFileTypes(): void
+    {
+        $tool = McpToolRegistry::get(self::TOOL_CREATE);
+        if ($tool !== null && $tool === self::$ownCreateTool && $tool->fileTypes('document') !== DocumentFileTypes::validatorTypes()) {
+            self::$ownCreateTool = self::createTool();
+            McpToolRegistry::replace(self::$ownCreateTool);
+        }
     }
 
     /**
@@ -210,7 +247,7 @@ final class DocumentsMcp
             [self::class, 'createBody'],
             [],
             [
-                McpTool::fileField('document', __(self::LANG_GROUP, 'Documento'), true, [FileValidator::TYPE_ANY]),
+                McpTool::fileField('document', __(self::LANG_GROUP, 'Documento'), true, DocumentFileTypes::validatorTypes()),
                 McpTool::fileField('documentImage', __(self::LANG_GROUP, 'Imagen'), false, [FileValidator::TYPE_JPEG, FileValidator::TYPE_JPG]),
             ]
         )->withSummarizer([self::class, 'summaryLines'])->withArgumentCheck([self::class, 'createCheck']);

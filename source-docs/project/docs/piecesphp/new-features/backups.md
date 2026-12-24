@@ -202,7 +202,7 @@ eso su `crontab` tiene que ejecutar el ejecutor de tareas **cada minuto**, como 
 [CronJobs](cronjobs.md):
 
 ```
-* * * * * php8.5 /ruta/al/proyecto/src/index.php cli run-cronjobs run
+* * * * * php8.5 /ruta/de/la/instalacion/index.php cli run-cronjobs run
 ```
 
 Con una pasada al día, el intervalo nunca puede ser más fino que ese día.

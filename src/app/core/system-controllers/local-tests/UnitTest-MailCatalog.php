@@ -18,6 +18,7 @@ use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Core\SessionToken;
 use PiecesPHP\MailCatalog\Controllers\MailCatalogController;
+use PiecesPHP\MailCatalog\Definitions\ApiUserCreatedMail;
 use PiecesPHP\MailCatalog\Definitions\RecoveryPasswordMail;
 use PiecesPHP\MailCatalog\MailCatalog;
 use PiecesPHP\SystemStatus\Mappers\MailLogMapper;
@@ -168,6 +169,11 @@ CliActions::make('unit-tests:core/mail-catalog', function ($args) {
         $deRoot = $pedir($pantalla, $root);
         $tarjetas = preg_match_all('/data-mail-catalog-card="/', $deRoot['body']);
         $check($deRoot['status'] === 200 && $tarjetas === count(MailCatalog::all()) && $tarjetas > 0, 'a1 root la ve, con una tarjeta por correo registrado', "HTTP {$deRoot['status']}, {$tarjetas} de " . count(MailCatalog::all()));
+        $sinApiUsuarios = \Terminal\ConfigConditions::unmet('constant:API_USERS');
+        if ($sinApiUsuarios !== null) {
+            $sinMirar = implode(' y ', array_map(fn($correo): string => "«{$correo->name()}» ({$correo->key()})", [new ApiUserCreatedMail(), new RecoveryPasswordMail(true)]));
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a1, a2 y b1 no miran {$sinMirar}: {$sinApiUsuarios}, y solo se registran con ella.");
+        }
         $check(str_contains($deRoot['body'], 'data-mail-catalog-error') === false, 'a2 ningún correo sale como tarjeta de error');
         $check($pedir($pantalla, $gral)['status'] === 200, 'a3 el administrador general la ve');
         $deGeneral = $pedir($pantalla, $general);

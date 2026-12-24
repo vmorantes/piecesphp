@@ -375,8 +375,10 @@ $config['database']['default']['charset'] = 'utf8mb4';
     mysql -u pcsphp_user -p pcsphp_project -e "UPDATE pcsphp_users SET password = '<el resultado anterior>' WHERE username = 'root';"
     ```
 
-    Entra al panel (la dirección `admin/` de tu sitio) con el usuario `root` y esa contraseña. A `admin-general` y
-    `org-admin`, cámbiales la contraseña desde **Usuarios** en el panel, o desactívalos si no los vas a usar. El
+    Entra al panel (la dirección `admin/` de tu sitio) con el usuario `root` y esa contraseña. Desde la `10.86.2`,
+    `admin-general`, `org-admin` y los demás usuarios de ejemplo nacen **desactivados**: si vas a usar alguno, ponle
+    contraseña propia desde **Usuarios** en el panel antes de activarlo. Una instalación anterior los conserva activos:
+    cámbiales la contraseña o desactívalos. El
     usuario `system` no inicia sesión: no hace falta tocarlo.
 
 #### Paso 6: Activación de módulos apache necesarios

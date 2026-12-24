@@ -47,6 +47,28 @@ class OrganizationApprovalHandler extends BaseApprovalHandler
     }
 
     /**
+     * Una organización que no existe o está eliminada queda fuera de las aprobaciones: ni se le crea fila ni se resuelve.
+     * Lee la base, no un objeto ya cargado.
+     *
+     * @param int $id
+     * @return bool
+     */
+    public static function excludesElement(int $id): bool
+    {
+        return !OrganizationMapper::existsNotDeletedByID($id);
+    }
+
+    /**
+     * Las eliminadas ni se leen: nunca tendrán fila y volverían en cada petición.
+     *
+     * @return string
+     */
+    public static function initCondition(): string
+    {
+        return OrganizationMapper::TABLE . '.status <> ' . OrganizationMapper::DELETED;
+    }
+
+    /**
      * A quién va el aviso de una organización (P216): a su encargado; si no tiene, o fue Eliminado, a quien la creó.
      *
      * @param EntityMapper $reference
@@ -106,6 +128,10 @@ class OrganizationApprovalHandler extends BaseApprovalHandler
      */
     public static function onApprovedSpecificMapper(OrganizationMapper $element)
     {
+        //Eliminada, ni ella ni sus usuarios se tocan, venga de donde venga la llamada.
+        if (!self::activateNotDeleted((int) $element->id)) {
+            return;
+        }
         $users = UsersModel::allByMultipleCriteries([
             [
                 'column' => 'organization',
@@ -113,8 +139,6 @@ class OrganizationApprovalHandler extends BaseApprovalHandler
             ],
         ], [], new UserDataPackage(1), true);
         $users = !empty($users) ? $users : [];
-        $element->status = OrganizationMapper::ACTIVE;
-        $element->update();
         foreach ($users as $user) {
             //Solo activos y pendientes: inactivo, rechazado y borrado no se tocan, ni su estado ni su fila de aprobación.
             //Antes los dejaba activos a todos. Un bloqueado sigue bloqueado: cuenta, y se mueve, su estado guardado.
@@ -153,12 +177,51 @@ class OrganizationApprovalHandler extends BaseApprovalHandler
     }
 
     /**
+     * Activa la organización sobre la fila bloqueada y releída: una eliminada entre la comprobación y la escritura no vuelve.
+     *
+     * @param int $id
+     * @return bool False si no existe o está eliminada: no se escribió nada
+     */
+    private static function activateNotDeleted(int $id): bool
+    {
+        $connection = OrganizationMapper::model()->getDatabase();
+        if ($connection === null) {
+            throw new \RuntimeException('No hay conexión a la base de datos para aprobar la organización.');
+        }
+        $ownTransaction = !$connection->inTransaction();
+        if ($ownTransaction) {
+            $connection->beginTransaction();
+        }
+        try {
+            /** @var OrganizationMapper|null $current */
+            $current = OrganizationMapper::lockNotDeletedByID($connection, $id);
+            if ($current !== null) {
+                $current->status = OrganizationMapper::ACTIVE;
+                $current->update();
+            }
+            if ($ownTransaction) {
+                $connection->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $connection->inTransaction()) {
+                $connection->rollBack();
+            }
+            throw $e;
+        }
+        return $current !== null;
+    }
+
+    /**
      * Método que se ejecuta cuando un elemento es rechazado.
      *
      * @param OrganizationMapper $element El elemento que ha sido rechazado.
      */
     public static function onRejectedSpecificMapper(OrganizationMapper $element): void
     {
+        //Como al aprobar: el rechazo de una eliminada no cambia a sus usuarios.
+        if (self::excludesElement((int) $element->id)) {
+            return;
+        }
         $users = UsersModel::allByMultipleCriteries([
             [
                 'column' => 'organization',

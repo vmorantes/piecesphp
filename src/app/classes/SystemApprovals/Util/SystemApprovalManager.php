@@ -249,6 +249,19 @@ class SystemApprovalManager
     }
 
     /**
+     * Si el manejador deja el elemento fuera de las aprobaciones. `excludesElement()` es de BaseApprovalHandler, no de la
+     * interfaz: un manejador que solo la implemente no excluye nada.
+     *
+     * @param class-string<ApprovalElementHandlerInterface> $handler
+     * @param int $id
+     * @return bool
+     */
+    public static function handlerExcludes(string $handler, int $id): bool
+    {
+        return method_exists($handler, 'excludesElement') && $handler::excludesElement($id);
+    }
+
+    /**
      * Genera los datos de captura a partir de una referencia para una tabla en SQL.
      *
      * @param string $column La columna específica para la que se generará el dato de captura.
@@ -354,17 +367,18 @@ class SystemApprovalManager
             $creationDateColumn = $class::getCreationDateColumn();
             //El CAST no sobra: contra un entero, MariaDB compara como número y el índice `reference` solo sirve para referenceTable.
             $model = $mapperName::model();
+            //Como excludesElement(), initCondition() es de BaseApprovalHandler y no de la interfaz.
+            $condition = method_exists($class, 'initCondition') ? $class::initCondition() : '';
+            $condition = $condition !== '' ? " AND ({$condition})" : '';
             $model
                 ->select()
-                ->where("CAST({$referenceTable}.{$referenceColumn} AS CHAR) NOT IN (SELECT {$table}.referenceValue FROM {$table} WHERE {$table}.referenceTable = '{$referenceTable}')");
+                ->where("CAST({$referenceTable}.{$referenceColumn} AS CHAR) NOT IN (SELECT {$table}.referenceValue FROM {$table} WHERE {$table}.referenceTable = '{$referenceTable}'){$condition}");
             $model->execute();
             $result = $model->result();
 
             //Configurar valores iniciales
-            //`excludesElement()` es de BaseApprovalHandler, no de la interfaz: un handler que solo la implemente no la tiene.
-            $excludes = method_exists($class, 'excludesElement');
             foreach ($result as $element) {
-                if ($excludes && $class::excludesElement((int) $element->id)) {
+                if (self::handlerExcludes($class, (int) $element->id)) {
                     continue;
                 }
                 $contentName = $class::getContentType($element->id);

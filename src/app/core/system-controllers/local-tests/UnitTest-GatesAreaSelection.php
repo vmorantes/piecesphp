@@ -12,6 +12,7 @@ CliActions::make('unit-tests:core/gates-area-selection', function ($args) {
     echoTerminal("\e[33m[TEST:GatesAreaSelection] gates con changed-since corre solo las suites del área tocada, y ante la duda todas\e[39m");
     echoTerminal('');
 
+    \Terminal\TestRun::dropGitEnvironment();
     $passed = 0;
     $failed = 0;
     $check = function (bool $condition, string $name, string $detail = '') use (&$passed, &$failed): bool {
@@ -205,7 +206,12 @@ CliActions::make('unit-tests:core/gates-area-selection', function ($args) {
         $kOk = mkdir($kDir, 0775, true) && exec('git -C ' . escapeshellarg($kDir) . ' init -q 2>/dev/null', $kSalida, $kEstado) !== false && $kEstado === 0;
         $sinEtiqueta = $kOk ? GatesTask::cloneNotApplicable('unit-tests:core/clone-compare', $kDir) : null;
         $check($kOk && is_string($sinEtiqueta) && str_contains($sinEtiqueta, 'v10.6.0'), 'k1 sin la etiqueta v10.6.0 en la historia, core/clone-compare no aplica, con su motivo', (string) $sinEtiqueta);
-        $check(GatesTask::cloneNotApplicable('unit-tests:core/clone-compare', $repoRoot) === null, 'k2 CANARIO: aquí la etiqueta está y la suite corre');
+        $aqui = GatesTask::cloneNotApplicable('unit-tests:core/clone-compare', $repoRoot);
+        if ($aqui !== null && \Terminal\Distribution::isDistribution()) {
+            echoTerminal("   \e[33m" . \Terminal\Distribution::NOT_APPLICABLE . " k2: pide la etiqueta v10.6.0 del framework en la historia de git, que un clon no guarda\e[39m");
+        } else {
+            $check($aqui === null, 'k2 CANARIO: aquí la etiqueta está y la suite corre', (string) $aqui);
+        }
         $check(\PiecesPHP\PublicSite\PublicSite::activeSite() !== null || GatesTask::cloneNotApplicable('unit-tests:core/seo-metadata', $kDir) === null, 'k3 sin sitio propio activo, las suites de la portada corren');
         $check(GatesTask::cloneNotApplicable('unit-tests:core/route-inventory', $kDir) === null, 'k4 una suite que no está en las listas siempre corre');
         $check(in_array('bin/tools/vendor/autoload.php', GatesTask::SUITE_DISTRIBUTION_REQUIREMENTS['unit-tests:core/scan-missing-lang-options'] ?? [], true), 'k5 las suites de scan-missing-lang piden bin/tools/vendor (PhpParser), que no viaja');

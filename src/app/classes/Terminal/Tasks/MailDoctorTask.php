@@ -18,6 +18,7 @@ use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\SystemStatus\Mappers\MailLogMapper;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use Terminal\InstallationCommands;
 
 /**
  * MailDoctorTask - Si el correo puede salir de aquí, y por dónde. NO envía nada.
@@ -76,10 +77,10 @@ class MailDoctorTask extends TerminalTaskAbstract
             return "\e[33mNO se guarda\e[39m: falta la columna; aplique " . MailLogMapper::BODY_UPDATE_FILE;
         }
         if (MailLogMapper::bodyKey() === null) {
-            return "\e[33mNO se guarda\e[39m: la clave de la aplicación es la de relleno; genere una con bin/cli generate-app-key";
+            return "\e[33mNO se guarda\e[39m: la clave de la aplicación es la de relleno; genere una con " . InstallationCommands::action('generate-app-key');
         }
         if (MailLogMapper::appKeyIsPlaceholder()) {
-            return "se guarda, pero con la clave de relleno: \e[33mno protege\e[39m (vale en local; genere una con bin/cli generate-app-key)";
+            return "se guarda, pero con la clave de relleno: \e[33mno protege\e[39m (vale en local; genere una con " . InstallationCommands::action('generate-app-key') . ")";
         }
         return 'se guarda, cifrado';
     }
@@ -132,7 +133,7 @@ class MailDoctorTask extends TerminalTaskAbstract
         $buzon = MailDelivery::outboxDirectory();
         $enBuzon = is_dir($buzon) ? count((array) glob("{$buzon}/*.eml")) : 0;
         echoTerminal("Buzón en disco:      {$buzon} → {$enBuzon} mensaje(s) sin entregar"
-            . ($enBuzon > 0 ? "  (se vacía con: bin/cli clean-logs)" : ''));
+            . ($enBuzon > 0 ? "  (se vacía con: " . InstallationCommands::action('clean-logs') . ")" : ''));
         echoTerminal('');
 
         //El SMTP real. La sonda NO se hace por omisión (ADR 0046 §1): en un despliegue de verdad
@@ -159,7 +160,7 @@ class MailDoctorTask extends TerminalTaskAbstract
         } else {
             //Un diagnóstico que calla lo que no mira miente por omisión (ADR 0046 §2).
             echoTerminal("                     → \e[33mSIN COMPROBAR\e[39m: la sonda no se hizo, así que esta tarea no ha tocado la red.");
-            echoTerminal('                       Para probarlo: bin/cli mail-doctor smtp=yes');
+            echoTerminal('                       Para probarlo: ' . InstallationCommands::action('mail-doctor smtp=yes'));
             echoTerminal('                       OJO: eso abre una conexión a ese SMTP. Si está en internet, sale a la red.');
         }
         echoTerminal('');
@@ -193,7 +194,7 @@ class MailDoctorTask extends TerminalTaskAbstract
         //Con la entrega real y sin sonda, «el correo puede salir» es EXACTAMENTE lo que no se ha
         //comprobado: decir que nada pide atención sería el veredicto de un diagnóstico que no miró.
         if (!$retenido && $smtpResponde === null) {
-            $problemas[] = 'la entrega es real y el SMTP no se comprobó: para saber si el correo sale, bin/cli mail-doctor smtp=yes';
+            $problemas[] = 'la entrega es real y el SMTP no se comprobó: para saber si el correo sale, ' . InstallationCommands::action('mail-doctor smtp=yes');
         }
         if ($retenido && !$sumideroVivo && $enBuzon > 0) {
             $problemas[] = "hay {$enBuzon} mensaje(s) esperando en el buzón";
@@ -205,7 +206,7 @@ class MailDoctorTask extends TerminalTaskAbstract
             $problemas[] = 'el registro no guarda el cuerpo de los correos: aplique ' . MailLogMapper::BODY_UPDATE_FILE;
         }
         if ($conCuerpo && MailLogMapper::bodyKey() === null) {
-            $problemas[] = 'el registro no guarda el cuerpo de los correos: la clave de la aplicación es la de relleno; genere una con bin/cli generate-app-key';
+            $problemas[] = 'el registro no guarda el cuerpo de los correos: la clave de la aplicación es la de relleno; genere una con ' . InstallationCommands::action('generate-app-key');
         }
 
         if (count($problemas) === 0) {

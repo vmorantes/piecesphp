@@ -23,6 +23,12 @@ class FileValidator
     const TYPE_ALL_AUDIOS = 'audio/*';
     const TYPE_ALL_VIDEOS = 'video/*';
 
+    /**
+     * No es un tipo: en la lista, pide que un legítimo que libmagic no reconoce valga por su contenido (matchesByContent()).
+     * Solo para quien guarda y entrega: a quien lee el archivo (un importador) le deja pasar un Office cifrado.
+     */
+    const BY_CONTENT = 'by-content';
+
     //Tipos específicos de archivos permitidos (imagenes, documentos, audios, videos)
     const TYPE_JPG = 'jpg';
     const TYPE_JPEG = 'jpeg';
@@ -43,6 +49,13 @@ class FileValidator
     const TYPE_PPT = 'ppt';
     const TYPE_PPTX = 'pptx';
     const TYPE_ZIP = 'zip';
+    //Opcionales, como los tres de arriba: los pide quien los quiera.
+    const TYPE_ODT = 'odt';
+    const TYPE_ODS = 'ods';
+    const TYPE_ODP = 'odp';
+    const TYPE_TXT = 'txt';
+    const TYPE_RAR = 'rar';
+    const TYPE_7Z = '7z';
 
     const TYPE_MP3 = 'mp3';
     const TYPE_OGG = 'ogg';
@@ -163,6 +176,26 @@ class FileValidator
         //libmagic da application/zip a cualquier archivo con el registro final de un ZIP: validate() exige además la firma.
         self::TYPE_ZIP => [
             'application/zip',
+        ],
+        self::TYPE_ODT => [
+            'application/vnd.oasis.opendocument.text',
+        ],
+        self::TYPE_ODS => [
+            'application/vnd.oasis.opendocument.spreadsheet',
+        ],
+        self::TYPE_ODP => [
+            'application/vnd.oasis.opendocument.presentation',
+        ],
+        //text/plain lo da casi todo lo que no es binario: validate() lo ata a la extensión .txt.
+        self::TYPE_TXT => [
+            'text/plain',
+        ],
+        self::TYPE_RAR => [
+            'application/vnd.rar',
+            'application/x-rar',
+        ],
+        self::TYPE_7Z => [
+            'application/x-7z-compressed',
         ],
         self::TYPE_MP3 => [
             'audio/mpeg3',
@@ -293,6 +326,24 @@ class FileValidator
         self::TYPE_ZIP => [
             'zip',
         ],
+        self::TYPE_ODT => [
+            'odt',
+        ],
+        self::TYPE_ODS => [
+            'ods',
+        ],
+        self::TYPE_ODP => [
+            'odp',
+        ],
+        self::TYPE_TXT => [
+            'txt',
+        ],
+        self::TYPE_RAR => [
+            'rar',
+        ],
+        self::TYPE_7Z => [
+            '7z',
+        ],
         self::TYPE_MP3 => [
             'mp3',
         ],
@@ -355,6 +406,12 @@ class FileValidator
         self::TYPE_PPT => 'PPT (PowerPoint)',
         self::TYPE_PPTX => 'PPTX (PowerPoint)',
         self::TYPE_ZIP => 'ZIP',
+        self::TYPE_ODT => 'ODT (Writer)',
+        self::TYPE_ODS => 'ODS (Calc)',
+        self::TYPE_ODP => 'ODP (Impress)',
+        self::TYPE_TXT => 'TXT',
+        self::TYPE_RAR => 'RAR',
+        self::TYPE_7Z => '7Z',
         self::TYPE_MP3 => 'MP3',
         self::TYPE_OGG => 'OGG',
         self::TYPE_WEBM => 'WEBM',
@@ -368,6 +425,31 @@ class FileValidator
         self::TYPE_GEOJSON => 'GEOJSON',
         self::TYPE_JSON => 'JSON',
     ];
+
+    /**
+     * Los formatos que son un ZIP por dentro, por extensión: las entradas que tienen que estar (acabada en «/», una carpeta).
+     */
+    const PACKAGE_ENTRIES = [
+        'docx' => ['[Content_Types].xml', 'word/'],
+        'docm' => ['[Content_Types].xml', 'word/'],
+        'xlsx' => ['[Content_Types].xml', 'xl/'],
+        'pptx' => ['[Content_Types].xml', 'ppt/'],
+        'odt' => ['content.xml', 'META-INF/manifest.xml'],
+        'ods' => ['content.xml', 'META-INF/manifest.xml'],
+        'odp' => ['content.xml', 'META-INF/manifest.xml'],
+    ];
+
+    /**
+     * Lo que da libmagic a un contenedor OLE que no sabe de qué programa es.
+     */
+    const OLE_MIME_TYPES = ['application/x-ole-storage', 'application/vnd.ms-office', 'application/CDFV2'];
+
+    /**
+     * Lo que se lee como mucho del índice de un ZIP y del principio de un texto o de un PDF, en bytes.
+     */
+    const PACKAGE_INDEX_MAX_BYTES = 8 * 1024 * 1024;
+    const TEXT_HEAD_BYTES = 8192;
+    const PDF_HEAD_BYTES = 1024;
 
     /**
      * @var array Lista de tipos de archivos aceptados.
@@ -462,12 +544,15 @@ class FileValidator
      * Las extensiones que acepta un tipo (EXTENSIONS), para quien tiene que anunciarlas sin validar (p. ej. el selector de
      * una confirmación). Un tipo que no existe lanza: no hay «ninguna» que se confunda con «cualquiera».
      *
-     * @param string $type Uno de los TYPE_*
+     * @param string $type Uno de los TYPE_*, o BY_CONTENT, que no añade ninguna
      * @return list<string>
      * @throws \InvalidArgumentException si el tipo no existe
      */
     public static function extensionsFor(string $type): array
     {
+        if ($type === self::BY_CONTENT) {
+            return [];
+        }
         if (!array_key_exists($type, self::EXTENSIONS)) {
             throw new \InvalidArgumentException('FileValidator no conoce el tipo ' . json_encode($type) . '.');
         }
@@ -528,6 +613,15 @@ class FileValidator
                 $valid_mime_type = in_array($head, ["PK\x03\x04", "PK\x05\x06", "PK\x07\x08"], true);
                 $valid_extension = $valid_extension && $extension === 'zip';
             }
+            if ($valid_mime_type && $mime_type === 'text/plain') {
+                $valid_mime_type = self::isPlainText($file, $mime_type);
+                $valid_extension = $valid_extension && $extension === 'txt';
+            }
+            //Solo si la lista lo pide, y solo con la extensión propia de ese contenido.
+            if ((!$valid_mime_type || !$valid_extension) && in_array(self::BY_CONTENT, $this->getAcceptedTypes(), true) && in_array($extension, $extensions, true) && self::matchesByContent($file, $extension, $mime_type)) {
+                $valid_mime_type = true;
+                $valid_extension = true;
+            }
         } else {
             $valid_mime_type = true;
             $valid_extension = true;
@@ -552,6 +646,133 @@ class FileValidator
         }
 
         return $valid;
+    }
+
+    /**
+     * Si el contenido es de verdad el de esa extensión, aunque libmagic dé otro tipo: un pptx que empieza por una carpeta o
+     * un ods con su «mimetype» comprimido salen como application/octet-stream o application/zip; un docx con contraseña,
+     * como application/encrypted. Nunca se abre ni se descomprime nada: solo se leen firmas y el índice del ZIP.
+     *
+     * @param string $file
+     * @param string $extension En minúsculas
+     * @param string $mimeType El que da finfo
+     * @return bool
+     */
+    private static function matchesByContent(string $file, string $extension, string $mimeType): bool
+    {
+        $generic = in_array($mimeType, ['application/octet-stream', 'application/zip'], true);
+        return match ($extension) {
+            'docx', 'docm', 'xlsx', 'pptx' => ($generic && self::isPackageOf($file, $extension)) || ($mimeType === 'application/encrypted' && self::isOle($file)),
+            'odt', 'ods', 'odp' => $generic && self::isPackageOf($file, $extension),
+            'doc' => $mimeType === 'text/rtf' || (in_array($mimeType, self::OLE_MIME_TYPES, true) && self::isOle($file)),
+            'xls', 'ppt' => in_array($mimeType, self::OLE_MIME_TYPES, true) && self::isOle($file),
+            'zip' => in_array($mimeType, ['application/octet-stream', 'application/java-archive'], true) && self::zipEntries($file) !== null,
+            'pdf' => $mimeType === 'application/octet-stream' && str_contains((string) file_get_contents($file, false, null, 0, self::PDF_HEAD_BYTES), '%PDF-'),
+            'txt', 'csv' => self::isPlainText($file, $mimeType),
+            default => false,
+        };
+    }
+
+    /**
+     * La firma del contenedor OLE: el de los formatos de Office de 97 a 2003 y el de los nuevos con contraseña.
+     *
+     * @param string $file
+     * @return bool
+     */
+    private static function isOle(string $file): bool
+    {
+        return file_get_contents($file, false, null, 0, 8) === "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
+    }
+
+    /**
+     * @param string $file
+     * @param string $extension Una de PACKAGE_ENTRIES
+     * @return bool
+     */
+    private static function isPackageOf(string $file, string $extension): bool
+    {
+        $entries = self::zipEntries($file) ?? [];
+        foreach (self::PACKAGE_ENTRIES[$extension] as $expected) {
+            $found = str_ends_with($expected, '/')
+                ? array_filter($entries, fn (string $entry): bool => str_starts_with($entry, $expected)) !== []
+                : in_array($expected, $entries, true);
+            if (!$found) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Los nombres del índice de un ZIP que empieza por su firma, sin abrirlo; null si no lo es o el índice no está entero.
+     *
+     * @param string $file
+     * @return list<string>|null
+     */
+    private static function zipEntries(string $file): ?array
+    {
+        if (file_get_contents($file, false, null, 0, 4) !== "PK\x03\x04") {
+            return null;
+        }
+        $size = (int) filesize($file);
+        //El registro final mide 22 bytes, con un comentario de hasta 65535 detrás.
+        $tailStart = max(0, $size - 65557);
+        $tail = (string) file_get_contents($file, false, null, $tailStart);
+        $end = strrpos($tail, "PK\x05\x06");
+        $record = $end !== false && strlen($tail) >= $end + 22 ? unpack('Vsize', substr($tail, $end + 12, 4)) : false;
+        if ($record === false || $record['size'] > self::PACKAGE_INDEX_MAX_BYTES || $record['size'] > $tailStart + $end) {
+            return null;
+        }
+        $index = (string) file_get_contents($file, false, null, $tailStart + $end - $record['size'], $record['size']);
+        $names = [];
+        $position = 0;
+        while (substr($index, $position, 4) === "PK\x01\x02" && strlen($index) >= $position + 46) {
+            $lengths = unpack('vname/vextra/vcomment', substr($index, $position + 28, 6));
+            if ($lengths === false) {
+                return null;
+            }
+            $names[] = ltrim(str_replace('\\', '/', substr($index, $position + 46, $lengths['name'])), '/');
+            $position += 46 + $lengths['name'] + $lengths['extra'] + $lengths['comment'];
+        }
+        return $names !== [] && $position === strlen($index) && $position === $record['size'] ? $names : null;
+    }
+
+    /**
+     * Si es texto de verdad, en cualquier codificación: libmagic da a un .txt o un .csv legítimos decenas de tipos (JSON, un
+     * guion, un correo, text/html si una celda lleva HTML). Un PHP, y un HTML, XML o SVG desde su principio, no valen.
+     *
+     * @param string $file
+     * @param string $mimeType El que da finfo
+     * @return bool
+     */
+    private static function isPlainText(string $file, string $mimeType): bool
+    {
+        $head = (string) file_get_contents($file, false, null, 0, self::TEXT_HEAD_BYTES);
+        $encoding = match (true) {
+            str_starts_with($head, "\xFF\xFE") => 'UTF-16LE',
+            str_starts_with($head, "\xFE\xFF") => 'UTF-16BE',
+            //Sin marca: el texto latino en UTF-16 lleva un byte nulo por carácter, detrás (LE) o delante (BE).
+            str_contains($head, "\0") => ($head[0] === "\0" ? 'UTF-16BE' : 'UTF-16LE'),
+            default => '',
+        };
+        if ($encoding !== '') {
+            $hasMark = str_starts_with($head, "\xFF\xFE") || str_starts_with($head, "\xFE\xFF");
+            $head = (string) mb_convert_encoding(substr($head, 0, strlen($head) - strlen($head) % 2), 'UTF-8', $encoding);
+            $latin = (int) preg_match_all('/[\x{09}-\x{0D}\x{20}-\x{24F}]/u', $head);
+            if (!$hasMark && $latin < 0.9 * mb_strlen($head, 'UTF-8')) {
+                return false;
+            }
+        }
+        //Se admiten los controles que un texto sí trae: tabulador, saltos, retroceso, salto de página, escape y fin de MS-DOS.
+        if (preg_match('/[\x00-\x06\x0E-\x19\x1C-\x1F]/', $head) === 1) {
+            return false;
+        }
+        $start = ltrim(str_starts_with($head, "\xEF\xBB\xBF") ? substr($head, 3) : $head);
+        $markup = in_array($mimeType, ['text/html', 'text/xml', 'application/xml', 'application/xhtml+xml', 'image/svg+xml'], true);
+        $isTag = str_starts_with($start, '<');
+        //Un guion de PHP que empieza por «#!/usr/bin/env php» sale como text/plain.
+        $isPhpScript = preg_match('/^#![^\r\n]*php/i', $start) === 1;
+        return !$isPhpScript && !($isTag && ($markup || str_contains($start, '<?')));
     }
 
     /**

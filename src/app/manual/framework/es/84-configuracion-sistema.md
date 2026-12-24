@@ -89,7 +89,7 @@ una. Tiene las columnas **Nombre**, **Ruta**, **Controlador** y **Roles con acce
 
 Entra por **«Claves de API»**. Una clave de API deja que un programa externo use, en nombre de una persona, las
 herramientas de la plataforma que esa persona le haya concedido; nunca puede más de lo que esa persona puede hacer en el
-panel. Aquí ves las claves que existen y decides quién puede crearlas y con qué herramientas. La pantalla tiene dos
+panel. Aquí ves las claves que existen y quién puede crearlas y con qué herramientas, que lo decide root. La pantalla tiene dos
 pestañas: **«Claves»** y **«Qué puede cada tipo»**.
 
 ![Claves de API](img/api-keys-admin-list.webp)
@@ -120,12 +120,13 @@ En **«Acciones»**:
 
 Es la política: para cada tipo de usuario, un interruptor **«Puede crear claves»** y una casilla por cada herramienta que
 ese tipo puede concederle a una clave. Una herramienta que el tipo no puede usar por sus permisos aparece apagada, con la
-nota **«su tipo no tiene permiso para esta herramienta»**. Quien no es root ve en solo lectura las filas de su propio tipo y
-de los tipos superiores: solo cambia las de los tipos por debajo del suyo.
+nota **«su tipo no tiene permiso para esta herramienta»**.
 
-- Mientras no se guarde nada, la pantalla avisa con **«Sin guardar: rige lo de fábrica.»**: crean claves root y el
-  administrador general, y cada tipo puede llevar las herramientas que le dan sus permisos. Lo marcado es lo que concede
-  hoy la fábrica.
+La política la decide root. El administrador general la ve en solo lectura, con un aviso que lo dice, y sigue pudiendo ver la
+actividad de las claves y revocarlas.
+
+- Mientras no se guarde nada, la pantalla avisa con **«Sin guardar: rige lo de fábrica.»**: solo root crea claves,
+  y cada tipo puede llevar las herramientas que le dan sus permisos. Lo marcado es lo que concede hoy la fábrica.
 - **«Guardar»** deja la política como la ves. Antes de guardar, si el cambio hace que alguna clave viva pierda
   herramientas, la pantalla lo enseña (**«Claves que pierden herramientas»**) y hay que confirmarlo con
   **«Guardar igualmente»**. Endurecer la política apaga lo ya emitido sin revocarlo: la clave sigue ahí, pero ya no puede
