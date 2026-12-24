@@ -108,7 +108,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         $check(!array_key_exists($deModuloApagado, get_routes()) && $apagadoConVe === [], 'v7 DISCRIMINANTE: con su módulo apagado, root no ve el capítulo cuyo `ve` es de ese módulo, aunque otra de sus rutas exista', json_encode($apagadoConVe) ?: '');
         $apagadoSinVe = $comoUsuario($idRoot, [$capitulo('zz-40-apagado-sin-ve', [$deModuloApagado, $soloAdministracion])]);
         $check($apagadoSinVe === ['zz-40-apagado-sin-ve'], 'v8 sin `ve`, la ruta del otro módulo lo arrastra: por eso el capítulo mixto lo lleva', json_encode($apagadoSinVe) ?: '');
-        //El caso real (un proyecto): el capítulo del Directorio, en cada idioma, lo decide su listado y no la ficha de organización.
+        //El caso real de un proyecto: el capítulo del Directorio, en cada idioma, lo decide su listado y no la ficha de organización.
         $indiceReal = require __DIR__ . '/../../../classes/MySpace/Views/manual/index.php';
         $veDirectorio = array_map(fn(array $e): mixed => $e['ve'] ?? null, array_values(array_filter(is_array($indiceReal) ? $indiceReal : [], fn($e): bool => is_array($e) && ($e['slug'] ?? null) === '56-directorio')));
         $check($veDirectorio !== [] && array_unique($veDirectorio, SORT_REGULAR) === [['directory-admin-list', 'profile-admin-profile']], 'v9 DISCRIMINANTE: el capítulo real del Directorio lleva `ve: [directory-admin-list, profile-admin-profile]` en todos sus idiomas', json_encode($veDirectorio) ?: '');

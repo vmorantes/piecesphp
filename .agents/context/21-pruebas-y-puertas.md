@@ -395,7 +395,7 @@ bin/cli tests:mautic-batch-send
 Una suite del framework no supone la configuración de fábrica: `//@requires-config type:2` (o `type:3`) si crea
 usuarios de ese tipo; lo que depende de la distribución, con `Distribution::isDistribution()` /
 `Distribution::notApplicableLine()`; un guion que no viaja, en `GatesTask::SUITE_DISTRIBUTION_REQUIREMENTS`. La prueba:
-simular la configuración de un clon (la un proyecto: `retire [2,3]`, contacto apagado, su política de claves, sus
+simular la configuración de un clon (por ejemplo: `retire [2,3]`, contacto apagado, su política de claves, sus
 destinatarios y las marcas `.piecesphp-distribution`/`.piecesphp-proyecto`) con copia, sha1 y trap en UNA llamada, y
 correr las suites con `gates only=…` en serie, sin nada más en marcha. **Límites**: `only=` busca por trozo (arrastra
 homónimas largas); `gates` cuenta `[OMITIDA]` y `[OMITIDO]` (JUR `c3f732251`); las ramas «no aplica en la

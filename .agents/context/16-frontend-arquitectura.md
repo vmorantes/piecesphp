@@ -660,7 +660,7 @@ panel implementado**, y el tema se compara contra él:
   Igual dónde puede ir un `{{campo}}` dentro del molde (la tabla de `sitio-publico.md`, «Dentro de una `<template>`»):
   el compilador, `check.js` y `pcs.js` rechazan lo mismo, con paridad en `UnitTest-PublicSiteKit`; un cambio en uno va
   en los tres, y el compilador falla cerrado: lo que no sea texto ni valor de atributo deja la lista vacía.
-- **El contrato del proyecto y las listas por atributo** (H643 lotes 1 y 3, JTI, 2026-12-16; fusión de un proyecto A38
+- **El contrato del proyecto y las listas por atributo** (H643 lotes 1 y 3, JTI, 2026-12-16; fusión de lo de un proyecto, A38
   rondas 1 y 2, ADR 0099): `MarkRules::rules()` une las reglas del kit y las de las marcas del proyecto (`register()` con
   regla y script); `SiteContract` lo comprueba la importación y `check.js` con los MISMOS mensajes (suite de paridad
   `public-site/contract`); `SiteLists` sirve las dos rutas públicas (solo con sitio activo). Formato 2 y motor 10.

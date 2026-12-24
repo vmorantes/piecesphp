@@ -77,7 +77,7 @@ autoriza: la regla es esta, la guarda es una red.
   framework, `composer update` de `piecesphp/*` y nada más, con `--working-dir=src`, sin `-w` ni
   `-W`, cuando un lote nombrado por el PO lo pida y después de que el PO haya empujado la versión.
 - Solo se escribe dentro del repositorio, en el scratchpad de la sesión, en `/tmp` y en la
-  memoria nativa de la herramienta; y en lo que declare `guard.writable_paths` de `.agents/project-architect-coder.json`, cada carpeta con su motivo (ADR 0071): hoy, `<carpeta del equipo>/PiecesPHP/`, lo que se le entrega al PO (ADR 0058), y `<carpeta del equipo>/MigracionUnProyecto/`. Los cuatro paquetes hermanos
+  memoria nativa de la herramienta; y en lo que declare `guard.writable_paths` de `.agents/project-architect-coder.json`, cada carpeta con su motivo (ADR 0071). **La lista vive solo ahí**, y ese archivo no viaja con ella a la distribución. Los cuatro paquetes hermanos
   (`<carpeta del equipo>/{database,datastructures,geojson,html}`) solo cuando la instrucción
   nombra ese repositorio. El de la guía personal del PO
   (`<carpeta del equipo>/guia-piecesphp-para-po`), solo el arquitecto y solo para la guía
@@ -139,7 +139,7 @@ cualquier herramienta —y también a una persona— una vez que el PO los activ
 
 La documentación pública es una guía general para tener presencia web y manuales para desarrolladores, no un mapa para quien quiera atacar (PO, 2026-10-30, P282). En `CHANGELOG.md`,
 `source-docs/`, `README.md` y lo que viaje en la distribución, un arreglo de seguridad se cuenta **en términos generales**: qué mejora y qué debe hacer quien actualiza. **Nunca** la clase, el método, el parámetro ni la forma de
-reproducirlo. El detalle vive en el registro privado: la capa C de `.agents/`, que no se publica. **Las capas A y B viajan en la distribución** (`.agents/capas.json`), así que lo que se escriba ahí también es público (medido el 2026-11-01). Vale aunque el fallo esté arreglado: los clones viejos siguen en producción. **Y una prueba que reproduce literalmente el código viejo vulnerable, o el ataque contra él, vive en una suite que no viaja** (`bin/distribution-exclude.txt`; 2026-12-17, H766).
+reproducirlo. El detalle vive en el registro privado: la capa C de `.agents/`, que no se publica. **Las capas A y B viajan en la distribución** (`.agents/capas.json`), así que lo que se escriba ahí también es público (medido el 2026-11-01). **Lo público tampoco nombra clientes, proyectos de clientes, servidores ni carpetas del equipo del PO** (PO, 2026-12-24, P566; ADR 0107): ni en `source-docs/`, ni en un comentario, una prueba o un documento de las capas A y B. En su lugar, «un proyecto». Vale aunque el fallo esté arreglado: los clones viejos siguen en producción. **Y una prueba que reproduce literalmente el código viejo vulnerable, o el ataque contra él, vive en una suite que no viaja** (`bin/distribution-exclude.txt`; 2026-12-17, H766).
 
 ## 7. Secretos
 

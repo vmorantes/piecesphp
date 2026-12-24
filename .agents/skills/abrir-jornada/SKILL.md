@@ -52,6 +52,9 @@ hacen falta más, el estado está mal repartido y eso se corrige, no se compensa
 | 6 | Los ADR con fecha de los últimos siete días, de `.agents/docs/adr/` | Lo que se decidió y no se ha implementado entero |
 | 7 | La bandeja del PO: `python3 -B .agents/scripts/vikunja.py revisar`, **en segundo plano y sin esperarla**; **solo si el guion existe** (en un proyecto clonado no viaja: se salta y no se nombra) | Lo que contestó, marcó hecho o pidió desde el último cierre |
 
+**Y las preguntas de otros proyectos**, si `AHORA.md` nombra su carpeta. Un proyecto que se atasca y no encuentra la sesión del arquitecto las
+deja ahí, un archivo por proyecto; se contestan en el mismo archivo.
+
 **La fila 7 no bloquea la apertura** (PO, 2026-10-14: «Vikunja es una herramienta más; por eso todo debe vivir aquí»). Se
 lanza en segundo plano y las nueve preguntas se contestan sin esperarla, desde el repositorio; si tarda o falla, se dice y
 se sigue. Si hace falta que el PO conteste algo, **se le avisa en el chat** y él revisa su Vikunja.

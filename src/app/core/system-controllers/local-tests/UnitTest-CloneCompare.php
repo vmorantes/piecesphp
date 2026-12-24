@@ -243,16 +243,32 @@ CliActions::make('unit-tests:core/clone-compare', function ($args) {
         $built = $built && $release('v1.0.0')
             && $write("{$toy}/" . \Terminal\Distribution::VALUES_FILE, $list) && $write("{$toy}/bin/zz.txt", "dos\n") && $release('v1.1.0')
             && $write("{$toy}/" . \Terminal\Distribution::VALUES_FILE, str_replace("de: define('ZZ_API', true);", 'de: no está', $list)) && $release('v1.2.0');
+        //v1.3.0 con la lista de nombres internos y el archivo de proyecto: lo que se distribuye sale limpio (ADR 0107). Su zz.txt
+        //es otro: con el de la v1.1.0 empatarían como la más parecida, según el segundo en que se crearan.
+        $project = '{"project":"zz","sessions":{"architect":"a","coder":"c"},"guard":{"sibling_repositories":["../zz"],"allowed_dependencies":["zz/zz"],"writable_paths":[{"path":"~/zz","reason":"ñ/a"}],"otra":[]},"deliverables":["a/b"]}';
+        $internal = "La carpeta es /home/zzpersona/x.\n";
+        $built = $built && $write("{$toy}/" . \Terminal\Distribution::VALUES_FILE, $list)
+            && $write("{$toy}/" . \Terminal\Distribution::PRIVATE_WORDS_FILE, "ruta: /home/zzpersona => /home/equipo\nal generar: bin/*.md | ruta\n")
+            && $write("{$toy}/" . \Terminal\Distribution::PRIVATE_WORDS_TOOL, (string) file_get_contents(\Terminal\Distribution::root() . '/' . \Terminal\Distribution::PRIVATE_WORDS_TOOL))
+            && $write("{$toy}/" . \Terminal\Distribution::PROJECT_FILE, $project) && $write("{$toy}/bin/zz.md", $internal) && $write("{$toy}/bin/zz.txt", "tres\n") && $git('add', '--', '.agents') && $release('v1.3.0');
+        foreach (['limpio' => [(string) \Terminal\Distribution::cleanProject($project), "La carpeta es <carpeta del equipo>/x.\n"], 'sin-limpiar' => [$project, $internal]] as $clone => [$cloneProject, $cloneDocument]) {
+            $built = $built && $write("{$factory}/{$clone}/{$constants}", $off) && $write("{$factory}/{$clone}/bin/zz.txt", "tres\n")
+                && $write("{$factory}/{$clone}/" . \Terminal\Distribution::PROJECT_FILE, $cloneProject) && $write("{$factory}/{$clone}/bin/zz.md", $cloneDocument);
+        }
         $clones = ['intacto' => $off, 'intacto-crlf' => str_replace("\n", "\r\n", $off), 'encendida' => $on, 'comentario' => str_replace('false);', 'false); //la nuestra', $off)];
         foreach ($clones as $clone => $content) {
             $built = $built && $write("{$factory}/{$clone}/{$constants}", $content) && $write("{$factory}/{$clone}/bin/zz.txt", "dos\n");
         }
-        $check($built, 'v0 el framework de juguete con tres etiquetas y los cuatro clones existen');
+        $check($built, 'v0 el framework de juguete con cuatro etiquetas y los seis clones existen');
         $compare = function (string $clone, ?string $against = null) use ($factory, $toy): array {
             return CloneCompareTask::execute(['ruta' => "{$factory}/{$clone}", 'framework' => $toy] + ($against !== null ? ['contra' => $against] : []))['result'] ?? ['archivos' => []];
         };
+        $result = $compare('limpio', 'v1.3.0');
+        $check($in($result, 'igual', \Terminal\Distribution::PROJECT_FILE) && $in($result, 'igual', 'bin/zz.md') && ($result['avisos'] ?? null) === [], 'v1a lo que make-distribution limpia al generar (el archivo de proyecto y un nombre interno) sale «igual»', json_encode([$where($result, \Terminal\Distribution::PROJECT_FILE), $where($result, 'bin/zz.md'), $result['avisos'] ?? null], JSON_UNESCAPED_UNICODE) ?: '');
+        $result = $compare('sin-limpiar', 'v1.3.0');
+        $check($in($result, 'modificado', \Terminal\Distribution::PROJECT_FILE) && $in($result, 'modificado', 'bin/zz.md'), 'v1b DISCRIMINANTE: el texto que guarda la etiqueta, sin limpiar, sale «modificado»', json_encode([$where($result, \Terminal\Distribution::PROJECT_FILE), $where($result, 'bin/zz.md')]) ?: '');
         $result = $compare('intacto', 'v1.1.0');
-        $check($in($result, 'igual', $constants) && ($result['origenes'][$constants] ?? null) === 'v1.1.0' && ($result['avisos'] ?? null) === [], 'v1 un clon intacto de una versión con la lista sale «igual», con esa versión de origen', json_encode([$where($result, $constants), $result['origenes'][$constants] ?? null, $result['avisos'] ?? null], JSON_UNESCAPED_UNICODE) ?: '');
+        $check($in($result, 'igual', $constants) && ($result['origenes'][$constants] ?? null) === 'v1.1.0' && ($result['avisos'] ?? null) === ['v1.1.0 ' . CloneCompareTask::NOTICE_BEFORE_PRIVATE_WORDS], 'v1 un clon intacto de una versión con la lista sale «igual», con esa versión de origen y el aviso de que es anterior a la lista de nombres internos', json_encode([$where($result, $constants), $result['origenes'][$constants] ?? null, $result['avisos'] ?? null], JSON_UNESCAPED_UNICODE) ?: '');
         $result = $compare('intacto');
         $check(($result['partida']['masParecida']['etiqueta'] ?? null) === 'v1.1.0' && ($result['partida']['masParecida']['identicos'] ?? null) === 2, 'v2 y su versión más parecida es esa, con todo idéntico', json_encode($result['partida']['masParecida'] ?? null) ?: '');
         $result = $compare('intacto-crlf', 'v1.1.0');
@@ -264,7 +280,7 @@ CliActions::make('unit-tests:core/clone-compare', function ($args) {
         $result = $compare('encendida', 'v1.0.0');
         $check($in($result, 'igual', $constants), 'v6 una versión que no trae la lista se compara tal cual, como siempre', $where($result, $constants));
         $result = $compare('encendida', 'v1.2.0');
-        $check($in($result, 'igual', $constants) && str_contains(implode(' ', $result['avisos'] ?? []), 'v1.2.0'), 'v7 una lista que no casa no se aplica, y el informe lo avisa', json_encode([$where($result, $constants), $result['avisos'] ?? null], JSON_UNESCAPED_UNICODE) ?: '');
+        $check($in($result, 'igual', $constants) && str_contains(implode(' ', $result['avisos'] ?? []), \Terminal\Distribution::VALUES_FILE . ' de v1.2.0'), 'v7 una lista que no casa no se aplica, y el informe lo avisa', json_encode([$where($result, $constants), $result['avisos'] ?? null], JSON_UNESCAPED_UNICODE) ?: '');
         echoTerminal(' ');
 
     } catch (\Throwable $e) {

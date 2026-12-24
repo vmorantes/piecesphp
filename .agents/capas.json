@@ -173,12 +173,13 @@
         ".agents/docs/adr/0104-*",
         ".agents/docs/adr/0105-*",
         ".agents/docs/adr/0106-*",
+        ".agents/docs/adr/0107-*",
         ".agents/scripts/vikunja.py",
         ".agents/docs/auditorias/*",
         ".agents/estado/AHORA.md",
         ".agents/estado/PO.md",
         ".agents/estado/tramos/*",
-        ".agents/estado/propuesta-chat-publico-un-proyecto.md"
+        ".agents/estado/propuesta-chat-publico.md"
       ]
     }
   }

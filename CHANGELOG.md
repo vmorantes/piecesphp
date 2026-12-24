@@ -1,3 +1,19 @@
+# 10.86.3 (24-12-2026)
+
+## Al actualizar a esta versión
+
+- **Al actualizar**: si tienes una copia del repositorio de distribución de antes de esta versión, **clónala de nuevo**. Su historia se rehízo para quitar datos internos del desarrollo que no
+  debían estar ahí. Los números de versión y lo que trae cada una no cambian, y `bin/actualizar-framework` funciona igual con la copia nueva.
+- **Al actualizar**: si el sitio está en HestiaCP, revisa en cada dominio la lista de extensiones que nginx entrega por su cuenta («Proxy Extensions»): un dominio nuevo trae `json` y `xml`, y lo que nginx
+  entrega no pasa por los `.htaccess`. La lista recomendada y la orden, en la guía de HestiaCP de la documentación de entornos.
+
+## Distribución y clones
+
+- **La distribución ya no lleva datos internos del repositorio de desarrollo**: el archivo de proyecto de la metodología viaja vacío de carpetas, repositorios y permisos ajenos, y generar una
+  distribución que los contenga da error.
+- **El nombre de la sesión de un proyecto clonado sale del nombre que se le da**: con `bin/clonar-proyecto <destino> --name=<Nombre>`, la cookie es `Pcs_<Nombre>`. Sin `--name`, sale de la carpeta, como
+  antes. Así dos clones hechos en carpetas que se llaman igual no se pisan la sesión en el mismo dominio.
+
 # 10.86.2 (24-12-2026)
 
 ## Al actualizar a esta versión

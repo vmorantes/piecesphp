@@ -485,7 +485,7 @@ con su línea de «ejecutada», y para en la primera que falla. Una suite omitid
 rondas intermedias la instrucción puede dictar la parcial**, `bin/verify --changed-since=<commit de partida>` (ADR 0062);
 **la ENTERA, solo para etiquetar** (la ronda que etiqueta o la que cierra el bloque que se etiqueta a continuación; ADR
 0101, P517). **Desde el ADR 0103 (2026-12-18), cada ronda intermedia corre solo las suites de lo tocado y las de quien lo usa (las nombra
-la instrucción, medidas con `bin/mcp`), PHPStan, el formato de lo tocado y `verify-integrity`; la parcial, una vez al final
+la instrucción, medidas con `bin/mcp`), PHPStan, el formato de lo tocado y `verify-integrity`; la parcial, desde el commit ANTERIOR a la primera ronda del bloque, una vez al final
 del bloque.** Un cierre de jornada sin etiqueta no la corre: basta la parcial de la última ronda de producto, si corrió
 después de su último commit, y `verificar.sh`. Todo con PHP
 8.5: `bin/cli` lo elige solo; `php` a secas es 8.1.34.

@@ -60,7 +60,7 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
     [$sinHasta] = $correr('git -C ' . escapeshellarg($dist) . ' rev-parse --verify -q refs/tags/v10.85.0');
     $conDist = $sinDesde === 0 && $sinHasta === 0;
     $etiqueta = $conDist ? ' --tag=v10.84.0 --dist=' . escapeshellarg($dist) : '';
-    $clonar = fn (string $destino, string $entorno = ''): array => $correr($entorno . escapeshellarg($raiz . '/bin/clonar-proyecto') . ' ' . escapeshellarg($destino) . ' --name=ZzSuite' . $etiqueta);
+    $clonar = fn (string $destino, string $entorno = '', string $nombre = ' --name=ZzSuite'): array => $correr($entorno . escapeshellarg($raiz . '/bin/clonar-proyecto') . ' ' . escapeshellarg($destino) . $nombre . $etiqueta);
     //La foto de una carpeta, .git incluido: ruta => tipo, permisos y contenido. Lo que no cambie aquí, no se tocó.
     $foto = function (string $carpeta): array {
         $foto = [];
@@ -117,6 +117,11 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
         [, $preparados] = $git("{$temporal}/nuevo", '--no-optional-locks ls-files');
         $cuantos = count(array_filter(explode("\n", $preparados)));
         $check($codigo === 0 && str_contains($salida, "Clon:        {$temporal}/nuevo (rama master, sin commits") && !str_contains($salida, 'Apartado:') && $cuantos > 1000, "1a clona, con {$cuantos} archivos preparados y sin apartar nada", $codigo !== 0 ? $salida : '');
+        //El nombre de la cookie, el que PHP va a usar: el de --name, no el de la carpeta. El de la carpeta se ve en 1e.
+        $cookie = fn (string $clon): string => preg_match("/^\\\$config\['session_token_name'\] = '([^']*)';/m", (string) @file_get_contents("{$clon}/src/app/config/config.php"), $m) === 1 ? $m[1] : '';
+        $check($cookie("{$temporal}/nuevo") === 'Pcs_ZzSuite' && str_contains((string) @file_get_contents("{$temporal}/nuevo/DIFERENCIAS.md"), 'Pcs_ZzSuite'), '1d con --name, la cookie de sesión sale de él, en la configuración y en DIFERENCIAS.md', $cookie("{$temporal}/nuevo"));
+        [$codigo, $salidaSinNombre] = $clonar("{$temporal}/zz-sin.nombre", $conIndice, '');
+        $check($codigo === 0 && $cookie("{$temporal}/zz-sin.nombre") === 'Pcs_zz_sin_nombre', '1e sin --name, sale de la carpeta', $codigo === 0 ? $cookie("{$temporal}/zz-sin.nombre") : $salidaSinNombre);
         $check($restos($temporal, 'nuevo') === [], '1b no deja montaje ni nada a su lado');
         $check(isset($ajenoAntes['.git/index']) && $foto($ajeno) === $ajenoAntes, '1c el repositorio de ese índice queda igual, byte a byte: HEAD, ramas, etiquetas, índice y configuración');
 

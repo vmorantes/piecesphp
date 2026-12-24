@@ -92,7 +92,9 @@ CliActions::make('unit-tests:core/traer-tema-check', function ($args) {
         $check($r['codigo'] === 0 && str_contains($r['texto'], 'la carpeta es la que registra ORIGEN.json') && !str_contains($r['texto'], 'el origen está en'),
             't1 CANARIO: la copia intacta pasa, también sin el repositorio del tema', $r['texto']);
 
-        $repoTema = '/var/www/html/equipo/Fomantic-UI';
+        //El repositorio del tema, el que la herramienta usa por omisión: sin copiar aquí la ruta.
+        $repoTema = preg_match("/^REPO = os\\.environ\\.get\\('PCSPHP_TEMA_REPO', '([^']+)'\\)\$/m", (string) file_get_contents($herramienta), $hallada) === 1 ? $hallada[1] : '';
+        $check($repoTema !== '', 't1b la herramienta dice su repositorio por omisión');
         $vivo = trim((string) shell_exec('git -C ' . escapeshellarg($repoTema) . ' --no-optional-locks rev-parse --short HEAD 2>/dev/null'));
         //El mismo criterio que bin/traer-tema para avisar del origen: archivos distintos por sha1, más lo que sobra o falta.
         //Un HEAD distinto que no recompiló dist-temas no trae nada distinto, y entonces no hay aviso.

@@ -64,7 +64,7 @@ CliActions::make('unit-tests:public-site/shared-user', function ($args) {
                 } catch (\Throwable $e) {
                     $chain = get_class($e) . ': ' . $e->getMessage();
                 }
-                $check($chain === null, 'u3 la cadena de la un proyecto: PublicationsPublicController, tras la zona pública y con sesión, no cae por el id que faltaba', (string) $chain);
+                $check($chain === null, 'u3 la cadena que falló en un proyecto: PublicationsPublicController, tras la zona pública y con sesión, no cae por el id que faltaba', (string) $chain);
             } else {
                 echoTerminal("   \e[33m[OMITIDA]\e[39m u3: Publicaciones está apagado (PublicationsRoutes::ENABLE).");
             }

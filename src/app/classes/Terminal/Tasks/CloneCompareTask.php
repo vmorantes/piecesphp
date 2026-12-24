@@ -75,6 +75,13 @@ class CloneCompareTask extends TerminalTaskAbstract
     /** @var array<string,array<string,string>> Repositorio y árbol → lo que da tree(); ver tree(). */
     private static array $treeMemo = [];
 
+    /**
+     * El límite conocido con una versión que no trae la lista de nombres internos.
+     *
+     * @var string
+     */
+    const NOTICE_BEFORE_PRIVATE_WORDS = 'es anterior a la v10.86.3: su distribución pública sale con los nombres internos sustituidos y aquí se compara sin sustituirlos; algún documento puede salir «modificado» solo por eso.';
+
     /** @var array<string,string> */
     private static array $treeStrings = [];
 
@@ -341,6 +348,11 @@ class CloneCompareTask extends TerminalTaskAbstract
         $unreadableList = array_keys($unreadable);
         sort($unreadableList, \SORT_STRING);
 
+        $notices = isset(self::$factoryProblems["{$framework}\0" . ($tagTrees[$contra] ?? '')]) ? [self::$factoryProblems["{$framework}\0" . $tagTrees[$contra]]] : [];
+        if (!isset(self::tree($framework, $contra, $tagTrees[$contra] ?? '')[0][Distribution::PRIVATE_WORDS_FILE])) {
+            $notices[] = "{$contra} " . self::NOTICE_BEFORE_PRIVATE_WORDS;
+        }
+
         $result = [
             'formato' => self::FORMAT,
             'framework' => ['ruta' => $framework, 'commit' => self::headCommit($framework)],
@@ -355,8 +367,8 @@ class CloneCompareTask extends TerminalTaskAbstract
             'origenPorEtiqueta' => $originCount,
             //Lo que no se pudo leer (permisos): no entra en ninguna categoría ni cuenta como «solo-framework».
             'ilegibles' => $unreadableList,
-            //Una lista de valores de fábrica que no casa: esa etiqueta se comparó sin aplicarla.
-            'avisos' => isset(self::$factoryProblems["{$framework}\0" . ($tagTrees[$contra] ?? '')]) ? [self::$factoryProblems["{$framework}\0" . $tagTrees[$contra]]] : [],
+            //Lo que esa etiqueta tiene y no se aplicó al comparar: una lista de valores de fábrica que no casa, o los nombres internos.
+            'avisos' => $notices,
         ];
 
         if ($output !== null) {
@@ -752,7 +764,7 @@ class CloneCompareTask extends TerminalTaskAbstract
                 $tree[$path] = self::$treeStrings[$meta[2] ?? ''] ??= $meta[2] ?? '';
             }
         }
-        $factoryError = self::applyFactoryValues($framework, $tree, $key, $tag);
+        $factoryError = self::applyFactoryValues($framework, $tree, $key, $tag) ?? self::applyInternalNames($framework, $tree, $key, $tag, $key !== null ? $treeHash : "refs/tags/{$tag}");
         if ($factoryError !== null) {
             return [[], $factoryError];
         }
@@ -806,6 +818,50 @@ class CloneCompareTask extends TerminalTaskAbstract
             $hash = self::blobHash($content);
             self::$factoryBlobs[$hash] = $content;
             $tree[$file] = $hash;
+        }
+        return null;
+    }
+
+    /**
+     * Cambia en $tree lo que bin/make-distribution limpia al generar: el archivo de proyecto de la guarda y, si la etiqueta
+     * trae la lista de nombres internos, los archivos con regla «al generar». Sin python3 se compara sin limpiarlos y se avisa.
+     *
+     * @param string $framework
+     * @param array<string,string> $tree
+     * @param string|null $key La clave de self::$treeMemo, o null si no se conoce el árbol
+     * @param string $tag
+     * @param string $treeish
+     * @return string|null El error de git, o null
+     */
+    private static function applyInternalNames(string $framework, array &$tree, ?string $key, string $tag, string $treeish): ?string
+    {
+        $projectBlob = $tree[Distribution::PROJECT_FILE] ?? null;
+        $listBlob = $tree[Distribution::PRIVATE_WORDS_FILE] ?? null;
+        [$contents, $error] = self::blobContents($framework, array_values(array_filter([$projectBlob, $listBlob])));
+        if ($error !== null) {
+            return $error;
+        }
+        $changed = [];
+        if ($listBlob !== null) {
+            [$code, $out, $problem] = self::run(['python3', '-B', $framework . '/' . Distribution::PRIVATE_WORDS_TOOL, 'arbol', $framework, $treeish], $contents[$listBlob] ?? '');
+            foreach ($code === 0 ? array_filter(explode("\n", $out)) : [] as $line) {
+                [$file, $encoded] = explode("\0", $line, 2) + [1 => ''];
+                $changed[$file] = str_replace("\r\n", "\n", (string) base64_decode($encoded, true));
+            }
+            if ($code !== 0) {
+                self::$factoryProblems[$key ?? $tag] ??= Distribution::PRIVATE_WORDS_FILE . " de {$tag}: {$problem}; se comparó sin sus sustituciones.";
+            }
+        }
+        $project = $projectBlob !== null ? Distribution::cleanProject($contents[$projectBlob] ?? '') : null;
+        if ($project !== null) {
+            $changed[Distribution::PROJECT_FILE] = $project;
+        }
+        foreach ($changed as $file => $content) {
+            if (isset($tree[$file])) {
+                $hash = self::blobHash($content);
+                self::$factoryBlobs[$hash] = $content;
+                $tree[$file] = $hash;
+            }
         }
         return null;
     }
@@ -910,19 +966,29 @@ class CloneCompareTask extends TerminalTaskAbstract
      */
     private static function git(string $dir, array $args, ?string $input = null): array
     {
+        return self::run(array_merge(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', $dir], $args), $input);
+    }
+
+    /**
+     * @param list<string> $command
+     * @param string|null $input
+     * @return array{0: int, 1: string, 2: string}
+     */
+    private static function run(array $command, ?string $input = null): array
+    {
+        $program = $command[0] ?? '';
         $stdin = tmpfile();
         $stderr = tmpfile();
         if ($stdin === false || $stderr === false) {
             return [1, '', 'no se pudo crear un temporal'];
         }
         if ($input !== null && (fwrite($stdin, $input) !== strlen($input) || !rewind($stdin))) {
-            return [1, '', 'no se pudo preparar la entrada de git'];
+            return [1, '', 'no se pudo preparar la entrada de ' . $program];
         }
         $env = array_filter(getenv(), fn(string $name): bool => !str_starts_with($name, 'GIT_'), \ARRAY_FILTER_USE_KEY);
-        $command = array_merge(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', $dir], $args);
         $process = proc_open($command, [0 => $stdin, 1 => ['pipe', 'w'], 2 => $stderr], $pipes, null, $env);
         if (!is_resource($process)) {
-            return [1, '', 'no se pudo arrancar git'];
+            return [1, '', 'no se pudo arrancar ' . $program];
         }
         $out = (string) stream_get_contents($pipes[1]);
         //RETORNO-IGNORADO: cerrar una tubería propia ya leída.

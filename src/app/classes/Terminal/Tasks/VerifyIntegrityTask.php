@@ -10325,7 +10325,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
                 }
                 $directories = new \RecursiveCallbackFilterIterator(
                     new \RecursiveDirectoryIterator($root . '/' . $top, \FilesystemIterator::SKIP_DOTS),
-                    fn(\SplFileInfo $file): bool => !$file->isDir() || !in_array($file->getFilename(), ['vendor', 'node_modules', 'phpstan-src'], true)
+                    //src/app/cache es generado: ahí deja la suite de clone-compare copias enteras del código mientras corre.
+                    fn(\SplFileInfo $file): bool => !$file->isDir() || (!in_array($file->getFilename(), ['vendor', 'node_modules', 'phpstan-src'], true) && str_replace('\\', '/', (string) $file->getPathname()) !== $root . '/src/app/cache')
                 );
                 foreach (new \RecursiveIteratorIterator($directories) as $file) {
                     $path = str_replace('\\', '/', (string) $file->getPathname());

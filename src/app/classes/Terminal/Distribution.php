@@ -55,11 +55,51 @@ class Distribution
     const VALUES_FILE = 'bin/distribution-values.txt';
 
     /**
+     * Los nombres internos que no pueden salir en la distribución (ADR 0107), y quien los busca y los sustituye. No viajan.
+     *
+     * @var string
+     */
+    const PRIVATE_WORDS_FILE = 'bin/distribution-private-words.txt';
+
+    /**
+     * @var string
+     */
+    const PRIVATE_WORDS_TOOL = 'bin/tools/distribution/private-words.py';
+
+    /**
+     * El archivo de proyecto de la guarda. Viaja sin lo que es del repositorio de desarrollo.
+     *
+     * @var string
+     */
+    const PROJECT_FILE = '.agents/project-architect-coder.json';
+
+    /**
      * Cuántas comprobaciones han dicho que no aplican en este proceso: el resumen final tiene que contarlas.
      *
      * @var int
      */
     protected static int $announced = 0;
+
+    /**
+     * El archivo de proyecto de la guarda como lo deja `limpiar_proyecto` de bin/make-distribution, byte a byte.
+     *
+     * @param string $content
+     * @return string|null null si no tiene la forma esperada
+     */
+    public static function cleanProject(string $content): ?string
+    {
+        $project = json_decode($content);
+        if (!$project instanceof \stdClass || !($project->guard ?? null) instanceof \stdClass) {
+            return null;
+        }
+        foreach (['sibling_repositories', 'allowed_dependencies', 'writable_paths'] as $list) {
+            $project->guard->{$list} = [];
+        }
+        $project->project = 'PiecesPHP';
+        $project->sessions = ['architect' => 'PiecesPHP-Arquitecto-Main', 'coder' => 'PiecesPHP-Coder-Main'];
+        $clean = json_encode($project, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
+        return is_string($clean) ? $clean . "\n" : null;
+    }
 
     /**
      * La raíz del repositorio (no `src/`).

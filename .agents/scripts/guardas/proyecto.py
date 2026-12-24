@@ -528,7 +528,7 @@ def _ruta_hermana_valida(ruta):
         return False
     if "\\" in ruta or ruta.endswith("/"):
         return False
-    # Un nivel más como mucho: un despliegue al lado de la carpeta de los hermanos (la un proyecto, PO 2026-12-16).
+    # Un nivel más como mucho: un despliegue al lado de la carpeta de los hermanos (PO, 2026-12-16).
     resto = ruta[6:] if ruta.startswith("../../") else ruta[3:]
     if resto == "":
         return False

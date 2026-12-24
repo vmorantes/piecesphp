@@ -8,7 +8,7 @@ helpers globales `get_config($name)` / `set_config($name, $value)` (y
 > tabla de opciones si está vacía (`SettingsModel::initializateConfigurations()`, ~`:154`) → `final-configurations.php` y
 > las **extensiones** (~`:838`) → las rutas (`initRoutes`, ~`:900`) → las **opciones guardadas en la base**, solo las
 > declaradas (`SettingsModel::getConfigurations()` + `ConfigOptions::applyDeclared()`, ~`:910-917`, ADR 0055).
-> Lo que el usuario cambia en el panel gana sobre el archivo; **una extensión aún no ve las opciones de la base** (un proyecto, H401).
+> Lo que el usuario cambia en el panel gana sobre el archivo; **una extensión aún no ve las opciones de la base** (H401).
 >
 > **La tabla de opciones se lee una vez por petición web** (ADR 0080): `SettingsModel` guarda una foto cruda que olvida
 > al escribir (`save()`, `update()`, `setConfigValue()`, `deleteConfigValue()`, `cleanAll()`, el `model()` público,

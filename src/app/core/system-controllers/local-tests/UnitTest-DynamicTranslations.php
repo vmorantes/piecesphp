@@ -101,9 +101,9 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
     //──── 4. El esqueleto del original se conserva ─────────────────────────────────────
     echoTerminal('[4/9] Lo aceptado conserva el esqueleto: etiquetas tal cual y no más «"», «<» ni «>» fuera de ellas');
 
-    //La pareja real de about-us en francés (JSON históricos): quita las dos «"» del original y debe seguir pasando.
-    $aboutUsKey = 'Iniciativa del <span class="blue-span"><strong>un proyecto (un proyecto)</strong></span>, organismo de la <span class="blue-span"><strong>Embajada de Francia en Colombia</strong></span>, nace en el marco del FEF-R "amplificar las coaliciones de actores para promover la cooperación científica entre Francia y Colombia" con el objetivo de reforzar la cooperación científica bilateral. Para responder a esta necesidad, <span class="blue-span">la plataforma</span> actúa como el punto de encuentro para investigadores, instituciones y proyectos de ambos países, creando un entorno digital donde el conocimiento se comparte, las ideas florecen y las oportunidades se hacen realidad.';
-    $aboutUsValue = 'Initiative de l’<span class="blue-span"><strong>un proyecto (un proyecto)</strong></span>, organisme de <span class="blue-span"><strong>l’Ambassade de France en Colombie</strong></span>, née dans le cadre du FEF-R amplifier des coalitions d’acteurs au service de la coopération scientifique France-Colombie » avec pour objectif de renforcer la coopération scientifique bilatérale. Pour répondre à ce besoin, <span class="blue-span">la plateforme</span> agit comme un point de rencontre pour les chercheurs, institutions et projets des deux pays, créant un environnement numérique où le savoir se partage, les idées fleurissent et les opportunités deviennent réalité.';
+    //Un párrafo largo en francés, con la forma de uno que tradujo la IA de verdad: quita las dos «"» del original y debe seguir pasando.
+    $aboutUsKey = 'Iniciativa del <span class="blue-span"><strong>Instituto de Ejemplo (IDE)</strong></span>, organismo de la <span class="blue-span"><strong>Fundación de Prueba</strong></span>, nace en el programa "unir a quienes investigan en los dos países" con el objetivo de reforzar la cooperación. Para responder a esta necesidad, <span class="blue-span">la plataforma</span> es el punto de encuentro de investigadores e instituciones.';
+    $aboutUsValue = 'Initiative de l’<span class="blue-span"><strong>Institut Exemple (IDE)</strong></span>, organisme de <span class="blue-span"><strong>la Fondation d’Essai</strong></span>, née dans le programme unir ceux qui cherchent dans les deux pays » avec pour objectif de renforcer la coopération. Pour répondre à ce besoin, <span class="blue-span">la plateforme</span> est le point de rencontre des chercheurs et des institutions.';
     $aceptables = [
         'Hola <strong>mundo</strong>' => 'Hello <strong>world</strong>',
         'Lea los <a href="/terminos?x=1">términos</a>' => 'Read the <a href="/terminos?x=1">terms</a>',
@@ -116,7 +116,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
     $check(isset($resultado['accepted']['Lea los <a href="/terminos?x=1">términos</a>']), 'con <a href="…"> igual: se acepta');
     $check(isset($resultado['accepted']['No recuerdo <b>mi usuario</b>']), 'con apóstrofo en inglés: se acepta');
     $check(isset($resultado['accepted']['La <em>inscripción</em> está abierta']), "francés con «l'»: se acepta");
-    $check(isset($resultado['accepted'][$aboutUsKey]), 'la pareja real de about-us en francés (2 «"» → 0): se acepta');
+    $check(isset($resultado['accepted'][$aboutUsKey]), 'un párrafo largo en francés (2 «"» → 0): se acepta');
     $check($resultado['rejected'] === [], 'nada rechazado', json_encode($resultado['rejected'], JSON_UNESCAPED_UNICODE) ?: null);
 
     $rechazables = [

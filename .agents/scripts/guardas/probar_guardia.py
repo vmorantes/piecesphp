@@ -24,7 +24,9 @@ AJENO = os.path.join(PADRE, "otro-proyecto")
 GUIA = os.path.join(PADRE, "guia-piecesphp-para-po")
 GEOJSON = os.path.join(PADRE, "geojson")
 CAPTURAS_PO = os.path.join(os.path.expanduser("~"), "Documentos", "Desarrollo", "PiecesPHP")
-un proyecto = os.path.join(os.path.expanduser("~"), "Documentos", "Desarrollo", "MigracionUnProyecto")
+#Una carpeta de fuera que el archivo de proyecto declare, sin nombrarla aquí: esta prueba viaja.
+FUERA = next((os.path.expanduser(w["path"]) for w in json.load(open(os.path.join(RAIZ, ".agents", "project-architect-coder.json"), encoding="utf-8"))["guard"].get("writable_paths", [])
+              if os.path.normpath(os.path.expanduser(w["path"])) != os.path.normpath(CAPTURAS_PO)), os.path.join(os.path.expanduser("~"), "Documentos", "sin-declarar"))
 
 # En un clon de la distribución (ADR 0049) no están la historia de este repositorio ni la guía del PO: los casos que
 # las usan no prueban nada ahí, y se dicen uno a uno en vez de fallar o de callarse.
@@ -425,7 +427,7 @@ BASH_BLOQUEA = [
     # H552, el incidente del buzón (2026-11-30): la ruta en una asignación, y la forma literal que escapó.
     si("K=../secure-keys; ls $K", SECRETOS),
     si("K=secure-keys ls $K", SECRETOS),
-    si("cd /var/www/html/un-proyecto/un-proyecto/platform/src && K=../secure-keys; chgrp www-data $K && chmod 2770 $K && ls -ld $K", SECRETOS),
+    si("cd /var/www/html/otro/plataforma/src && K=../secure-keys; chgrp www-data $K && chmod 2770 $K && ls -ld $K", SECRETOS),
     si("ls ../piecesphp-dist/secure-keys", SECRETOS),
     si("bash -c 'ls ../secure-keys'", SECRETOS),
     si("grep -r clave secure-keys", SECRETOS),
@@ -663,7 +665,7 @@ ESCRITURA_PERMITE = [
     si({"file_path": os.path.join(HERMANO, "src/Nuevo.php"), "content": "<?php"}, hermano(HERMANO)),
     si({"file_path": os.path.join(GUIA, "docs/index.md"), "content": "# Empieza aquí"}, hermano(GUIA)),
     si({"file_path": os.path.join(CAPTURAS_PO, "LEEME.md"), "content": "# Capturas del panel"}, escribible(CAPTURAS_PO)),
-    si({"file_path": os.path.join(un proyecto, "plan.md"), "content": "x"}, escribible(un proyecto)),
+    si({"file_path": os.path.join(FUERA, "plan.md"), "content": "x"}, escribible(FUERA)),
 ]
 
 

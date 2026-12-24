@@ -14,7 +14,7 @@ La guarda lleva escrito en su código qué repositorios hermanos hay, qué carpe
 
 - `guardia.py` son 1.018 líneas y 410 casos. Lo propio del proyecto son unas diez constantes y `patrones.py`.
 - La plantilla ya resolvió esto (su ADR 0007): archivo validado, clave desconocida como error y fallo cerrado. Su guarda y la nuestra difieren en unas 1.700 líneas, y la nuestra tiene reglas propias.
-- La guarda bloqueó el 2026-10-30 escribir en `~/Documentos/MigracionUnProyecto/`, una carpeta autorizada por el PO: un permiso no podía declararse sin tocar el código.
+- La guarda bloqueó el 2026-10-30 escribir en una carpeta de documentos autorizada por el PO: un permiso no podía declararse sin tocar el código.
 
 ## Decisión
 
