@@ -610,15 +610,19 @@ class SystemStatusRoutes
     public static function appKeyPlaceholderCause(?string $directory): string
     {
         //Un guion que no ajusta esa carpeta no se nombra: mandaría a cambiar permisos para nada.
-        $script = InstallationCommands::keysPermissionsScript($directory);
-        $orScript = $script !== null ? sprintf(__(SystemStatusController::LANG_GROUP, ', o ejecute %s'), $script) : '';
-        $fix = sprintf(__(SystemStatusController::LANG_GROUP, 'dele el grupo del servidor web, con setgid y escritura de grupo (chgrp <grupo> <carpeta> && chmod 2770 <carpeta>)%s; el próximo arranque genera la clave.'), $orScript);
+        $order = InstallationCommands::keysPermissionsScript($directory);
+        $script = $order === null ? null : sprintf(InstallationCommands::permissionsNeedRoot()
+            ? __(SystemStatusController::LANG_GROUP, 'ejecute, como root, el guion de permisos del paquete de la versión, descomprimido fuera del sitio en /root/<carpeta> (no el del sitio, que pudo cambiar quien lo controle): %s')
+            : __(SystemStatusController::LANG_GROUP, 'ejecute el guion de permisos, con la cuenta dueña del sitio y no como root: %s'), $order);
+        $fix = $script !== null
+            ? sprintf(__(SystemStatusController::LANG_GROUP, '%s. Con la carpeta a la vista y escribible, el próximo arranque genera la clave.'), $script)
+            : __(SystemStatusController::LANG_GROUP, 'dele el grupo del servidor web, con setgid y escritura de grupo (chgrp <grupo> <carpeta> && chmod 2770 <carpeta>); el próximo arranque genera la clave.');
         if ($directory === null) {
-            return sprintf(__(SystemStatusController::LANG_GROUP, 'No hay carpeta de claves (secure-keys/ en la raíz, junto a src/, ni private/secure-keys/): créela y %s'), $fix);
+            return sprintf(__(SystemStatusController::LANG_GROUP, 'No hay carpeta de claves que la aplicación vea (secure-keys/ al lado de la de la aplicación, ni private/secure-keys/). Si ya existe, open_basedir no la incluye: añádala a la configuración de PHP del sitio. Si no, %s'), $fix);
         }
         $keyring = $directory . '/' . AppKeyring::FILE_NAME;
         if (is_file($keyring)) {
-            return sprintf(__(SystemStatusController::LANG_GROUP, 'El llavero %s existe pero este proceso no lo puede leer: lo tienen que poder leer el servidor web y la terminal (grupo del servidor web y 0640)%s.'), $keyring, $orScript);
+            return sprintf(__(SystemStatusController::LANG_GROUP, 'El llavero %s existe pero este proceso no lo puede leer: %s.'), $keyring, $script ?? __(SystemStatusController::LANG_GROUP, 'lo tienen que poder leer el servidor web y la terminal'));
         }
         if (!is_writable($directory)) {
             $user = function_exists('posix_geteuid') && function_exists('posix_getpwuid') ? (posix_getpwuid(posix_geteuid())['name'] ?? '') : '';

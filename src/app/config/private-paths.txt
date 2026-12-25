@@ -1,0 +1,12 @@
+# Lo que solo lee la aplicación, relativo a src/: el guion de permisos lo cierra a los demás usuarios del servidor, también al
+# que sirve los estáticos. Carpetas o archivos, uno por línea. La leen el guion de permisos y la Salud de la instalación.
+# Con «only-close:» delante, el guion solo lo cierra: nunca lo abre más de lo que esté. Un archivo así lo tiene que poder leer
+# la web, y si no puede el guion lo dice; una carpeta así la usa solo la terminal, y se cierra ella, no lo que contiene.
+app/logs
+app/cache
+tmp
+dumps
+app/lang/missing-lang-messages
+app/lang/dynamic-translations
+only-close:app/backups
+only-close:app/config/database.php

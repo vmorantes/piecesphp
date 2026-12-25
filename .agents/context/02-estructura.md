@@ -16,7 +16,7 @@ CHANGELOG.md        Historial de versiones (muy detallado)
 IGNORE.md           Notas del autor (no versionado)
 PHPStanResult*.txt  Salida del análisis estático
 package.json        Dependencias y scripts de front
-permissions-and-property.sh  Ajuste de permisos/propiedad en despliegue
+permissions-and-property.sh  El guion de permisos y dueños (ADR 0106). Se edita este; src/permissions.sh es su copia idéntica (comprobación 87)
 ```
 
 ### `files/` y `files/dev/` (ADR 0006)
@@ -239,4 +239,6 @@ wf/               Recursos Webflow
 `src/app/logs`, `src/app/cache`, `src/app/lang/dynamic-translations`,
 `src/app/lang/missing-lang-messages`, `src/tmp`, `dumps`, `src/statics/uploads`,
 `src/statics/css` (si se compila SASS en servidor), `src/statics/server-delegated`,
-`src/statics/filemanager`. Recomendado `2775` dirs / `664` files con SetGID.
+`src/statics/filemanager`. La lista es `src/app/config/writable-dirs.txt`.
+Con la web corriendo con otro usuario (desarrollo), `2775` y `664`; con el mismo (HestiaCP), `755` y `644`. Lo que nadie de fuera
+debe leer está en `src/app/config/private-paths.txt` y queda en `700`/`600` o `2770`/`660`.

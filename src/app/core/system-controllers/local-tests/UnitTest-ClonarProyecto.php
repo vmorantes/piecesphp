@@ -285,6 +285,39 @@ CliActions::make('unit-tests:core/clonar-proyecto', function ($args) {
             $check($codigo === 0 && is_string($marca) && trim($marca) === trim($marcaDist), '6a la .piecesphp-distribution del clon es la de v10.84.0 en piecesphp-dist, byte a byte', is_string($marca) ? $marca : 'sin marca');
             [$codigo] = $git($nuevo, 'commit -q -m zz-suite');
             $check($codigo === 0, '6-00 el clon tiene su commit');
+            //La verificación de la metodología, en el clon: con lo que el proyecto escriba suyo y con un archivo que nadie clasificó.
+            $verificar = fn (): array => $correr('cd ' . escapeshellarg($nuevo) . ' && bash .agents/scripts/verificar.sh');
+            [$codigo, $salida] = $verificar();
+            $check($codigo === 0 && str_contains($salida, 'ANDAMIAJE OK'), '6d verificar.sh pasa en el clon recién hecho', $salida);
+            $indice = (string) file_get_contents("{$nuevo}/.agents/docs/adr/README.md");
+            $carpeta("{$nuevo}/.agents/ops");
+            $escribe("{$nuevo}/.agents/docs/adr/0001-prueba.md", "# 0001 — Prueba\n\n- **Estado:** Aceptada\n- **Fecha:** 2026-12-24\n\nzz-suite\n");
+            $escribe("{$nuevo}/.agents/docs/adr/README.md", rtrim($indice, "\n") . "\n| [0001](0001-prueba.md) | Prueba | Aceptada |\n");
+            //verificar.sh pide también que toda carpeta de .agents/ salga en su README.
+            $mapa = (string) file_get_contents("{$nuevo}/.agents/README.md");
+            $escribe("{$nuevo}/.agents/README.md", rtrim($mapa, "\n") . "\n\n- `ops/`: las herramientas del proyecto.\n");
+            $escribe("{$nuevo}/.agents/ops/x.sh", "#!/bin/bash\necho zz-suite\n");
+            $git($nuevo, 'add .agents');
+            [$codigo, $salida] = $verificar();
+            $check($codigo === 0 && str_contains($salida, 'ANDAMIAJE OK'), '6e y con un ADR suyo, y una herramienta en .agents/ops/, cada uno en su índice', $salida);
+            //Sin esos dos patrones, el mismo clon.
+            $capas = (string) file_get_contents("{$nuevo}/.agents/capas.json");
+            $sinPropios = json_decode($capas, true);
+            $patrones = $sinPropios['capas']['C']['patrones'] ?? [];
+            $sinPropios['capas']['C']['patrones'] = array_values(array_diff($patrones, ['.agents/docs/adr/[0-9]*', '.agents/ops/*']));
+            $escribe("{$nuevo}/.agents/capas.json", (string) json_encode($sinPropios, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES) . "\n");
+            [$codigo, $salida] = $correr('cd ' . escapeshellarg($nuevo) . ' && python3 -B .agents/scripts/capas.py');
+            $check($codigo !== 0 && count($patrones) - count($sinPropios['capas']['C']['patrones']) === 2 && str_contains($salida, 'sin capa: .agents/ops/x.sh'), '6f DISCRIMINANTE: sin los patrones de lo suyo, cae', $salida);
+            $escribe("{$nuevo}/.agents/capas.json", $capas);
+            $escribe("{$nuevo}/.agents/zz-suelto.md", "zz-suite\n");
+            $git($nuevo, 'add .agents');
+            [$codigo, $salida] = $verificar();
+            $check($codigo !== 0 && str_contains($salida, 'sin capa: .agents/zz-suelto.md') && !str_contains($salida, 'sin capa: .agents/ops') && !str_contains($salida, 'sin capa: .agents/docs'), '6g y un archivo sin capa de verdad sigue cayendo', $salida);
+            [$codigo] = $git($nuevo, 'rm -q -f -r .agents/zz-suelto.md .agents/ops .agents/docs/adr/0001-prueba.md');
+            $escribe("{$nuevo}/.agents/docs/adr/README.md", $indice);
+            $escribe("{$nuevo}/.agents/README.md", $mapa);
+            [$otro] = $git($nuevo, 'add .agents');
+            $check($codigo === 0 && $otro === 0, '6h el clon queda como estaba');
             $entregaClon = "{$temporal}/entrega-clon";
             [$codigo, $salida] = $correr(escapeshellarg("{$nuevo}/bin/entregar-al-cliente") . ' ' . escapeshellarg($entregaClon));
             $enlaces = array_values(array_filter(['.mcp.json', '.cursor/mcp.json'], fn (string $r): bool => is_link("{$entregaClon}/{$r}") || file_exists("{$entregaClon}/{$r}")));

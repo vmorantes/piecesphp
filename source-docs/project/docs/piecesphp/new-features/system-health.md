@@ -24,7 +24,7 @@ orden.» si no hay nada); después, una pestaña por bloque.
 | PHP | Versión contra la exigida, cada extensión exigida cargada o no, límites, OPcache, ffmpeg y ffprobe | `composer.json`, `extension_loaded()`, `ini_get()`, `FfmpegAudioAdapter` |
 | Base de datos | Motor y versión, juego de caracteres, número de tablas y las tablas declaradas que faltan | La conexión, `information_schema` y los mappers |
 | Respaldos y tareas | El último respaldo y el siguiente; la última ejecución de cada tarea programada | La política de respaldos y el libro de tareas |
-| Carpetas | Si cada carpeta que debe escribirse se puede escribir, y si los registros de errores se pueden usar (uno que es un enlace, no) | `src/app/config/writable-dirs.txt`, `secure-keys/` y `app/logs/` |
+| Carpetas | Si cada carpeta que debe escribirse se puede escribir, si los registros de errores se pueden usar (uno que es un enlace, no) y si lo privado está cerrado a los demás usuarios del servidor (fila «Carpetas y archivos privados») | `src/app/config/writable-dirs.txt`, `src/app/config/private-paths.txt`, `secure-keys/` y `app/logs/` |
 | Seguridad | Si las carpetas de subidas niegan PHP (con Apache; con otro servidor, «depende del servidor»), la lista de dominios permitidos y el entorno | El `.htaccess` del subsistema (`ProtectedUploads`), `$config['allowed_hosts']`, `AppEnvironment` |
 
 ## Exportar en Markdown
@@ -53,5 +53,6 @@ en una instalación. La lista está en el registro del framework, como candidato
 ## Para un clon
 
 `InstalledPackages` sirve también a «Acerca de»: las dos pantallas leen las versiones y licencias de lo instalado, así
-que no hay que mantener una lista a mano. Una carpeta escribible nueva se añade a `writable-dirs.txt` y la pantalla la
-mira sola.
+que no hay que mantener una lista a mano. Una carpeta escribible nueva se añade a `writable-dirs.txt`, y una que nadie de
+fuera deba leer, a `private-paths.txt`: la pantalla las mira solas, y el guion de permisos las ajusta (ver
+[Gestión de Permisos y Propiedad](../content/permissions.md)).

@@ -76,7 +76,7 @@ desde este repo.
 - Apache con `rewrite`, `headers`, `ssl` habilitados.
 - Ver `source-docs/project/docs/piecesphp/content/general.md` para el despliegue
   completo paso a paso, y `.../permissions.md` para permisos de archivos
-  (usar SetGID `2775`/`664` en directorios escribibles, **nunca 777**).
+  (un solo guion, ADR 0106; `2775`/`664` solo si la web corre con OTRO usuario; en HestiaCP, `755`/`644`; **nunca 777**).
 
 ## Ramas Git
 

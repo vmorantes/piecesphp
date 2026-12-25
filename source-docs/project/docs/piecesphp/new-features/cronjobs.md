@@ -52,8 +52,11 @@ La interfaz fluida permite definir la frecuencia de ejecución fácilmente:
 Para que las tareas se ejecuten, se debe configurar una única entrada en el `crontab` del servidor que llame al comando del framework cada minuto:
 
 ```bash
-* * * * * php8.5 /ruta/de/la/instalacion/index.php cli run-cronjobs run
+* * * * * php8.5 /ruta/de/la/instalacion/index.php cli run-cronjobs run > /dev/null
 ```
+
+**El ` > /dev/null` del final no sobra**: la orden escribe siempre un resumen, y sin él cron lo manda por correo cada minuto. Lo que falle sale por la salida de error, que
+no se descarta, y cron lo sigue mandando.
 
 La ruta es la del `index.php` de la aplicación: en el repositorio de desarrollo está dentro de `src/`; en un servidor,
 donde se despliega el contenido de `src/`, está en la raíz desplegada.

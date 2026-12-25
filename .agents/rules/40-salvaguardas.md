@@ -67,6 +67,9 @@ autoriza: la regla es esta, la guarda es una red.
     corrieron.
   - Antes se enumeran las fuentes que arrastra el compilado.
   - Si faltan `node_modules`, se para: instalarlos sigue siendo del PO.
+- **Toda prueba de PHP en consola lleva tope de memoria y de tiempo** (`php -d memory_limit=512M`, `timeout`), también la que lanza un guion o un
+  subagente: la consola no trae ninguno. El 2026-12-24 una sin él ocupó 11,6 GB y el sistema cerró todos los editores del PO. Las suites del
+  proyecto (`bin/cli`, `bin/phpstan`) van con su propio ajuste. Agentes con pruebas pesadas, de dos en dos como mucho.
 - Dependencias (`composer install|update|require`, `npm install`, `pip install`): el PO, con
   la propuesta y sus alternativas delante. **Única excepción (ADR 0007)**: `composer update` de
   las herramientas de análisis (`phpstan/phpstan`, `phpstan/phpstan-deprecation-rules`,
@@ -82,6 +85,13 @@ autoriza: la regla es esta, la guarda es una red.
   nombra ese repositorio. El de la guía personal del PO
   (`<carpeta del equipo>/guia-piecesphp-para-po`), solo el arquitecto y solo para la guía
   (ADR 0016). `src/vendor/` no se edita nunca.
+- **Temporales** (PO, 2026-12-24: «no hagas nada en /tmp que sea relevante»). `/tmp` y el scratchpad de la sesión se vacían sin avisar: ahí, solo lo que
+  dé igual perder. Lo demás (borradores, copias para probar, salidas), en la carpeta de temporales que el proyecto declare en `guard.writable_paths`, una
+  subcarpeta por encargo; lo que ya sirve, a su sitio definitivo en cuanto está.
+  - **Con tope**: 2 GB por agente. Se copia lo que la prueba necesita, nunca `vendor/`, `node_modules/`, `.git` ni un proyecto entero sin motivo; una copia
+    reutilizada, no una por caso; y se borra al acabar, también si falla. Con menos de 15 GB libres (`df -h /`) no se empieza una prueba larga.
+  - **Una batería pesada a la vez** entre todos los agentes, con `nice -n 19 ionice -c 3`: varias juntas ahogaron el disco y el equipo del PO.
+  - **Parar algo propio, por su número de proceso exacto y comprobando cuál es**; nunca por un patrón: el 2026-12-24 una orden así mató la sesión que la lanzó.
 - Borrados recursivos solo dentro del repositorio o de un temporal propio, y nunca sobre algo
   no versionado sin haberlo leído antes: lo no versionado no se recupera. Mejor moverlo a un
   temporal.

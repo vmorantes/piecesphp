@@ -221,6 +221,44 @@ CliActions::make('unit-tests:core/system-health', function ($args) {
         $check(SystemHealth::keysLabel('C:\\inst\\secure-keys', 'C:/inst') === '../secure-keys' && SystemHealth::keysLabel('C:\\inst/private\\secure-keys', 'C:/inst') === '../private/secure-keys', 'k1 DISCRIMINANTE: con \\ (Windows), la carpeta de claves bajo la raíz sale relativa', SystemHealth::keysLabel('C:\\inst\\secure-keys', 'C:/inst'));
         $outside = [SystemHealth::keysLabel('D:\\otro\\private\\secure-keys', 'C:/inst'), SystemHealth::keysLabel('/srv/fuera/secure-keys', '/var/www/inst'), SystemHealth::keysLabel(null, '/var/www/inst')];
         $check($outside === ['private/secure-keys', 'secure-keys', 'secure-keys'], 'k2 fuera de la raíz, o sin carpeta, solo su nombre: nunca una ruta absoluta', (string) json_encode($outside));
+        //Lo privado (ADR 0106 §4), en una instalación falsa: abierto avisa, cerrado no, y sin nada que mirar no hay fila.
+        $privateBench = sys_get_temp_dir() . '/zz-salud-privado-' . getmypid();
+        $made = mkdir("{$privateBench}/app/config", 0755, true) && mkdir("{$privateBench}/dumps", 0750) && file_put_contents("{$privateBench}/clave.php", 'zz') !== false && chmod("{$privateBench}/clave.php", 0644);
+        $noList = SystemHealth::privatePathsRow($privateBench, null);
+        $made = $made && file_put_contents("{$privateBench}/" . SystemHealth::PRIVATE_PATHS_FILE, "# zz\r\ndumps\r\nclave.php\r\nzz-no-existe\r\n") !== false;
+        $openRow = SystemHealth::privatePathsRow($privateBench, null);
+        $made = $made && chmod("{$privateBench}/clave.php", 0640);
+        $closedRow = SystemHealth::privatePathsRow($privateBench, null);
+        $made = $made && chmod("{$privateBench}/dumps", 0751);
+        $enterRow = SystemHealth::privatePathsRow($privateBench, null);
+        $made = $made && file_put_contents("{$privateBench}/" . SystemHealth::PRIVATE_PATHS_FILE, "zz-no-existe\n") !== false;
+        $nothingRow = SystemHealth::privatePathsRow($privateBench, null);
+        $made = $made && file_put_contents("{$privateBench}/" . SystemHealth::PRIVATE_PATHS_FILE, "# zz\n") !== false;
+        $emptyRow = SystemHealth::privatePathsRow($privateBench, null);
+        $otherGroup = array_values(array_filter(posix_getgroups() ?: [], fn(int $gid): bool => $gid !== posix_getgid()))[0] ?? null;
+        $made = $made && file_put_contents("{$privateBench}/" . SystemHealth::PRIVATE_PATHS_FILE, "clave.php\n") !== false && ($otherGroup === null || chgrp("{$privateBench}/clave.php", $otherGroup));
+        clearstatcache();
+        $groupRow = SystemHealth::privatePathsRow($privateBench, posix_getuid());
+        $groupOther = SystemHealth::privatePathsRow($privateBench, posix_getuid() === 1 ? 2 : 1);
+        $groupUnknown = SystemHealth::privatePathsRow($privateBench, null);
+        $made = $made && file_put_contents("{$privateBench}/" . SystemHealth::PRIVATE_PATHS_FILE, "only-close: clave.php\nonly-close:dumps\n") !== false && chmod("{$privateBench}/clave.php", 0604);
+        clearstatcache();
+        $markedRow = SystemHealth::privatePathsRow($privateBench, null);
+        shell_exec('rm -rf -- ' . escapeshellarg($privateBench));
+        $check($made && $openRow !== null && $openRow['state'] === SystemHealth::STATE_WARNING && str_ends_with($openRow['value'], ': clave.php') && $openRow['key'] === 'folder-private', 'p1 un archivo de private-paths.txt que lee cualquiera: Atención, con su ruta relativa', (string) json_encode($openRow));
+        $check($closedRow !== null && $closedRow['state'] === SystemHealth::STATE_OK && $enterRow !== null && $enterRow['state'] === SystemHealth::STATE_WARNING && str_ends_with($enterRow['value'], ': dumps'), 'p2 cerrado, bien; y una carpeta en la que se puede entrar, aunque no listar, cuenta como abierta', (string) json_encode([$closedRow, $enterRow]));
+        $check($nothingRow === null && !file_exists($privateBench), 'p3 sin nada de ella en el disco, no hay fila ni aviso');
+        $check($noList !== null && $noList['state'] === SystemHealth::STATE_WARNING && str_starts_with($noList['value'], 'Falta ') && $emptyRow !== null && $emptyRow['state'] === SystemHealth::STATE_WARNING && str_contains($emptyRow['value'], 'está vacía'), 'p4 sin lista, o vacía: Atención', (string) json_encode([$noList, $emptyRow], \JSON_UNESCAPED_UNICODE));
+        if ($otherGroup === null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m p5: esta cuenta no tiene otro grupo.");
+        } else {
+            $flagged = fn(?array $row): bool => $row !== null && $row['state'] === SystemHealth::STATE_WARNING && str_ends_with($row['value'], ': clave.php');
+            $check($flagged($groupRow) && $flagged($groupOther), 'p5 un grupo que no es ni el de la web ni el del dueño cuenta, corra la web con quien corra', (string) json_encode([$groupRow, $groupOther], \JSON_UNESCAPED_UNICODE));
+            $check($groupUnknown !== null && $groupUnknown['state'] === SystemHealth::STATE_INFO && str_contains($groupUnknown['value'], 'no se sabe'), 'p5b y si no se sabe con quién corre, ni «Bien» ni Atención', (string) json_encode($groupUnknown, \JSON_UNESCAPED_UNICODE));
+        }
+        $check($markedRow !== null && $markedRow['state'] === SystemHealth::STATE_WARNING && str_ends_with($markedRow['value'], ': clave.php, dumps'), 'p7 las entradas con «only-close:» también se miran', (string) json_encode($markedRow, \JSON_UNESCAPED_UNICODE));
+        $advices = array_map(fn(string $key): string => SystemHealth::explanations()[$key]['ifWrong'], ['folder-writable', 'folder-private', 'folder-keys']);
+        $check(array_filter($advices, fn(string $advice): bool => !str_contains($advice, \Terminal\InstallationCommands::ROOT_PERMISSIONS)) === [] && str_contains($advices[2], 'open_basedir'), 'p6 las tres filas mandan al guion de esta instalación, y la de claves separa open_basedir', (string) json_encode($advices, \JSON_UNESCAPED_UNICODE));
         $attentionTitle = '## ' . __($langGroup, 'Lo que pide atención');
         $attentionPart = (string) strstr((string) strstr($full, $attentionTitle), "\n## ", true);
         $check(str_contains($full, $attentionTitle) && strpos($full, $attentionTitle) < strpos($full, '## ' . $groupTitles[SystemHealth::GROUP_FRAMEWORK]) && str_contains($attentionPart, 'zz-dato-en-aviso') && !str_contains($attentionPart, 'zz-dato-bien'), 'm4 primero lo que pide atención (solo los avisos y las faltas), después los grupos');

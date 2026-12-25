@@ -1,5 +1,5 @@
-# Carpetas que el servidor web tiene que poder escribir, relativas a src/. La leen permissions-and-property.sh,
-# src/permissions.sh y la Salud de la instalación: una sola lista.
+# Carpetas en las que la aplicación tiene que poder escribir, relativas a src/. La leen el guion de permisos y la Salud de la
+# instalación: una sola lista. Lo que además no debe leer nadie de fuera, en private-paths.txt.
 app/logs
 app/cache
 app/lang/missing-lang-messages

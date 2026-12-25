@@ -126,7 +126,7 @@ if ($motivo !== null) {
 
 **Lo que sigue en rojo a propósito**: una suite que no puede escribir en una carpeta de `app/config/writable-dirs.txt`.
 Es una instalación mal montada, y el mensaje dice qué hacer (correr las suites con el usuario del servidor web, o dejar
-esas carpetas escribibles por los dos con `permissions-and-property.sh`).
+esas carpetas escribibles por los dos con el guion de permisos, `permissions-and-property.sh`), con la orden que vale en esa instalación.
 
 ## 🛠️ Creación de Nuevas Suite de Pruebas
 

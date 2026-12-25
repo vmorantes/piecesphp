@@ -35,8 +35,9 @@ cd /ruta/del/sitio/public_html
 php8.5 index.php cli <acción> [parámetro=valor ...]
 ```
 
-Donde esta documentación escribe `bin/cli <acción>`, en un servidor es esa forma. El guion de permisos es `permissions.sh`, en
-la misma carpeta.
+Donde esta documentación escribe `bin/cli <acción>`, en un servidor es esa forma. El guion de permisos es
+otra cosa: ahí lo lanza root desde el paquete de la versión, fuera del sitio, y no el `permissions.sh` de esa carpeta (ver
+[Gestión de Permisos y Propiedad](permissions.md#en-un-servidor)).
 
 ### Lanzada como root
 

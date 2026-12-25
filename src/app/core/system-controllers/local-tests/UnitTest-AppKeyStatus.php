@@ -236,12 +236,20 @@ CliActions::make('unit-tests:core/app-key-status', function ($args) {
         $script = "{$bench}/proyecto/permissions-and-property.sh";
         $check(InstallationCommands::action('zz', "{$bench}/con espacio") === "cd '{$bench}/con espacio' && php8.5 index.php cli zz", 'f2b una carpeta con espacios, entre comillas');
         $check(InstallationCommands::actionWithoutPath('zz', $repository) === 'bin/cli zz' && InstallationCommands::actionWithoutPath('zz', $server) === 'php8.5 index.php cli zz' && !str_contains((string) file_get_contents(basepath('app/classes/PiecesPHP/SystemStatus/SystemHealth.php')), 'InstallationCommands::action('), 'f2c la Salud, que se descarga, no lleva la ruta de la instalación');
-        $check(InstallationCommands::keysPermissionsScript("{$bench}/proyecto/claves", $repository) === $script
-            && InstallationCommands::keysPermissionsScript("{$bench}/proyecto/private/claves", $repository) === null
-            && InstallationCommands::keysPermissionsScript("{$bench}/dominio/claves", $server) === null, 'f3 el guion de la raíz, solo para la carpeta de claves de su lado: ni la de private/, ni en un servidor');
+        $check(InstallationCommands::permissions($repository) === "bash {$script}" && !InstallationCommands::permissionsNeedRoot($repository)
+            && InstallationCommands::keysPermissionsScript("{$bench}/proyecto/claves", $repository) === "bash {$script}"
+            && InstallationCommands::keysPermissionsScript("{$bench}/proyecto/private/claves", $repository) === "bash {$script}"
+            && InstallationCommands::keysPermissionsScript("{$bench}/otra/claves", $repository) === null, 'f3 el guion de la raíz, para las dos carpetas de claves que conoce, y ninguno para otra');
+        $package = 'chown -R root:root /root/<carpeta> && chmod -R go-w /root/<carpeta> && bash /root/<carpeta>/permissions-and-property.sh';
+        $served = "{$package} {$server}";
+        $guide = (string) file_get_contents(basepath('permissions.sh'));
+        $check(InstallationCommands::permissions($server) === $served && InstallationCommands::permissionsNeedRoot($server) && InstallationCommands::keysPermissionsScript("{$bench}/dominio/private/claves", $server) === $served
+            && str_contains($guide, 'chown -R root:root /root/<carpeta> && chmod -R go-w /root/<carpeta>') && str_contains($guide, 'bash /root/<carpeta>/permissions-and-property.sh'), 'f3b en un servidor, el del paquete de la versión, con la ruta real del sitio: la misma orden que dice el guion', InstallationCommands::permissions($server));
+        $served = implode("\n", AppKeyCommands::status("{$bench}/dominio/private/" . AppKeyring::FILE_NAME, $configKeyring, true, $mark, $now, $server)['lines']);
+        $check(str_contains($served, 'ejecute, como root, su guion de permisos (<carpeta> es donde lo descomprimió): ' . InstallationCommands::permissions($server) . '. No use el del sitio ni una copia suya') && !str_contains($served, 'install ') && !str_contains($served, 'cp '), 'f3c y app-key-status la dice, sin copiar el guion del sitio', $served);
         $must(rename("{$bench}/proyecto/bin/cli", "{$bench}/proyecto/bin/otra") && rename("{$bench}/proyecto/permissions-and-property.sh", "{$bench}/proyecto/otro.sh"), 'quitar los del repositorio');
         clearstatcache();
-        $check(InstallationCommands::action('zz', $repository) === "cd {$repository} && php8.5 index.php cli zz" && InstallationCommands::keysPermissionsScript("{$bench}/proyecto/claves", $repository) === null, 'f4 en una carpeta src/ sin ellos al lado, index.php y ningún guion');
+        $check(InstallationCommands::action('zz', $repository) === "cd {$repository} && php8.5 index.php cli zz" && InstallationCommands::keysPermissionsScript("{$bench}/proyecto/claves", $repository) === "{$package} {$repository}", 'f4 en una carpeta src/ sin ellos al lado, index.php y el guion del paquete');
         $must(rename("{$bench}/proyecto/bin/otra", "{$bench}/proyecto/bin/cli") && rename("{$bench}/proyecto/otro.sh", "{$bench}/proyecto/permissions-and-property.sh"), 'reponer los del repositorio');
         clearstatcache();
         $check(str_ends_with(AppKeyCommands::checkWeb($repository), 'ejecute bin/cli app-key-status.') && str_ends_with(AppKeyCommands::checkWeb($server), "ejecute cd {$server} && php8.5 index.php cli app-key-status."), 'f5 la línea de generate, store y rotate, en las dos');
@@ -250,12 +258,12 @@ CliActions::make('unit-tests:core/app-key-status', function ($args) {
             $texts = array_map(fn(string $directory): string => implode("\n", AppKeyCommands::status(null, $inUse, false, $mark, $now + 1, $directory)['lines']), [$repository, $server]);
             $check(str_contains($texts[0], "bin/cli {$action}") && str_contains($texts[1], "cd {$server} && php8.5 index.php cli {$action}") && !str_contains($texts[1], 'bin/cli'), 'f6.' . ($i + 1) . " app-key-status nombra {$action}, en las dos", $texts[1]);
         }
-        //El mismo fallo con la carpeta de claves al lado del repositorio, y al lado de lo publicado en un servidor.
+        //El mismo fallo con la carpeta de claves al lado del repositorio, y en un servidor con una que el guion no conoce.
         foreach (['la web' => [$keyring, false, 'El servidor web'], 'la terminal' => [$configKeyring, true, 'La terminal']] as $side => [$inUse, $unreadable, $who]) {
             $texts = [];
             foreach (['proyecto' => $repository, 'dominio' => $server] as $installation => $directory) {
-                $place = "{$bench}/{$installation}/claves";
-                $must(is_dir($place) || mkdir($place, 0700), 'preparar las claves');
+                $place = $installation === 'proyecto' ? "{$bench}/proyecto/claves" : "{$bench}/otra/claves";
+                $must(is_dir($place) || mkdir($place, 0700, true), 'preparar las claves');
                 $must($keyring->save("{$place}/" . AppKeyring::FILE_NAME), 'crear el llavero');
                 clearstatcache();
                 $fresh($defaultKeyring, $now, "{$place}/" . AppKeyring::FILE_NAME);
@@ -263,14 +271,14 @@ CliActions::make('unit-tests:core/app-key-status', function ($args) {
                 $texts[$installation] = implode("\n", $result['lines']);
                 echoTerminal("      | {$installation}: " . (string) end($result['lines']));
             }
-            $place = "{$bench}/dominio/claves";
-            $check(str_contains($texts['proyecto'], "Ejecute el guion de permisos, {$script}; después") && !str_contains($texts['proyecto'], '2770'), "f7 si no lee {$side}, con el repositorio, el guion de la raíz", $texts['proyecto']);
+            $place = "{$bench}/otra/claves";
+            $check(str_contains($texts['proyecto'], "Ejecute el guion de permisos, con la cuenta dueña del sitio y no como root: bash {$script}. Después,") && !str_contains($texts['proyecto'], '2770'), "f7 si no lee {$side}, con el repositorio, el guion de la raíz", $texts['proyecto']);
             $check(preg_match("/{$who} (\\(usuario \\S+, grupo \\S+\\) )?tiene que poder entrar en/", $texts['dominio']) === 1 && str_contains($texts['dominio'], "entrar en {$place} y leer {$place}/" . AppKeyring::FILE_NAME)
-                && str_contains($texts['dominio'], 'siendo su dueño, o por el grupo, con la carpeta en 2770 y el archivo en 0640') && !str_contains($texts['dominio'], '.sh'), "f8 si no lee {$side}, en un servidor, qué tiene que cumplirse, sin nombrar un guion que no lo arregla", $texts['dominio']);
+                && str_contains($texts['dominio'], 'siendo su dueño, o por el grupo, con la carpeta en 2770 y el archivo en 0640') && !str_contains($texts['dominio'], '.sh'), "f8 si no lee {$side}, en una carpeta que el guion no conoce, qué tiene que cumplirse, sin nombrar un guion que no lo arregla", $texts['dominio']);
         }
         $nameless = (string) json_encode(['user' => null, 'group' => null] + (array) json_decode((string) file_get_contents($mark), true));
         $must(file_put_contents($mark, $nameless) !== false, 'quitar los nombres');
-        $check(str_contains(implode("\n", AppKeyCommands::status("{$bench}/dominio/claves/" . AppKeyring::FILE_NAME, $keyring, false, $mark, $now + 1, $server, $now - 1)['lines']), "\nEl servidor web tiene que poder entrar"), 'f9 sin usuario ni grupo en la marca, el servidor web a secas');
+        $check(str_contains(implode("\n", AppKeyCommands::status("{$bench}/otra/claves/" . AppKeyring::FILE_NAME, $keyring, false, $mark, $now + 1, $server, $now - 1)['lines']), "\nEl servidor web tiene que poder entrar"), 'f9 sin usuario ni grupo en la marca, el servidor web a secas');
         echoTerminal(' ');
 
         //Los que se le dicen a una persona en un servidor (H824): la orden sale de InstallationCommands, no escrita a mano.

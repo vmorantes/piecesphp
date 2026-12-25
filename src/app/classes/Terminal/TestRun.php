@@ -159,6 +159,6 @@ class TestRun
             return '';
         }
         return ' · La terminal no puede escribir donde escribe la web: corre las suites con el mismo usuario que el servidor web, o'
-            . ' deja las carpetas de app/config/writable-dirs.txt escribibles por los dos (el guion de permisos, permissions-and-property.sh).';
+            . ' deja las carpetas de app/config/writable-dirs.txt escribibles por los dos con el guion de permisos' . (InstallationCommands::permissionsNeedRoot() ? ', como root' : ', con la cuenta dueña del sitio y no como root') . ': ' . InstallationCommands::permissions() . '.';
     }
 }

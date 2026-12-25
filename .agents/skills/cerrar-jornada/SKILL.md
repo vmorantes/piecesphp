@@ -220,7 +220,7 @@ mail-notify -s "PiecesPHP · <fecha>: <titular>" -f <resumen>.md --json
 ```
 
 - **Sin `--to`**: el destinatario es el que él configuró. **Nunca se abre su `.env`**: tiene sus credenciales.
-- **El resumen va en un `.md` del scratchpad**, que fija el formato. **Mini**: lo hecho, lo que necesita de él y dónde
+- **El resumen va en un `.md` de la carpeta de temporales** (regla 40 §3), que fija el formato. **Mini**: lo hecho, lo que necesita de él y dónde
   está el detalle. El largo vive en el chat y en `.agents/estado/`.
 - **Se da por enviado solo si responde `"ok": true` con salida 0.** Si falla, se le dice en el chat.
 - **No es un «archivo a su otro dispositivo»**: el 2026-10-05 el arquitecto le mandó el resumen así, en vez de por

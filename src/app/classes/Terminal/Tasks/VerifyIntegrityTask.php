@@ -309,6 +309,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         86 => [self::MKDIR_REVIEWED_RELATIVE_PATH],
     ];
 
+    /** El guion de permisos que se edita y su copia idéntica, relativos a la raíz (comprobación 87, ADR 0106 §1). */
+    const PERMISSION_SCRIPTS = ['permissions-and-property.sh', 'src/permissions.sh'];
+
     /** Dónde puede ir el literal del nombre de sesión fuera de SessionToken, por archivo con su número y su motivo (comprobación 81, H427). */
     const SESSION_NAME_LITERAL_EXEMPTIONS_RELATIVE_PATH = 'files/dev/session-name-literal-exemptions.json';
 
@@ -783,6 +786,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //──── 86. Ningún mkdir() fuera de InheritedDirectory sin revisar (ADR 0104) ──────
         $looseMkdirFailures = Distribution::applies('86', self::DISTRIBUTION_REQUIREMENTS[86]) ? self::checkLooseMkdir() : [];
 
+        //──── 87. El guion de permisos y su copia dentro del sitio son el mismo (ADR 0106) ─
+        $permissionCopyFailures = self::checkPermissionScriptCopy();
+
         //──── 56. La matriz de permisos y lo declarado dicen lo mismo ───────────────────
         $matrixFailures = Distribution::applies('56', ['files/dev/permissions-matrix.json', 'files/dev/permissions-declared.json', self::PERMISSIONS_MATRIX_EXCEPTIONS_RELATIVE_PATH])
             ? self::checkPermissionsMatrixAgainstDeclared() : [];
@@ -829,7 +835,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
          + count($deprecationGateFailures) + count($atlasFailures) + count($testingSwitchFailures)
          + count($legacyTranslationFailures) + count($writableIncludeFailures) + count($atlasMarkFailures) + count($walkthroughFailures)
          + count($htmlLoaderFailures) + count($sessionLiteralFailures) + count($unstyledFailures) + count($nativeInputFailures)
-         + count($looseSubmitFailures) + count($formRouteFailures) + count($looseMkdirFailures);
+         + count($looseSubmitFailures) + count($formRouteFailures) + count($looseMkdirFailures)
+         + count($permissionCopyFailures);
 
         foreach ($cloneFailures as $line) {
             echoTerminal("\e[31mLÍNEA BASE DEL CLON:\e[39m {$line}");
@@ -923,6 +930,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         foreach ($formRouteFailures as $line) {
             echoTerminal("\e[31mFORMULARIO SIN BARRA:\e[39m {$line}");
+        }
+        foreach ($permissionCopyFailures as $line) {
+            echoTerminal("\e[31mGUION DE PERMISOS:\e[39m {$line}");
         }
         foreach ($looseMkdirFailures as $line) {
             echoTerminal("\e[31mCARPETA SIN HEREDAR:\e[39m {$line}");
@@ -10094,6 +10104,28 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             echoTerminal("\e[94mINFO:\e[39m 86 carpetas que no heredan permisos: " . count($sources) . ' archivo(s) PHP de src/app (sin local-tests/); ' . array_sum(array_map('count', $found)) . ' mkdir() en ' . count($found) . ' archivo(s) fuera de InheritedDirectory, revisados en ' . self::MKDIR_REVIEWED_RELATIVE_PATH . '.');
         }
         return $failures;
+    }
+
+    /**
+     * 87. src/permissions.sh es permissions-and-property.sh byte a byte (ADR 0106 §1): el que viaja dentro del sitio es una
+     * copia, y dos guiones que divergen dejan permisos distintos. Los dos viajan: en un clon, que falte uno también es un fallo.
+     *
+     * @param string|null $root Otra raíz que la del repositorio: solo para las suites.
+     * @return string[]
+     */
+    protected static function checkPermissionScriptCopy(?string $root = null): array
+    {
+        $root = rtrim($root ?? dirname(rtrim(str_replace('\\', '/', basepath('')), '/')), '/');
+        [$source, $copy] = self::PERMISSION_SCRIPTS;
+        $contents = [];
+        foreach (self::PERMISSION_SCRIPTS as $relative) {
+            $content = is_file("{$root}/{$relative}") ? @file_get_contents("{$root}/{$relative}") : false;
+            if (!is_string($content) || $content === '') {
+                return ["{$relative} no existe, está vacío o no se puede leer: tienen que estar los dos, {$source} y su copia, {$copy}"];
+            }
+            $contents[] = $content;
+        }
+        return $contents[0] === $contents[1] ? [] : ["{$copy} no es igual que {$source}. Se edita {$source}; rehaga la copia desde la raíz: cp {$source} {$copy}"];
     }
 
     /**

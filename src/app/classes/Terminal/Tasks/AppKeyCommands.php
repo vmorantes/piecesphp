@@ -296,7 +296,9 @@ final class AppKeyCommands
         $folder = dirname($keyringPath);
         $script = InstallationCommands::keysPermissionsScript($folder, $appDirectory);
         if ($script !== null) {
-            return "Ejecute el guion de permisos, {$script}; después {$then}.";
+            return InstallationCommands::permissionsNeedRoot($appDirectory)
+                ? "Descomprima el paquete de la versión fuera del sitio y ejecute, como root, su guion de permisos (<carpeta> es donde lo descomprimió): {$script}. No use el del sitio ni una copia suya: quien controle el sitio pudo cambiarlo. Después, {$then}."
+                : "Ejecute el guion de permisos, con la cuenta dueña del sitio y no como root: {$script}. Después, {$then}.";
         }
         $who .= $user !== null && $group !== null ? " (usuario {$user}, grupo {$group})" : '';
         return "{$who} tiene que poder entrar en {$folder} y leer {$keyringPath}: siendo su dueño, o por el grupo, con la carpeta en 2770 y el archivo en 0640."
@@ -323,7 +325,8 @@ final class AppKeyCommands
     {
         $path = AppKeyring::defaultPath();
         if ($path === null) {
-            throw new \RuntimeException('No hay carpeta secure-keys junto a src/ (ni en ../private/): créela antes.');
+            throw new \RuntimeException('No hay carpeta de claves que la aplicación vea (secure-keys/ al lado de la de la aplicación, ni private/secure-keys/). Si ya existe, open_basedir no la incluye. Si no, la crea el guion de permisos'
+                . (InstallationCommands::permissionsNeedRoot() ? ', que se lanza como root desde el paquete de la versión, no desde el sitio: ' : ', con la cuenta dueña del sitio y no como root: ') . InstallationCommands::permissions());
         }
         return $path;
     }

@@ -51,8 +51,8 @@ cd src && composer install && cd ..
 npm install
 cd src && gulp init-project && cd ..
 
-# Permisos y propiedad
-./permissions-and-property.sh
+# Permisos y propiedad, con tu cuenta y no como root (www-data: el grupo de tu servidor web)
+bash permissions-and-property.sh --web-group=www-data
 
 # Declarar el entorno: local o producción
 cp src/app/config/environment.example.php src/app/config/environment.php

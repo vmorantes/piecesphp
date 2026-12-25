@@ -1,3 +1,26 @@
+# 10.86.4 (25-12-2026)
+
+## Al actualizar a esta versión
+
+- **Al actualizar**: añade ` > /dev/null` al final de la línea de `run-cronjobs` en el `crontab`. Sin eso, cron manda un correo por minuto con el resumen de la orden; los errores se siguen mandando.
+- **Al actualizar**: pasa una vez el guion de permisos nuevo. En un servidor lo lanza root **desde el paquete de la versión, descomprimido fuera del sitio**, y nunca el que hay dentro del sitio. Con `--check` solo
+  dice qué cambiaría. Los pasos, en «Gestión de Permisos y Propiedad». En HestiaCP el sitio funciona sin él; lo que añade es cerrar lo privado.
+- **Al actualizar**: si tu proyecto lee desde fuera de la aplicación algo de `app/logs`, `app/cache`, `tmp`, `dumps`, `app/backups` o `app/config/database.php` (otra cuenta del servidor, un monitor, una copia
+  de seguridad), compruébalo después de pasar el guion: quedan cerrados a las demás cuentas.
+- **Al actualizar**: si llamas al guion desde otro tuyo, ya no pregunta el usuario ni el grupo. Son opciones (`--user`, `--web-group`, `--same-user`), y `--yes` no pide confirmación.
+
+## Permisos
+
+- **Un solo guion de permisos.** `permissions-and-property.sh` y `src/permissions.sh` son ahora el mismo. Averigua con qué usuario corre la web, enseña lo que va a cambiar, pide confirmación, comprueba el resultado y
+  sale con un código distinto de 0 si algo no quedó.
+- **Lo privado queda cerrado a las demás cuentas del servidor**, también a la que entrega los estáticos: registros, caché, temporales, volcados, respaldos y la configuración de la base. La lista está en
+  `src/app/config/private-paths.txt` y es tuya: añade lo de tu proyecto.
+- **Salud de la instalación lo vigila**, con una fila nueva, «Carpetas y archivos privados», y los avisos sobre permisos dan la orden que vale en esa instalación.
+
+## Distribución y clones
+
+- **Un proyecto clonado puede escribir sus propias decisiones (ADR) y tener su carpeta de herramientas (`.agents/ops/`)** sin que la verificación de la metodología falle: su archivo de capas ya las conoce.
+
 # 10.86.3 (24-12-2026)
 
 ## Al actualizar a esta versión

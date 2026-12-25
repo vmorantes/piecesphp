@@ -11,7 +11,9 @@ use PiecesPHP\Core\AppEnvironment;
 use PiecesPHP\Core\AppVersion;
 use PiecesPHP\Core\Backups\BackupPolicy;
 use PiecesPHP\Core\Backups\BackupRotation;
+use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Crypto\AppKeyring;
+use PiecesPHP\Core\Crypto\WebProcessMark;
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\InstalledPackages;
 use PiecesPHP\Core\Statics\ProtectedUploads;
@@ -55,9 +57,19 @@ final class SystemHealth
     const GROUP_ATTENTION = 'attention';
 
     /**
-     * La lista de carpetas escribibles, relativa a src/: la leen también los dos guiones de permisos.
+     * La lista de carpetas escribibles, relativa a src/: la lee también el guion de permisos.
      */
     const WRITABLE_DIRS_FILE = 'app/config/writable-dirs.txt';
+
+    /**
+     * Las carpetas y los archivos que solo lee la aplicación, relativos a src/: la misma lista que cierra el guion de permisos.
+     */
+    const PRIVATE_PATHS_FILE = 'app/config/private-paths.txt';
+
+    /**
+     * Delante de una entrada de PRIVATE_PATHS_FILE: el guion de permisos solo la cierra. Aquí no cambia nada: se quita.
+     */
+    const ONLY_CLOSE = 'only-close:';
 
     /**
      * Los ajustes de PHP que se enseñan, tal cual los da ini_get().
@@ -386,6 +398,10 @@ final class SystemHealth
                 'folder-writable'
             );
         }
+        $private = self::privatePathsRow(basepath(''), self::webUser());
+        if ($private !== null) {
+            $rows[] = $private;
+        }
         //La carpeta de claves, la que usa el framework (AppKeyring::directory(): secure-keys/ o private/secure-keys/, y
         //solo dentro de open_basedir): «Falta» solo si no hay ninguna. Se mira si se puede escribir, nunca su contenido.
         $keys = AppKeyring::directory();
@@ -431,6 +447,103 @@ final class SystemHealth
             }
         }
         return $unusable;
+    }
+
+    /**
+     * El usuario con el que corre la web: el de este proceso si es ella; en la terminal, el de su marca. Null, no se sabe.
+     *
+     * @return int|null
+     */
+    private static function webUser(): ?int
+    {
+        if (!in_array(\PHP_SAPI, ['cli', 'cli-server'], true)) {
+            return function_exists('posix_geteuid') ? posix_geteuid() : null;
+        }
+        return WebProcessMark::read(basepath(Config::WEB_PROCESS_MARKER))['uid'] ?? null;
+    }
+
+    /**
+     * Si algo de private-paths.txt lo puede leer otro usuario del servidor. También cuenta un grupo que no sea el de la web ni
+     * el del dueño: suele ser el del servidor de los estáticos. Si no se sabe con quién corre la web, no se da por bueno.
+     * Sin lista, o vacía, avisa. Null si no hay nada de ella o el sistema no tiene esos permisos (Windows).
+     *
+     * @param string $appDirectory La carpeta de la aplicación
+     * @param int|null $webUser webUser()
+     * @return array{group:string,label:string,value:string,state:string,origin:string,key:string}|null
+     */
+    public static function privatePathsRow(string $appDirectory, ?int $webUser): ?array
+    {
+        if (\DIRECTORY_SEPARATOR !== '/') {
+            return null;
+        }
+        $appDirectory = rtrim(str_replace('\\', '/', $appDirectory), '/');
+        $list = $appDirectory . '/' . self::PRIVATE_PATHS_FILE;
+        $paths = self::listedPaths($list);
+        if ($paths === []) {
+            return self::privateRow(sprintf(is_file($list) ? self::t('%s está vacía: no se cierra nada') : self::t('Falta %s: el guion de permisos no puede cerrar nada'), self::PRIVATE_PATHS_FILE), self::STATE_WARNING);
+        }
+        $webGroup = self::primaryGroup($webUser);
+        $open = [];
+        $unknown = [];
+        $seen = 0;
+        foreach ($paths as $relative) {
+            $relative = str_starts_with($relative, self::ONLY_CLOSE) ? ltrim(substr($relative, strlen(self::ONLY_CLOSE))) : $relative;
+            $path = $appDirectory . '/' . $relative;
+            clearstatcache(true, $path);
+            $mode = @fileperms($path);
+            if ($mode === false) {
+                continue;
+            }
+            $seen++;
+            //En una carpeta, entrar basta para leer un archivo del que se sepa el nombre.
+            $readable = is_dir($path) ? 0005 : 0004;
+            $byGroup = ($mode & ($readable << 3)) !== 0 && !in_array(@filegroup($path), [$webGroup, self::primaryGroup(@fileowner($path))], true);
+            if (($mode & $readable) !== 0 || ($byGroup && $webGroup !== null)) {
+                $open[] = $relative;
+            } elseif ($byGroup) {
+                $unknown[] = $relative;
+            }
+        }
+        if ($seen === 0) {
+            return null;
+        }
+        if ($open !== []) {
+            return self::privateRow(sprintf(self::t('Los pueden leer otros usuarios del servidor: %s'), implode(', ', $open)), self::STATE_WARNING);
+        }
+        return $unknown === []
+            ? self::privateRow(self::t('Cerrados a los demás usuarios'), self::STATE_OK)
+            : self::privateRow(sprintf(self::t('Los puede leer su grupo, y no se sabe si es el de la web (abre el sitio y vuelve a mirar): %s'), implode(', ', $unknown)), self::STATE_INFO);
+    }
+
+    /**
+     * @param string $value
+     * @param string $state STATE_*
+     * @return array{group:string,label:string,value:string,state:string,origin:string,key:string}
+     */
+    private static function privateRow(string $value, string $state): array
+    {
+        return self::row(self::GROUP_FOLDERS, self::t('Carpetas y archivos privados'), $value, $state, 'fileperms() · ' . self::PRIVATE_PATHS_FILE, 'folder-private');
+    }
+
+    /**
+     * @param int|false|null $user
+     * @return int|null El grupo principal de esa cuenta; null si no se sabe
+     */
+    private static function primaryGroup(int|false|null $user): ?int
+    {
+        return is_int($user) && function_exists('posix_getpwuid') ? (posix_getpwuid($user)['gid'] ?? null) : null;
+    }
+
+    /**
+     * Cómo se lanza el guion de permisos de esta instalación, sin rutas del servidor.
+     *
+     * @return string
+     */
+    private static function permissionsAdvice(): string
+    {
+        return sprintf(InstallationCommands::permissionsNeedRoot()
+            ? self::t('Ejecuta, como root, el guion de permisos del paquete de la versión, descomprimido fuera del sitio (%s; con --help dice cómo). No uses el del sitio ni una copia suya: quien controle el sitio pudo cambiarlo.')
+            : self::t('Ejecuta el guion de permisos, con la cuenta dueña del sitio y no como root (%s; con --help dice cómo).'), InstallationCommands::ROOT_PERMISSIONS);
     }
 
     /**
@@ -590,12 +703,17 @@ final class SystemHealth
             ],
             'folder-writable' => [
                 'measures' => self::t('Si cada carpeta de app/config/writable-dirs.txt existe y PHP puede escribir en ella.'),
-                'ifWrong' => self::t('Crea la carpeta o da permiso de escritura al usuario del servidor web.'),
+                'ifWrong' => self::permissionsAdvice() . ' ' . self::t('También crea las que falten.'),
                 'falseAlarm' => self::t('La terminal y el servidor web corren con usuarios distintos: una carpeta puede ser escribible para uno y no para el otro. Lo que cuenta para la aplicación es lo que ve el servidor web, el que pinta el panel.'),
+            ],
+            'folder-private' => [
+                'measures' => self::t('Si algo de app/config/private-paths.txt (registros, caché, temporales, respaldos, la configuración de la base) lo puede leer otro usuario del servidor, como el del servidor de los estáticos.'),
+                'ifWrong' => self::t('Si la lista falta o está vacía, reponla del paquete de la versión.') . ' ' . self::permissionsAdvice(),
+                'falseAlarm' => self::t('Se miran los permisos de cada entrada, no si el servidor web llega a entregarla: puede que ya lo impida su configuración.'),
             ],
             'folder-keys' => [
                 'measures' => self::t('La carpeta de claves que usa el framework (AppKeyring::directory()): secure-keys/ junto a la instalación o, si no está, private/secure-keys/, siempre dentro de open_basedir; y si se puede escribir en ella. Nunca su contenido.'),
-                'ifWrong' => self::t('«Falta»: no hay ninguna de las dos, o open_basedir no deja verlas; créala fuera de la carpeta pública. «No escribible»: da permiso de escritura al usuario del servidor web.'),
+                'ifWrong' => self::t('«Falta»: si la carpeta existe, open_basedir no la incluye: añádela a la configuración de PHP del sitio; si no existe, la crea el guion de permisos, o dice cómo. «No escribible»: la ajusta el guion de permisos.') . ' ' . self::permissionsAdvice(),
                 'falseAlarm' => self::t('Que la carpeta sea la segunda (private/secure-keys/) no es un fallo: la fila enseña la que se usa. Y la terminal y el servidor web pueden tener open_basedir y usuarios distintos.'),
             ],
             'folder-error-logs' => [
@@ -764,15 +882,26 @@ final class SystemHealth
      */
     public static function writableDirs(): array
     {
-        $lines = @file(basepath(self::WRITABLE_DIRS_FILE), FILE_IGNORE_NEW_LINES);
-        $dirs = [];
+        return self::listedPaths(basepath(self::WRITABLE_DIRS_FILE));
+    }
+
+    /**
+     * Las entradas de una de las dos listas de carpetas; ninguna si el archivo falta.
+     *
+     * @param string $file
+     * @return string[]
+     */
+    private static function listedPaths(string $file): array
+    {
+        $lines = is_file($file) ? @file($file, FILE_IGNORE_NEW_LINES) : false;
+        $paths = [];
         foreach (is_array($lines) ? $lines : [] as $line) {
             $line = trim($line);
             if ($line !== '' && !str_starts_with($line, '#')) {
-                $dirs[] = $line;
+                $paths[] = $line;
             }
         }
-        return $dirs;
+        return $paths;
     }
 
     /**

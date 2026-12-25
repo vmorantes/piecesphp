@@ -374,11 +374,15 @@ porque el momento en que se entiende es justo ese.
 
 ## Despliegue
 
-- `permissions-and-property.sh` (raíz) y `src/permissions.sh` ajustan permisos y
-  propiedad. Ver `source-docs/project/docs/piecesphp/content/permissions.md`.
-  Se lanzan solo con bash y por su ruta; antes de nada comprueban que su carpeta es la de un proyecto
-  (`writable-dirs.txt` y el propio guion). Su suite, `core/permissions-script` (no viaja: `bin/distribution-exclude.txt`), corre solo bloques marcados en un
-  temporal, con un `sudo` falso: los guiones enteros no se ejecutan nunca en una prueba.
+- **Un solo guion de permisos** (ADR 0106): se edita `permissions-and-property.sh` (raíz) y `src/permissions.sh` es su copia idéntica
+  (comprobación 87 de `verify-integrity`). Ver `source-docs/project/docs/piecesphp/content/permissions.md`.
+  - Como root son DOS procesos: root no lee nada del sitio y solo cambia dueños, sobre una vista sin montajes (`unshare` y un `bind` no
+    recursivo); todo lo demás lo hace un proceso con la cuenta del sitio. **No se le da a root una ruta del sitio**: `chown -h` protege
+    solo el último tramo. Una orden impresa para root entra primero en la carpeta, comprueba dónde está y usa el último nombre (`order_in`).
+  - Las listas: `writable-dirs.txt` y `private-paths.txt`, en `src/app/config/`. `only-close:` cierra y nunca abre más.
+  - Su suite, `core/permissions-script` (no viaja: `bin/distribution-exclude.txt`), corre el guion ENTERO en un temporal, siempre con un `sudo`
+    falso. Lo que hace root solo se prueba en la máquina virtual (ADR 0105): **un byte cambiado en lo que hace root pide repetirla**.
+  - Un agente no lo ejecuta a mano (regla 40 §3); la guarda bloquea hasta nombrarlo en una orden.
 - El paquete de actualización se arma con el `zip -r9 ... UPDATE.zip` documentado en
   `IGNORE.md`, o con `bin/cli bundle all=yes zip=yes`.
 - Se excluyen del despliegue: `.git`, `node_modules`, lockfiles, `src/vendor`,
@@ -395,8 +399,7 @@ porque el momento en que se entiende es justo ese.
   sesiones activas — útil tras un incidente.
 - Cabeceras de seguridad (CORS, CSP, HSTS) y bloqueo de archivos sensibles están en
   `src/.htaccess`.
-- **Nunca `chmod 777`** en producción; usa SetGID `2775`/`664` en los directorios
-  escribibles.
+- **Nunca `chmod 777`**: los permisos los deja el guion (arriba, «Despliegue»). `2775`/`664` es solo para cuando la web corre con otro usuario.
 - `IGNORE.md` está en `.gitignore`: es un bloc de notas local, no versionado. No
   muevas su contenido (comandos, credenciales personales) a archivos versionados.
 

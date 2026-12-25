@@ -25,6 +25,7 @@ anterior. Compartido por todas las herramientas; Claude Code lo ve además a tra
 | `agents/` | Subagentes para Antigravity, **generados** (no editar) |
 | `skills/` | Skills compartidas; `.claude/skills/` enlaza aquí |
 | `scripts/` | Generador de agentes, verificación del andamiaje, guarda de hooks, hook de git |
+| `ops/` | Solo en un proyecto clonado: sus propias herramientas de operación (por ejemplo, la de preparar entregas). En el framework no existe |
 
 Fuera de aquí: `AGENTS.md` (entrada genérica y **fuente de las reglas del proyecto**, ADR 0014),
 `CLAUDE.md` (espejo: solo importa `AGENTS.md`) y `.claude/CLAUDE.md` (lo propio de Claude Code).

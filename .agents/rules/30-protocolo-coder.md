@@ -456,7 +456,8 @@ distintos de los que construyen. El reporte da el tiempo de cada lote y el de la
 ### No escribas en el árbol mientras hay una tanda en vuelo
 
 Desde que sale una instrucción hasta que llega su reporte, **el árbol es del coder**. La
-documentación nueva se redacta en el scratchpad y se deposita al recibir el reporte.
+documentación nueva se redacta **fuera de `/tmp` y del scratchpad de la sesión** (regla 40 §3, «Temporales») y se deposita al
+recibir el reporte.
 **Excepción**: `.agents/estado/`, que solo escribe el arquitecto y que el coder excluye de sus
 criterios de `git status`. Si el coder encuentra modificado un archivo que no estaba en su
 PASO 0 y que él no tocó, **lo reporta y lo deja como está**.

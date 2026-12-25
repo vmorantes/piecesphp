@@ -9,8 +9,8 @@ namespace Terminal;
 /**
  * InstallationCommands - Cómo se escribe una orden en ESTA instalación, para decírsela a una persona.
  *
- * En un servidor se publica el contenido de src/, no el repositorio: ahí no hay bin/cli ni permissions-and-property.sh. Los
- * dos cuentan con que la aplicación esté en una carpeta src/ a su lado; sin ella no son de esta instalación.
+ * En un servidor se publica el contenido de src/, no el repositorio: ahí no hay bin/cli, y el guion de permisos lo lanza root
+ * desde el paquete de la versión, fuera del sitio (ADR 0106 §2).
  *
  * @package     Terminal
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -33,7 +33,7 @@ final class InstallationCommands
         $appDirectory = self::directory($appDirectory);
         return self::besideApp(self::CLI, $appDirectory) !== null
             ? self::CLI . ' ' . $action
-            : 'cd ' . (preg_match('#^[\w./-]+$#D', $appDirectory) === 1 ? $appDirectory : escapeshellarg($appDirectory)) . " && php8.5 index.php cli {$action}";
+            : 'cd ' . self::argument($appDirectory) . " && php8.5 index.php cli {$action}";
     }
 
     /**
@@ -49,17 +49,56 @@ final class InstallationCommands
     }
 
     /**
-     * El guion que ajusta esa carpeta de claves; null si ninguno lo hace. Solo el de la raíz ajusta la que está a su lado: ni la
-     * de private/, ni nada en un servidor, donde permissions.sh no sale de la carpeta de la aplicación.
+     * La orden que ajusta los permisos de la instalación, lista para copiar. En un servidor la lanza root
+     * (permissionsNeedRoot()) desde el paquete de la versión, descomprimido fuera del sitio en `/root/<carpeta>`, que solo sabe
+     * quien lo hizo: nunca el guion del sitio ni una copia suya, que pudo cambiar cualquiera que lo controle.
      *
-     * @param string|null $keysDirectory null: aún no hay; el guion crea la de su lado
+     * @param string|null $appDirectory La carpeta de la aplicación; null, la de esta (basepath(''))
+     * @return string
+     */
+    public static function permissions(?string $appDirectory = null): string
+    {
+        $appDirectory = self::directory($appDirectory);
+        $script = self::besideApp(self::ROOT_PERMISSIONS, $appDirectory);
+        return $script !== null
+            ? 'bash ' . self::argument($script)
+            : 'chown -R root:root /root/<carpeta> && chmod -R go-w /root/<carpeta> && bash /root/<carpeta>/' . self::ROOT_PERMISSIONS . ' ' . self::argument($appDirectory);
+    }
+
+    /**
+     * Si esa orden la tiene que lanzar root: en un servidor, el usuario del sitio no puede cambiar dueños.
+     *
+     * @param string|null $appDirectory La carpeta de la aplicación; null, la de esta (basepath(''))
+     * @return bool
+     */
+    public static function permissionsNeedRoot(?string $appDirectory = null): bool
+    {
+        return self::besideApp(self::ROOT_PERMISSIONS, self::directory($appDirectory)) === null;
+    }
+
+    /**
+     * La orden que ajusta esa carpeta de claves, permissions(); null si es otra que las dos que conoce el guion, las mismas que
+     * AppKeyring::directory(): la de al lado de la aplicación y la de private/.
+     *
+     * @param string|null $keysDirectory null: aún no hay; el guion la crea
      * @param string|null $appDirectory La carpeta de la aplicación; null, la de esta (basepath(''))
      * @return string|null
      */
     public static function keysPermissionsScript(?string $keysDirectory, ?string $appDirectory = null): ?string
     {
-        $appDirectory = self::directory($appDirectory);
-        return $keysDirectory === null || dirname($keysDirectory) === dirname($appDirectory) ? self::besideApp(self::ROOT_PERMISSIONS, $appDirectory) : null;
+        $parent = dirname(self::directory($appDirectory));
+        return $keysDirectory === null || in_array(dirname($keysDirectory), [$parent, "{$parent}/private"], true) ? self::permissions($appDirectory) : null;
+    }
+
+    /**
+     * Una ruta como argumento de una orden: entre comillas solo si le hacen falta.
+     *
+     * @param string $path
+     * @return string
+     */
+    private static function argument(string $path): string
+    {
+        return preg_match('#^[\w./-]+$#D', $path) === 1 ? $path : escapeshellarg($path);
     }
 
     /**

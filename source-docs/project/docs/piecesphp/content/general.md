@@ -277,8 +277,8 @@ sudo mv ./tmp/{*,.*} ./;
 ```bash
 sudo rm -Rf tmp CHANGELOG.md README.md TODO TODO.md guides source-docs LICENSE;
 # Ejecuta la utilidad de ajuste de permisos y propiedad
-chmod +x permissions-and-property.sh;
-./permissions-and-property.sh;
+# (www-data: el grupo de tu servidor web. Con --check, antes, solo dice qué cambiaría; en un servidor lo lanza root desde fuera del sitio: ver la guía)
+bash permissions-and-property.sh --web-group=www-data;
 ```
 
 !!! info

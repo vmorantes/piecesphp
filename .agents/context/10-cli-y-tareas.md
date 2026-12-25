@@ -59,8 +59,10 @@ Implementadas en `src/app/classes/Terminal/Tasks/`:
 | — | `FixWebmDurationTask` | — | Corrige la duración de archivos WebM |
 
 > **En un servidor se publica el CONTENIDO de `src/`** (la carpeta de la aplicación ES `public_html`): no hay `bin/cli` ni
-> `permissions-and-property.sh`, sino `php8.5 index.php cli <acción>`, sin `--local`, y `permissions.sh`. Un texto que manda a
-> una persona a una orden la escribe con `Terminal\InstallationCommands::action()`, nunca con `bin/cli` a mano.
+> `permissions-and-property.sh`, sino `php8.5 index.php cli <acción>`, sin `--local`. El `permissions.sh` de dentro del sitio NO se
+> lanza como root: root usa el del paquete de la versión, fuera del sitio (ADR 0106 §2). Un texto que manda a una persona a una orden
+> la escribe con `Terminal\InstallationCommands::action()`, y la de permisos con `::permissions()` y `::permissionsNeedRoot()`,
+> nunca a mano.
 >
 > **Lanzada como root, una orden trabaja como el dueño de la carpeta de la aplicación** (`PiecesPHP\Core\TerminalUser`, en
 > `bootstrap.php`, antes de escribir nada; ADR 0104 §4). `--as-root` se retira de los argumentos como `--local`: una acción no lo ve.
@@ -162,8 +164,10 @@ la base.
 Un solo crontab del sistema dispara todo:
 
 ```cron
-* * * * * php8.5 /ruta/de/la/instalacion/index.php cli run-cronjobs run
+* * * * * php8.5 /ruta/de/la/instalacion/index.php cli run-cronjobs run > /dev/null
 ```
+
+> Con ` > /dev/null`: sin él, cron manda un correo por minuto (medido en tres servidores el 2026-12-24, miles de rebotes en la cola). Los problemas van por la salida de error.
 
 > **SIN `--local`. NUNCA con `--local` en un servidor.**
 >
