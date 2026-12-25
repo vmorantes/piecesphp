@@ -1352,13 +1352,18 @@ class UsersController extends AdminPanelController
 
         $resolutionWidth = $request->getQueryParam('vp-w', null);
         $resolutionHeight = $request->getQueryParam('vp-h', null);
-        $userAgent = $request->getQueryParam('user-agent', null);
+        //El que declara el cliente, si es base64 de un texto; si no, el de la cabecera.
+        $declaredUserAgent = $request->getQueryParam('user-agent', null);
+        $userAgent = is_string($declaredUserAgent) ? base64_decode($declaredUserAgent, true) : false;
+        if ($userAgent === false || !mb_check_encoding($userAgent, 'UTF-8')) {
+            $userAgent = is_string($_SERVER['HTTP_USER_AGENT'] ?? null) ? mb_scrub($_SERVER['HTTP_USER_AGENT'], 'UTF-8') : null;
+        }
         $extraDataLog = [
             'dimensions' => [
                 'w' => !is_null($resolutionWidth) ? (int) $resolutionWidth : null,
                 'h' => !is_null($resolutionHeight) ? (int) $resolutionHeight : null,
             ],
-            'userAgent' => !is_null($userAgent) ? base64_decode($userAgent) : ($_SERVER['HTTP_USER_AGENT'] ?? null),
+            'userAgent' => $userAgent,
         ];
 
         $isExternalLogin = $request->getHeaderLine('isExternalLogin') === 'yes';

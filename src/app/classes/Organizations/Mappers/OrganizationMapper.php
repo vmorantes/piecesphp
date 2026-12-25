@@ -23,6 +23,7 @@ use PiecesPHP\Core\StringManipulate;
 use PiecesPHP\Core\Validation\Validator;
 use PiecesPHP\UserSystem\Authentication\Impersonation;
 use PiecesPHP\UserSystem\ORM\UsersModel;
+use PiecesPHP\UserSystem\Profile\ReadableMeta;
 use PiecesPHP\UserSystem\UserDataPackage;
 
 /**
@@ -366,6 +367,13 @@ class OrganizationMapper extends EntityMapperExtensible
     protected $table = self::TABLE;
 
     /**
+     * Si en esta petición ya se anotó que hay `meta` que no se puede leer entera: se anota una vez, no en cada lectura.
+     *
+     * @var bool
+     */
+    private static bool $damagedMetaReported = false;
+
+    /**
      * @var string|null El código que traía la fila al cargarse, o null si es una organización nueva.
      */
     protected ?string $codeOnLoad = null;
@@ -379,8 +387,8 @@ class OrganizationMapper extends EntityMapperExtensible
     {
 
         $this->addMetaProperty(new MetaProperty(MetaProperty::TYPE_TEXT, null, true), 'phoneCode');
-        $this->addMetaProperty(new MetaProperty(MetaProperty::TYPE_DOUBLE, 0, true), 'longitude');
-        $this->addMetaProperty(new MetaProperty(MetaProperty::TYPE_DOUBLE, 0, true), 'latitude');
+        $this->addMetaProperty(new MetaProperty(MetaProperty::TYPE_DOUBLE, null, true), 'longitude');
+        $this->addMetaProperty(new MetaProperty(MetaProperty::TYPE_DOUBLE, null, true), 'latitude');
         $this->addMetaProperty(new MetaProperty(MetaProperty::TYPE_ARRAY, [], false), 'affiliatedInstitutions');
         $this->addMetaProperty(new MetaProperty(MetaProperty::TYPE_MAPPER, new UsersModel(), true, UsersModel::class), 'administrator');
         $this->addMetaProperty(new MetaProperty(MetaProperty::TYPE_JSON, new \stdClass, true), 'langData');
@@ -401,6 +409,35 @@ class OrganizationMapper extends EntityMapperExtensible
     }
 
     /**
+     * Al cargar la fila, `meta` llega como texto: una dañada se lee con lo que se pueda, y el resto, por omisión.
+     *
+     * @param string $name
+     * @param mixed $value
+     * @return void
+     */
+    public function __set($name, $value)
+    {
+        parent::__set($name, $name === $this->metaColumnName && is_string($value) ? self::readableMeta($value, $this->getMetaProperties()) : $value);
+    }
+
+    /**
+     * La `meta` de una fila, siempre legible. No escribe en la base: la repara el siguiente guardado.
+     *
+     * @param mixed $value Como está en la fila
+     * @param array<string,MetaProperty> $properties
+     * @return \stdClass
+     */
+    private static function readableMeta(mixed $value, array $properties): \stdClass
+    {
+        [$meta, $damaged] = ReadableMeta::from($value, $properties, ['administrator']);
+        if ($damaged && !self::$damagedMetaReported) {
+            self::$damagedMetaReported = true;
+            log_soft_error('Hay una organización con datos adicionales que no se pueden leer enteros: se usa lo que se puede y, para el resto, lo de por omisión. Se corrige al volver a guardarla.');
+        }
+        return $meta;
+    }
+
+    /**
      * @param string|null $onDefault
      * @return string
      */
@@ -415,7 +452,8 @@ class OrganizationMapper extends EntityMapperExtensible
      * Verifica si el perfil de una organización está completo.
      *
      * Un perfil se considera completo si tiene todos los campos requeridos llenos.
-     * Los campos requeridos son: name, informativeEmail, activitySector, logo, country, city, latitude y longitude.
+     * Los campos requeridos son: name, informativeEmail, activitySector, logo, country y city. Las coordenadas no: sin
+     * ellas la ficha se pinta sin mapa.
      *
      * @return bool true si el perfil está completo, false de lo contrario.
      */
@@ -434,8 +472,6 @@ class OrganizationMapper extends EntityMapperExtensible
                 'logo' => fn($e) => is_string($e) && mb_strlen(trim($e)) > 1,
                 'country' => fn($e) => Validator::isInteger($e) || $e instanceof CountryMapper,
                 'city' => fn($e) => Validator::isInteger($e) || $e instanceof CityMapper,
-                'latitude' => fn($e) => Validator::isDouble($e),
-                'longitude' => fn($e) => Validator::isDouble($e),
             ];
 
             foreach ($requiredProperties as $requiredProperty => $validator) {
@@ -1538,8 +1574,8 @@ class OrganizationMapper extends EntityMapperExtensible
 
         $defaultMetaPropertiesValues = [
             'phoneCode' => null,
-            'longitude' => 0.0,
-            'latitude' => 0.0,
+            'longitude' => null,
+            'latitude' => null,
             'affiliatedInstitutions' => [],
             'administrator' => null,
             //Sin langData (una fila importada o a medio crear) no hay traducciones: un objeto vacío, no un null de objectToMapper().
@@ -1552,7 +1588,7 @@ class OrganizationMapper extends EntityMapperExtensible
 
                 if ($property == 'meta') {
 
-                    $value = $value instanceof \stdClass ? $value : @json_decode($value);
+                    $value = self::readableMeta($value, $mapper->getMetaProperties());
 
                     foreach ($defaultMetaPropertiesValues as $defaultMetaProperty => $defaultMetaPropertyValue) {
                         if (!property_exists($value, $defaultMetaProperty)) {
@@ -1560,15 +1596,13 @@ class OrganizationMapper extends EntityMapperExtensible
                         }
                     }
 
-                    if ($value instanceof \stdClass) {
-                        foreach ($value as $metaPropertyName => $metaPropertyValue) {
+                    foreach ($value as $metaPropertyName => $metaPropertyValue) {
 
-                            if ($mapper->hasMetaProperty($metaPropertyName)) {
-                                $mapper->$metaPropertyName = $metaPropertyValue;
-                                $fieldsFilleds[] = $metaPropertyName;
-                            }
-
+                        if ($mapper->hasMetaProperty($metaPropertyName)) {
+                            $mapper->$metaPropertyName = $metaPropertyValue;
+                            $fieldsFilleds[] = $metaPropertyName;
                         }
+
                     }
 
                 } else {

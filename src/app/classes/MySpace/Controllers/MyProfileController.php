@@ -15,6 +15,7 @@ use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
 use PiecesPHP\App\Locations\Mappers\CountryMapper;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;
+use PiecesPHP\Core\Database\EntityMapperExtensible;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\RouteGroup;
@@ -261,9 +262,9 @@ class MyProfileController extends AdminPanelController
                 'latitude',
                 null,
                 function ($value) {
-                    return Validator::isDouble($value);
+                    return is_null($value) || Validator::isDouble($value);
                 },
-                false,
+                true,
                 function ($value) {
                     return Validator::isDouble($value) ? (float) $value : null;
                 }
@@ -272,9 +273,9 @@ class MyProfileController extends AdminPanelController
                 'longitude',
                 null,
                 function ($value) {
-                    return Validator::isDouble($value);
+                    return is_null($value) || Validator::isDouble($value);
                 },
-                false,
+                true,
                 function ($value) {
                     return Validator::isDouble($value) ? (float) $value : null;
                 }
@@ -308,13 +309,14 @@ class MyProfileController extends AdminPanelController
                 },
                 true,
                 function ($value) {
-                    return is_array($value) ? array_map(function ($e) {
+                    //Siempre una lista.
+                    return is_array($value) ? array_values(array_map(function ($e) {
                         if (is_scalar($e)) {
                             return clean_string((string) $e);
                         } else {
                             return null;
                         }
-                    }, $value) : [];
+                    }, $value)) : [];
                 }
             ),
         ]);
@@ -357,8 +359,8 @@ class MyProfileController extends AdminPanelController
              * @var string|null $websiteLink
              * @var int $country
              * @var int $city
-             * @var double $latitude
-             * @var double $longitude
+             * @var double|null $latitude
+             * @var double|null $longitude
              * @var string[] $affiliatedInstitutions
              */
             $id = getLoggedFrameworkUserOrFail()->id;
@@ -395,6 +397,20 @@ class MyProfileController extends AdminPanelController
                     throw new SafeException(__(LOCATIONS_LANG_GROUP, 'La nacionalidad no es de ningún país activo.'));
                 }
 
+                if (($latitude === null) !== ($longitude === null)) {
+                    throw new SafeException(__(self::LANG_GROUP, 'La latitud y la longitud van juntas: falta una de las dos.'));
+                }
+
+                $values = compact('jobPosition', 'phoneCode', 'phoneNumber', 'nationality', 'linkedinLink', 'websiteLink', 'country', 'city');
+                //Sin coordenadas en el envío se conservan las guardadas, o su nulo: nunca 0.
+                if ($latitude !== null && $longitude !== null) {
+                    $values += compact('latitude', 'longitude');
+                }
+                //Se comprueba sobre lo guardado, o sobre un perfil vacío, antes de crear la fila.
+                $draft = $storedProfile ?? new UserProfileMapper();
+                self::fillProfile($draft, $lang, $values, $affiliatedInstitutions, $publicVisible);
+                self::ensureStorable($draft);
+
                 //Guardar el perfil propio ES el camino legítimo de creación: si aún no
                 //existe la fila, se materializa aquí y no en un constructor.
                 $mapper = UserProfileMapper::ensureFor($id) ? UserProfileMapper::getProfile($id) : null;
@@ -403,20 +419,7 @@ class MyProfileController extends AdminPanelController
                     throw new \Exception('No se pudo leer ni crear el perfil del usuario ' . $id);
                 }
 
-                $mapper->setLangData($lang, 'jobPosition', $jobPosition);
-                $mapper->setLangData($lang, 'phoneCode', $phoneCode);
-                $mapper->setLangData($lang, 'phoneNumber', $phoneNumber);
-                $mapper->setLangData($lang, 'nationality', $nationality);
-                $mapper->setLangData($lang, 'linkedinLink', $linkedinLink);
-                $mapper->setLangData($lang, 'websiteLink', $websiteLink);
-                $mapper->setLangData($lang, 'country', $country);
-                $mapper->setLangData($lang, 'city', $city);
-                $mapper->setLangData($lang, 'latitude', $latitude);
-                $mapper->setLangData($lang, 'longitude', $longitude);
-                $mapper->affiliatedInstitutions = $affiliatedInstitutions;
-                if ($publicVisible !== null) {
-                    $mapper->publicVisible = $publicVisible;
-                }
+                self::fillProfile($mapper, $lang, $values, $affiliatedInstitutions, $publicVisible);
 
                 $updated = $mapper->update();
                 $resultOperation->setSuccessOnSingleOperation($updated);
@@ -468,6 +471,57 @@ class MyProfileController extends AdminPanelController
         }
 
         return $response->withJson($resultOperation);
+    }
+
+    /**
+     * Pone en el perfil lo que llega del formulario, sin guardarlo.
+     *
+     * @param UserProfileMapper $mapper
+     * @param string $lang
+     * @param array<string,mixed> $values Propiedad => valor
+     * @param string[] $affiliatedInstitutions
+     * @param int|null $publicVisible Null si no se envió: no se toca
+     * @return void
+     */
+    protected static function fillProfile(UserProfileMapper $mapper, string $lang, array $values, array $affiliatedInstitutions, ?int $publicVisible): void
+    {
+        foreach ($values as $property => $value) {
+            $mapper->setLangData($lang, $property, $value);
+        }
+        $mapper->affiliatedInstitutions = $affiliatedInstitutions;
+        if ($publicVisible !== null) {
+            $mapper->publicVisible = $publicVisible;
+        }
+    }
+
+    /**
+     * Comprueba, antes de guardar, que todo lo que el registro va a escribir se puede guardar y volver a leer, `meta` incluida.
+     *
+     * @param EntityMapperExtensible $mapper Con sus valores nuevos ya puestos
+     * @return void
+     * @throws SafeException Si algo no se puede guardar o no se volvería a leer
+     */
+    protected static function ensureStorable(EntityMapperExtensible $mapper): void
+    {
+        $values = [];
+        foreach (array_keys($mapper->getFields()) as $field) {
+            $value = $mapper->$field;
+            if (is_scalar($value) || is_array($value)) {
+                $values[$field] = $value;
+            }
+        }
+        $values['meta'] = $mapper->metaValueToUpdate();
+        $written = json_encode($values);
+        $read = $written !== false ? json_decode($written) : null;
+        $storable = $read instanceof \stdClass;
+        foreach ($storable ? $mapper->getMetaProperties() : [] as $name => $property) {
+            if (isset($read->meta->$name) && !$property->validateValue($read->meta->$name)) {
+                $storable = false;
+            }
+        }
+        if (!$storable) {
+            throw new SafeException(__(self::LANG_GROUP, 'Hay un dato con caracteres o valores que no se pueden guardar. Revíselo e inténtelo de nuevo.'));
+        }
     }
 
     /**

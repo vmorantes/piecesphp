@@ -318,13 +318,13 @@ CliActions::make('unit-tests:core/my-organization-profile', function ($args) {
         $cambiarRoot = $camino('actions-change-administrator', ['organizationID' => $vueloID]);
 
         $reponer();
-        $r = $enVuelo($guardarPerfil, $tokenSaliente, ['name' => "{$prefijo}-org-vuelo-no", 'longitude' => '-70.5'], $cambiaEncargado, [$entrante, $vueloID]);
+        $r = $enVuelo($guardarPerfil, $tokenSaliente, ['name' => "{$prefijo}-org-vuelo-no", 'latitude' => '4.7', 'longitude' => '-70.5'], $cambiaEncargado, [$entrante, $vueloID]);
         $fila = $filaVuelo();
         $check($r['espero'] && $r['status'] === 403, 'f1 quien deja de ser el encargado durante su guardado recibe 403', $detalle($r));
         $check($encargadoEn($fila) === $entrante && $fila['name'] === $nombreVuelo, 'f2 y no se escribe nada: el encargado es el nuevo y el nombre, el de antes', $fila['name'] . ' / ' . $fila['meta']);
 
         $reponer();
-        $r = $enVuelo($guardarPerfilRoot, $root, ['name' => "{$prefijo}-org-vuelo-root", 'longitude' => '-71.5'], $cambiaEncargado, [$entrante, $vueloID]);
+        $r = $enVuelo($guardarPerfilRoot, $root, ['name' => "{$prefijo}-org-vuelo-root", 'latitude' => '4.7', 'longitude' => '-71.5'], $cambiaEncargado, [$entrante, $vueloID]);
         $fila = $filaVuelo();
         $check($r['espero'] && $r['status'] === 200 && $r['success'] === true && $fila['name'] === "{$prefijo}-org-vuelo-root", 'f3 un guardado que no elige encargado se guarda', $detalle($r));
         $check($encargadoEn($fila) === $entrante, 'f4 y conserva el encargado que hay en la base, no el que cargó', (string) $fila['meta']);

@@ -187,6 +187,13 @@ class UserProfileMapper extends EntityMapperExtensible
     protected $table = self::TABLE;
 
     /**
+     * Si en esta petición ya se anotó que hay `meta` que no se puede leer entera: se anota una vez, no en cada lectura.
+     *
+     * @var bool
+     */
+    private static bool $damagedMetaReported = false;
+
+    /**
      * @param int $value
      * @param string $fieldCompare
      * @return static
@@ -208,6 +215,35 @@ class UserProfileMapper extends EntityMapperExtensible
                 }
             }
         }
+    }
+
+    /**
+     * Al cargar la fila, `meta` llega como texto: una dañada se lee con lo que se pueda, y el resto, por omisión.
+     *
+     * @param string $name
+     * @param mixed $value
+     * @return void
+     */
+    public function __set($name, $value)
+    {
+        parent::__set($name, $name === $this->metaColumnName && is_string($value) ? self::readableMeta($value, $this->getMetaProperties()) : $value);
+    }
+
+    /**
+     * La `meta` de una fila, siempre legible. No escribe en la base: la repara el siguiente guardado.
+     *
+     * @param mixed $value Como está en la fila
+     * @param array<string,MetaProperty> $properties
+     * @return \stdClass
+     */
+    private static function readableMeta(mixed $value, array $properties): \stdClass
+    {
+        [$meta, $damaged] = ReadableMeta::from($value, $properties, []);
+        if ($damaged && !self::$damagedMetaReported) {
+            self::$damagedMetaReported = true;
+            log_soft_error('Hay un perfil con datos adicionales que no se pueden leer enteros: se usa lo que se puede y, para el resto, lo de por omisión. Se corrige al volver a guardarlo.');
+        }
+        return $meta;
     }
 
     /**
@@ -917,6 +953,7 @@ class UserProfileMapper extends EntityMapperExtensible
         $defaultMetaPropertiesValues = [
             'baseLang' => Config::get_default_lang(),
             'affiliatedInstitutions' => [],
+            'langData' => new \stdClass,
         ];
 
         foreach ($element as $property => $value) {
@@ -925,7 +962,7 @@ class UserProfileMapper extends EntityMapperExtensible
 
                 if ($property == 'meta') {
 
-                    $value = $value instanceof \stdClass ? $value : @json_decode($value);
+                    $value = self::readableMeta($value, $mapper->getMetaProperties());
 
                     foreach ($defaultMetaPropertiesValues as $defaultMetaProperty => $defaultMetaPropertyValue) {
                         if (!property_exists($value, $defaultMetaProperty)) {
@@ -933,15 +970,13 @@ class UserProfileMapper extends EntityMapperExtensible
                         }
                     }
 
-                    if ($value instanceof \stdClass) {
-                        foreach ($value as $metaPropertyName => $metaPropertyValue) {
+                    foreach ($value as $metaPropertyName => $metaPropertyValue) {
 
-                            if ($mapper->hasMetaProperty($metaPropertyName)) {
-                                $mapper->$metaPropertyName = $metaPropertyValue;
-                                $fieldsFilleds[] = $metaPropertyName;
-                            }
-
+                        if ($mapper->hasMetaProperty($metaPropertyName)) {
+                            $mapper->$metaPropertyName = $metaPropertyValue;
+                            $fieldsFilleds[] = $metaPropertyName;
                         }
+
                     }
 
                 } else {

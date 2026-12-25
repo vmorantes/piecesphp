@@ -863,7 +863,7 @@ final class AtlasManual
      */
     private static function siteAt(string $site): string
     {
-        return (string) preg_replace('/#\d+$/', '', $site);
+        return (string) preg_replace('/#\d+(?:t|c\d+)?$/', '', $site);
     }
 
     /**

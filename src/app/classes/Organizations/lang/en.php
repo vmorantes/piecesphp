@@ -16,6 +16,8 @@ return [
     "Listado de organizaciones" => "Organization listing",
     "La organización que intenta modificar no existe." => "The organization you are trying to modify does not exist.",
     "Organización creada." => "Organization created.",
+    "La latitud y la longitud van juntas: falta una de las dos." => "Latitude and longitude go together: one of them is missing.",
+    "Hay un dato con caracteres o valores que no se pueden guardar. Revíselo e inténtelo de nuevo." => "Some of the data has characters or values that cannot be saved. Check it and try again.",
     "Datos guardados." => "Data saved.",
     "Ha ocurrido un error desconocido." => "An unknown error has occurred.",
     "Ha ocurrido un error desconocido al procesar los valores ingresados." => "An unknown error occurred while processing the entered values.",

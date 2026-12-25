@@ -269,6 +269,57 @@ class ZzPublic
     }
 }
 
+class ZzManual extends BaseController
+{
+    public function __construct()
+    {
+        parent::__construct();
+        $this->setInstanceViewDir(__DIR__ . '/../Manual/Views/');
+    }
+
+    public function chapter()
+    {
+        $chapter = $this->current();
+        $this->_RNDR('manual/' . $chapter['idioma'] . '/' . $chapter['slug'] . '.php');
+    }
+
+    public function lookalike()
+    {
+        $chapter = $this->current();
+        $this->_RNDR('otra/' . $chapter['idioma'] . '/' . $chapter['slug'] . '.php');
+    }
+}
+
+class ZzManualNoIndex extends BaseController
+{
+    public function __construct()
+    {
+        parent::__construct();
+        $this->setInstanceViewDir(__DIR__ . '/../Views/');
+    }
+
+    public function chapter()
+    {
+        $chapter = $this->current();
+        $this->_RNDR('manual/' . $chapter['idioma'] . '/' . $chapter['slug'] . '.php');
+    }
+}
+
+class ZzManualEmpty extends BaseController
+{
+    public function __construct()
+    {
+        parent::__construct();
+        $this->setInstanceViewDir(__DIR__ . '/../Empty/Views/');
+    }
+
+    public function chapter()
+    {
+        $chapter = $this->current();
+        $this->_RNDR('manual/' . $chapter['idioma'] . '/' . $chapter['slug'] . '.php');
+    }
+}
+
 function zzCard(array $data = [])
 {
     $controller = new BaseController();
@@ -277,7 +328,18 @@ function zzCard(array $data = [])
 PHP;
     $controller = $unmask($controller);
     $list = $unmask("<?php\n/**\n * @var string \$langGroup\n * @var string \$title\n */\n?>\n<div>\n<?php \$this->helper->_RNDR('panel/part.php', ['title' => \$title, 'langGroup' => \$langGroup]); ?>\n<?php \$helper->_RNDR('panel/part2.php'); ?>\n<?php include __DIR__ . '/inc/row.php'; ?>\n<?= \$zzSinAsignar ?>\n</div>\n");
+    $chapterRow = fn(string $slug, string $lang, string $date = ", 'fecha' => '2026-01-01'"): string => "    ['slug' => '{$slug}', 'titulo' => 'Zz', 'rutas' => 'todos', 'secciones' => [['id' => 'zz', 'titulo' => 'Zz']], 'idioma' => '{$lang}', 'origen' => 'framework'{$date}],\n";
+    $manualIndex = "<?php\n//Zz\nreturn [\n" . $chapterRow('00-zz', 'es') . $chapterRow('00-zz', 'en') . $chapterRow('10-sin-fecha', 'es', '') . "];\n";
+    $manualDir = 'app/classes/Zz/Manual/Views/manual/';
     $files = [
+        $manualDir . 'index.php' => $manualIndex,
+        $manualDir . 'es/00-zz.php' => "<p>es</p>\n",
+        $manualDir . 'en/00-zz.php' => "<p>en</p>\n",
+        $manualDir . 'es/10-sin-fecha.php' => "<p>sin fecha</p>\n",
+        $manualDir . 'es/99-suelto.php' => "<p>suelto</p>\n",
+        'app/classes/Zz/Manual/Views/otra/index.php' => $manualIndex,
+        'app/classes/Zz/Manual/Views/otra/es/00-zz.php' => "<p>otra</p>\n",
+        'app/classes/Zz/Empty/Views/manual/index.php' => "<?php\nreturn [\n];\n",
         'app/core/bootstrap.php' => $bootstrap,
         'app/core/BaseController.php' => $base,
         'app/classes/Zz/Controllers/ZzHelper.php' => $helper,
@@ -372,6 +434,21 @@ PHP;
         $templates = array_column($index['templates'], 'id');
         $check(in_array('Zz\\Controllers\\ZzController::render', $templates, true) && in_array('Zz\\Controllers\\ZzController::view', $templates, true) && array_filter($index['sites'], fn(array $site): bool => $site['symbol'] === 'Zz\\Controllers\\ZzController::render') === [], 'b4 el render() propio y view() son plantillas, no sitios', $show($templates));
 
+        echoTerminal("\e[36m[m] Los capítulos del manual, por convención\e[39m");
+        $chapters = $bySymbol($index, 'Zz\\Controllers\\ZzManual::chapter');
+        $renderedBy = fn(string $file): ?array => $index['views'][$file]['renderedBy'] ?? null;
+        $ids = array_column($chapters, 'id');
+        $check(array_column($chapters, 'resolved') === [$manualDir . 'es/00-zz.php', $manualDir . 'en/00-zz.php'] && array_unique(array_column($chapters, 'precision')) === [ViewIndex::BY_CONVENTION] && count(array_unique($ids)) === 2 && $renderedBy($manualDir . 'es/00-zz.php') === [$ids[0]] && $renderedBy($manualDir . 'en/00-zz.php') === [$ids[1]], 'm1 un sitio por capítulo declarado, todos en la línea del _render(), por convención', $show($chapters));
+        $check($renderedBy($manualDir . 'es/99-suelto.php') === [], 'm2 DISCRIMINANTE: un archivo de la carpeta que el índice del manual no declara sigue sin pintar', $show($renderedBy($manualDir . 'es/99-suelto.php')));
+        $check($renderedBy($manualDir . 'es/10-sin-fecha.php') === [], 'm3 DISCRIMINANTE: una fila sin uno de los textos que exige manualChapters() no se pinta, tampoco aquí', $show($renderedBy($manualDir . 'es/10-sin-fecha.php')));
+        $check(array_slice(array_column($index['sites'], 'precision'), -2) === [ViewIndex::BY_CONVENTION, ViewIndex::BY_CONVENTION] && !in_array(ViewIndex::BY_CONVENTION, array_slice(array_column($index['sites'], 'precision'), 0, -2), true), 'm7 los capítulos van al final de los sitios: no desplazan a los demás de una lista con tope', $show(array_column($index['sites'], 'precision')));
+        $lookalike = $bySymbol($index, 'Zz\\Controllers\\ZzManual::lookalike');
+        $check(count($lookalike) === 1 && $lookalike[0]['resolved'] === null && $lookalike[0]['precision'] === ViewIndex::DYNAMIC && $renderedBy('app/classes/Zz/Manual/Views/otra/es/00-zz.php') === [], 'm4 DISCRIMINANTE: la misma concatenación sobre otra carpeta, aunque tenga un índice igual, no se resuelve', $show($lookalike));
+        $noIndex = $bySymbol($index, 'Zz\\Controllers\\ZzManualNoIndex::chapter');
+        $check(count($noIndex) === 1 && $noIndex[0]['precision'] === ViewIndex::DYNAMIC && str_contains((string) ($noIndex[0]['reason'] ?? ''), 'no existe'), 'm5 un clon sin manual: un sitio sin resolver, con su motivo', $show($noIndex));
+        $emptyIndex = $bySymbol($index, 'Zz\\Controllers\\ZzManualEmpty::chapter');
+        $check(count($emptyIndex) === 1 && $emptyIndex[0]['precision'] === ViewIndex::DYNAMIC && str_contains((string) ($emptyIndex[0]['reason'] ?? ''), 'ningún capítulo'), 'm6 un índice sin capítulos: igual, con el suyo', $show($emptyIndex));
+
         echoTerminal("\e[36m[c] Lo que no se resuelve, con su motivo\e[39m");
         $dynamicName = $bySymbol($index, 'Zz\\Controllers\\ZzController::dynamicName');
         $check(count($dynamicName) === 1 && $dynamicName[0]['resolved'] === null && $dynamicName[0]['precision'] === ViewIndex::DYNAMIC && str_contains((string) ($dynamicName[0]['reason'] ?? ''), 'nombre'), 'c1 el nombre de una llamada a un método: dinámica, con su motivo', $show($dynamicName));
@@ -461,6 +538,19 @@ PHP;
         $city = array_values(array_filter($bySymbol($real, 'PiecesPHP\\App\\Locations\\Controllers\\City::addForm'), fn(array $site): bool => in_array('PiecesPHP\\App\\Locations\\Controllers\\HelperController::localRender', (array) ($site['via'] ?? []), true)));
         $cityData = (array) ($city[0]['data'] ?? []);
         $check(count($city) === 1 && $cityData !== [] && array_diff(array_keys($cityData), array_keys((array) $city[0]['globals'])) === [] && $city[0]['resolved'] === null && str_contains((string) ($city[0]['reason'] ?? ''), 'carpeta'), 'r6 localRender() de Locations: setVariables($data) hace globales las mismas claves de $data (lo global pisa); su carpeta (`?? __DIR__`) no se resuelve y lo dice', $show($city));
+
+        $manual = 'app/classes/MySpace/Views/manual/';
+        if (is_file($src . '/' . $manual . 'index.php')) {
+            //La lista de la app, por su propio require, contra lo que el índice leyó por tokens.
+            $declared = array_map(fn(array $chapter): string => $manual . $chapter['idioma'] . '/' . $chapter['slug'] . '.php', require $src . '/' . $manual . 'index.php');
+            $painted = array_column($bySymbol($real, 'MySpace\\Controllers\\MySpaceController::manual'), 'precision', 'resolved');
+            $painted = array_keys($painted, ViewIndex::BY_CONVENTION, true);
+            sort($declared);
+            sort($painted);
+            $check($declared === $painted, 'r7 MySpaceController::manual() pinta los capítulos que declara el índice del manual, y ninguno más (' . count($painted) . ')', $show(array_merge(array_diff($declared, $painted), array_diff($painted, $declared))));
+        } else {
+            echoTerminal('   r7 NO APLICA: el árbol no tiene manual generado');
+        }
 
         echoTerminal("\e[36m[s] El cotejo con bin/censo-plantillas\e[39m");
         //En la distribución, sin el censo (no viaja), s1 y s2 no aplican; aquí, que falte es su fallo.

@@ -135,7 +135,7 @@ Las acciones de pruebas (`unit-tests:…`, etc.) las enumera `bin/cli gates`, no
 | `scheme-drop` | `module=<Nombre>\|all`, `output=` | **Emite** el `DROP TABLE`, hijas antes que padres. No lo ejecuta |
 | `seed` | `module=<Nombre>\|all`, `cantidad=<n>`, `escribir=yes`, `limpiar=yes` | Siembra datos de prueba en la base **local**. Sin `escribir=yes` ni `limpiar=yes` **solo simula**; escribir y limpiar van con `module=all`. Ver [Datos de prueba](../new-features/datos-de-prueba.md) |
 | `verify-integrity` | `update-snapshot`, `list-narrative` | Las comprobaciones estructurales del repositorio (las que lista `bin/cli verify-integrity`) |
-| `gates` | `only=<trozo>`, `with=external` | Corre **todas** las suites de pruebas y falla si alguna no corrió. `with=external` incluye las que salen a la red o envían correo |
+| `gates` | `only=<trozo>`, `with=external` | Corre **todas** las suites de pruebas y falla si alguna no corrió. `with=external` incluye las que salen a la red o envían correo. Con un argumento que no conoce, o con un valor que no le vale, no corre nada: dice cuál es y sale con 2 |
 | `snapshot` | `label=`, `compare=a,b`, `dir=` | Foto de la base y del árbol, y su diferencia |
 | `route-inventory` | `output=` (def. `files/dev/route-inventory.json`) | Vuelca en JSON las rutas registradas. Solo lectura |
 | `generate-app-key` | — | Crea el llavero con una clave nueva, solo si no hay ninguno. Nunca imprime la clave, solo su huella. Ver [La clave de la aplicación](../new-features/clave-de-la-aplicacion.md) |

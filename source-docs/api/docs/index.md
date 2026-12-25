@@ -2,7 +2,7 @@
 
 # PiecesPHP API
 
-Versión 10.86.4 · OpenAPI 3.1.0.
+Versión 10.86.5 · OpenAPI 3.1.0.
 
 [Descargar openapi.json](openapi.json)
 

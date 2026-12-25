@@ -12,6 +12,8 @@ return [
     "Listado de organizaciones" => "Listado de organizaciones",
     "La organización que intenta modificar no existe." => "La organización que intenta modificar no existe.",
     "Organización creada." => "Organización creada.",
+    "La latitud y la longitud van juntas: falta una de las dos." => "La latitud y la longitud van juntas: falta una de las dos.",
+    "Hay un dato con caracteres o valores que no se pueden guardar. Revíselo e inténtelo de nuevo." => "Hay un dato con caracteres o valores que no se pueden guardar. Revíselo e inténtelo de nuevo.",
     "Datos guardados." => "Datos guardados.",
     "Ha ocurrido un error desconocido." => "Ha ocurrido un error desconocido.",
     "Ha ocurrido un error desconocido al procesar los valores ingresados." => "Ha ocurrido un error desconocido al procesar los valores ingresados.",

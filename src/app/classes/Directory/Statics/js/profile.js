@@ -11,26 +11,18 @@ window.addEventListener('load', function () {
 	$('[data-tooltip]').popup()
 
 	//Mapa
-	configurateMap().then(function () {
-	})
+	const loaderMap = 'loaderMap-' + generateUniqueID()
+	showGenericLoader(loaderMap)
+	configurateMap().catch((error) => console.error(error)).finally(() => removeGenericLoader(loaderMap))
 
-	function configurateMap() {
-
-		const loaderMap = 'loaderMap-' + generateUniqueID()
-		showGenericLoader(loaderMap)
+	async function configurateMap() {
 
 		let mapBoxAdapterLocation = new MapBoxAdapter()
 		let mapBoxAdapterLocationMobile = new MapBoxAdapter()
 		const longitudeInput = $(`[longitude-mapbox-handler]`)
 		const latitudeInput = $(`[latitude-mapbox-handler]`)
 
-		return new Promise(function (resolve) {
-
-			fetch(pcsphpGlobals.mapboxKeyURL)
-				.then(response => response.text())
-				.then(key => resolve(key))
-
-		}).then(function (key) {
+		return fetch(pcsphpGlobals.mapboxKeyURL).then(response => response.text()).then(function (key) {
 			mapBoxAdapterLocation.setKey(key).configurateWhitForm(
 				{},
 				{
@@ -71,8 +63,6 @@ window.addEventListener('load', function () {
 					dragPan: false,
 				},
 			)
-		}).finally(function () {
-			removeGenericLoader(loaderMap)
 		})
 
 	}

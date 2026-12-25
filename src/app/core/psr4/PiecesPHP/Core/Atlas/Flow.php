@@ -552,7 +552,8 @@ final class Flow
             foreach ($node['units'] as $unit) {
                 array_push($items, ...$this->facetOf($facet, $unit));
             }
-            usort($items, fn(array $a, array $b): int => $this->lineOf((string) $a['at']) <=> $this->lineOf((string) $b['at']));
+            //Los capítulos del manual, detrás: son decenas de una sola llamada y llenarían FACET_LIMIT.
+            usort($items, fn(array $a, array $b): int => [$facet === 'renders' && $a['precision'] === ViewIndex::BY_CONVENTION, $this->lineOf((string) $a['at'])] <=> [$facet === 'renders' && $b['precision'] === ViewIndex::BY_CONVENTION, $this->lineOf((string) $b['at'])]);
             $totals[$facet] = count($items);
             $step[$facet] = array_slice($items, 0, self::FACET_LIMIT);
         }

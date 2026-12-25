@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'La latitud y la longitud van juntas: falta una de las dos.' => 'Latitude and longitude go together: one of them is missing.',
+    'Hay un dato con caracteres o valores que no se pueden guardar. Revíselo e inténtelo de nuevo.' => 'Some of the data has characters or values that cannot be saved. Check it and try again.',
     'Su tipo de usuario no tiene perfil que guardar.' => 'Your user type has no profile to save.',
     "QR" => "QR",
     "Eliminar" => "Delete",

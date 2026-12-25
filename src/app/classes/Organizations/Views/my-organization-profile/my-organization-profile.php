@@ -203,8 +203,8 @@ $classNumberFieldByQty = $classNumberFieldByQty[count($allowedLangs)];
                                         <label><?= __(LOCATIONS_LANG_GROUP, 'Ciudad'); ?></label>
                                         <select required name="city" locations-component-auto-filled-city="<?= $organizationMapper->currentLangData('city') !== null ? $organizationMapper->currentLangData('city')->id : ''; ?>" class="ui dropdown" with-dropdown></select>
                                     </div>
-                                    <input latitude-mapbox-handler name='latitude' type='hidden' required value="<?= $organizationMapper->latitude; ?>">
-                                    <input longitude-mapbox-handler name='longitude' type='hidden' required value="<?= $organizationMapper->longitude; ?>">
+                                    <input latitude-mapbox-handler name='latitude' type='hidden' value="<?= $organizationMapper->latitude; ?>">
+                                    <input longitude-mapbox-handler name='longitude' type='hidden' value="<?= $organizationMapper->longitude; ?>">
                                 </div>
                                 <div class="column">
                                     <h2 class="ui header"><?= __($langGroup, 'Ubique el marcador en la ubicación'); ?></h2>
@@ -246,7 +246,7 @@ $classNumberFieldByQty = $classNumberFieldByQty[count($allowedLangs)];
                 $helpController->_render('panel/built-in/content/form-action-bar.php', [
                     'saveText' => __($langGroup, 'Guardar'),
                     'saveAttributes' => ['save' => ''],
-                    'secondaryActions' => [['text' => __($langGroup, 'Cancelar'), 'type' => 'submit', 'icon' => 'times', 'attributes' => ['cancel' => '']]],
+                    'secondaryActions' => [['text' => __($langGroup, 'Cancelar'), 'type' => 'button', 'icon' => 'times', 'attributes' => ['cancel' => '']]],
                 ]);
             ?>
 

@@ -10,27 +10,21 @@ window.addEventListener('load', function () {
 	//Tooltip
 	$('[data-tooltip]').popup()
 
-	//Mapa
-	configurateMap().then(function () {
-	})
-
-	function configurateMap() {
-
+	//Mapa: sin coordenadas la ficha no trae su contenedor, y no se pide ni la clave.
+	if (document.getElementById('map') !== null) {
 		const loaderMap = 'loaderMap-' + generateUniqueID()
 		showGenericLoader(loaderMap)
+		configurateMap().catch((error) => console.error(error)).finally(() => removeGenericLoader(loaderMap))
+	}
+
+	async function configurateMap() {
 
 		let mapBoxAdapterLocation = new MapBoxAdapter()
 		let mapBoxAdapterLocationMobile = new MapBoxAdapter()
 		const longitudeInput = $(`[longitude-mapbox-handler]`)
 		const latitudeInput = $(`[latitude-mapbox-handler]`)
 
-		return new Promise(function (resolve) {
-
-			fetch(pcsphpGlobals.mapboxKeyURL)
-				.then(response => response.text())
-				.then(key => resolve(key))
-
-		}).then(function (key) {
+		return fetch(pcsphpGlobals.mapboxKeyURL).then(response => response.text()).then(function (key) {
 			mapBoxAdapterLocation.setKey(key).configurateWhitForm(
 				{},
 				{
@@ -71,8 +65,6 @@ window.addEventListener('load', function () {
 					dragPan: false,
 				},
 			)
-		}).finally(function () {
-			removeGenericLoader(loaderMap)
 		})
 
 	}

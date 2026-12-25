@@ -207,6 +207,9 @@ CliActions::make('unit-tests:core/atlas-manual', function ($args) {
         $short = $synthetic;
         $short['files'][$module] = 700;
         $check(in_array($module . ':904', $badLocations(AtlasManual::build($short), $short['files']), true), 'c7 DISCRIMINANTE: con el archivo más corto, la comprobación caza la línea que se sale');
+        $siteAt = new \ReflectionMethod(AtlasManual::class, 'siteAt');
+        $sites = array_map(fn(string $id): mixed => $siteAt->invoke(null, 'app/zz.php:161#' . $id), ['1234', '1234t', '1234c007']);
+        $check($sites === array_fill(0, 3, 'app/zz.php:161'), 'c8 el sitio de una vista sale como archivo:línea con sus tres formas de id: la llamada, la tabla (t) y el capítulo (c007)', $show($sites));
 
         echoTerminal("\e[36m[d] escapado y secretos\e[39m");
         $all = implode("\n", $pages);

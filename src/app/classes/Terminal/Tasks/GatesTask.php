@@ -166,6 +166,15 @@ class GatesTask extends TerminalTaskAbstract
     const BASE_URL_VARIABLE = 'PCSPHP_WALK_BASE';
 
     /**
+     * Todos los argumentos que lee esta tarea. Uno que no esté aquí no corre nada (H846): sin su entrada, un
+     * argumento nuevo se rechaza. core/gates-arguments la compara con los que lee el código.
+     */
+    const ARGUMENTS = ['only', 'with', 'changed-since', 'areas', 'unchanged', 'leftovers', 'motivo', 'help'];
+
+    /** Las otras formas de pedir la ayuda: la terminal entrega el argumento tal cual se escribió, con sus guiones. */
+    const HELP_ALIASES = ['help', '--help', '-h'];
+
+    /**
      * La ayuda: la lista de `help` y la que imprime `gates help` sin correr nada (H207).
      */
     const HELP_LINES = [
@@ -177,7 +186,8 @@ class GatesTask extends TerminalTaskAbstract
         "\t  areas changed-since=<commit>  no corre nada: imprime un JSON con el núcleo tocado, los módulos tocados y el módulo de cada ruta\r\n",
         "\t    unchanged=<json>  (con areas) {archivo: hash de git hash-object o null}: lo que sigue igual no cuenta como cambio\r\n",
         "\t  leftovers=rebase motivo=\"...\"  reescribe la línea base de los restos de prueba\r\n",
-        "\t  help           imprime esta ayuda y no corre nada\r\n",
+        "\t  help, --help, -h  imprime esta ayuda y no corre nada\r\n",
+        "\t  Con un argumento que no sea uno de estos, o con un valor que no le valga, no corre nada y sale con 2\r\n",
     ];
 
     public function __construct(string $startRoute = '', ?string $namePrefix = null)
@@ -203,20 +213,30 @@ class GatesTask extends TerminalTaskAbstract
 
     public static function main(?RequestRoute $requestRoute = null, ?ResponseRoute $responseRoute = null, ?array $parameters = []): void
     {
-        //`areas` no corre ninguna suite ni escribe: su salida es SOLO el JSON, y por eso va antes que nada.
         $arguments = \PiecesPHP\TerminalData::instance()->arguments();
-        if (is_array($arguments) && array_key_exists('areas', $arguments)) {
-            exit(self::printAreas());
-        }
-        if (is_array($arguments) && array_key_exists('help', $arguments)) {
-            echoTerminal(rtrim(str_replace("\r\n", "\n", implode('', self::HELP_LINES))));
+        $arguments = is_array($arguments) ? $arguments : [];
+        $help = rtrim(str_replace("\r\n", "\n", implode('', self::HELP_LINES)));
+        if (array_intersect(array_map('strval', array_keys($arguments)), self::HELP_ALIASES) !== []) {
+            echoTerminal($help);
             exit(0);
+        }
+        //Lo primero: un argumento mal escrito no puede arrancar la batería entera sobre esta base (H846).
+        $unknown = self::unknownArguments($arguments);
+        $problems = [...($unknown !== [] ? ['no se entiende «' . implode('», «', $unknown) . '»'] : []), ...self::invalidValues($arguments)];
+        if ($problems !== []) {
+            //RETORNO-IGNORADO: el mensaje va a la salida de error y el código de salida es el que cuenta.
+            fwrite(STDERR, 'gates: ' . implode('; ', $problems) . ". No se ha corrido ninguna suite.\n{$help}\n");
+            exit(2);
+        }
+        //`areas` no corre ninguna suite ni escribe: su salida es SOLO el JSON, y por eso va antes del título.
+        if (array_key_exists('areas', $arguments)) {
+            exit(self::printAreas());
         }
 
         $titleTask = 'Corredor de puertas';
         echoTerminal("\e[32m*** {$titleTask} ***\e[39m");
 
-        //LO PRIMERO, antes de leer ningún argumento: las suites escriben en la base de ESTA instalación.
+        //Antes de atender ningún argumento: las suites escriben en la base de ESTA instalación.
         $entorno = self::localOnly();
         echoTerminal('   ' . $entorno['line']);
         if (!$entorno['ok']) {
@@ -591,6 +611,45 @@ class GatesTask extends TerminalTaskAbstract
 
         echoTerminal("\e[32m*** {$titleTask}, tarea finalizada ***\e[39m");
         exit(0);
+    }
+
+    /**
+     * Los argumentos que gates no conoce, como se escribieron. `--local` y `--as-root` no llegan: los retira el arranque.
+     *
+     * @param array<int|string,mixed> $arguments Los de TerminalData, por nombre
+     * @return string[]
+     */
+    public static function unknownArguments(array $arguments): array
+    {
+        return array_values(array_diff(array_map('strval', array_keys($arguments)), self::ARGUMENTS, self::HELP_ALIASES));
+    }
+
+    /**
+     * Qué está mal en los argumentos conocidos: un valor que no vale, o uno que solo cuenta con otro que falta. Ignorarlos
+     * correría otras suites que las pedidas. El motivo de `leftovers=rebase` y el commit de `areas` los piden ellos mismos.
+     *
+     * @param array<int|string,mixed> $arguments Los de TerminalData, por nombre; uno sin «=» llega como true
+     * @return string[] Una frase por problema
+     */
+    public static function invalidValues(array $arguments): array
+    {
+        $problems = [];
+        foreach (['only' => 'only=<trozo>', 'changed-since' => 'changed-since=<commit>', 'unchanged' => 'unchanged=<json>'] as $name => $usage) {
+            if (array_key_exists($name, $arguments) && (!is_string($arguments[$name]) || trim($arguments[$name]) === '')) {
+                $problems[] = "«{$name}» pide un valor: {$usage}";
+            }
+        }
+        foreach (['with' => 'external', 'leftovers' => 'rebase'] as $name => $accepted) {
+            if (array_key_exists($name, $arguments) && $arguments[$name] !== $accepted) {
+                $problems[] = "«{$name}» solo admite un valor: {$name}={$accepted}";
+            }
+        }
+        foreach (['unchanged' => 'areas', 'motivo' => 'leftovers'] as $name => $companion) {
+            if (array_key_exists($name, $arguments) && !array_key_exists($companion, $arguments)) {
+                $problems[] = "«{$name}» solo vale con «{$companion}»";
+            }
+        }
+        return $problems;
     }
 
     /**

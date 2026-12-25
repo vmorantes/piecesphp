@@ -1,3 +1,33 @@
+# 10.86.5 (25-12-2026)
+
+## Al actualizar a esta versión
+
+- **Al actualizar**: esta versión corrige fallos de seguridad. Conviene ponerla cuanto antes en todo sitio de la 8 en adelante.
+- **Al actualizar**: si delante de Apache hay un nginx, como en HestiaCP, recárgalo justo después de copiar los archivos (`systemctl reload nginx`). Si no, durante un minuto puede entregar el CSS o el JavaScript anterior, y el navegador
+  de quien entre se lo queda. Sin acceso root: espera 65 segundos y ejecuta `clean-cache`. Los pasos, en la guía de HestiaCP.
+- **Al actualizar**: si tu código lee `latitude` o `longitude` de una organización, ahora valen `null` cuando no hay ubicación; antes, 0. Y si un programa tuyo guarda un perfil o una organización, que mande las dos o ninguna: una sola es error.
+
+## Seguridad
+
+- **Mejora el límite de intentos al entrar.**
+- **Se valida mejor lo que se guarda en «Mi perfil», en «Perfil de organización» y en el alta de organizaciones**: lo que no se pueda guardar bien es un error claro, y no se escribe nada.
+- **Los datos adicionales de un perfil o de una organización se leen aunque no estén completos**, y se corrigen al volver a guardarlos.
+
+## Perfiles
+
+- **Sin ubicación es sin ubicación.** Si el mapa no carga, un perfil o una organización que no la tenga se guarda igual, sin ella; una organización ya no queda en 0, 0. La ficha de una organización sin ubicación se ve entera, sin el mapa.
+- **Enter en un campo de texto guarda**; antes intentaba cancelar.
+- **«Mi perfil» y «Perfil de organización» se pueden guardar y cancelar aunque el mapa no cargue.** Si no llegaba la clave del mapa, la pantalla se quedaba cargando y el formulario no respondía.
+
+## Desarrollo
+
+- **`bin/cli gates` con un argumento que no conoce, o con un valor que no le vale, ya no corre todas las pruebas**: dice cuál es, enseña su ayuda y sale con 2. `--help` y `-h` funcionan.
+- **El mapa del código dice quién pinta cada capítulo del manual de usuario**, con la precisión «por convención».
+
+## Documentación
+
+- **La guía de HestiaCP explica cómo añadir PHP 8.5 a un servidor que ya tiene sitios**: qué falta después de instalarla y cómo comprobarlo.
+
 # 10.86.4 (25-12-2026)
 
 ## Al actualizar a esta versión

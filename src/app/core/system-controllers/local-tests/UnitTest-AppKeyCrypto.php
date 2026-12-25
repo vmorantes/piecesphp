@@ -32,6 +32,7 @@ use Slim\Psr7\Factory\StreamFactory;
 use Slim\Psr7\Factory\UriFactory;
 use Slim\Psr7\Headers;
 use SystemApprovals\Mappers\SystemApprovalsMapper;
+use Terminal\Seeding\SeedPlanner;
 use Terminal\Tasks\AppKeyCommands;
 use Terminal\Tasks\VerifyIntegrityTask;
 
@@ -491,12 +492,15 @@ CliActions::make('unit-tests:core/app-key-crypto', function ($args) {
         } catch (\Throwable $e) {
             $check(false, 'z0 la limpieza corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
         }
-        foreach (array_reverse(array_merge(glob($directorio . '/*/*') ?: [], glob($directorio . '/*') ?: [])) as $ruta) {
-            //RETORNO-IGNORADO: un temporal propio; lo que no se borre se queda en sys_get_temp_dir().
-            is_dir($ruta) ? @rmdir($ruta) : @unlink($ruta);
+        //CHILD_FIRST: borrar una carpeta antes que su contenido la deja en el temporal, y sin aviso por el @ (H846).
+        try {
+            $borrada = is_dir($directorio) && !is_link($directorio) && SeedPlanner::removeFolder($directorio);
+            $detalle = $borrada ? '' : "queda {$directorio}";
+        } catch (\Throwable $e) {
+            $borrada = false;
+            $detalle = get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300);
         }
-        //RETORNO-IGNORADO: un temporal propio; lo que no se borre se queda en sys_get_temp_dir().
-        @rmdir($directorio);
+        $check($borrada, 'z2 no queda la carpeta temporal de la prueba', $detalle);
         $tablas = $database->prepare('SELECT COUNT(*) FROM `information_schema`.`tables` WHERE `table_schema` = DATABASE() AND `table_name` = ?');
         //RETORNO-IGNORADO: en la base, PDO lanza si falla (ERRMODE_EXCEPTION) y lo cuenta «la prueba corre entera».
         $tablas->execute([$tabla]);

@@ -74,6 +74,8 @@ $contactInformation = [
 ];
 $contactInformation = array_map(fn($e) => (object) $e, $contactInformation);
 $contactInformation = array_filter($contactInformation, fn($e) => is_string($e->text) && mb_strlen($e->text) > 0);
+//Sin coordenadas no hay mapa ni su bloque; el país y la ciudad ya van bajo el nombre.
+$hasCoordinates = $organizationMapper->longitude !== null && $organizationMapper->latitude !== null;
 ?>
 <section class="module-view-container profile-detail">
 
@@ -88,8 +90,10 @@ $contactInformation = array_filter($contactInformation, fn($e) => is_string($e->
             ]);
         ?>
 
+        <?php if ($hasCoordinates): ?>
         <input type="hidden" longitude-mapbox-handler value="<?= $organizationMapper->longitude; ?>">
         <input type="hidden" latitude-mapbox-handler value="<?= $organizationMapper->latitude; ?>">
+        <?php endif; ?>
 
         <?php //Contacto y ubicación van dos veces (columna lateral en escritorio, bajo la ficha en tableta y móvil): profile-organization.js monta un mapa en cada una. ?>
         <div class="profile-content ui stackable grid">
@@ -159,6 +163,7 @@ $contactInformation = array_filter($contactInformation, fn($e) => is_string($e->
                     </div>
                 </div>
 
+                <?php if ($hasCoordinates): ?>
                 <div class="ui segment location-data">
                     <h3 class="ui header">
                         <?= __($langGroup, 'Ubicación'); ?>
@@ -169,6 +174,7 @@ $contactInformation = array_filter($contactInformation, fn($e) => is_string($e->
                     </h3>
                     <div id="map" class="map-profile"></div>
                 </div>
+                <?php endif; ?>
 
             </div>
 
@@ -203,6 +209,7 @@ $contactInformation = array_filter($contactInformation, fn($e) => is_string($e->
                     </div>
                 </div>
 
+                <?php if ($hasCoordinates): ?>
                 <div class="ui segment location-data mobile">
                     <h3 class="ui header">
                         <?= __($langGroup, 'Ubicación'); ?>
@@ -213,6 +220,7 @@ $contactInformation = array_filter($contactInformation, fn($e) => is_string($e->
                     </h3>
                     <div id="map-mobile" class="map-profile-mobile"></div>
                 </div>
+                <?php endif; ?>
 
             </div>
 

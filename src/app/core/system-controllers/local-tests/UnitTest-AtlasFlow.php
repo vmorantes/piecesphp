@@ -309,6 +309,16 @@ PHP,
         $check(count($capped['steps'] ?? []) === Flow::MAX_STEPS && ($capped['counts']['truncated'] ?? null) === true && ($capped['counts']['skipped'] ?? null) === 451 - Flow::MAX_STEPS, 'c7 DISCRIMINANTE: 451 pasos posibles se cortan en ' . Flow::MAX_STEPS . ' y counts lo dice', $show($capped['counts'] ?? null));
         $small = Flow::trace('symbol', 'Zz\\Flow\\ZzFlow::fanSmall', 3, $sources);
         $check(count($small['steps'] ?? []) === 11 && ($small['counts']['truncated'] ?? null) === false, 'c8 once pasos no se cortan', $show($small['counts'] ?? null));
+
+        //Más capítulos que el tope, escritos antes que las tres vistas de la pantalla, como en MySpaceController::manual().
+        $owner = $graph->symbol('Zz\\Flow\\ZzFlow::secrets') ?? [];
+        $siteAt = fn(int $offset, string $view, string $precision): array => ['file' => $owner['file'], 'line' => $owner['line'] + $offset, 'family' => ViewIndex::FAMILY_RENDER, 'resolved' => $view, 'precision' => $precision];
+        $screen = ['header.php', 'manual.php', 'footer.php'];
+        $chapters = array_map(fn(int $n): array => $siteAt(0, "manual/{$n}.php", ViewIndex::BY_CONVENTION), range(0, Flow::FACET_LIMIT + 5));
+        $manual = Flow::trace('symbol', 'Zz\\Flow\\ZzFlow::secrets', 1, ['views' => ['sites' => [...$chapters, $siteAt(3, $screen[2], ViewIndex::EXACT), $siteAt(1, $screen[0], ViewIndex::EXACT), $siteAt(2, $screen[1], ViewIndex::EXACT)]]] + $sources);
+        $renders = $manual['steps'][0]['renders'] ?? [];
+        $check(array_slice(array_column($renders, 'view'), 0, 4) === [...$screen, 'manual/0.php'] && count($renders) === Flow::FACET_LIMIT, 'c9 DISCRIMINANTE: con más capítulos del manual que el tope, la cabecera, la pantalla y el pie salen, por línea, y los capítulos detrás', $show(array_column($renders, 'view')));
+        $check(($manual['steps'][0]['totals']['renders'] ?? null) === count($chapters) + 3, 'c10 el total cuenta también los que no caben', $show($manual['steps'][0]['totals'] ?? null));
         echoTerminal(' ');
 
         echoTerminal("\e[36m[e] El corpus: eventos\e[39m");
@@ -511,6 +521,14 @@ PHP,
         $task = Flow::trace('event', 'Procesar la cola');
         $check(($task['steps'][0]['via']['type'] ?? null) === Flow::VIA_TASK && $fullOf($task, 'Terminal\\Tasks\\ProcessQueueTask::processPending') !== null, 'v6 una tarea programada despliega su closure y lo que llama', $show(array_column($task['steps'] ?? [], 'id')));
         $check(is_string(json_encode([$tree, $writes, $symbolRun])), 'v7 todo se serializa a JSON');
+        $manualIndex = basepath('app/classes/MySpace/Views/manual/index.php');
+        if (is_file($manualIndex)) {
+            $manualStep = Flow::trace('symbol', 'MySpace\\Controllers\\MySpaceController::manual', 1)['steps'][0] ?? [];
+            $manualViews = array_column($manualStep['renders'] ?? [], 'view');
+            $check(array_slice($manualViews, 0, 3) === ['app/view/panel/layout/header.php', 'app/classes/MySpace/Views/manual.php', 'app/view/panel/layout/footer.php'] && ($manualStep['totals']['renders'] ?? null) === 3 + count(require $manualIndex), 'v8 el manual del panel: cabecera, manual.php y pie antes que los capítulos, y el total entero', $show([array_slice($manualViews, 0, 4), $manualStep['totals'] ?? null]));
+        } else {
+            echoTerminal('   v8 NO APLICA: el árbol no tiene manual generado');
+        }
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getFile() . ':' . $e->getLine());
     } finally {

@@ -28,6 +28,7 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserTypes;
 use Terminal\Distribution;
 use Terminal\FormActionFields;
+use Terminal\InternalNames;
 use Terminal\JsRequestFields;
 use Terminal\Shell;
 use Terminal\WalkthroughActions;
@@ -307,6 +308,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         82 => [self::UNSTYLED_CLASSES_RELATIVE_PATH, '.git'],
         85 => ['bin/censo-plantillas'],
         86 => [self::MKDIR_REVIEWED_RELATIVE_PATH],
+        88 => [InternalNames::BASELINE_RELATIVE_PATH, InternalNames::EXCLUDE_RELATIVE_PATH, '.git'],
     ];
 
     /** El guion de permisos que se edita y su copia idéntica, relativos a la raíz (comprobación 87, ADR 0106 §1). */
@@ -439,6 +441,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             "\t  list-form-fields (yes|no) lista cada formulario de las vistas con su acción, lo que envía y lo que lee (comprobación 70). Por defecto: no",
             "\t  list-walkthrough-actions (yes|no) lista cada acción de las pantallas con su origen y su recorrido (comprobación 79). Por defecto: no",
             "\t  update-walkthrough-actions (yes|no) regenera la línea base de las acciones sin recorrido (comprobación 79). Por defecto: no",
+            "\t  list-internal-names (yes|no) lista cada nombre interno en los comentarios de lo que viaja, con su línea (comprobación 88). Por defecto: no",
+            "\t  update-internal-names (yes|no) regenera la línea base de los nombres internos; no admite que suban (comprobación 88). Por defecto: no",
         ]);
         $this->route = "{$startRoute}/verify-integrity[/]";
         $this->controller = self::class . '::main';
@@ -481,6 +485,12 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         foreach (['list-walkthrough-actions' => 'list', 'update-walkthrough-actions' => 'update'] as $argument => $mode) {
             if (TerminalData::instance()->getArgument($argument, 'no') === 'yes') {
                 exit(self::walkthroughActionsTool($mode) ? 0 : 1);
+            }
+        }
+
+        foreach (['list-internal-names' => 'list', 'update-internal-names' => 'update'] as $argument => $mode) {
+            if (TerminalData::instance()->getArgument($argument, 'no') === 'yes') {
+                exit(self::internalNamesTool($mode) ? 0 : 1);
             }
         }
 
@@ -789,6 +799,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //──── 87. El guion de permisos y su copia dentro del sitio son el mismo (ADR 0106) ─
         $permissionCopyFailures = self::checkPermissionScriptCopy();
 
+        //──── 88. Ningún nombre interno nuevo en los comentarios de lo que viaja ─────────
+        $internalNameFailures = Distribution::applies('88', self::DISTRIBUTION_REQUIREMENTS[88]) ? self::withShell('88', fn(): array => self::checkInternalNames()) : [];
+
         //──── 56. La matriz de permisos y lo declarado dicen lo mismo ───────────────────
         $matrixFailures = Distribution::applies('56', ['files/dev/permissions-matrix.json', 'files/dev/permissions-declared.json', self::PERMISSIONS_MATRIX_EXCEPTIONS_RELATIVE_PATH])
             ? self::checkPermissionsMatrixAgainstDeclared() : [];
@@ -836,7 +849,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
          + count($legacyTranslationFailures) + count($writableIncludeFailures) + count($atlasMarkFailures) + count($walkthroughFailures)
          + count($htmlLoaderFailures) + count($sessionLiteralFailures) + count($unstyledFailures) + count($nativeInputFailures)
          + count($looseSubmitFailures) + count($formRouteFailures) + count($looseMkdirFailures)
-         + count($permissionCopyFailures);
+         + count($permissionCopyFailures) + count($internalNameFailures);
 
         foreach ($cloneFailures as $line) {
             echoTerminal("\e[31mLÍNEA BASE DEL CLON:\e[39m {$line}");
@@ -933,6 +946,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
         foreach ($permissionCopyFailures as $line) {
             echoTerminal("\e[31mGUION DE PERMISOS:\e[39m {$line}");
+        }
+        foreach ($internalNameFailures as $line) {
+            echoTerminal("\e[31mNOMBRE INTERNO:\e[39m {$line}");
         }
         foreach ($looseMkdirFailures as $line) {
             echoTerminal("\e[31mCARPETA SIN HEREDAR:\e[39m {$line}");
@@ -1104,7 +1120,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
 
         if ($failures === 0) {
-            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, el literal del nombre de sesión, las clases sin estilo, los controles nativos de fecha y de archivo, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
+            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, el literal del nombre de sesión, las clases sin estilo, los controles nativos de fecha y de archivo, los nombres internos en los comentarios de lo que viaja, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
             if (self::$withoutShell > 0) {
                 echoTerminal("\e[33mSIN PROCESOS:\e[39m " . self::$withoutShell . ' comprobación(es) NO se hicieron, cada una con su línea «' . Shell::NOT_APPLICABLE . '» arriba: el OK solo vale para las demás.');
             }
@@ -8589,6 +8605,100 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             return false;
         }
         echoTerminal('línea base escrita: ' . WalkthroughActions::BASELINE_RELATIVE_PATH . ' con ' . count($result['missing']) . ' acción(es) sin recorrido de ' . count($state['actions']) . '.');
+        return true;
+    }
+
+    /**
+     * 88. Ningún nombre interno nuevo en los comentarios del código que viaja (InternalNames): por archivo y categoría, lo que
+     * había está congelado y solo baja. Rehacer la línea base: InternalNames::UPDATE_COMMAND.
+     *
+     * @param array{sources:array<string,string>,unseen:array<string,int>,stays:int}|null $universe null lee el árbol.
+     * @param array{files:array<string,array<string,int>>,unread:string[],exceptions:list<array{archivo:string,texto:string,motivo:string}>}|null $baseline null lee la línea base.
+     * @return string[]
+     */
+    public static function checkInternalNames(?array $universe = null, ?array $baseline = null): array
+    {
+        $started = microtime(true);
+        $root = Distribution::root();
+        $canary = InternalNames::canary();
+        if ($canary !== null) {
+            return [$canary];
+        }
+        $baseline ??= InternalNames::loadBaseline($root . '/' . InternalNames::BASELINE_RELATIVE_PATH);
+        if ($baseline === null) {
+            return [InternalNames::BASELINE_RELATIVE_PATH . ' no se puede leer, su total no cuadra con sus archivos o una excepción no trae archivo, texto con el nombre dentro y motivo: sin línea base no hay trinquete. Si no existe, ' . InternalNames::UPDATE_COMMAND . '; si existe, corrígelo a mano: la orden no pisa uno que no vale'];
+        }
+        $universe ??= InternalNames::sources($root);
+        if ($universe === null) {
+            return ['git ls-files no listó nada en src/ y bin/, o falta ' . InternalNames::EXCLUDE_RELATIVE_PATH . ': la comprobación de nombres internos no miró nada'];
+        }
+        $census = InternalNames::census($universe['sources'], $baseline['exceptions']);
+        $result = InternalNames::compare($census, $baseline);
+        foreach ($census['stale'] as $exception) {
+            echoTerminal("\e[33mAVISO:\e[39m 88 la excepción de {$exception} ya no casa con ningún comentario: quítala de " . InternalNames::BASELINE_RELATIVE_PATH . '.');
+        }
+        if ($result['failures'] === []) {
+            echoTerminal(self::internalNamesLine($census, $universe) . ($result['lowered'] > 0 ? " BAJAN {$result['lowered']}: rehaz la línea base con " . InternalNames::UPDATE_COMMAND . '.' : '')
+                . ' ' . number_format(microtime(true) - $started, 1, ',', '') . ' s.');
+        }
+        return $result['failures'];
+    }
+
+    /**
+     * La línea de la 88: las cifras, el universo mirado por lenguaje y lo que no se mira.
+     *
+     * @param array{hits:array<string,array<string,list<array{line:int,text:string}>>>,languages:array<string,int>,unread:string[],stale:string[]} $census
+     * @param array{sources:array<string,string>,unseen:array<string,int>,stays:int} $universe
+     * @return string
+     */
+    protected static function internalNamesLine(array $census, array $universe): string
+    {
+        $totals = InternalNames::totals(InternalNames::counts($census['hits']));
+        return "\e[94mINFO:\e[39m 88 nombres internos: " . array_sum($totals) . ' en los comentarios de ' . count($census['hits']) . ' de ' . count($universe['sources']) . ' archivo(s) de src/ y bin/ que viajan ('
+            . InternalNames::pairs($census['languages']) . '): ' . InternalNames::pairs($totals) . '; ' . count($census['unread']) . ' que no se pudieron leer. No mira: ' . InternalNames::NOT_SEEN . '; '
+            . $universe['stays'] . ' archivo(s) que no viajan ni ' . array_sum($universe['unseen']) . ' sin lector (' . InternalNames::pairs($universe['unseen']) . ').';
+    }
+
+    /**
+     * Los modos de la 88: `list` lista cada aparición; `update` rehace la línea base si nada sube. True si pudo.
+     *
+     * @param string $mode list o update.
+     * @return bool
+     */
+    protected static function internalNamesTool(string $mode): bool
+    {
+        $root = Distribution::root();
+        $path = $root . '/' . InternalNames::BASELINE_RELATIVE_PATH;
+        $problem = InternalNames::canary();
+        $universe = $problem === null ? InternalNames::sources($root) : null;
+        if ($universe === null) {
+            echoTerminal("\e[31mNOMBRE INTERNO:\e[39m " . ($problem ?? 'git ls-files no listó nada o falta ' . InternalNames::EXCLUDE_RELATIVE_PATH) . '. No se escribe nada.');
+            return false;
+        }
+        $previous = is_file($path) ? InternalNames::loadBaseline($path) : null;
+        $census = InternalNames::census($universe['sources'], $previous['exceptions'] ?? []);
+        if ($mode === 'list') {
+            foreach ($census['hits'] as $relative => $byCategory) {
+                foreach ($byCategory as $category => $hits) {
+                    foreach ($hits as $hit) {
+                        echoTerminal("{$relative}:{$hit['line']}\t{$category}\t{$hit['text']}");
+                    }
+                }
+            }
+            echoTerminal(self::internalNamesLine($census, $universe));
+            return true;
+        }
+        $problem = is_file($path) && $previous === null
+            ? InternalNames::BASELINE_RELATIVE_PATH . ' existe y no vale (JSON, total o una excepción incompleta)'
+            : InternalNames::rebuildProblem($census, $previous, array_keys($universe['sources']));
+        $commit = trim((string) shell_exec('git --no-optional-locks -C ' . escapeshellarg($root) . ' rev-parse --short HEAD 2>/dev/null'));
+        $json = json_encode(InternalNames::baselineDocument($census, $commit, date('Y-m-d'), $previous['exceptions'] ?? []), \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
+        if ($problem !== null || !is_string($json) || @file_put_contents($path, $json . "\n") === false) {
+            echoTerminal("\e[31mNOMBRE INTERNO:\e[39m " . ($problem ?? 'no se pudo escribir ' . InternalNames::BASELINE_RELATIVE_PATH) . '. La línea base NO se escribe.');
+            return false;
+        }
+        echoTerminal("\e[34mLínea base de nombres internos rehecha:\e[39m " . InternalNames::BASELINE_RELATIVE_PATH);
+        echoTerminal(self::internalNamesLine($census, $universe));
         return true;
     }
 

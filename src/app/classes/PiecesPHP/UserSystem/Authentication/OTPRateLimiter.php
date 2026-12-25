@@ -20,8 +20,8 @@ use PiecesPHP\UserSystem\UserSystemFeaturesLang;
  *  - Las respuestas bloqueadas se registran marcadas (`otpLocked`) y no cuentan: el bloqueo no se alarga solo. La
  *    excepción es la recuperación en ráfaga: su fallo provisional (recordProvisionalFailure()) ya se anotó y cuenta
  *    aunque exceedsAfterProvisional() la rechace después.
- *  - Sin la columna extraData, que no está en el esquema declarado (el modelo la detecta al vuelo), no se sabe la vía
- *    de un fallo y cuenta: falla cerrado.
+ *  - Sin la columna extraData, que no está en el esquema declarado (el modelo la detecta al vuelo), o si no se puede
+ *    leer, no se sabe la vía de un fallo y cuenta: falla cerrado. Una fila que no guarda ninguna vía no cuenta.
  *
  * @package     PiecesPHP\UserSystem\Authentication
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -51,6 +51,9 @@ class OTPRateLimiter
     const VIA_MCP_API_KEY = 'mcp-api-key';
     //FUERA DE VIAS a propósito: la reautenticación al crear una clave de API (PiecesPHP\Mcp\McpReauth) tiene su propio tope.
     const VIA_API_KEY_REAUTH = 'api-key-reauth';
+
+    //El largo de usernameAttempt y el de los nombres y correos de las cuentas.
+    const MAX_USERNAME_LENGTH = 255;
 
     const EXTRA_DATA_VIA = 'otpVia';
     const EXTRA_DATA_LOCKED = 'otpLocked';
@@ -163,14 +166,34 @@ class OTPRateLimiter
 
     /**
      * Un nombre tal como se guarda y se compara en los frenos: sin espacios alrededor y en minúsculas. Sin esto, « bob»,
-     * «\tbob» y «bob\n» serían contadores distintos de la misma cuenta.
+     * «\tbob» y «bob\n» serían contadores distintos de la misma cuenta. En UTF-8 válido y con el largo de la columna.
      *
      * @param string $username
      * @return string
      */
     public static function normalizeUsername(string $username): string
     {
-        return mb_strtolower(trim($username));
+        return trim(mb_substr(mb_strtolower(trim(mb_scrub($username, 'UTF-8')), 'UTF-8'), 0, self::MAX_USERNAME_LENGTH, 'UTF-8'));
+    }
+
+    /**
+     * Los datos de una fila: [] si no guarda ninguno (NULL) y null si no se pueden leer, porque falta la columna o no son
+     * una lista. Con null no se sabe la vía, y quien decide CUENTA la fila: falla cerrado.
+     *
+     * @param array<mixed> $row
+     * @return array<mixed>|null
+     */
+    protected static function rowExtraData(array $row): ?array
+    {
+        if (!array_key_exists('extraData', $row)) {
+            return null;
+        }
+        $extraData = $row['extraData'];
+        if ($extraData === null || $extraData === 'null') {
+            return [];
+        }
+        $extraData = is_string($extraData) ? json_decode($extraData, true) : $extraData;
+        return is_array($extraData) ? $extraData : null;
     }
 
     /**
@@ -214,7 +237,7 @@ class OTPRateLimiter
      */
     public static function secondsToUnlockFromRows(array $rows, string $username, string $ip, \DateTimeInterface $now, array $config, ?int $userID = null): int
     {
-        $username = mb_strtolower(trim($username));
+        $username = self::normalizeUsername($username);
         $ipGroup = self::ipGroup($ip);
         $byUser = [];
         $byIP = [];
@@ -226,7 +249,7 @@ class OTPRateLimiter
             if ($date === false) {
                 continue;
             }
-            $sameName = $username !== '' && mb_strtolower(trim((string) ($row['usernameAttempt'] ?? ''))) === $username;
+            $sameName = $username !== '' && self::normalizeUsername((string) ($row['usernameAttempt'] ?? '')) === $username;
             $sameAccount = $userID !== null && isset($row['userID']) && (int) $row['userID'] === $userID;
             if ($sameName || $sameAccount) {
                 $byUser[] = $date->getTimestamp();
@@ -353,14 +376,14 @@ class OTPRateLimiter
      */
     public static function loginAccountUnderAttackFromRows(array $rows, string $username, int $minFailures, \DateTimeInterface $now, array $config): bool
     {
-        $username = mb_strtolower(trim($username));
+        $username = self::normalizeUsername($username);
         if ($username === '') {
             return false;
         }
         $since = $now->getTimestamp() - $config['loginAccountWindowMinutes'] * 60;
         $failures = 0;
         foreach ($rows as $row) {
-            if (!is_array($row) || !self::countsAsLoginFailure($row) || mb_strtolower(trim((string) ($row['usernameAttempt'] ?? ''))) !== $username) {
+            if (!is_array($row) || !self::countsAsLoginFailure($row) || self::normalizeUsername((string) ($row['usernameAttempt'] ?? '')) !== $username) {
                 continue;
             }
             $date = \DateTime::createFromFormat('Y-m-d H:i:s', (string) ($row['date'] ?? ''));
@@ -382,14 +405,14 @@ class OTPRateLimiter
      */
     public static function loginDistinctIPsFromRows(array $rows, string $username, \DateTimeInterface $now, array $config): int
     {
-        $username = mb_strtolower(trim($username));
+        $username = self::normalizeUsername($username);
         if ($username === '') {
             return 0;
         }
         $since = $now->getTimestamp() - $config['loginAccountWindowMinutes'] * 60;
         $ips = [];
         foreach ($rows as $row) {
-            if (!is_array($row) || !self::countsAsLoginFailure($row) || mb_strtolower(trim((string) ($row['usernameAttempt'] ?? ''))) !== $username) {
+            if (!is_array($row) || !self::countsAsLoginFailure($row) || self::normalizeUsername((string) ($row['usernameAttempt'] ?? '')) !== $username) {
                 continue;
             }
             $date = \DateTime::createFromFormat('Y-m-d H:i:s', (string) ($row['date'] ?? ''));
@@ -450,12 +473,9 @@ class OTPRateLimiter
             if (!in_array(self::normalizeUsername((string) ($row['usernameAttempt'] ?? '')), $wanted, true)) {
                 continue;
             }
-            //SIN LA COLUMNA extraData no se sabe la vía: cuenta. Falla cerrado, como countsAsFailure().
-            if (array_key_exists('extraData', $row)) {
-                $extraData = is_string($row['extraData']) ? json_decode($row['extraData'], true) : $row['extraData'];
-                if (!is_array($extraData) || ($extraData[self::EXTRA_DATA_VIA] ?? null) !== self::VIA_GENERATE_OTP) {
-                    continue;
-                }
+            $extraData = self::rowExtraData($row);
+            if ($extraData !== null && ($extraData[self::EXTRA_DATA_VIA] ?? null) !== self::VIA_GENERATE_OTP) {
+                continue;
             }
             $time = strtotime((string) ($row['date'] ?? ''));
             if ($time === false || $time < $nowTime - 3600) {
@@ -492,7 +512,7 @@ class OTPRateLimiter
 
     /**
      * La decisión de ipSendLimitReached(), sobre filas ya leídas: cuentan las filas de ESA vía del mismo grupo de IP en la
-     * última hora, con cualquier resultado, salvo las respuestas frenadas (otpLocked). Sin la columna extraData cuenta, y una
+     * última hora, con cualquier resultado, salvo las respuestas frenadas (otpLocked). Sin datos legibles cuenta, y una
      * fila del futuro cuenta como reciente: falla cerrado.
      *
      * @param array<mixed> $rows Filas con ip, date (Y-m-d H:i:s) y, si la columna existe, extraData
@@ -511,11 +531,9 @@ class OTPRateLimiter
             if (!is_array($row) || self::ipGroup((string) ($row['ip'] ?? '')) !== $ipGroup) {
                 continue;
             }
-            if (array_key_exists('extraData', $row)) {
-                $extraData = is_string($row['extraData']) ? json_decode($row['extraData'], true) : $row['extraData'];
-                if (!is_array($extraData) || ($extraData[self::EXTRA_DATA_VIA] ?? null) !== $via || !empty($extraData[self::EXTRA_DATA_LOCKED])) {
-                    continue;
-                }
+            $extraData = self::rowExtraData($row);
+            if ($extraData !== null && (($extraData[self::EXTRA_DATA_VIA] ?? null) !== $via || !empty($extraData[self::EXTRA_DATA_LOCKED]))) {
+                continue;
             }
             $time = strtotime((string) ($row['date'] ?? ''));
             if ($time === false || $time < $since) {
@@ -689,13 +707,9 @@ class OTPRateLimiter
         if ((int) ($row['success'] ?? LoginAttemptsModel::SUCCESS_ATTEMPT) !== LoginAttemptsModel::FAIL_ATTEMPT) {
             return false;
         }
-        //SIN LA COLUMNA extraData no se sabe la vía: cuenta. Falla cerrado.
-        if (!array_key_exists('extraData', $row)) {
+        $extraData = self::rowExtraData($row);
+        if ($extraData === null) {
             return true;
-        }
-        $extraData = is_string($row['extraData']) ? json_decode($row['extraData'], true) : $row['extraData'];
-        if (!is_array($extraData)) {
-            return false;
         }
         return in_array($extraData[self::EXTRA_DATA_VIA] ?? null, self::VIAS, true) && empty($extraData[self::EXTRA_DATA_LOCKED]);
     }
@@ -711,13 +725,9 @@ class OTPRateLimiter
         if ((int) ($row['success'] ?? LoginAttemptsModel::SUCCESS_ATTEMPT) !== LoginAttemptsModel::FAIL_ATTEMPT) {
             return false;
         }
-        //SIN LA COLUMNA extraData no se sabe la vía: cuenta. Falla cerrado.
-        if (!array_key_exists('extraData', $row)) {
+        $extraData = self::rowExtraData($row);
+        if ($extraData === null) {
             return true;
-        }
-        $extraData = is_string($row['extraData']) ? json_decode($row['extraData'], true) : $row['extraData'];
-        if (!is_array($extraData)) {
-            return false;
         }
         return ($extraData[self::EXTRA_DATA_VIA] ?? null) === self::VIA_LOGIN_PASSWORD && empty($extraData[self::EXTRA_DATA_LOCKED]);
     }

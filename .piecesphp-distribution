@@ -1,5 +1,5 @@
-etiqueta: v10.86.4
-commit: 8f2cee459361f70a6da214b1d3d2189c3a46065e
+etiqueta: v10.86.5
+commit: 5d92ed2107e89fc6bf86b9e0778c458272d3f375
 acción excluida: assistant-bench
 acción excluida: recorridos-alcance
 acción excluida: recorridos-datos
@@ -7,7 +7,10 @@ acción excluida: test-run-prune
 acción excluida: unit-tests:core/actualizar-framework
 acción excluida: unit-tests:core/distribution-mark
 acción excluida: unit-tests:core/error-log-links
+acción excluida: unit-tests:core/internal-names
+acción excluida: unit-tests:core/login-attempts-always-count
 acción excluida: unit-tests:core/panel-record-identifier
 acción excluida: unit-tests:core/permissions-script
+acción excluida: unit-tests:core/profile-meta-integrity
 acción excluida: unit-tests:core/recorridos-toca
 acción excluida: unit-tests:core/retire-agents

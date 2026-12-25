@@ -51,21 +51,27 @@ window.addEventListener('load', function () {
 	//Tooltip
 	$('[data-tooltip]').popup()
 
-	//Mapa
-	configurateMap().then(function () {
-		profileForm()
-	})
+	//Mapa: el formulario (profileForm(), abajo) no lo espera; si su clave falla o no se monta, se guarda y se cancela igual.
+	const loaderMap = 'loaderMap-' + generateUniqueID()
+	showGenericLoader(loaderMap)
+	configurateMap().catch((error) => console.error(error)).finally(() => removeGenericLoader(loaderMap))
 
 	//La tarjeta de imagen: lo aplicado en el editor se envía al guardar.
 	let logo = null
+	profileForm()
 	new ContentImageEditor().onApply('organization-logo', (file) => logo = file)
+
 	function profileForm(onlyForm = false) {
 
 		/* Selectores y elementos de interfaz */
 		const formSelector = `.ui.form.my-organization-profile`
 
+		//Con la pregunta de cancelar abierta no se envía nada.
+		let askingCancel = false
+
 		//Formulario
 		let form = genericFormHandler(formSelector, {
+			validate: () => !askingCancel,
 			onSetFormData: function (formData) {
 				if (logo !== null) {
 					formData.set('logo', logo)
@@ -81,9 +87,9 @@ window.addEventListener('load', function () {
 		//Botones de guardado
 		let regularSaveButton = form.find('button[type="submit"][save]')
 		let otherSaveButtons = form.find('button[type="submit"][other-save-button]')
-		let cancelButtons = form.find('button[type="submit"][cancel]')
+		let cancelButtons = form.find('button[cancel]')
 		let externalSaveButtons = $('button[type="submit"][external-save]')
-		let externalCancelButtons = $('button[type="submit"][external-cancel]')
+		let externalCancelButtons = $('button[external-cancel]')
 
 		//Comportamiento de otros botenes de guardado
 		const handleSave = function (event) {
@@ -98,10 +104,16 @@ window.addEventListener('load', function () {
 
 			event.preventDefault()
 
+			if (askingCancel) {
+				return
+			}
+			askingCancel = true
+
 			confirmAction({
 				message: _i18n(langGroup, '¿Está seguro de cancelar la operación?'),
 				confirmClass: 'red',
 			}).then(function (confirmed) {
+				askingCancel = false
 				if (confirmed) {
 					const loaderNameCancel = generateUniqueID('loaderCancel-')
 					showGenericLoader(loaderNameCancel)
@@ -141,10 +153,8 @@ window.addEventListener('load', function () {
 
 	}
 
-	function configurateMap() {
+	async function configurateMap() {
 
-		const loaderMap = 'loaderMap-' + generateUniqueID()
-		showGenericLoader(loaderMap)
 		let locations = new LocationsAdapter()
 		let locations2 = new LocationsAdapter({
 			selectAutoFilledRegionAttr: 'locations-component-auto-filled-region2',
@@ -153,7 +163,6 @@ window.addEventListener('load', function () {
 			selectAutoFilledCityAttr: 'locations-component-auto-filled-city2',
 			selectAutoFilledPointAttr: 'locations-component-auto-filled-point2',
 		})
-		let mapBoxAdapter = new MapBoxAdapter()
 		let dataElementLocation = $('[element-location-module-data]')
 
 		if (dataElementLocation.length > 0) {
@@ -164,6 +173,9 @@ window.addEventListener('load', function () {
 
 		locations.fillSelectWithCountriesToCities()
 		locations2.fillSelectWithCountriesToCities()
+
+		//Tras llenar País y Ciudad: son obligatorios y no dependen de que el mapa se monte.
+		let mapBoxAdapter = new MapBoxAdapter()
 
 		let controlsMapBox = {
 			latitudeInput: $(`[latitude-mapbox-handler]`),
@@ -190,13 +202,12 @@ window.addEventListener('load', function () {
 			return ignore
 		}
 
-		return new Promise(function (resolve) {
+		//Los botones del mapa que nacen sin type envían el formulario, y Enter en un campo pulsaría el primero (la × del buscador).
+		window.addEventListener(MapBoxAdapter.events.ConfigurationReady, () => {
+			document.querySelectorAll('#map button:not([type])').forEach((button) => button.type = 'button')
+		})
 
-			fetch(pcsphpGlobals.mapboxKeyURL)
-				.then(response => response.text())
-				.then(key => resolve(key))
-
-		}).then(function (key) {
+		return fetch(pcsphpGlobals.mapboxKeyURL).then(response => response.text()).then(function (key) {
 			mapBoxAdapter
 				.setKey(key)
 				.configurateWhitForm(
@@ -211,8 +222,6 @@ window.addEventListener('load', function () {
 						zoom: pcsphpGlobals.mapDefaultCenter !== null ? pcsphpGlobals.mapDefaultCenter.zoom : 10,
 					}
 				)
-		}).finally(function () {
-			removeGenericLoader(loaderMap)
 		})
 
 	}

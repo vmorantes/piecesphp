@@ -15,6 +15,7 @@ use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
 use PiecesPHP\App\Locations\Mappers\CountryMapper;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;
+use PiecesPHP\Core\Database\EntityMapperExtensible;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\HavingItem;
 use PiecesPHP\Core\Database\ORM\Statements\HavingSegment;
 use PiecesPHP\Core\Forms\FileValidator;
@@ -654,13 +655,14 @@ class OrganizationsController extends AdminPanelController
                 },
                 true,
                 function ($value) {
-                    return is_array($value) ? array_map(function ($e) {
+                    //Siempre una lista.
+                    return is_array($value) ? array_values(array_map(function ($e) {
                         if (is_scalar($e)) {
                             return clean_string((string) $e);
                         } else {
                             return null;
                         }
-                    }, $value) : [];
+                    }, $value)) : [];
                 }
             ),
             new Parameter(
@@ -763,6 +765,10 @@ class OrganizationsController extends AdminPanelController
 
             try {
 
+                if (($latitude === null) !== ($longitude === null)) {
+                    throw new SafeException(__(self::LANG_GROUP, 'La latitud y la longitud van juntas: falta una de las dos.'));
+                }
+
                 $allowedLangs = Config::get_allowed_langs();
 
                 if ($isEdit) {
@@ -845,8 +851,6 @@ class OrganizationsController extends AdminPanelController
                             'esal' => $esal,
                             'country' => $country,
                             'city' => $city,
-                            'longitude' => $longitude,
-                            'latitude' => $latitude,
                             'address' => $address,
                             'phoneCode' => $phoneCode,
                             'phone' => $phone,
@@ -912,8 +916,11 @@ class OrganizationsController extends AdminPanelController
                             if ($esal !== $invalidVal) {$mapper->setLangData($lang, 'esal', $esal);}
                             if ($country !== $invalidVal) {$mapper->setLangData($lang, 'country', $country);}
                             if ($city !== $invalidVal) {$mapper->setLangData($lang, 'city', $city);}
-                            if ($longitude !== $invalidVal) {$mapper->longitude = $longitude;}
-                            if ($latitude !== $invalidVal) {$mapper->latitude = $latitude;}
+                            //Ausentes o vacías, se conservan las guardadas, o su nulo: nunca 0.
+                            if ($longitude !== null && $latitude !== null) {
+                                $mapper->longitude = $longitude;
+                                $mapper->latitude = $latitude;
+                            }
                             if ($address !== $invalidVal) {$mapper->setLangData($lang, 'address', $address);}
                             if ($phoneCode !== $invalidVal) {$mapper->phoneCode = $phoneCode;}
                             if ($phone !== $invalidVal) {$mapper->setLangData($lang, 'phone', $phone);}
@@ -948,6 +955,8 @@ class OrganizationsController extends AdminPanelController
                                     $mapper->setLangData($lang, 'activitySector', $activitySector);
                                 }
                             }
+
+                            self::ensureStorable($mapper, $actionLines);
 
                             foreach (self::uploadFields() as $uploadField => $uploadTypes) {
                                 $current = FormUploadHandler::replaceableRoute($mapper, $mapper->$uploadField, array_keys(self::uploadFields()));
@@ -1031,6 +1040,38 @@ class OrganizationsController extends AdminPanelController
     }
 
     /**
+     * Comprueba, antes de guardar, que todo lo que el registro va a escribir se puede guardar y volver a leer, `meta` incluida.
+     *
+     * @param EntityMapperExtensible $mapper Con sus valores nuevos ya puestos
+     * @param mixed $actionLines Tal como llegan: el mapper las convierte al recibirlas
+     * @return void
+     * @throws SafeException Si algo no se puede guardar o no se volvería a leer
+     */
+    protected static function ensureStorable(EntityMapperExtensible $mapper, mixed $actionLines): void
+    {
+        $values = ['received' => $actionLines];
+        foreach (array_keys($mapper->getFields()) as $field) {
+            $value = $mapper->$field;
+            if (is_scalar($value) || is_array($value)) {
+                $values[$field] = $value;
+            }
+        }
+        $values['meta'] = $mapper->metaValueToUpdate();
+        $written = json_encode($values);
+        $read = $written !== false ? json_decode($written) : null;
+        $storable = $read instanceof \stdClass;
+        foreach ($storable ? $mapper->getMetaProperties() : [] as $name => $property) {
+            //El encargado se guarda por su id y se lee como usuario: su validación no vale para el id.
+            if ($name !== 'administrator' && isset($read->meta->$name) && !$property->validateValue($read->meta->$name)) {
+                $storable = false;
+            }
+        }
+        if (!$storable) {
+            throw new SafeException(__(self::LANG_GROUP, 'Hay un dato con caracteres o valores que no se pueden guardar. Revíselo e inténtelo de nuevo.'));
+        }
+    }
+
+    /**
      * El alta de una organización. UN SOLO CAMINO: lo usa la acción HTTP y lo usa el alta pública por API (P37).
      *
      * Antes la API fabricaba una petición con `RequestRouteFactory::createFromGlobals()`, llamaba a `action()` y leía
@@ -1045,7 +1086,7 @@ class OrganizationsController extends AdminPanelController
      *                                     clave es su nombre en el formulario: solo la pasa el panel,
      *                                     porque por la API no hay archivos que adjuntar.
      * @return OrganizationMapper|null La organización creada, o null si no se guardó.
-     * @throws \Organizations\Exceptions\SafeException Si se exige el RUT y no llega ningún archivo.
+     * @throws \Organizations\Exceptions\SafeException Si se exige el RUT y no llega ningún archivo, o si algo no se puede guardar.
      * @throws \Organizations\Exceptions\DuplicateException Si el nit ya existe.
      */
     public static function createOrganization(array $values): ?OrganizationMapper
@@ -1092,6 +1133,8 @@ class OrganizationsController extends AdminPanelController
         } else {
             $mapper->setLangData($lang, 'activitySector', $activitySector);
         }
+
+        self::ensureStorable($mapper, $values['actionLines'] ?? null);
 
         //Por la API no hay $_FILES y nunca los habrá: ahí la cadena vacía es correcta. Por eso el RUT
         //solo se exige cuando el llamador pasa `requiredRutLabel`, y solo lo pasa el formulario del panel.

@@ -87,7 +87,7 @@ autoriza: la regla es esta, la guarda es una red.
   (ADR 0016). `src/vendor/` no se edita nunca.
 - **Temporales** (PO, 2026-12-24: «no hagas nada en /tmp que sea relevante»). `/tmp` y el scratchpad de la sesión se vacían sin avisar: ahí, solo lo que
   dé igual perder. Lo demás (borradores, copias para probar, salidas), en la carpeta de temporales que el proyecto declare en `guard.writable_paths`, una
-  subcarpeta por encargo; lo que ya sirve, a su sitio definitivo en cuanto está.
+  subcarpeta por encargo; lo que ya sirve, a su sitio definitivo en cuanto está. Si el equipo tiene una copia en la nube, esa carpeta va excluida de ella (el 2026-12-25 los temporales la atascaron).
   - **Con tope**: 2 GB por agente. Se copia lo que la prueba necesita, nunca `vendor/`, `node_modules/`, `.git` ni un proyecto entero sin motivo; una copia
     reutilizada, no una por caso; y se borra al acabar, también si falla. Con menos de 15 GB libres (`df -h /`) no se empieza una prueba larga.
   - **Una batería pesada a la vez** entre todos los agentes, con `nice -n 19 ionice -c 3`: varias juntas ahogaron el disco y el equipo del PO.

@@ -46,6 +46,23 @@ CliActions::make('unit-tests:core/organization-uploads-atomic', function ($args)
         $after = $bench->row($table, $id);
         $bench->check($r['success'] === true && $bench->onDisk($folder) === ['otro.jpg' => 'cuatro', 'uno.jpg' => 'tres'] && $bench->served((string) $after['rut']) === 'tres' && $bench->served((string) $after['logo']) === 'cuatro', 'f2 CANARIO: con las dos buenas se guardan y quedan solo ellas', "HTTP {$r['status']} {$r['message']} " . json_encode($bench->onDisk($folder)));
         echoTerminal('');
+
+        echoTerminal('[g] El alta sin coordenadas no escribe 0');
+        $alta = function (string $name, array $coordenadas) use ($bench, $add, $fields, $table): array {
+            $r = $bench->request($add, $fields($name, $coordenadas + ['rut' => $bench->file('uno', 'uno.jpg')]));
+            $id = (int) $bench->value("SELECT id FROM `{$table}` WHERE name = " . $bench->database->quote("{$bench->prefix}-{$name}"));
+            $meta = $id > 0 ? (array) json_decode((string) $bench->row($table, $id)['meta'], true) : [];
+            return [$r['success'], $id > 0, $meta['latitude'] ?? null, $meta['longitude'] ?? null];
+        };
+        foreach (['ausentes' => [], 'vacías' => ['latitude' => '', 'longitude' => '']] as $como => $coordenadas) {
+            $r = $alta("alta-{$como}", $coordenadas);
+            $bench->check($r === [true, true, null, null], "g1 {$como}: se crea y quedan nulas", (string) json_encode($r));
+        }
+        $r = $alta('alta-cero', ['latitude' => '0', 'longitude' => '0']);
+        $bench->check($r[0] === true && $r[2] !== null && (float) $r[2] === 0.0 && $r[3] !== null && (float) $r[3] === 0.0, 'g2 un 0 enviado es un 0 válido', (string) json_encode($r));
+        $r = $alta('alta-una', ['latitude' => '4.6', 'longitude' => '']);
+        $bench->check($r === [false, false, null, null], 'g3 solo una de las dos: error y no se crea', (string) json_encode($r));
+        echoTerminal('');
     } catch (\Throwable $e) {
         $bench->check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . basename($e->getFile()) . ':' . $e->getLine());
     } finally {

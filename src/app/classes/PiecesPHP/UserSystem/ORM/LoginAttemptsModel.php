@@ -72,6 +72,20 @@ class LoginAttemptsModel extends BaseEntityMapper
     const MIN_ROWS = 1000;
 
     /**
+     * El tope, en caracteres, de cada texto de extraData.
+     *
+     * @var int
+     */
+    const MAX_EXTRA_TEXT = 512;
+
+    /**
+     * El tope de message, en bytes: lo que cabe en su columna.
+     *
+     * @var int
+     */
+    const MAX_MESSAGE_BYTES = 65535;
+
+    /**
      * @var int
      */
     protected static $maxRows = self::MAX_ROWS;
@@ -189,6 +203,34 @@ class LoginAttemptsModel extends BaseEntityMapper
     }
 
     /**
+     * extraData tal como se guarda: con tope y, si hace falta, lo mínimo.
+     *
+     * @param array<mixed> $extraData
+     * @return array<mixed>
+     */
+    private static function storableExtraData(array $extraData): array
+    {
+        array_walk_recursive($extraData, function (&$value): void {
+            if (is_string($value)) {
+                $value = mb_substr(mb_scrub($value, 'UTF-8'), 0, self::MAX_EXTRA_TEXT, 'UTF-8');
+            }
+        });
+        if (json_encode($extraData) !== false) {
+            return $extraData;
+        }
+        $minimum = [];
+        if (is_string($extraData[OTPRateLimiter::EXTRA_DATA_VIA] ?? null)) {
+            $minimum[OTPRateLimiter::EXTRA_DATA_VIA] = $extraData[OTPRateLimiter::EXTRA_DATA_VIA];
+        }
+        if (!empty($extraData[OTPRateLimiter::EXTRA_DATA_LOCKED])) {
+            $minimum[OTPRateLimiter::EXTRA_DATA_LOCKED] = true;
+        }
+        return $minimum;
+    }
+
+    /**
+     * El único camino que anota un intento.
+     *
      * @param int $userId
      * @param string $username
      * @param bool $success
@@ -202,9 +244,10 @@ class LoginAttemptsModel extends BaseEntityMapper
         $mapper->userID = $userId;
         $mapper->usernameAttempt = OTPRateLimiter::normalizeUsername($username);
         $mapper->success = $success ? self::SUCCESS_ATTEMPT : self::FAIL_ATTEMPT;
-        $mapper->message = $message;
+        $mapper->message = mb_strcut(mb_scrub($message, 'UTF-8'), 0, self::MAX_MESSAGE_BYTES, 'UTF-8');
         $mapper->ip = \PiecesPHP\Core\VisitorIP::get();
         $mapper->ipGroup = OTPRateLimiter::ipGroup($mapper->ip);
+        $extraData = self::storableExtraData($extraData);
         try {
             $mapper->extraData = $extraData;
         } catch (DatabaseClassesExceptions $e) {

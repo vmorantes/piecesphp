@@ -1,14 +1,17 @@
 <?php
 
 //P187: guardar el perfil propio, de una persona o de una organización, deja la posición tal como llega.
-//Por HTTP. Crea usuarios y una organización zz- y los retira.
+//Ausente o vacía conserva la guardada, o su nulo, nunca 0. Por HTTP. Crea usuarios y una organización zz- y los retira.
 //@areas src/app/classes/MySpace/
 //@areas src/app/classes/Organizations/
 //@requires-module Organizations\OrganizationsRoutes
 
 use MySpace\Controllers\MyProfileController;
 use Organizations\Controllers\MyOrganizationProfileController;
+use Organizations\Controllers\OrganizationProfileController;
+use Organizations\Controllers\OrganizationsController;
 use Organizations\Mappers\OrganizationMapper;
+use Organizations\OrganizationsLang;
 use PiecesPHP\App\Locations\Mappers\CityMapper;
 use PiecesPHP\App\Locations\Mappers\StateMapper;
 use PiecesPHP\Core\BaseModel;
@@ -61,7 +64,7 @@ CliActions::make('unit-tests:core/profile-coordinates', function ($args) {
         return $prefijoBase !== '' && str_starts_with($path, $prefijoBase) ? substr($path, strlen($prefijoBase)) : $path;
     };
     $cabeceraToken = SessionToken::headerName();
-    $pedir = function (string $path, string $jwt, array $post) use ($base, $cabeceraToken): array {
+    $pedir = function (string $path, string $jwt, ?array $post) use ($base, $cabeceraToken): array {
         $handle = \Terminal\TestRun::curlInit();
         \Terminal\TestRun::curlSetoptArray($handle, [
             CURLOPT_URL => $base . '/' . ltrim($path, '/'),
@@ -71,9 +74,7 @@ CliActions::make('unit-tests:core/profile-coordinates', function ($args) {
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_TIMEOUT => 30,
             CURLOPT_HTTPHEADER => ["{$cabeceraToken}: {$jwt}"],
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => http_build_query($post),
-        ]);
+        ] + ($post !== null ? [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)] : []));
         $body = curl_exec($handle);
         //Sin curl_close(): deprecado desde PHP 8.5, y aquí una deprecación aborta.
         return ['status' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'body' => is_string($body) ? $body : ''];
@@ -118,6 +119,33 @@ CliActions::make('unit-tests:core/profile-coordinates', function ($args) {
     //Lejos de cualquier desplazamiento de ±0,06°: el sexto decimal basta para verlo.
     [$latitud, $longitud] = [10.987654, -74.812345];
 
+    //Los envíos de coordenadas, sobre lo que $lee() da antes y después. $guarda(array): respuesta; $lee(): [lat, lng] o nulos.
+    $casosDeCoordenadas = function (string $letra, callable $guarda, callable $lee, string $soloUna) use ($check, $latitud, $longitud): void {
+        $guardo = fn(array $r): bool => ($r['success'] ?? null) === true;
+        $sin = ['ausentes' => [], 'vacías' => ['latitude' => '', 'longitude' => ''], 'una vacía y otra ausente' => ['latitude' => '']];
+        foreach ($sin as $como => $envio) {
+            $r = $guarda($envio);
+            $check($guardo($r) && $lee() === [null, null], "{$letra} sin valor previo, {$como}: guarda lo demás y quedan nulas", json_encode([$r, $lee()]) ?: '');
+        }
+        $soloUnaCasos = ['solo la latitud' => ['latitude' => '4.6', 'longitude' => ''], 'solo la longitud' => ['longitude' => '-74.1']];
+        foreach ($soloUnaCasos as $como => $envio) {
+            $r = $guarda($envio);
+            $check(($r['success'] ?? null) === false && ($r['message'] ?? '') === $soloUna && $lee() === [null, null], "{$letra} {$como}: error claro y no escribe", json_encode([$r, $lee()]) ?: '');
+        }
+        $r = $guarda(['latitude' => (string) $latitud, 'longitude' => (string) $longitud]);
+        $check($guardo($r) && $lee() === [$latitud, $longitud], "{$letra} CANARIO: con las dos se guardan", json_encode([$r, $lee()]) ?: '');
+        foreach ($sin as $como => $envio) {
+            $r = $guarda($envio);
+            $check($guardo($r) && $lee() === [$latitud, $longitud], "{$letra} con valor previo, {$como}: se conserva", json_encode([$r, $lee()]) ?: '');
+        }
+        foreach ($soloUnaCasos + ['una que no es número' => ['latitude' => 'zz', 'longitude' => '-74.1'], 'las dos no son número' => ['latitude' => 'zz', 'longitude' => 'zz']] as $como => $envio) {
+            $r = $guarda($envio);
+            $check(($r['success'] ?? null) === false && $lee() === [$latitud, $longitud], "{$letra} con valor previo, {$como}: error y se conserva", json_encode([$r, $lee()]) ?: '');
+        }
+        $r = $guarda(['latitude' => '0', 'longitude' => '0']);
+        $check($guardo($r) && $lee() === [0.0, 0.0], "{$letra} un 0 enviado es un 0 válido", json_encode([$r, $lee()]) ?: '');
+    };
+
     try {
         //──── [p] La persona ─────────────────────────────────────────────────────────────────
         echoTerminal('[p] El perfil propio de una persona');
@@ -152,6 +180,19 @@ CliActions::make('unit-tests:core/profile-coordinates', function ($args) {
             $perfil = UserProfileMapper::getProfile($persona);
             $leidas = $perfil !== null ? [(float) $perfil->latitude, (float) $perfil->longitude] : null;
             $check($leidas === [$latitud, $longitud], 'p2 la latitud y la longitud se leen de la base idénticas', (string) json_encode($leidas));
+
+            $otra = $crearUsuario('sin-coordenadas', UsersModel::TYPE_USER_GENERAL, OrganizationMapper::INITIAL_ID_GLOBAL);
+            $token = UserSessions::issueToken($otra);
+            $casosDeCoordenadas('p4', fn(array $envio): array => (array) json_decode($pedir($camino(MyProfileController::routeName('actions-save-profile', [], true)), $token, [
+                'jobPosition' => "{$prefijo}-cargo",
+                'nationality' => 'Colombiana',
+                'country' => (string) $lugar['country'],
+                'city' => (string) $lugar['city'],
+            ] + $envio)['body'], true), function () use ($otra): array {
+                $perfil = UserProfileMapper::getProfile($otra);
+                $como = fn($valor): ?float => is_numeric($valor) ? (float) $valor : null;
+                return [$como($perfil?->latitude), $como($perfil?->longitude)];
+            }, __(\MySpace\MySpaceLang::LANG_GROUP, 'La latitud y la longitud van juntas: falta una de las dos.'));
         }
 
         //──── [o] La organización ────────────────────────────────────────────────────────────
@@ -185,6 +226,80 @@ CliActions::make('unit-tests:core/profile-coordinates', function ($args) {
         $leida = new OrganizationMapper((int) $o->id);
         $leidas = [(float) $leida->latitude, (float) $leida->longitude];
         $check($leidas === [$latitud, $longitud], 'o2 la latitud y la longitud se leen de la base idénticas', (string) json_encode($leidas));
+
+        //Sin coordenadas en `meta`. Se lee la fila, no el mapper: lo que cuenta es lo guardado.
+        $sinCoordenadas = function () use ($database, $o): void {
+            $database->prepare('UPDATE `' . OrganizationMapper::TABLE . "` SET meta = JSON_REMOVE(meta, '$.latitude', '$.longitude') WHERE id = ?")->execute([(int) $o->id]);
+        };
+        $lee = function () use ($database, $o): array {
+            $fila = $database->prepare('SELECT meta FROM `' . OrganizationMapper::TABLE . '` WHERE id = ?');
+            $fila->execute([(int) $o->id]);
+            $meta = (array) json_decode((string) $fila->fetchColumn(), true);
+            $como = fn(string $clave): ?float => isset($meta[$clave]) ? (float) $meta[$clave] : null;
+            return [$como('latitude'), $como('longitude')];
+        };
+        $soloUna = __(OrganizationsLang::LANG_GROUP, 'La latitud y la longitud van juntas: falta una de las dos.');
+        $token = UserSessions::issueToken($encargado);
+        $sinCoordenadas();
+        $casosDeCoordenadas('o4', fn(array $envio): array => (array) json_decode($pedir($camino(MyOrganizationProfileController::routeName('actions-save-profile', [], true)), $token, ['name' => "{$prefijo}-org"] + $envio)['body'], true), $lee, $soloUna);
+
+        //Los dos formularios devuelven lo que pintan: un 0 pintado se guardaría como posición.
+        $root = UserSessions::issueToken($crearUsuario('root', UsersModel::TYPE_USER_ROOT, OrganizationMapper::INITIAL_ID_GLOBAL));
+        $sinCoordenadas();
+        $pintadas = function (string $url) use ($pedir, $camino, $root): array {
+            $html = $pedir($camino($url), $root, null)['body'];
+            return array_map(fn(string $campo): ?string => preg_match("/<input[^>]*name=['\"]{$campo}['\"][^>]*value=\"([^\"]*)\"/", $html, $m) === 1 ? $m[1] : null, ['latitude', 'longitude']);
+        };
+        $formularios = [
+            'o5 «Perfil de organización»' => MyOrganizationProfileController::routeName('my-organization-profile', ['organizationID' => (int) $o->id], true),
+            'o6 «Editar organización»' => OrganizationsController::routeName('forms-edit', ['id' => (int) $o->id, 'lang' => (string) get_config('default_lang')], true),
+        ];
+        foreach ($formularios as $cual => $url) {
+            $check($pintadas($url) === ['', ''], "{$cual} sin coordenadas las pinta vacías, no 0", (string) json_encode($pintadas($url)));
+        }
+        $editar = ['id' => (string) $o->id, 'lang' => (string) get_config('default_lang'), 'name' => "{$prefijo}-org", 'nit' => "{$prefijo}-nit", 'status' => (string) OrganizationMapper::ACTIVE];
+        $casosDeCoordenadas('o7', fn(array $envio): array => (array) json_decode($pedir($camino(OrganizationsController::routeName('actions-edit', [], true)), $root, $editar + $envio)['body'], true), $lee, $soloUna);
+
+        echoTerminal('[u] Guardar la organización por otro camino no le inventa una posición');
+        $sinCoordenadas();
+        $directa = new OrganizationMapper((int) $o->id);
+        $check([$directa->latitude, $directa->longitude] === [null, null], 'u1 leída de la base, el mapper las da nulas', (string) json_encode([$directa->latitude, $directa->longitude]));
+        $check($directa->update() && $lee() === [null, null], 'u2 un update() directo no escribe 0', (string) json_encode($lee()));
+        $sinCoordenadas();
+        $deFila = OrganizationMapper::getBy((int) $o->id, 'id', true);
+        $check($deFila !== null && [$deFila->latitude, $deFila->longitude] === [null, null], 'u3 desde su fila (objectToMapper), también nulas', (string) json_encode([$deFila?->latitude, $deFila?->longitude]));
+        $check($deFila !== null && $deFila->update() && $lee() === [null, null], 'u4 y su update() no escribe 0', (string) json_encode($lee()));
+        $sinCoordenadas();
+        $cambio = (array) json_decode($pedir($camino(MyOrganizationProfileController::routeName('actions-change-administrator', ['organizationID' => (int) $o->id], true)), $root, ['newUserAdminID' => (string) $crearUsuario('encargado-dos', UsersModel::TYPE_USER_ADMIN_ORG, (int) $o->id)])['body'], true);
+        $check(($cambio['success'] ?? null) === true && $lee() === [null, null], 'u5 cambiar el encargado no escribe 0', (string) json_encode([$cambio, $lee()]));
+
+        echoTerminal('[f] La ficha de la organización');
+        $ficha = function () use ($pedir, $camino, $root, $o, $prefijo): array {
+            $r = $pedir($camino(OrganizationProfileController::routeName('profile', ['organizationID' => (int) $o->id], true)), $root, null);
+            return [
+                'http' => $r['status'],
+                'entera' => str_contains($r['body'], 'contact-data') && str_contains($r['body'], "{$prefijo}-org@example.invalid"),
+                'mapas' => substr_count($r['body'], 'id="map"') + substr_count($r['body'], 'id="map-mobile"'),
+                'bloques' => substr_count($r['body'], 'location-data'),
+                'posicion' => preg_match_all('/(?:longitude|latitude)-mapbox-handler value="([^"]*)"/', $r['body'], $m) > 0 ? $m[1] : [],
+            ];
+        };
+        $sinMapa = ['http' => 200, 'entera' => true, 'mapas' => 0, 'bloques' => 0, 'posicion' => []];
+        $sinCoordenadas();
+        $vista = $ficha();
+        $check($vista === $sinMapa, 'f1 sin coordenadas se pinta entera y sin el bloque del mapa', (string) json_encode($vista));
+        $ponCoordenadas = function (float $lat, float $lng) use ($database, $o): void {
+            $database->prepare('UPDATE `' . OrganizationMapper::TABLE . "` SET meta = JSON_SET(meta, '$.latitude', ?, '$.longitude', ?) WHERE id = ?")->execute([$lat, $lng, (int) $o->id]);
+        };
+        $ponCoordenadas($latitud, $longitud);
+        $vista = $ficha();
+        $check($vista['entera'] && $vista['mapas'] === 2 && $vista['bloques'] === 2 && array_map('floatval', $vista['posicion']) === [$longitud, $latitud], 'f2 con coordenadas, los dos mapas en su posición', (string) json_encode($vista));
+        $ponCoordenadas(0.0, 0.0);
+        $vista = $ficha();
+        $check($vista['entera'] && $vista['mapas'] === 2 && array_map('floatval', $vista['posicion']) === [0.0, 0.0], 'f3 con un 0, 0 guardado, los dos mapas', (string) json_encode($vista));
+        $database->prepare('UPDATE `' . OrganizationMapper::TABLE . '` SET city = NULL WHERE id = ?')->execute([(int) $o->id]);
+        $vista = $ficha();
+        $check($vista['http'] === 200 && !$vista['entera'] && $vista['mapas'] === 0, 'f4 sin otro campo (la ciudad) sigue incompleta', (string) json_encode($vista));
         $check($correos() === $correosAntes, 'o3 guardar no escribió ningún correo', ($correos() - $correosAntes) . ' nuevos');
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
@@ -224,4 +339,4 @@ CliActions::make('unit-tests:core/profile-coordinates', function ($args) {
 
     return $balance();
 
-})->setDescription('P187: guardar el perfil propio de una persona (MyProfileController) y el de una organización por su encargado (MyOrganizationProfileController) deja la latitud y la longitud tal como llegan, sin desplazamiento al azar, y sin correo. Por HTTP; crea zz- y lo retira, con sus aprobaciones.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('P187: guardar el perfil propio de una persona (MyProfileController) y el de una organización por su encargado (MyOrganizationProfileController) deja la latitud y la longitud tal como llegan, sin desplazamiento al azar, y sin correo; ausentes o vacías conservan lo que hubiera o su nulo, nunca 0, y solo una de las dos es un error. Por HTTP; crea zz- y lo retira, con sus aprobaciones.')->setEffects([CliActions::EFFECT_DATABASE])->register();

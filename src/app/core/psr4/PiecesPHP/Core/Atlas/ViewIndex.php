@@ -31,8 +31,13 @@ namespace PiecesPHP\Core\Atlas;
  * que se le asigna; con eso se resuelven sus parciales. Una variable receptora de una vista que nadie pinta (o a la que
  * no le llega un objeto) se tipa también por su `@var` de controlador, sin carpeta propia: la del constructor.
  *
+ * Los capítulos del manual son la única convención: `'manual/' . $x['idioma'] . '/' . $x['slug'] . '.php'` da un sitio por
+ * cada capítulo que declara `manual/index.php` (lo genera bin/manual) en la carpeta del cargador. Un archivo de esa carpeta
+ * que el índice no declara no lo pinta nadie, y sin índice el sitio queda sin resolver.
+ *
  * Precisión de un sitio: «exacta» (todo sale de la llamada y su clase), «por vista» (el receptor se tipa por quien pinta
- * la vista que llama) o «dinámica» (el nombre o la carpeta no se resuelven; `reason` dice por qué).
+ * la vista que llama), «por convención» (un capítulo del manual) o «dinámica» (el nombre o la carpeta no se resuelven;
+ * `reason` dice por qué).
  *
  * No enseña el valor de una clave de `$data` que no sea un literal o una constante resuelta, ni el de una con nombre o
  * forma de secreto (AtlasSecrets): «…». Nunca el cuerpo de una vista.
@@ -67,7 +72,15 @@ final class ViewIndex
 
     const EXACT = 'exacta';
     const BY_VIEW = 'por vista';
+    const BY_CONVENTION = 'por convención';
     const DYNAMIC = 'dinámica';
+
+    const MANUAL_DIR = 'manual/';
+
+    /**
+     * Lo que MySpaceController::manualChapters() exige como texto a un capítulo: sin una de ellas, no lo pinta.
+     */
+    const MANUAL_KEYS = ['slug', 'titulo', 'idioma', 'origen', 'fecha'];
 
     const BASE_CONTROLLER = 'PiecesPHP\\Core\\BaseController';
 
@@ -510,9 +523,13 @@ final class ViewIndex
         }
         $family = in_array($method, ['render', '_render'], true) ? ($method === '_render' ? self::FAMILY_UNDERSCORE : self::FAMILY_RENDER) : self::familyOf($results);
         $tables = [];
+        $chapters = [];
         foreach ($results as $k => $result) {
             if (isset($result['table'])) {
                 $tables[] = $result;
+                unset($results[$k]);
+            } elseif (isset($result['chapter'])) {
+                $chapters[(int) $result['chapter']][] = $result;
                 unset($results[$k]);
             }
         }
@@ -521,6 +538,9 @@ final class ViewIndex
         }
         foreach ($tables as $result) {
             $this->emit($edge, $file, (int) $result['table'], $call, self::FAMILY_TABLE, [$result], $inView, $context);
+        }
+        foreach ($chapters as $chapter => $ofChapter) {
+            $this->emit($edge, $file, $line, $call, $family, $ofChapter, $inView, $context, $chapter);
         }
     }
 
@@ -576,9 +596,14 @@ final class ViewIndex
             $names[] = ['value' => $this->defaultName($canonical), 'reason' => null, 'line' => null];
         } else {
             $table = $this->tableNames($context, $nameArgument['positions']);
+            $chapters = $table === null && $leaf === '_render' ? $this->manualNames($context, $nameArgument['positions'], $object['dir']['value']) : null;
             if ($table !== null) {
                 foreach ($table as $item) {
                     $names[] = ['value' => $item['value'], 'reason' => $item['reason'] ?? null, 'line' => $item['line']];
+                }
+            } elseif ($chapters !== null) {
+                foreach ($chapters as $chapter => $item) {
+                    $names[] = ['value' => $item['value'], 'reason' => $item['reason'], 'line' => null] + ($item['value'] !== null ? ['chapter' => $chapter] : []);
                 }
             } else {
                 $value = $this->stringValue($context, $nameArgument['positions'], 0);
@@ -601,6 +626,9 @@ final class ViewIndex
             ];
             if ($name['line'] !== null) {
                 $result['table'] = $name['line'];
+            }
+            if (isset($name['chapter'])) {
+                $result['chapter'] = $name['chapter'];
             }
             $results[] = $result;
         }
@@ -814,6 +842,95 @@ final class ViewIndex
     }
 
     /**
+     * Los capítulos del manual que pinta `'manual/' . $x['idioma'] . '/' . $x['slug'] . '.php'`: los que declara el índice de
+     * esa carpeta, leído por tokens. Null si no es esa forma exacta; si lo es y no hay capítulos, una entrada con su motivo.
+     *
+     * @param array<string,mixed> $context
+     * @param int[] $positions
+     * @param string|null $dir La carpeta del cargador.
+     * @return array<int,array{value:?string,reason:?string}>|null
+     */
+    private function manualNames(array $context, array $positions, ?string $dir): ?array
+    {
+        $tokens = $context['data']['tokens'];
+        if ($dir === null || !isset($positions[2])) {
+            return null;
+        }
+        $variable = $tokens[$positions[2]];
+        $written = implode('', array_map(fn(int $i): string => $tokens[$i]->text, $positions));
+        if ($variable->id !== T_VARIABLE || $written !== "'" . self::MANUAL_DIR . "'.{$variable->text}['idioma'].'/'.{$variable->text}['slug'].'.php'") {
+            return null;
+        }
+        $file = self::normalize($dir . '/' . self::MANUAL_DIR . 'index.php');
+        $data = $file !== null ? $this->fileData($file) : null;
+        if ($data === null) {
+            return [['value' => null, 'reason' => 'el índice del manual (' . self::MANUAL_DIR . 'index.php) no existe']];
+        }
+        $names = [];
+        foreach (self::returnedRows($data) as $row) {
+            $texts = self::literalTexts($data, $row);
+            if (array_diff(self::MANUAL_KEYS, array_keys($texts)) === []) {
+                $names[] = ['value' => self::MANUAL_DIR . $texts['idioma'] . '/' . $texts['slug'] . '.php', 'reason' => null];
+            }
+        }
+        return $names !== [] ? $names : [['value' => null, 'reason' => 'el índice del manual (' . $file . ') no declara ningún capítulo']];
+    }
+
+    /**
+     * Las filas del arreglo literal que devuelve un archivo (`return [ [...], … ];`); las que no son un arreglo literal, no.
+     *
+     * @param array<string,mixed> $data
+     * @return array<int,int[]>
+     */
+    private static function returnedRows(array $data): array
+    {
+        $functions = self::functionPositions($data);
+        foreach ($data['tokens'] as $i => $token) {
+            if ($token->id !== T_RETURN || isset($functions[$i])) {
+                continue;
+            }
+            $returned = self::significant($data, $i + 1, self::statementEnd($data, $i + 1));
+            return array_values(array_filter(self::arrayElements($data, $returned), fn(array $row): bool => self::isArrayLiteral($data, $row)));
+        }
+        return [];
+    }
+
+    /**
+     * Los elementos de un arreglo literal; ninguno si no lo es.
+     *
+     * @param array<string,mixed> $data
+     * @param int[] $positions
+     * @return array<int,int[]>
+     */
+    private static function arrayElements(array $data, array $positions): array
+    {
+        if (!self::isArrayLiteral($data, $positions)) {
+            return [];
+        }
+        $inner = array_slice($positions, $data['tokens'][$positions[0]]->text === '[' ? 1 : 2, -1);
+        return array_map(array_values(...), self::splitTopLevel($data, $inner, ','));
+    }
+
+    /**
+     * Las claves de un arreglo literal cuyo valor es una cadena entre comillas simples.
+     *
+     * @param array<string,mixed> $data
+     * @param int[] $positions
+     * @return array<string,string>
+     */
+    private static function literalTexts(array $data, array $positions): array
+    {
+        $tokens = $data['tokens'];
+        $texts = [];
+        foreach (self::arrayElements($data, $positions) as $cell) {
+            if (count($cell) === 3 && $tokens[$cell[1]]->id === T_DOUBLE_ARROW && str_starts_with($tokens[$cell[0]]->text, "'") && str_starts_with($tokens[$cell[2]]->text, "'")) {
+                $texts[self::unquote($tokens[$cell[0]]->text)] = self::unquote($tokens[$cell[2]]->text);
+            }
+        }
+        return $texts;
+    }
+
+    /**
      * El foreach más interno que da valor a $variable (`as $variable` o `as $k => $variable`) y cuyo cuerpo contiene
      * $position: su palabra clave y lo que recorre.
      *
@@ -890,15 +1007,16 @@ final class ViewIndex
      * @param array<int,array<string,mixed>> $results
      * @param bool $inView
      * @param array<string,mixed> $context
+     * @param int|null $chapter Cuál de los capítulos del manual que pinta esa llamada.
      * @return void
      */
-    private function emit(array $edge, string $file, int $line, int $call, string $family, array $results, bool $inView, array $context): void
+    private function emit(array $edge, string $file, int $line, int $call, string $family, array $results, bool $inView, array $context, ?int $chapter = null): void
     {
         if ($results === []) {
             $this->addNotSeen($inView, $file, ['file' => $file, 'line' => $line, 'symbol' => (string) $edge['from'], 'written' => (string) $edge['written'], 'reason' => 'la plantilla no llega a un cargador de BaseController']);
             return;
         }
-        $id = $file . ':' . $line . '#' . $call . ($family === self::FAMILY_TABLE ? 't' : '');
+        $id = $file . ':' . $line . '#' . $call . ($family === self::FAMILY_TABLE ? 't' : '') . ($chapter !== null ? sprintf('c%03d', $chapter) : '');
         $original = null;
         if ($family !== self::FAMILY_TABLE) {
             $open = TokenIndex::nextSignificant($context['data']['tokens'], $call);
@@ -1001,7 +1119,11 @@ final class ViewIndex
             'name' => $shown,
             'resolved' => $resolved,
             'exists' => $resolved !== null && is_file($this->root . '/' . $resolved),
-            'precision' => $reason !== null ? self::DYNAMIC : ($result['byView'] ? self::BY_VIEW : self::EXACT),
+            'precision' => match (true) {
+                $reason !== null => self::DYNAMIC,
+                isset($result['chapter']) => self::BY_CONVENTION,
+                default => $result['byView'] ? self::BY_VIEW : self::EXACT,
+            },
             'reason' => $reason,
             'data' => $result['data'],
             'dataReason' => $result['dataReason'],
@@ -2311,7 +2433,8 @@ final class ViewIndex
                 }
             }
         }
-        usort($sites, fn(array $a, array $b): int => [$a['file'], $a['line'], $a['id']] <=> [$b['file'], $b['line'], $b['id']]);
+        //Los capítulos del manual, al final: son decenas de una sola llamada y llenarían el tope de quien recorta la lista.
+        usort($sites, fn(array $a, array $b): int => [$a['precision'] === self::BY_CONVENTION, $a['file'], $a['line'], $a['id']] <=> [$b['precision'] === self::BY_CONVENTION, $b['file'], $b['line'], $b['id']]);
         usort($notSeen, fn(array $a, array $b): int => [$a['file'], $a['line']] <=> [$b['file'], $b['line']]);
         $views = [];
         $files = $this->universe;
@@ -2327,7 +2450,7 @@ final class ViewIndex
         foreach (self::FAMILIES as $family) {
             $families[$family] = ['total' => 0, 'resolved' => 0];
         }
-        $coverage = ['families' => $families, 'precision' => array_fill_keys([self::EXACT, self::BY_VIEW, self::DYNAMIC], 0)];
+        $coverage = ['families' => $families, 'precision' => array_fill_keys([self::EXACT, self::BY_VIEW, self::BY_CONVENTION, self::DYNAMIC], 0)];
         $unresolved = [];
         $dynamicData = [];
         foreach ($sites as $site) {

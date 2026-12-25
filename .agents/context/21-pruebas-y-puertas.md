@@ -593,6 +593,12 @@ legítima, porque una guarda que lo bloquea todo también «pasa» la mitad de l
 
 ## El cargador en toda cabecera propia (H654 c, JSN, 2026-12-11)
 
+- **Comprobación 88 de `verify-integrity`** (etiqueta de fallo «NOMBRE INTERNO»): ningún nombre interno nuevo en los comentarios
+  de `src/` y `bin/` que viajan: el dueño por sus siglas, números de pregunta, de hallazgo o de mensaje, nombres de ronda, fechas
+  de trabajo y menciones al registro interno. Los ADR no cuentan. Lo que había está congelado por archivo y categoría en
+  `files/dev/internal-names-baseline.json` y solo baja; un archivo nuevo empieza en cero. Listarlo:
+  `bin/cli verify-integrity list-internal-names=yes`; rehacer la línea base al bajar: `update-internal-names=yes`. No mira cadenas,
+  tampoco los nombres de los casos de las suites, ni el tema, que se genera en su repositorio. En un clon no aplica.
 - **Comprobación 80 de `verify-integrity`** (`9c1e45388`): todo `<html>` de las plantillas de `src/app/view/` (sin
   `mailing/`) y de los `Views/` lleva `loaderHtmlAttributes(`, `htmlPreferenceAttributes(` o
   `SiteRenderer::htmlAttributes`. Por tokens (solo `T_INLINE_HTML` fuera de `<!-- -->`); exención `@sin-cargador

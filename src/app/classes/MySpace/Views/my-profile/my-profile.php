@@ -127,8 +127,8 @@ $currentNationality = is_string($currentNationality) ? $currentNationality : nul
                                         <label><?= __(LOCATIONS_LANG_GROUP, 'Ciudad'); ?></label>
                                         <select required name="city" locations-component-auto-filled-city="<?= $currentUser->profile->currentLangData('city') !== null ? $currentUser->profile->currentLangData('city')->id : null; ?>" class="ui dropdown" with-dropdown></select>
                                     </div>
-                                    <input latitude-mapbox-handler name='latitude' type='hidden' required value="<?= $currentUser->profile->currentLangData('latitude'); ?>">
-                                    <input longitude-mapbox-handler name='longitude' type='hidden' required value="<?= $currentUser->profile->currentLangData('longitude'); ?>">
+                                    <input latitude-mapbox-handler name='latitude' type='hidden' value="<?= $currentUser->profile->currentLangData('latitude'); ?>">
+                                    <input longitude-mapbox-handler name='longitude' type='hidden' value="<?= $currentUser->profile->currentLangData('longitude'); ?>">
                                 </div>
                                 <div class="column">
                                     <?php $helpController->_render('panel/built-in/content/section-header.php', ['title' => __($langGroup, 'Ubique el marcador en la ubicación')]); ?>
@@ -167,7 +167,7 @@ $currentNationality = is_string($currentNationality) ? $currentNationality : nul
                 $helpController->_render('panel/built-in/content/form-action-bar.php', [
                     'saveText' => __($langGroup, 'Guardar'),
                     'saveAttributes' => ['save' => ''],
-                    'secondaryActions' => [['text' => __($langGroup, 'Cancelar'), 'type' => 'submit', 'icon' => 'times', 'attributes' => ['cancel' => '']]],
+                    'secondaryActions' => [['text' => __($langGroup, 'Cancelar'), 'type' => 'button', 'icon' => 'times', 'attributes' => ['cancel' => '']]],
                 ]);
             ?>
 
