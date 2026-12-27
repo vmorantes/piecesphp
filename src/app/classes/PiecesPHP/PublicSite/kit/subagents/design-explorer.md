@@ -1,6 +1,6 @@
 ---
 name: design-explorer
-description: Localiza en la carpeta de diseño de un sitio PiecesPHP dónde está cada cosa (qué página usa una parte, dónde se pinta una lista, qué estilos afectan a un elemento, qué campos tiene un recurso en data/). Use PROACTIVELY antes de cambiar algo que toque más de un archivo. Solo lectura.
+description: Localiza en la carpeta de diseño de un sitio PiecesPHP dónde está cada cosa (qué página usa una parte, dónde se pinta una lista, qué estilos afectan a un elemento, qué campos tiene un recurso en data/). Úsalo cuando haya que buscar en muchos archivos; si ya se sabe cuáles son, se leen directamente. Solo lectura.
 tools: Read, Grep, Glob
 ---
 

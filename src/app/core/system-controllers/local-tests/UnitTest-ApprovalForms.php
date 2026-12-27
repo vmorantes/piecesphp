@@ -348,6 +348,32 @@ CliActions::make('unit-tests:core/approval-forms', function ($args) {
         $check($r['status'] === 200 && $estadoOrg($inactiva) === OrganizationMapper::ACTIVE, 'g6 y al aprobarla la activa, como siempre', "HTTP {$r['status']}, estado {$estadoOrg($inactiva)}");
         $r = $pedir($accion($filaPendienteG), $institucional, $aprobar);
         $check($r['status'] === 200 && $estadoOrg($pendienteG) === OrganizationMapper::ACTIVE, 'g7 el institucional aprueba la pendiente, como siempre', "HTTP {$r['status']}, estado {$estadoOrg($pendienteG)}");
+
+        //─── h · El número de la aprobación no es el del usuario ──────────────────────────────────
+        echoTerminal('');
+        echoTerminal('[h] Una aprobación con el mismo número que quien la abre; y lo propio sigue negado');
+        $deOtro = $crearUsuario('h-de-otro', UsersModel::TYPE_USER_GENERAL, OrganizationMapper::INITIAL_ID_GLOBAL);
+        //A .invalid: aprobarla no intenta ningún correo.
+        $database->prepare('UPDATE `' . UsersModel::TABLE . '` SET email = ? WHERE id = ?')->execute(["{$prefijo}-h-de-otro@example.invalid", $deOtro]);
+        $mismoNumero = 1 + max((int) $database->query('SELECT MAX(id) FROM `' . UsersModel::TABLE . '`')->fetchColumn(), (int) $database->query("SELECT MAX(id) FROM `{$tabla}`")->fetchColumn());
+        $administrador = $crearUsuario('h-admin', UsersModel::TYPE_USER_ADMIN_GRAL, OrganizationMapper::INITIAL_ID_GLOBAL);
+        $database->exec('UPDATE `' . UsersModel::TABLE . "` SET id = {$mismoNumero} WHERE id = {$administrador}");
+        $usuarios['h-admin'] = $mismoNumero;
+        $tokenAdministrador = UserSessions::issueToken($mismoNumero);
+        $filaDeOtro = $sembrar(UsersModel::TABLE, (string) $deOtro);
+        $database->exec("UPDATE `{$tabla}` SET id = {$mismoNumero} WHERE id = {$filaDeOtro}");
+        $aprobaciones[] = $mismoNumero;
+        $r = $pedir($formulario($mismoNumero), $tokenAdministrador);
+        $check($r['status'] === 200, 'h1 abre su formulario', "HTTP {$r['status']}");
+        $check($listada($listar($tokenAdministrador), $mismoNumero), 'h2 y el listado le pinta «Revisar»');
+        $r = $pedir($accion($mismoNumero), $tokenAdministrador, $aprobar);
+        $check($r['status'] === 200 && $estadoFila($mismoNumero) === SystemApprovalsMapper::STATUS_APPROVED, 'h3 y la resuelve', "HTTP {$r['status']}, fila {$estadoFila($mismoNumero)}");
+        foreach (['administrador general' => [$mismoNumero, $tokenAdministrador], 'institucional' => [$usuarios['institucional'], $institucional]] as $quien => [$id, $jwt]) {
+            $propia = $sembrar(UsersModel::TABLE, (string) $id);
+            $f = $pedir($formulario($propia), $jwt);
+            $a = $pedir($accion($propia), $jwt, $aprobar);
+            $check($f['status'] === 404 && $a['status'] === 404 && $estadoFila($propia) === SystemApprovalsMapper::STATUS_PENDING, "h4 {$quien}: la suya, ni el formulario ni la acción: 404", "HTTP {$f['status']} y {$a['status']}");
+        }
     } finally {
         echoTerminal(' ');
         echoTerminal('[z] Limpieza');

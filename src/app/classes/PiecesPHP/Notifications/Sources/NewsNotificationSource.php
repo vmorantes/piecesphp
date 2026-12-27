@@ -138,21 +138,19 @@ final class NewsNotificationSource implements NotificationSource
         $lang = Config::get_lang();
         $visible = [];
         foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            $meta = is_string($row['meta']) ? json_decode($row['meta']) : null;
-            $meta = is_object($meta) ? $meta : new \stdClass();
+            //Las meta-propiedades, leídas como las lee NewsMapper: la campana no puede enseñar lo que él esconde.
+            $meta = NewsMapper::metaFromRow($row['meta']);
             $targets = is_string($row['profilesTarget']) ? json_decode($row['profilesTarget'], true) : null;
             $visibleByRule = NewsMapper::isVisibleByValues(
                 (int) $row['status'],
-                (int) ($meta->draft ?? 0),
+                (int) $meta->draft,
                 self::date($row['startDate']),
                 self::date($row['endDate']),
                 is_array($targets) ? $targets : (array) $targets,
                 $userType,
             );
-            //Los valores por defecto de las meta-propiedades de NewsMapper: baseLang, el idioma por defecto.
-            $baseLang = is_string($meta->baseLang ?? null) ? $meta->baseLang : Config::get_default_lang();
-            $langData = $meta->langData ?? null;
-            if ($visibleByRule && ($baseLang === $lang || (is_object($langData) && isset($langData->$lang)))) {
+            $langData = $meta->langData;
+            if ($visibleByRule && ($meta->baseLang === $lang || (is_object($langData) && isset($langData->$lang)))) {
                 $visible[] = (int) $row['id'];
             }
         }

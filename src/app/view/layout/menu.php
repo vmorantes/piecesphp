@@ -62,7 +62,7 @@ if (PublicationsRoutes::ENABLE) {
 
         $categoryMapper = PublicationCategoryMapper::objectToMapper($i);
 
-        //Una fila incompleta (sin langData en su meta) da null: tumbaba la portada con un 500 para cualquiera.
+        //Una fila a la que le falta una columna da null: se salta, no tumba la portada.
         if ($categoryMapper === null) {
             continue;
         }

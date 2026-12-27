@@ -8,6 +8,7 @@ namespace PiecesPHP\UserSystem\Controllers;
 
 use MySpace\MySpaceLang;
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
+use PiecesPHP\Core\Http\Utf8InputMiddleware;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\RouteGroup;
@@ -78,7 +79,8 @@ class UserSystemFeaturesController extends AdminPanelController
     {
         $username = $request->getQueryParam('username', null);
         //Recortado al entrar: con espacios alrededor sería otro contador para los frenos de la misma cuenta.
-        $username = is_string($username) ? trim($username) : '';
+        //En UTF-8 válido: la respuesta lo repite.
+        $username = is_string($username) ? trim(mb_scrub($username, 'UTF-8')) : '';
 
         $secondsToUnlock = OTPRateLimiter::secondsToUnlock($username, OTPRateLimiter::clientIP());
         if ($secondsToUnlock > 0) {
@@ -514,6 +516,8 @@ class UserSystemFeaturesController extends AdminPanelController
             ),
 
         ];
+
+        Utf8InputMiddleware::passwordFields(self::$baseRouteName . '-configure-totp', ['password']);
 
         //Cada ruta va al grupo que dice su `require_login`. El control de acceso va en los DOS: antes de la P51 las dos
         //mitades compartían grupo, y el middleware las cubría a ambas.

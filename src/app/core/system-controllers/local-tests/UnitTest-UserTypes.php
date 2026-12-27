@@ -10,6 +10,7 @@ use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Terminal\CliActions;
+use PiecesPHP\UserSystem\Controllers\UsersController;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserTypes;
 use PiecesPHP\UserSystem\UserTypesAlert;
@@ -715,6 +716,33 @@ CliActions::make('unit-tests:core/user-types', function ($args) {
     $check(PublicationsController::authorTypes() === [] && count($on) === 1 && str_contains($on[0], 'PUBLICATIONS_MODULE') && $authorWarnings->invoke(null, false) === [], 'l4 retire [3, 4]: ningún autor; aviso con Publicaciones encendido, ninguno con él apagado', $show($on));
     $check(str_contains(implode(' | ', UserTypes::warnings()), 'ningún tipo de autor') === $publicationsOn && UserTypes::errors() === [], 'l5 warnings() lo suma según el módulo de esta instalación', $show(UserTypes::warnings()));
     $applyFile($goodFile);
+
+    //──── m) Las descripciones de «Agregar usuario» ─────────────────────────────────────────
+    echoTerminal('');
+    echoTerminal("\e[36m m) «Agregar usuario» solo nombra los módulos encendidos\e[39m");
+    $modulesM = ['organizations', 'forms', 'news', 'publications', 'banners'];
+    $all = UsersController::typeDescriptions($modulesM);
+    $check(array_keys($all) === [0, 1, 12, 2, 3, 4] && $all[4] === __(UsersController::LANG_GROUP, 'Crea noticias, publicaciones y banners'), 'm1 con todo encendido, los seis tipos y la frase de siempre', $show($all));
+    $none = UsersController::typeDescriptions([]);
+    $check(array_keys($none) === [0, 1, 2], 'm2 DISCRIMINANTE: sin módulos, los que no tienen qué contar no salen', $show($none));
+    //Contra las frases traducidas, para que valga en cualquier idioma de la instalación.
+    $t = fn(string $text): string => __(UsersController::LANG_GROUP, $text);
+    $creates = fn(string $a, string $b): string => sprintf($t('Crea %s y %s'), $t($a), $t($b));
+    $expected = [
+        'organizations' => [UsersModel::TYPE_USER_ADMIN_ORG, null],
+        'forms' => [UsersModel::TYPE_USER_GENERAL, $t('Consulta contenidos')],
+        'news' => [UsersModel::TYPE_USER_COMUNICACIONES, $creates('publicaciones', 'banners')],
+        'publications' => [UsersModel::TYPE_USER_COMUNICACIONES, $creates('noticias', 'banners')],
+        'banners' => [UsersModel::TYPE_USER_COMUNICACIONES, $creates('noticias', 'publicaciones')],
+    ];
+    $found = [];
+    foreach ($expected as $module => [$type, $phrase]) {
+        $without = UsersController::typeDescriptions(array_values(array_diff($modulesM, [$module])));
+        if (($without[$type] ?? null) !== $phrase || $phrase === ($all[$type] ?? null)) {
+            $found[] = $module;
+        }
+    }
+    $check($found === [], 'm3 DISCRIMINANTE: cada módulo apagado desaparece de las frases', $show($found));
 
     foreach (glob($tmpDirectory . '/*') ?: [] as $leftover) {
         $removeFile($leftover);

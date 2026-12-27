@@ -118,9 +118,10 @@ class StaticsProtectMigrateTask extends TerminalTaskAbstract
      * Las carpetas y su visibilidad, las raíces protegidas, el recuento de publications y lo omitido.
      *
      * @param bool|null $publicationsEnabled Null: PublicationsRoutes::ENABLE
+     * @param bool $light Lee de cada publicación solo PublicationMapper::PUBLIC_VISIBILITY_FIELDS: para contar (la Salud), nunca para migrar
      * @return array{0: array<int, array{module: string, directory: string, public: bool, recursive?: bool}>, 1: array<int, array{module: string, directory: string}>, 2: array{visibles: int, privadas: int, huerfanas: int}, 3: string[]}
      */
-    public static function inventory(?bool $publicationsEnabled = null): array
+    public static function inventory(?bool $publicationsEnabled = null, bool $light = false): array
     {
         $publicationsEnabled ??= PublicationsRoutes::ENABLE;
         $publicationsRoot = realpath(append_to_path_system((string) get_config('upload_dir'), PublicationsController::UPLOAD_DIR));
@@ -143,21 +144,27 @@ class StaticsProtectMigrateTask extends TerminalTaskAbstract
             //Publications: cada carpeta según su publicación; la que no es de ninguna, privada. Lo suelto en la raíz, también.
             $byFolder = [];
             $model = (new PublicationMapper())->getModel();
-            $model->select(['id', 'folder'])->execute();
+            $model->select($light ? array_merge(['folder'], PublicationMapper::PUBLIC_VISIBILITY_FIELDS) : ['id', 'folder'])->execute();
             $rows = $model->result();
             foreach (is_array($rows) ? $rows : [] as $row) {
                 if (is_string($row->folder) && $row->folder !== '') {
-                    $byFolder[$row->folder] = (int) $row->id;
+                    $byFolder[$row->folder] = $row;
                 }
             }
             $folders[] = ['module' => $module, 'directory' => $directory, 'public' => false, 'recursive' => false];
+            $shared = $light ? new PublicationMapper() : null;
             foreach (scandir($directory) ?: [] as $entry) {
                 $path = $directory . \DIRECTORY_SEPARATOR . $entry;
                 if ($entry === '.' || $entry === '..' || !is_dir($path)) {
                     continue;
                 }
                 if (isset($byFolder[$entry])) {
-                    $visible = (new PublicationMapper($byFolder[$entry]))->isVisibleToPublic();
+                    $row = $byFolder[$entry];
+                    $publication = $shared ?? new PublicationMapper((int) $row->id);
+                    foreach ($light ? PublicationMapper::PUBLIC_VISIBILITY_FIELDS : [] as $field) {
+                        $publication->$field = $row->$field;
+                    }
+                    $visible = $publication->isVisibleToPublic();
                     $census[$visible ? 'visibles' : 'privadas']++;
                 } else {
                     $visible = false;

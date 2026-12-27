@@ -38,6 +38,17 @@ $markerDotColor: #800E11;
         }
     }
 
+    //El buscador deja libre la columna de los botones de la izquierda y se encoge si el mapa es estrecho.
+    .mapboxgl-ctrl-geocoder {
+        width: 240px;
+        min-width: 0;
+        max-width: calc(100% - 10px);
+    }
+
+    :has(> .mapboxgl-ctrl-geocoder) {
+        left: 55px;
+    }
+
     //Controles
     .mapboxgl-ctrl.mapboxgl-ctrl-group {
 
@@ -45,10 +56,8 @@ $markerDotColor: #800E11;
         background-color: transparent;
 
         > button {
-
             background-color: var(--accent-1, var(--accent));
             color: white;
-            outline: none;
             border: none;
             box-shadow: none;
             width: 35px;
@@ -66,26 +75,17 @@ $markerDotColor: #800E11;
             //Varios botones
             &.mapboxgl-ctrl-zoom-in,
             &.mapboxgl-ctrl-zoom-out,
-            &.mapboxgl-ctrl-compass,
             &.mapboxgl-ctrl-geolocate,
             &.mapboxgl-ctrl-fullscreen,
             &.mapboxgl-ctrl-shrink {
-                > span {
-                    background: none;
-                }
 
+                > span,
                 > i.icon {
+                    background: none;
                     margin: 0;
-                    padding: 0;
                     font-size: 18px;
                     line-height: 1;
                     width: max-content;
-                    max-width: 100%;
-
-                    &::before {
-                        margin: 0;
-                        padding: 0;
-                    }
                 }
             }
         }

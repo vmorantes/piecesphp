@@ -43,9 +43,9 @@ En orden:
    log 1), cuadra en los dos sentidos. Trampa: `->operation(...)` suelto tras `setMessage()` no hace nada (PHPStan).
    **P61 (`82d95543`)**: el `foundHandler` de `src/app/config/containers.php` YA NO escribe
    `OrganizationMapper::INITIAL_ID_GLOBAL` al usuario logueado sin organización. Si su tipo no la requiere
-   (`UserTypes::requiresOrganization()` en falso), no pasa nada; si la requiere, se anota el defecto con `log_exception()` —una
-   vez por sesión vía `SessionDataHandler`, y **solo si ya hay sesión activa**, porque su constructor llama a
-   `session_start()` y navegar no puede abrir una sesión que no existía—. Suite `core/organization-default` (13), que
+   (`UserTypes::requiresOrganization()` en falso), no pasa nada; si la requiere, se anota con `log_soft_error()`: **una
+   entrada al día para todas**, que nombra la primera cuenta (`8fc38fe95`; antes, un error grave casi en cada petición). Con
+   el módulo de organizaciones apagado no se mira. Suite `core/organization-default` (13), que
    corre el middleware REAL sacado de `get_router()->getDI()->get('foundHandler')`; provocada. Censo del 2026-09-22: 66
    lecturas de `->organization` en 30 archivos, y solo 3 encadenan (`MySpace/MyOrganizationProfileController.php:215`,
    `:303`, `:304`), las tres ya protegidas por un `!== null` previo.
@@ -135,7 +135,7 @@ En orden:
    `core/config-secrets`; una prueba que compare el valor guardado con el claro cae (`core/view-escapes` b3-b4, f6-f7,
    ya ajustadas).
 6. `Router::createRouter($di)` y `setBasePath()` calculado desde `appbase()`.
-7. `$app->addBodyParsingMiddleware()` — soporte automático de JSON y XML en el body.
+7. **`Utf8InputMiddleware`**, registrado ANTES que `$app->addBodyParsingMiddleware()` (JSON y XML en el body), así que corre después de él y de la sesión y los permisos: rechaza con 400, sin llegar al controlador, un envío con un texto que no es UTF-8. No mira `GET`, `HEAD` ni `OPTIONS`. DEVUELVE la respuesta, no lanza: un lanzamiento se anotaría como error.
 8. **Middleware global principal (pre-routing)** — el bloque más grande del archivo
    (~líneas 203-791). Hace, entre otras cosas: CORS, sesiones y expiración por
    inactividad, validación de `SessionToken`/JWT, "conectarse como otro usuario"

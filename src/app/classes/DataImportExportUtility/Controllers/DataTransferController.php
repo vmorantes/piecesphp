@@ -71,6 +71,10 @@ class DataTransferController extends AdminPanelController
      * Prefijo de los temporales de la exportación.
      */
     const EXPORT_TEMP_PREFIX = 'pcsphp-export-';
+    /**
+     * Lo que se lee de una vez al comprobar un CSV.
+     */
+    const CSV_CHUNK_BYTES = 65536;
 
     /**
      * Filtros guardados: longitud máxima del nombre y cuántos por exportación y usuario.
@@ -247,8 +251,9 @@ class DataTransferController extends AdminPanelController
         }
 
         $path = $upload->getFileInformation()['tmp_name'];
-        if ($extension === 'csv' && !self::isTextCsv($path)) {
-            return self::rejected($response, [__(self::LANG_GROUP, 'El archivo no es un CSV de texto.')]);
+        $csvProblem = $extension === 'csv' ? self::csvProblem($path) : null;
+        if ($csvProblem !== null) {
+            return self::rejected($response, [$csvProblem]);
         }
 
         $report = (new ImportRunner())->run($definition, SpreadsheetRowSource::fromFile($path, $extension), $dryRun);
@@ -985,36 +990,59 @@ class DataTransferController extends AdminPanelController
     }
 
     /**
-     * Los primeros 8 KB sin el byte NUL y en UTF-8 válido (con o sin BOM).
+     * Si el archivo entero es texto UTF-8 (con o sin BOM) sin el byte nulo.
      *
      * @param string $path
      * @return bool
      */
     public static function isTextCsv(string $path): bool
     {
+        return self::csvProblem($path) === null;
+    }
+
+    /**
+     * Por qué ese archivo no vale como CSV, para quien lo sube; null si vale. Se lee entero y por trozos: una letra mal
+     * codificada puede estar en la última fila.
+     *
+     * @param string $path
+     * @return string|null
+     */
+    public static function csvProblem(string $path): ?string
+    {
+        $notText = __(self::LANG_GROUP, 'El archivo no es un CSV de texto.');
+        $notUTF8 = __(self::LANG_GROUP, 'El archivo no está en UTF-8 y sus tildes no se pueden leer. Guárdalo como CSV UTF-8 y vuelve a subirlo.');
         $handle = @fopen($path, 'rb');
         if ($handle === false) {
-            return false;
+            return $notText;
         }
-        $chunk = fread($handle, 8192);
-        //RETORNO-IGNORADO: el archivo solo se leyó; cerrarlo no puede perder nada.
-        fclose($handle);
-        if (!is_string($chunk) || str_contains($chunk, "\0")) {
-            return false;
-        }
-        if (str_starts_with($chunk, "\xEF\xBB\xBF")) {
-            $chunk = substr($chunk, 3);
-        }
-        //El corte de 8 KB puede partir un carácter multibyte al final: se admiten hasta 3 bytes sueltos.
-        for ($drop = 0; $drop <= 3 && $drop <= strlen($chunk); $drop++) {
-            if (mb_check_encoding(substr($chunk, 0, strlen($chunk) - $drop), 'UTF-8')) {
-                return true;
+        try {
+            $rest = '';
+            $isFirst = true;
+            while (!feof($handle)) {
+                $chunk = fread($handle, self::CSV_CHUNK_BYTES);
+                if ($chunk === false) {
+                    return $notText;
+                }
+                //«Texto Unicode» de una hoja de cálculo: UTF-16, que lleva bytes nulos y también se arregla guardándolo bien.
+                if ($isFirst && (str_starts_with($chunk, "\xFF\xFE") || str_starts_with($chunk, "\xFE\xFF"))) {
+                    return $notUTF8;
+                }
+                $isFirst = false;
+                if (str_contains($chunk, "\0")) {
+                    return $notText;
+                }
+                $chunk = $rest . $chunk;
+                //El corte puede partir una letra: sus bytes (hasta 3) pasan al trozo siguiente.
+                $rest = preg_match('/(?:[\xC2-\xDF]|[\xE0-\xEF][\x80-\xBF]?|[\xF0-\xF4][\x80-\xBF]{0,2})\z/', $chunk, $cut) === 1 ? $cut[0] : '';
+                if (!mb_check_encoding(substr($chunk, 0, strlen($chunk) - strlen($rest)), 'UTF-8')) {
+                    return $notUTF8;
+                }
             }
-            if (strlen($chunk) < 8189) {
-                break;
-            }
+            return $rest === '' ? null : $notUTF8;
+        } finally {
+            //RETORNO-IGNORADO: el archivo solo se leyó; cerrarlo no puede perder nada.
+            fclose($handle);
         }
-        return false;
     }
 
     /**

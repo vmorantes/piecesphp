@@ -8,7 +8,8 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
 use SystemApprovals\SystemApprovalsLang;
 
 /**
- * @var UsersModel $mapper
+ * @var \PiecesPHP\UserSystem\ORM\UsersModel $mapper
+ * @var bool|null $canManage Si quien mira puede editarlo; sin él, se calcula aquí.
  */;
 
 $canModifyAll = OrganizationMapper::canModifyAnyOrganization(getLoggedFrameworkUserOrFail()->type);
@@ -32,12 +33,13 @@ if ($mapper->type == UsersModel::TYPE_USER_GENERAL) {
     }
 }
 $fullName = $mapper->getFullName();
-$avatar = AvatarModel::getAvatar($mapper->id);
+$avatar = AvatarModel::getAvatar((int) $mapper->id);
 //Pieza compartida: sin permiso de edición, routeName() da '' y el enlace no se pinta.
 //Un tipo sin rol aquí no se edita (H796): su acción es cambiar el tipo, si quien mira puede; si no, ninguna.
 $hasRole = \PiecesPHP\Core\Roles::roleExists((int) $mapper->type);
 $canChangeType = !$hasRole && \PiecesPHP\UserSystem\Controllers\UsersController::canChangeTypeOf((int) $mapper->id);
-$editURL = $hasRole ? \PiecesPHP\UserSystem\Controllers\UsersController::routeName('form-edit', ['id' => $mapper->id]) : ($canChangeType ? \PiecesPHP\UserSystem\Controllers\UsersController::routeName('change-type-form', ['id' => (int) $mapper->id]) : '');
+$canManage ??= \PiecesPHP\UserSystem\Controllers\UsersController::canManageUser(new UsersModel(getLoggedFrameworkUserOrFail()->id), $mapper);
+$editURL = $hasRole && $canManage ? \PiecesPHP\UserSystem\Controllers\UsersController::routeName('form-edit', ['id' => $mapper->id]) : ($canChangeType ? \PiecesPHP\UserSystem\Controllers\UsersController::routeName('change-type-form', ['id' => (int) $mapper->id]) : '');
 $editURL = is_string($editURL) ? $editURL : '';
 $editText = $hasRole ? __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Editar') : __(\PiecesPHP\UserSystem\Controllers\UsersController::LANG_GROUP, 'Cambiar tipo');
 $organizationName = $canModifyAll && $organizationMapper !== null ? (string) $organizationMapper->currentLangData('name') : '';

@@ -11,6 +11,7 @@ use PiecesPHP\AdminPanel\DashboardCardRegistry;
 use PiecesPHP\AdminPanel\HomeDestinationRegistry;
 use PiecesPHP\Core\BaseController;
 use PiecesPHP\Core\ConfigHelpers\MailConfig;
+use PiecesPHP\Core\Http\Utf8InputMiddleware;
 use PiecesPHP\Core\InstalledPackages;
 use PiecesPHP\Core\Mailer;
 use PiecesPHP\Core\Roles;
@@ -974,6 +975,11 @@ class AdminPanelController extends BaseController
      */
     public static function usersRoutes(RouteGroup $groupAdministration, RouteGroup $groupPublic)
     {
+        //Los campos de contraseña: una existente se compara tal cual; una nueva tiene que ser texto legible.
+        Utf8InputMiddleware::passwordFields('users-login-request', ['password']);
+        Utf8InputMiddleware::passwordFields('users-register-request', [], ['password', 'password2']);
+        Utf8InputMiddleware::passwordFields('users-edit-request', ['current-password'], ['password', 'password2']);
+        Utf8InputMiddleware::passwordFields('users-new-password-create-code', [], ['password', 'repassword']);
         return UsersController::routes($groupAdministration, $groupPublic);
     }
 

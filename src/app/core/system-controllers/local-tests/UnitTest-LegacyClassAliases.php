@@ -1,6 +1,6 @@
 <?php
 
-//Los nombres de clase de la 7.1 (LegacyClassAliases, hasta la 11.0.0): cada uno del mapa resuelve a su clase de hoy, uno
+//Los nombres viejos de clase (LegacyClassAliases, hasta la 11.0.0): cada uno del mapa resuelve a su clase de hoy, uno
 //de fuera no, y no se crea ningún alias sin pedirlo. En proceso; no escribe nada.
 //@areas nucleo
 
@@ -56,6 +56,9 @@ CliActions::make('unit-tests:core/legacy-class-aliases', function ($args) {
         }
     }
     $check(count(LegacyClassAliases::MAP) > 0 && $broken === [], 'c1 los ' . count(LegacyClassAliases::MAP) . ' nombres del mapa resuelven a su clase de hoy', implode('; ', $broken));
+
+    $moved = 'PiecesPHP\\UserSystem\\Profile\\ReadableMeta';
+    $check(class_exists($moved) && is_a($moved, \PiecesPHP\Core\Database\Meta\ReadableMeta::class, true), 'c2 ' . $moved . ', que no es de la 7.1, carga su clase de hoy');
 
     //d. Un nombre fuera del mapa no resuelve: ni uno de la 7.1 sin sustituta ni uno inventado.
     foreach (['ApplicationCalls\\Controllers\\ApplicationCallsController', 'App\\Model\\ZzNoExiste'] as $index => $outside) {

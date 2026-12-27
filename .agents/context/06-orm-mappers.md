@@ -125,6 +125,9 @@ $this->getMetaProperty('langData');  $this->hasMetaProperty('x');  $this->remove
 Tipos: `MetaProperty::TYPE_INT|TYPE_TEXT|TYPE_JSON|...`. Se acceden como propiedades
 normales (`$mapper->langData`) gracias a `__get`/`__set`.
 
+**Un mapper con `meta` lleva el trait `PiecesPHP\Core\Database\ReadableMetaColumn`**: una fila dañada se lee con lo que se pueda y se repara al guardarla; sin él, tumba su listado. Necesita `TABLE` y `$translatableProperties`; en `objectToMapper()`, `fillMeta()` en vez del bucle. Uso y ganchos, en
+`source-docs/project/docs/piecesphp/new-features/datos-danados.md`. Si `meta` decide si algo se ve, declara `metaWhenUnreadable()`: tiene que fallar hacia no enseñarlo (Noticias, `draft`).
+
 ### Multi-idioma en los datos
 
 Dos mecanismos conviven:

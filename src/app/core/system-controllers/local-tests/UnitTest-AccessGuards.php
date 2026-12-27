@@ -410,7 +410,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         return $paquete;
     };
     $elemento = static function (int $createdBy, int $organization, ?int $administrator, string $status = \SystemApprovals\Mappers\SystemApprovalsMapper::STATUS_PENDING,
-        string $referenceTable = \Publications\Mappers\PublicationMapper::TABLE, string $isActive = '1', ?string $organizationApproval = null): \SystemApprovals\Mappers\SystemApprovalsMapper {
+        string $referenceTable = \Publications\Mappers\PublicationMapper::TABLE, string $isActive = '1', ?string $organizationApproval = null, string $awaitsOwnApproval = '0'): \SystemApprovals\Mappers\SystemApprovalsMapper {
         //SIN BASE: sin id el constructor no consulta; los alias de fieldsToSelect() van en el registro extendido, como texto.
         $mapper = new \SystemApprovals\Mappers\SystemApprovalsMapper();
         (new \ReflectionProperty(\SystemApprovals\Mappers\SystemApprovalsMapper::class, 'extendedRecord'))->setValue($mapper, (object) [
@@ -421,6 +421,7 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
             'referenceTable' => $referenceTable,
             'referenceIsActive' => $isActive,
             'referenceOrtanizationApprovalValue' => $organizationApproval,
+            'referenceAwaitsOwnApproval' => $awaitsOwnApproval,
         ]);
         return $mapper;
     };
@@ -442,6 +443,8 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
     $check($puede($elemento(90010, 1, 90001, $pendiente, \Publications\Mappers\PublicationMapper::TABLE, '0'), $adminA) === false, 'ni lo de A con la referencia inactiva (C1)');
     $check($puede($elemento(90010, 1, 90001, $pendiente, \PiecesPHP\UserSystem\ORM\UsersModel::TABLE, '1', $aprobado), $adminA) === false, 'ni el perfil de un miembro de A si A ya está aprobada (C4)');
     $check($puede($elemento(90010, 1, 90001, $pendiente, \PiecesPHP\UserSystem\ORM\UsersModel::TABLE, '1', $pendiente), $adminA) === true, 'DISCRIMINANTE: el perfil de un miembro de A con A pendiente, sí (C4)');
+    $check($puede($elemento(90010, 1, 90001, $pendiente, \PiecesPHP\UserSystem\ORM\UsersModel::TABLE, '1', $aprobado, '1'), $adminA) === true, 'con A aprobada, el de quien espera su propia aprobación, sí (C4)');
+    $check($puede($elemento(90020, 2, 90002, $pendiente, \PiecesPHP\UserSystem\ORM\UsersModel::TABLE, '1', $aprobado, '1'), $adminA) === false, 'y el de B, no (C5)');
     $check($puede($elemento(90020, 2, 90002, $aprobado), $root) === true, 'DISCRIMINANTE: root sí vuelve a resolver lo ya APPROVED, como hoy');
     echoTerminal(' ');
 

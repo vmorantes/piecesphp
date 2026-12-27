@@ -31,6 +31,15 @@ ninguno de los dos sitios.
 - El registro de las carpetas se hace en cada arranque: las de los módulos del framework en
   `src/app/core/extensions/protected-files.php` y las tuyas en `src/app/config/extensions/protected-files.php`. Las
   dos las carga también `bin/cli`.
+- **Al cambiar las carpetas protegidas**, la siguiente petición a la aplicación retira de `statics/server-delegated` los accesos
+  directos que apuntan a ellas: el servidor web los entregaría sin pasar por PHP. Se borra el acceso, nunca el archivo. La
+  última lista revisada se guarda en `app/cache/protected-directories.txt`; si no se puede escribir, no se retira nada, y la
+  Salud de la instalación dice si queda alguno. **Registra tus carpetas siempre**, sin condiciones que dependan de la
+  petición: si la lista cambiara de una a otra, se revisaría una y otra vez.
+- **Proteger una carpeta que ya tenía archivos no los protege**: siguen con su nombre público hasta que corras
+  `statics-protect-migrate --run` (abajo, «Migrar una instalación existente»). La Salud de la instalación y un aviso para root
+  dicen cuántos quedan, en «Archivos privados sin migrar»: los que ya se entregan sin sesión y los que dependen del `.htaccess`
+  antiguo, que nginx no lee.
 - La sesión llega por la cabecera `JWTAuth` o por la cookie del mismo nombre, así que un
   `<img src>` del panel también la lleva.
 
@@ -125,6 +134,9 @@ bin/cli statics-protect-migrate --revert   # vuelta atrás
   los `.htaccess` de cada carpeta. Al revés, lo privado quedaría servido directamente.
 - **`--revert` deja con su nombre público** también los archivos que ya nacieron privados antes
   de migrar.
+- **Una publicación visible que usa una imagen de la carpeta de otra que no lo está** (o suelta en la raíz de `publications`) la deja
+  de enseñar a quien no tiene sesión hasta que corre la tarea programada de cada hora. Lo mejor es que cada publicación use sus
+  propias imágenes.
 - **Con Publicaciones apagado** (`PUBLICATIONS_MODULE` a `false`), la tarea **omite** su carpeta de subidas
   (`uploads/publications`): no la lista, no renombra nada dentro ni le retira el `.htaccess`, y lo dice en su salida. Si
   un módulo propio de tu proyecto sube a esa misma carpeta y registra ahí su validador, protegerla es cosa suya: la

@@ -105,6 +105,12 @@ CliActions::make('unit-tests:core/attachments-field', function ($args) {
     ], []);
     $check($bajas->deletedIds() === [5, 7, 9], 'e4 DISCRIMINANTE: deletedIds() solo da enteros, sin repetir y en orden; lo demás se descarta', json_encode($bajas->deletedIds()) ?: '');
     $check((new AttachmentsPayload('attachments', [], []))->deletedIds() === [], 'e5 sin bajas, ninguna');
+    $postAntes = $_POST;
+    $_POST = ['attachmentsID_1' => '5', 'attachmentsName_1' => 'Zz', 'attachmentsDelete_1' => '7'];
+    $encendidos = PublicationsController::attachmentsPayload(true);
+    $apagados = PublicationsController::attachmentsPayload(false);
+    $check(count($encendidos->items()) === 1 && $encendidos->deletedIds() === [7] && $apagados->items() === [] && $apagados->deletedIds() === [], 'e6 DISCRIMINANTE: con los anexos de Publicaciones apagados, lo que llega por POST no cuenta: ni altas ni bajas');
+    $_POST = $postAntes;
     echoTerminal('');
 
     //──── f · La pieza pintada ────────────────────────────────────────────────────────────────
@@ -145,6 +151,10 @@ CliActions::make('unit-tests:core/attachments-field', function ($args) {
     echoTerminal('');
 
     //──── Publications por HTTP ───────────────────────────────────────────────────────────────
+    if ((new \ReflectionClassConstant(PublicationMapper::class, 'WITH_ATTACHMENTS'))->getValue() !== true) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m a-d, z: esta instalación tiene los anexos de Publicaciones apagados (PublicationMapper::WITH_ATTACHMENTS).");
+        return $balance();
+    }
     //`base_url` en el terminal es `http://localhost`: no sirve. Igual que la suite de subidas.
     $base = (string) (getenv('PCSPHP_WALK_BASE') ?: '');
     $proyecto = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));

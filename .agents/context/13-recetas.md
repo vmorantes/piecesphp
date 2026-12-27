@@ -679,26 +679,15 @@ protected static function _allowedRoute(string $name, string $route, array $para
 
 ### Patrón 2 · Conflicto de interés
 
-**Nadie decide sobre sí mismo.** Extraído de `SystemApprovalsController`, donde impide que un
-usuario apruebe su propia solicitud.
+**Nadie decide sobre sí mismo.** Aquí `_allowedRoute()` casi nunca basta: solo tiene el `id` de la ruta, y ese es el
+número de la aprobación, no el del usuario. **Comparar los dos números es un error**: niega registros ajenos que coinciden y
+deja pasar el propio. Hay que cargar el registro y mirar de quién es, y se hace en el controlador, en el formulario **y** en
+la acción. El ejemplo es `SystemApprovalsController::isOwnApproval()`, con `canManage()` para el alcance.
 
 ```php
-protected static function _allowedRoute(string $name, string $route, array $params = [])
-{
-    $allow = $route !== '';
-
-    if (!$allow) {
-        return false;
-    }
-
-    $currentUser = getLoggedFrameworkUser();
-    $decisionRoutes = ['forms-approval', 'actions-approval'];
-
-    if ($currentUser !== null && in_array($name, $decisionRoutes)) {
-        $allow = (int) $currentUser->id !== (int) ($params['id'] ?? 0);
-    }
-
-    return $allow;
+//En el formulario y en la acción, no en _allowedRoute()
+if ($element->id === null || self::isOwnApproval($element, $currentUser) || !self::canManage($element, $currentUser)) {
+    throw new NotFoundException($request, $response);
 }
 ```
 

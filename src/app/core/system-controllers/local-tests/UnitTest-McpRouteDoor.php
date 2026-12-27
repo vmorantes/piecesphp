@@ -19,6 +19,7 @@ use PiecesPHP\Core\Config;
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
+use PiecesPHP\Core\Http\Utf8InputMiddleware;
 use PiecesPHP\Core\MaintenanceMode;
 use PiecesPHP\Core\Mcp\ExternalServer;
 use PiecesPHP\Core\Mcp\McpProtocol;
@@ -424,6 +425,12 @@ CliActions::make('unit-tests:core/mcp-route-door', function ($args) {
         $antesObjeto = count($vistas);
         $r = $despachar($conObjeto, $root, []);
         $check(($r['status'] ?? null) === McpRouteDispatcher::STATUS_ERROR && count($vistas) === $antesObjeto && $globalesAhora() === $centinelas, 'D4e un cuerpo con un objeto (que un formulario no manda) no se ejecuta: error, sin correr la acción', (string) json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $ponerCentinelas();
+        $ilegible = McpTool::forRoute('zz_jsb_ilegible', 'Zz', 'Zz', $esquemaVacio, 'zz-jsb-globales', McpTool::EFFECT_DESTRUCTIVE, [McpTool::AUDIENCE_ASSISTANT], fn(array $a): array => ['lista' => [['x' => "zz\xE1"]]]);
+        $antesIlegible = count($vistas);
+        $erroresAntes = $lineasErrores();
+        $r = $despachar($ilegible, $root, []);
+        $check(($r['status'] ?? null) === McpRouteDispatcher::STATUS_FAILED && ($r['message'] ?? null) === Utf8InputMiddleware::message() && count($vistas) === $antesIlegible && $lineasErrores() === $erroresAntes && $globalesAhora() === $centinelas, 'D4e2 un cuerpo con un texto que no es UTF-8 no se ejecuta: lo dice, sin correr la acción y sin anotarlo como error', (string) json_encode($r, \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE));
         //El marcador: una ruta de prueba con {id:\d+}.
         $marcadas = [];
         (new Route('/zz-jsb-marcador/{id:\d+}[/]', function ($req, $res, $args = []) use (&$marcadas) {

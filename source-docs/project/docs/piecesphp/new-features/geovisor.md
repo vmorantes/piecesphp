@@ -15,7 +15,7 @@ un clon añade las suyas sin tocar JavaScript.
 - Calles o satélite. El centro y el acercamiento iniciales se configuran en Configuración › Integraciones › Llaves de
   MapBox, «Centro del mapa por omisión».
 
-Sin llave de MapBox no hay mapa: la pantalla enseña el aviso `mapbox-key-missing`.
+Sin llave de MapBox no hay mapa: la pantalla enseña el aviso `mapbox-key-missing`. Sale también si no usas el geovisor pero sí otra pantalla con mapa.
 
 ## Tus datos en el mapa
 

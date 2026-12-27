@@ -14,7 +14,7 @@ autoriza: la regla es esta, la guarda es una red.
 - **`git push`, nunca.** El PO sube cuando quiere (20 §3). Tampoco `fetch`, `pull`,
   `ls-remote` ni `bin/push-all`: los remotos no se tocan.
 - **En este repositorio, arquitecto y coder versionan y etiquetan (ADR 0019, PO 2026-09-16)**, salvo una
-  versión MAYOR estable, que decide el PO: de la 8 solo `v8.0.0-alpha|beta|rc.N`. `last-stable` apunta
+  versión MAYOR estable, que decide el PO: de la próxima, la 11, solo `v11.0.0-alpha|beta|rc.N`. `last-stable` apunta
   siempre a una versión estable, y `master` y `last-stable` solo avanzan. **La guarda deja crear versiones
   `vX.Y.Z` y pre-versiones `vX.Y.Z-alpha|beta|rc.N`, y nada más** (ajustada el 2026-10-02 con la autorización
   expresa del PO: estaba escrita contra el ADR 0019 y bloqueaba la estable que el 0031 nos delegó). En los cuatro paquetes se etiqueta con soltura (P19). **Mover o borrar una etiqueta, en
@@ -45,7 +45,7 @@ autoriza: la regla es esta, la guarda es una red.
 - **Excepción del ADR 0024 (PO, 2026-09-23):** contra la base LOCAL, el coder **lee** directamente (solo sentencias
   de lectura) y hace **pruebas que se deshacen solas** (`BEGIN … ROLLBACK`, sin `COMMIT` y sin sentencias que confirman
   solas). **Escribe de verdad solo si la ronda lo nombra**, con `bin/cli db-backup` antes. Nunca pide ni imprime
-  columnas de contraseña, token o clave. **Hasta que la guarda lo implemente, los clientes siguen bloqueados.**
+  columnas de contraseña, token o clave. La guarda solo deja pasar eso, y exige `--defaults-file`.
 - **Excepción del ADR 0011 (PO, 2026-09-15):** el correo real de una prueba solo puede ir a
   direcciones `zz-prueba-…@mailinator.com`, que son buzones públicos. El reporte lista cada
   dirección, qué lo envió y cuándo, para que el PO lo revise. Ningún otro destinatario; nada
@@ -85,6 +85,10 @@ autoriza: la regla es esta, la guarda es una red.
   nombra ese repositorio. El de la guía personal del PO
   (`<carpeta del equipo>/guia-piecesphp-para-po`), solo el arquitecto y solo para la guía
   (ADR 0016). `src/vendor/` no se edita nunca.
+- **Código que borra, mueve o reescribe archivos: primero se LEE, y se prueba con el repositorio en solo lectura.** La guarda lee el texto de cada orden; no ve lo
+  que un programa borra por dentro. Vale también para una sonda que llama a una función sin saber qué toca:
+  `bwrap --dev-bind / / --ro-bind "$PWD" "$PWD" <orden>`, y `--bind <carpeta> <carpeta>` para lo que de verdad tenga que escribir. Si el equipo no tiene `bwrap`, se
+  trabaja en una copia. Nace del 2026-12-26: una sonda borró 1.848 archivos de `src/` en la copia local.
 - **Temporales** (PO, 2026-12-24: «no hagas nada en /tmp que sea relevante»). `/tmp` y el scratchpad de la sesión se vacían sin avisar: ahí, solo lo que
   dé igual perder. Lo demás (borradores, copias para probar, salidas), en la carpeta de temporales que el proyecto declare en `guard.writable_paths`, una
   subcarpeta por encargo; lo que ya sirve, a su sitio definitivo en cuanto está. Si el equipo tiene una copia en la nube, esa carpeta va excluida de ella (el 2026-12-25 los temporales la atascaron).

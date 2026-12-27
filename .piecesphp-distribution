@@ -1,16 +1,23 @@
-etiqueta: v10.86.5
-commit: 5d92ed2107e89fc6bf86b9e0778c458272d3f375
+etiqueta: v10.86.6
+commit: cb0178e9d29ea328a797e6f7f2acedbb9ab7f353
 acción excluida: assistant-bench
 acción excluida: recorridos-alcance
 acción excluida: recorridos-datos
 acción excluida: test-run-prune
 acción excluida: unit-tests:core/actualizar-framework
+acción excluida: unit-tests:core/delegated-protected-links
 acción excluida: unit-tests:core/distribution-mark
 acción excluida: unit-tests:core/error-log-links
+acción excluida: unit-tests:core/freeze-request-cleanup
 acción excluida: unit-tests:core/internal-names
 acción excluida: unit-tests:core/login-attempts-always-count
+acción excluida: unit-tests:core/module-meta-integrity
+acción excluida: unit-tests:core/organization-manager-reach
 acción excluida: unit-tests:core/panel-record-identifier
 acción excluida: unit-tests:core/permissions-script
 acción excluida: unit-tests:core/profile-meta-integrity
 acción excluida: unit-tests:core/recorridos-toca
 acción excluida: unit-tests:core/retire-agents
+acción excluida: unit-tests:core/user-type-rank
+acción excluida: unit-tests:core/utf8-input-http
+acción excluida: unit-tests:core/utf8-public-filters

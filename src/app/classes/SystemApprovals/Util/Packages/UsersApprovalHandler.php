@@ -113,8 +113,12 @@ class UsersApprovalHandler extends BaseApprovalHandler
     }
 
     /**
-     * Aprueba al usuario si su organización está aprobada; se llama al crearlo (P220 b), nunca al navegar. La aprobación
-     * de la organización aplica la misma regla en OrganizationApprovalHandler::onApprovedSpecificMapper().
+     * Aprueba al usuario si su organización está aprobada; se llama al crearlo o al cambiarle el tipo (P220 b), nunca al
+     * navegar. La aprobación de la organización tiene su propio bucle en
+     * OrganizationApprovalHandler::onApprovedSpecificMapper(), que además mira el tipo.
+     *
+     * Esta no lo mira: al administrador de organización que se registra desde fuera en una que ya existía no se le
+     * llama, y quien decide es UsersController::createUserFromRequest().
      *
      * @param UsersModel $userMapper
      * @return bool

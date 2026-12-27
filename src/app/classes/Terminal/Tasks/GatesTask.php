@@ -111,6 +111,7 @@ class GatesTask extends TerminalTaskAbstract
         'unit-tests:core/scss-census-ratchet' => ['files/dev/scss-census-baseline.json'],
         'unit-tests:core/session-contract' => ['files/dev/login-user-data-declared.json'],
         'unit-tests:core/traer-tema-check' => ['bin/traer-tema'],
+        'unit-tests:core/unstyled-classes' => [VerifyIntegrityTask::UNSTYLED_CLASSES_RELATIVE_PATH],
         'unit-tests:core/without-processes' => [FormActionFields::DECLARED_RELATIVE_PATH],
     ];
 

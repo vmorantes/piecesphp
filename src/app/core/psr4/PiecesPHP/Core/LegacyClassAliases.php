@@ -78,6 +78,8 @@ final class LegacyClassAliases
         'MySpace\\Controllers\\ProfileController' => \Directory\Controllers\ProfileController::class,
         'PiecesPHP\\Core\\Validation\\Parameters\\Exceptions\\MissingRequiredParamaterException' => \PiecesPHP\Core\Validation\Parameters\Exceptions\MissingRequiredParameterException::class,
         'PiecesPHP\\Core\\Validation\\Parameters\\Exceptions\\ParamaterNotExistsException' => \PiecesPHP\Core\Validation\Parameters\Exceptions\ParameterNotExistsException::class,
+        //No es de la 7.1, sino de la 10.86.5. @deprecated 10.86.6 sale en 11.0.0 · sustituto: PiecesPHP\Core\Database\Meta\ReadableMeta · prueba: core/legacy-class-aliases c2
+        'PiecesPHP\\UserSystem\\Profile\\ReadableMeta' => \PiecesPHP\Core\Database\Meta\ReadableMeta::class,
     ];
 
     private static bool $registered = false;

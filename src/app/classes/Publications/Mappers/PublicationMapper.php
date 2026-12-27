@@ -14,6 +14,7 @@ use PiecesPHP\Core\Database\Meta\MetaProperty;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\Database\PreferSlugMinter;
+use PiecesPHP\Core\Database\ReadableMetaColumn;
 use PiecesPHP\Core\StringManipulate;
 use PiecesPHP\Core\Utilities\Helpers\StatusLabel;
 use PiecesPHP\Core\Validation\Validator;
@@ -61,6 +62,7 @@ class PublicationMapper extends EntityMapperExtensible
 {
 
     use PreferSlugMinter;
+    use ReadableMetaColumn;
 
     /** @var string|null Campo que da nombre: sin él no se acuña slug. */
     const SLUG_NAME_FIELD = 'title';
@@ -376,13 +378,28 @@ class PublicationMapper extends EntityMapperExtensible
     }
 
     /**
+     * Suma una visita: la suma la base y solo cambia esa columna, así que dos visitas a la vez cuentan las dos.
+     * No es una edición: no pasa por update(), ni mueve la fecha de modificación, ni avisa a las aprobaciones.
+     *
      * @return static
      */
     public function addVisit()
     {
-        if ($this->id !== null) {
-            $this->visits += 1;
-            $this->update(true);
+        $database = $this->id !== null ? $this->getModel()->getDatabase() : null;
+        if ($database !== null) {
+            //RETORNO-IGNORADO: PDO va en ERRMODE_EXCEPTION; el valor nuevo sale de releerlo.
+            $database->prepare('UPDATE `' . self::TABLE . '` SET visits = visits + 1 WHERE id = ?')->execute([$this->id]);
+            $statement = $database->prepare('SELECT visits FROM `' . self::TABLE . '` WHERE id = ?');
+            //RETORNO-IGNORADO: ídem.
+            $statement->execute([$this->id]);
+            $visits = $statement->fetchColumn();
+            if ($visits !== false) {
+                $this->visits = (int) $visits;
+                //Y en la instantánea: si no, el siguiente update() de este objeto daría la columna por cambiada y la reescribiría.
+                if (is_array($this->rowSnapshot)) {
+                    $this->refreshRowSnapshot(['visits' => (int) $visits]);
+                }
+            }
         }
         return $this;
     }
@@ -456,6 +473,9 @@ class PublicationMapper extends EntityMapperExtensible
         $creator = $element->createdBy instanceof UsersModel ? $element->createdBy : new UsersModel((int) $element->createdBy);
         return $creator->organization !== null && (int) $creator->organization === (int) $own;
     }
+
+    //Las columnas que lee isVisibleToPublic(), incluidos los métodos que llama: un campo nuevo en la regla va también aquí.
+    const PUBLIC_VISIBILITY_FIELDS = ['id', 'status', 'startDate', 'endDate'];
 
     /**
      * Si la ve un visitante sin permiso de borradores: existe, está activa, está en fecha y está aprobada.
@@ -894,7 +914,7 @@ class PublicationMapper extends EntityMapperExtensible
             "IF({$table}.startDate IS NOT NULL, DATE_FORMAT({$table}.startDate, '{$formatDate}'), '-') AS startDateFormat",
             "IF({$table}.endDate IS NOT NULL, DATE_FORMAT({$table}.endDate, '{$formatDate}'), '-') AS endDateFormat",
             "{$organizationID} AS organizationID",
-            "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.baseLang')) AS baseLang",
+            self::baseLangForSQL() . ' AS baseLang',
             "{$table}.meta",
         ];
 
@@ -912,7 +932,7 @@ class PublicationMapper extends EntityMapperExtensible
         foreach ($translatables as $fieldToLang) {
             if (!array_key_exists($fieldToLang, $specialBehaviour)) {
                 $normalField = "{$table}.{$fieldToLang}";
-                $baseLang = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.baseLang'))";
+                $baseLang = self::baseLangForSQL();
                 $langField = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.langData.{$currentLang}.{$fieldToLang}'))";
                 $langFieldCondition = "IF({$langField} IS NOT NULL, {$langField}, {$normalField})";
                 $fields[] = "IF('{$currentLang}' = {$baseLang}, {$normalField}, {$langFieldCondition}) AS `{$fieldToLang}`";
@@ -937,7 +957,7 @@ class PublicationMapper extends EntityMapperExtensible
         $fieldSQL = '';
 
         $jsonExtractFieldConditional = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.langData.{$currentLang}.{$fieldName}'))";
-        $baseLangField = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.baseLang'))";
+        $baseLangField = self::baseLangForSQL();
         $fieldSQL = "IF({$baseLangField} = '{$currentLang}', {$table}.{$fieldName}, {$jsonExtractFieldConditional})";
 
         return $fieldSQL;
@@ -1332,38 +1352,12 @@ class PublicationMapper extends EntityMapperExtensible
             }
         }
 
-        //Sin langData (una fila importada o a medio crear) la publicación no tiene traducciones: un objeto vacío, no un
-        //mapper null que tumbaba los listados del panel con un 500.
-        $defaultMetaPropertiesValues = [
-            'baseLang' => Config::get_default_lang(),
-            'langData' => new \stdClass,
-        ];
-
         foreach ($element as $property => $value) {
 
             if (in_array($property, $fields)) {
 
                 if ($property == 'meta') {
-
-                    $value = $value instanceof \stdClass ? $value : @json_decode($value);
-
-                    foreach ($defaultMetaPropertiesValues as $defaultMetaProperty => $defaultMetaPropertyValue) {
-                        if (!property_exists($value, $defaultMetaProperty)) {
-                            $value->$defaultMetaProperty = $defaultMetaPropertyValue;
-                        }
-                    }
-
-                    if ($value instanceof \stdClass) {
-                        foreach ($value as $metaPropertyName => $metaPropertyValue) {
-
-                            if ($mapper->hasMetaProperty($metaPropertyName)) {
-                                $mapper->$metaPropertyName = $metaPropertyValue;
-                                $fieldsFilleds[] = $metaPropertyName;
-                            }
-
-                        }
-                    }
-
+                    $fieldsFilleds = array_merge($fieldsFilleds, self::fillMeta($mapper, $value));
                 } else {
                     $mapper->$property = $value;
                 }

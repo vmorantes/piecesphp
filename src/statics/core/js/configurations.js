@@ -77,7 +77,7 @@ pcsphpGlobals.mapboxKeyURL = (function () {
 	const url = typeof value == 'string' ? atob(value).trim() : ''
 	return url.length > 0 ? url : null
 })()
-//El centro por omisión de los mapas (Configuración › Sistema › Llaves de MapBox), por el mismo camino: el layout.
+//El centro por omisión de los mapas (Configuración › Sistema › Llaves de Mapas), por el mismo camino: el layout.
 //`null` si no llega, y cada mapa usa entonces el suyo de reserva.
 pcsphpGlobals.mapDefaultCenter = (function () {
 	const meta = document.querySelector('html head meta[name="map-default-center"]')

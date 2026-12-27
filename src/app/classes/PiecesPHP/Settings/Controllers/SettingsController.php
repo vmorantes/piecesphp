@@ -3449,7 +3449,7 @@ class SettingsController extends AdminPanelController
                 $status('site-maintenance', __($statusLangGroup, 'Sitio en mantenimiento'), 'power off'),
                 $own('integrations-mail', __($langGroup, 'Servidor de correo'), 'envelope outline'),
                 $permission('mail-catalog-list', (string) \PiecesPHP\MailCatalog\Controllers\MailCatalogController::routeName('list'), __(\PiecesPHP\MailCatalog\MailCatalogLang::LANG_GROUP, 'Catálogo de correos'), 'mail bulk'),
-                $permission('api-keys-admin-list', (string) \PiecesPHP\Mcp\Controllers\McpApiKeysAdminController::routeName('list'), __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Claves de API'), 'key'),
+                $permission('api-keys-admin-list', (string) \PiecesPHP\Mcp\Controllers\McpApiKeysAdminController::routeName('list', [], true), __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Claves de API'), 'key'),
                 $helpers('forms-mapbox-keys', __($langGroup, 'Llaves de Mapas'), 'map'),
                 $own('system-routes', __($langGroup, 'Rutas y permisos'), 'shield alternate'),
                 $own('system-security', __($langGroup, 'Seguridad'), 'lock'),

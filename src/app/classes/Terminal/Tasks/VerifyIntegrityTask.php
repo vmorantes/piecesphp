@@ -1736,9 +1736,6 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         'Organizations\\Controllers\\MyOrganizationProfileController::_allowedRoute' => 'Rutas del perfil de organización: solo el administrador de esa organización, o PROFILE_EDITOR_SUPER. Sin organización, deniega.',
         'Organizations\\Controllers\\OrganizationsController::_allowedRoute' => 'Borrado y edición: protege la organización inicial (INITIAL_ID_GLOBAL), y permite al editor de su propia organización o a su administrador. Respeta DISABLE_NORMAL_EDIT_FORM.',
 
-        //──── Conflicto de interés ─────────────────────────────────────────────────────
-        'SystemApprovals\\Controllers\\SystemApprovalsController::_allowedRoute' => 'forms-approval y actions-approval: IMPIDE APROBARSE A UNO MISMO comparando el id del usuario con el del registro.',
-
         //──── Política de la base y suplantación ───────────────────────────────────────
         'PiecesPHP\\Mcp\\Controllers\\McpApiKeysMineController::_allowedRoute' => 'actions-add: solo si la política de claves deja crear al tipo (McpApiKeysPolicy::canCreate) y sin suplantar; actions-revoke: sin suplantar.',
 

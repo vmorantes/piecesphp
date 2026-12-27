@@ -57,7 +57,7 @@ class LocalizationSystemController extends AdminPanelController
     /**
      * @param Request $request
      * @param Response $response
-     * @return void
+     * @return Response
      */
     public function getLangMessagesByGroup(Request $request, Response $response)
     {
@@ -66,7 +66,8 @@ class LocalizationSystemController extends AdminPanelController
         $langGroups = is_array($langGroups) ? $langGroups : (
             is_string($langGroups) ? [$langGroups] : [uniqid()]
         );
-        $langGroups = array_map(fn($e) => is_string($e) && mb_strlen($e) == 0 ? uniqid() : $e, $langGroups);
+        //Un nombre que no se puede leer se trata como el vacío: un grupo sin textos. En la respuesta no se podría escribir.
+        $langGroups = array_map(fn($e) => is_string($e) && (mb_strlen($e) == 0 || !mb_check_encoding($e, 'UTF-8')) ? uniqid() : $e, $langGroups);
         $langGroups = !empty($langGroups) ? $langGroups : [uniqid()];
         $allTranslations = get_config('pcsphp_system_translations');
         $translationsByGroups = [];

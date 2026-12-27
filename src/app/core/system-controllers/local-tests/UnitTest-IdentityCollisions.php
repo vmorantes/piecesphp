@@ -428,7 +428,7 @@ CliActions::make('unit-tests:core/identity-collisions', function ($args) {
         $check($codigoY !== '' && $estadoY === 200 && (int) ($ultimaY['success'] ?? 0) === 1 && ($ultimaY['message'] ?? null) === '', 'a24 con el código bueno, la fila de ese intento queda como éxito y sin mensaje', json_encode([$estadoY, $ultimaY]) ?: '');
         $check(OTPRateLimiter::secondsToUnlock("{$prefijo}-y", '203.0.113.80', null, $y) === 0, 'a24 y no gasta presupuesto: ' . ($tope - 1) . ' fallos más el acierto no bloquean la cuenta');
         $entradas = implode('', array_map(fn ($t) => is_array($t) ? (in_array($t[0], [T_COMMENT, T_DOC_COMMENT], true) ? '' : $t[1]) : $t, token_get_all((string) file_get_contents(basepath('app/classes/PiecesPHP/UserSystem/Controllers/UserSystemFeaturesController.php')))));
-        $check(substr_count($entradas, '$username = is_string($username) ? trim($username) : \'\';') === 3, 'a17 generate-otp, check-totp y el estado del doble factor recortan el nombre al entrar (mirado en el código)');
+        $check(preg_match_all('/\$username = is_string\(\$username\) \? trim\((?:\$username|mb_scrub\(\$username, \'UTF-8\'\))\) : \'\';/', $entradas) === 3, 'a17 generate-otp, check-totp y el estado del doble factor recortan el nombre al entrar (mirado en el código)');
 
         $editar = fn (string $usuario, string $correo): array => $cuerpoDe((new UsersController())->edit($peticion([
             'id' => $c, 'username' => $usuario, 'email' => $correo, 'firstname' => 'Zz', 'first_lastname' => 'Colision',

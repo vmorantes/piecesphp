@@ -3,6 +3,7 @@
 //El mapa del código, R6a (ADR 0091): `view` en el MCP y las páginas de las vistas, lo que se rechaza, ningún secreto,
 //la huella del JS por contenido y atlas_status con una pasada. Escribe solo en su temporal, que borra.
 //@areas nucleo
+//@requires-module Publications\PublicationsRoutes
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasMarkdown;

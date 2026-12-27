@@ -60,10 +60,10 @@ class PointMapper extends BaseEntityMapper
             'type' => 'text',
         ],
         'latitude' => [
-            'type' => 'float',
+            'type' => 'double',
         ],
         'longitude' => [
-            'type' => 'float',
+            'type' => 'double',
         ],
         'active' => [
             'type' => 'int',

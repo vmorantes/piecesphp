@@ -80,14 +80,24 @@ y dentro, `return 'local';` en tu máquina de desarrollo o `return 'production';
 ### El alta pública de usuarios por API
 
 `POST /core/api/users/register/` es el alta que usa una aplicación externa (móvil, sitio propio) para registrar a
-alguien. No pide autenticación, y el usuario nace pendiente de aprobación.
+alguien. No pide autenticación. Quién aprueba cada cuenta está en la tabla.
 
 Admite dos formas:
 
 | Caso | Qué se manda | Qué pasa |
 | :-- | :-- | :-- |
-| Se une a una organización existente | `organizationID` (cifrado) | El usuario queda en esa organización |
+| Un usuario general se une a una organización existente | `organizationID` (cifrado) | Queda en esa organización. Si ya está aprobada, él también; si no, se aprueba con ella |
+| Un administrador de organización se une a una existente | `organizationID` y `userType` (cifrados) | Queda pendiente hasta que lo apruebe un administrador o el encargado de esa organización, en Aprobaciones (desde la 10.86.6) |
 | Crea su organización | `organizationID=NONE` y `organizationName` | Se crea la organización, el usuario queda como **su administrador**, y las dos cosas nacen pendientes de aprobación |
+
+**Al actualizar a la 10.86.6**, las cuentas que ya existen no cambian. Esta consulta, que solo lee, enseña los
+administradores de organización activos que no son su encargado. También salen los que creó un administrador desde el panel:
+
+```sql
+SELECT u.id, u.username, o.name FROM pcsphp_users u JOIN organizations_elements o ON o.id = u.organization
+WHERE u.type = 12 AND u.status = 1
+  AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(o.meta, '$.administrator')), '') <> CAST(u.id AS CHAR);
+```
 
 Cómo está montado, por si lo tocas:
 

@@ -256,6 +256,8 @@ class SystemApprovalsMapper extends EntityMapperExtensible
      *  - referenceUserFullName
      *  - referenceUserType
      *  - referenceIsActive 1|0
+     *  - referenceAwaitsOwnApproval 1|0 Si es el perfil de un administrador de organización pendiente (o bloqueado): no lo
+     *    aprueba su organización, así que se lista y se resuelve aunque ella esté aprobada
      *  - statusText
      * @return string[]
      */
@@ -284,6 +286,8 @@ class SystemApprovalsMapper extends EntityMapperExtensible
         $referenceOrganizationStatus = \Organizations\OrganizationsRoutes::enabled() ? "(SELECT {$tableOrganizations}.status FROM {$tableOrganizations} WHERE {$table}.referenceTable = '{$tableOrganizations}' AND {$tableOrganizations}.id = {$table}.referenceValue)" : 'NULL';
         //Una organización puede tener dos filas (el índice no es único): la de menor id, la que leen isApproved() y systemApprovalStatus.
         $referenceOrtanizationApprovalValue = "(SELECT subMain.status FROM {$table} AS subMain WHERE subMain.referenceTable = '{$tableOrganizations}' AND subMain.referenceValue = (SELECT referenceOrganization) ORDER BY subMain.id ASC LIMIT 1)";
+        $awaitingStatuses = implode(', ', [UsersModel::STATUS_USER_APPROVED_PENDING, UsersModel::STATUS_USER_ATTEMPTS_BLOCK]);
+        $referenceAwaitsOwnApproval = "(SELECT COUNT({$tableUsers}.id) FROM {$tableUsers} WHERE {$table}.referenceTable = '{$tableUsers}' AND {$tableUsers}.id = {$table}.referenceValue AND {$tableUsers}.type = " . UsersModel::TYPE_USER_ADMIN_ORG . " AND {$tableUsers}.status IN ({$awaitingStatuses}))";
 
         //Literal hexadecimal: la etiqueta es del SERVIDOR, pero editable por traducción dinámica (ADR 0009, T2 de #040).
         $statusesJSON = json_encode((object) self::statuses(), \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);
@@ -309,6 +313,7 @@ class SystemApprovalsMapper extends EntityMapperExtensible
             "TRIM(CONCAT((SELECT referenceUserFirstLastName), ' ', (SELECT referenceUserSecondLastName))) AS referenceUserLastNames",
             "TRIM(CONCAT((SELECT referenceUserNames), ' ', (SELECT referenceUserLastNames))) AS referenceUserFullName",
             "IF({$referenceIsActive} IS NULL, 1, {$referenceIsActive}) AS referenceIsActive",
+            "{$referenceAwaitsOwnApproval} AS referenceAwaitsOwnApproval",
             "JSON_UNQUOTE(JSON_EXTRACT(" . sqlStringLiteral($statusesJSON) . ", CONCAT('$.', {$table}.status))) AS statusText",
         ];
 

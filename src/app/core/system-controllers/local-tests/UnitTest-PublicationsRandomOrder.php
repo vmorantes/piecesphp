@@ -5,6 +5,7 @@
 //@areas src/app/classes/Organizations/
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/SystemApprovals/
+//@requires-module Publications\PublicationsRoutes
 
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;

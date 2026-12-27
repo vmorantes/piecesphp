@@ -49,7 +49,7 @@ final class UserTypes
     ];
 
     /**
-     * La prioridad de cada tipo de fábrica: un tipo tiene autoridad sobre los de prioridad igual o menor.
+     * La prioridad de cada tipo de fábrica. No basta para administrar a otro: ver UsersModel::hasAuthorityOver().
      *
      * @var array<int,int>
      */
@@ -443,6 +443,17 @@ final class UserTypes
     public static function hasExternalLogin(int $type): bool
     {
         return self::state()['types'][$type]['externalLogin'] ?? false;
+    }
+
+    /**
+     * Si el tipo es de fábrica (también ajustado o retirado), no uno que declara el proyecto.
+     *
+     * @param int $type
+     * @return bool
+     */
+    public static function isCore(int $type): bool
+    {
+        return array_key_exists($type, self::CORE_PRIORITY);
     }
 
     /**

@@ -164,7 +164,8 @@ CliActions::make('unit-tests:core/verify-integrity-clone', function ($args) {
                 \PhpToken::tokenize($code),
                 fn (\PhpToken $t): bool => !$t->is([\T_WHITESPACE, \T_COMMENT, \T_DOC_COMMENT])
             )));
-            $code = $flat($controller);
+            //Declarar los campos de contraseña de una ruta la nombra, pero no la registra.
+            $code = (string) preg_replace('/Utf8InputMiddleware :: passwordFields \([^;]*\) ;/', '', $flat($controller));
             $group = preg_match('/\$routesUsers = \[(.*?)\$routesTranslation = \[/s', $code, $match) === 1 ? $match[1] : '';
             return str_contains($group, "'-users-actions'") && substr_count($code, "'-users-actions'") === 1
                 && str_contains($code, 'if ( APIRoutes :: ENABLE_USERS ) { $routes = array_merge ( $routes , $routesUsers ) ;')

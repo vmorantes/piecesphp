@@ -11,6 +11,7 @@ use PiecesPHP\Core\Atlas\AtlasStore;
 use PiecesPHP\Core\Atlas\CallGraph;
 use PiecesPHP\Core\ConfigHelpers\ConfigOptions;
 use PiecesPHP\Terminal\CliActions;
+use Terminal\ConfigConditions;
 
 CliActions::make('unit-tests:core/atlas-r4', function ($args) {
 
@@ -48,7 +49,12 @@ CliActions::make('unit-tests:core/atlas-r4', function ($args) {
         $check(($openLayers['archivo de claves'] ?? null) === true && ($openLayers['archivos de configuración'] ?? null) === false && ($openAI['secret'] ?? null) === true,
             'a7 DISCRIMINANTE: OpenAIApiKey viene del archivo de claves (set_configs_from_secure_keys en api-keys.php), que manda; no es un valor de fábrica', $show($openLayers));
         $english = Atlas::configOption('title_app_en');
-        $check(is_array($english) && ($english['declared']['source'] ?? null) === 'vivo', 'a8 title_app_en, solo en el catálogo vivo, también se contesta', $show($english['declared'] ?? $english));
+        $withoutEnglish = ConfigConditions::unmet('lang:en');
+        if ($withoutEnglish !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a8: {$withoutEnglish}.");
+        } else {
+            $check(is_array($english) && ($english['declared']['source'] ?? null) === 'vivo', 'a8 title_app_en, solo en el catálogo vivo, también se contesta', $show($english['declared'] ?? $english));
+        }
 
         echoTerminal("\e[36m[b] module_off\e[39m");
         $publications = Atlas::moduleOff('PUBLICATIONS_MODULE');

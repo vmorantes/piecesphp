@@ -234,9 +234,19 @@ CliActions::make('unit-tests:core/atlas-text-origin', function ($args) {
         $src = rtrim(str_replace('\\', '/', basepath('')), '/');
         $canaries = AtlasChecks::textCanaries($real['requests'], $real['dictionaries'], $real['js'], $src);
         $check($canaries['failures'] === [], 'e1 los canarios de textos del árbol', $show($canaries));
+        //Los canarios de diccionario son del inglés: aquí se lee aunque la instalación no lo ofrezca.
+        $withEnglish = Dictionaries::build($src, ['en']);
+        $withoutEnglish = $withEnglish;
+        $withoutEnglish['langs']['allowed'] = ['es'];
+        $withoutEnglish['entries'] = array_values(array_filter($withoutEnglish['entries'], fn(array $item): bool => $item['lang'] !== 'en'));
+        $offCanaries = AtlasChecks::textCanaries($real['requests'], $withoutEnglish, $real['js'], $src);
+        $offNotes = array_filter($offCanaries['notApplicable'], fn(string $item): bool => str_contains($item, 'no ofrece el idioma «en»'));
+        $check($offCanaries['failures'] === [] && count($offNotes) === count(AtlasChecks::CANARY_TEXT_ENTRIES), 'e1b sin el inglés entre los idiomas, sus canarios no aplican y se dice', $show($offCanaries));
+        $withoutEnglish['langs']['allowed'] = [];
+        $check(count(AtlasChecks::textCanaries($real['requests'], $withoutEnglish, $real['js'], $src)['failures']) === count(AtlasChecks::CANARY_TEXT_ENTRIES), 'e1c DISCRIMINANTE: sin la lista de idiomas, los canarios se buscan y caen');
         $broken = $real['requests'];
         $broken['requests'] = array_values(array_filter($broken['requests'], fn(array $item): bool => $item['symbol'] !== AtlasChecks::CANARY_TEXT_REQUESTS[TextIndex::WRAPPER]['symbol']));
-        $brokenDictionaries = $real['dictionaries'];
+        $brokenDictionaries = $withEnglish;
         $brokenDictionaries['entries'] = array_values(array_filter($brokenDictionaries['entries'], fn(array $item): bool => $item['file'] !== AtlasChecks::CANARY_TEXT_ENTRIES[Dictionaries::SOURCE_MODULE]['file']));
         $brokenCanaries = AtlasChecks::textCanaries($broken, $brokenDictionaries, $real['js'], $src);
         $check(count($brokenCanaries['failures']) === 2, 'e2 DISCRIMINANTE: sin la petición del canario de envoltorio y sin el diccionario del de módulo, caen esos dos', $show($brokenCanaries['failures']));
@@ -245,9 +255,13 @@ CliActions::make('unit-tests:core/atlas-text-origin', function ($args) {
         $check($checks['failures'] === [], 'e3 la parte de R5 de la 74 sobre el árbol: sin fallos', $show($checks));
         $check(count($noBaseline['failures']) === 1 && str_contains($noBaseline['failures'][0], 'b.json'), 'e3b DISCRIMINANTE: con trinquete y sin línea base que leer, falla', $show($noBaseline['failures']));
         $check(Atlas::textMarkFailures() === [], 'e4 la parte de R5 de la 78 sobre el árbol: sin fallos');
-        $cropper = $one(Atlas::textOrigin('Agregar imagen', null, null, null, $real), 'cropper', 'Agregar imagen');
+        $marks = (array) $real['requests']['marks'];
+        $spanishOnly = array_values(array_filter($withEnglish['entries'], fn(array $item): bool => $item['lang'] !== 'en'));
+        $check(Atlas::textMarkFailuresOf($marks, $withEnglish['entries']) === [] && Atlas::textMarkFailuresOf($marks, $spanishOnly) !== [], 'e4b DISCRIMINANTE: hay marcas cuyo grupo solo tiene texto en inglés; por eso la 78 mira también los idiomas que no se ofrecen');
+        $inEnglish = ['dictionaries' => $withEnglish, 'allowed' => $withEnglish['langs']['allowed']] + $real;
+        $cropper = $one(Atlas::textOrigin('Agregar imagen', null, null, null, $inEnglish), 'cropper', 'Agregar imagen');
         $check($cropper !== null && $cropper['status'] === 'pedida' && $cropper['entries']['php'] !== [] && $cropper['entries']['js'] !== [] && ($cropper['resolves']['en']['js']['from'] ?? null) === 'JS, idioma', 'e5 text_origin de «Agregar imagen»: cropper, pedida, con su entrada de PHP y la del JS (que manda en el navegador)', $show($cropper['resolves'] ?? null));
-        $month = $one(Atlas::textOrigin(null, 'calendar', 'Enero', 'en', $real), 'calendar', 'Enero');
+        $month = $one(Atlas::textOrigin(null, 'calendar', 'Enero', 'en', $inEnglish), 'calendar', 'Enero');
         $check(($month['resolves']['en']['php']['value'] ?? null) === 'January' && str_starts_with((string) ($month['resolves']['en']['php']['at'] ?? ''), 'app/lang/en.php:') && in_array('app/core/AppHelpers.php', array_map(fn(array $item): string => explode(':', $item['at'])[0], $month['requests']['php']['items'] ?? []), true), 'e6 text_origin de calendar › Enero en en: January, de app/lang/en.php, pedida en AppHelpers.php', $show($month));
         $check(preg_match('/^app\/core\/Config\.php:\d+$/', (string) ($real['lookup']['php']['at'] ?? '')) === 1 && preg_match('/^statics\/core\/js\/configurations\.js:\d+$/', (string) ($real['lookup']['js']['at'] ?? '')) === 1, 'e7 las dos caídas citan su archivo:línea', $show($real['lookup']));
 

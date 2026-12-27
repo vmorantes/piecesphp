@@ -6,9 +6,11 @@
 
 namespace PiecesPHP\Core\Statics;
 
+use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Routing\RequestRoute as Request;
 use PiecesPHP\Core\SessionToken;
+use PiecesPHP\SystemStatus\ServerDelegatedLinks;
 
 /**
  * ProtectFileMiddleware - Middleware/Helper para proteger directorios de archivos estáticos.
@@ -25,6 +27,11 @@ class ProtectFileMiddleware
     const POLICY_SESSION = 'session';
     const POLICY_VALIDATOR = 'validator';
     const POLICY_PUBLIC = 'public';
+
+    /**
+     * La huella de las carpetas protegidas en la última revisión de los enlaces de server-delegated.
+     */
+    const LINKS_MARKER = 'app/cache/protected-directories.txt';
 
     /**
      * @var array<string, callable> Directorios protegidos y sus validadores
@@ -195,5 +202,94 @@ class ProtectFileMiddleware
     public static function getPolicies(): array
     {
         return self::$policies;
+    }
+
+    /**
+     * Lo que identifica al conjunto de carpetas protegidas, sin nombrarlas ni depender del orden en que se registran.
+     *
+     * @return string
+     */
+    public static function directoriesFingerprint(): string
+    {
+        $directories = array_keys(self::$protectedDirectories);
+        sort($directories);
+        return sha1(implode("\n", $directories));
+    }
+
+    /**
+     * Si las carpetas protegidas no son las de la última vez, retira los enlaces de server-delegated que apuntan a ellas.
+     * La llama el arranque con todas las extensiones ya cargadas; sin cambios solo lee la marca.
+     *
+     * @param string|null $markerPath Otra marca que la de src/app/cache: solo para las suites.
+     * @param string $sapi
+     * @return array{deleted:string[],failed:int,unreadable:int}|null Null: no tocaba, o no se pudo tomar la marca
+     */
+    public static function retireDelegatedLinksOnChange(?string $markerPath = null, string $sapi = \PHP_SAPI): ?array
+    {
+        //La terminal no: corre con otro usuario, y daría por revisado lo que ella no puede borrar.
+        if (in_array($sapi, ['cli', 'cli-server'], true)) {
+            return null;
+        }
+        $markerPath ??= basepath(self::LINKS_MARKER);
+        $fingerprint = self::directoriesFingerprint();
+        if (@file_get_contents($markerPath) === $fingerprint) {
+            return null;
+        }
+        //SIN PODER ANOTARLO NO SE RECORRE: se repetiría en cada petición. La Salud de la instalación avisa de los que haya.
+        $marker = @fopen($markerPath, 'c+');
+        if ($marker === false) {
+            self::logMarkerUnusable();
+            return null;
+        }
+        try {
+            //Uno solo a la vez; si este proceso muere a medias, la marca sigue sin poner y lo termina la petición siguiente.
+            if (!flock($marker, \LOCK_EX | \LOCK_NB) || stream_get_contents($marker) === $fingerprint) {
+                return null;
+            }
+            try {
+                $result = ServerDelegatedLinks::deleteProtected();
+            } catch (\Throwable $e) {
+                log_exception($e);
+                $result = ['deleted' => [], 'failed' => 0, 'unreadable' => 1];
+            }
+            if ($result['failed'] > 0 || $result['unreadable'] > 0) {
+                log_soft_error("Enlaces de statics/server-delegated hacia carpetas protegidas: {$result['failed']} sin permiso para borrarse; {$result['unreadable']} carpeta(s) sin poder revisarse.");
+            }
+            //Con fallos también se anota: reintentar en cada petición no da el permiso que falta.
+            //Se escribe encima y se recorta después: quien lea a la vez no se encuentra la marca vacía.
+            if (rewind($marker) && @fwrite($marker, $fingerprint) === strlen($fingerprint)) {
+                //RETORNO-IGNORADO: si sobrara algo, la petición siguiente vuelve a revisarlo.
+                ftruncate($marker, strlen($fingerprint));
+            }
+            return $result;
+        } finally {
+            //RETORNO-IGNORADO: cerrar solo suelta el turno; lo escrito ya está.
+            fclose($marker);
+        }
+    }
+
+    /**
+     * Anota que la marca no se puede escribir, una vez al día. log_soft_error() agrupa, pero suma cada repetición, y esto se
+     * repite en cada petición: si ya está anotado hoy, o no se puede dejar constancia de que lo está, no se escribe nada.
+     *
+     * @param string|null $logsDirectory Otra carpeta que la de los registros: solo para las suites.
+     * @return void
+     */
+    private static function logMarkerUnusable(?string $logsDirectory = null): void
+    {
+        $logsDirectory ??= defined('LOG_ERRORS_PATH') ? (string) LOG_ERRORS_PATH : app_basepath('logs');
+        $exception = new \ErrorException('No se puede escribir ' . self::LINKS_MARKER . ': al cambiar las carpetas protegidas no se retiran sus accesos directos.', 0, \E_USER_NOTICE, __FILE__, __LINE__);
+        $run = GenericHandler::testRun();
+        $softKey = date('Ymd') . '/' . hash('sha256', 'log_soft_error|' . $exception->getFile() . '|' . $exception->getLine() . ($run !== null ? "|{$run}" : ''));
+        if (GenericHandler::softCounter($logsDirectory, $softKey) !== null) {
+            return;
+        }
+        //SIN CONTADOR NO SE AGRUPA: saldría una entrada por visita. La Salud ya avisa de que app/logs no se puede escribir.
+        $dayDirectory = $logsDirectory . '/' . GenericHandler::DIRECTORY_SOFT . '/' . date('Ymd');
+        if (is_link(dirname($dayDirectory)) || is_link($dayDirectory) || !InheritedDirectory::create($dayDirectory) || !is_writable($dayDirectory)) {
+            return;
+        }
+        //RETORNO-IGNORADO: si no se puede anotar, no hay otro sitio donde decirlo.
+        GenericHandler::logSoft($exception, 'log_soft_error', [], $logsDirectory);
     }
 }

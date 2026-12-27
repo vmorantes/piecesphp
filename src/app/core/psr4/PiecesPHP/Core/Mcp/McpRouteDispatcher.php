@@ -11,6 +11,7 @@ use EventsLog\Mappers\LogsMapper;
 use FastRoute\RouteParser\Std;
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Forms\FileValidator;
+use PiecesPHP\Core\Http\Utf8InputMiddleware;
 use PiecesPHP\Core\MaintenanceMode;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Routing\RequestRoute;
@@ -379,6 +380,11 @@ final class McpRouteDispatcher
         if ($formBody === null) {
             log_exception(new \UnexpectedValueException("El adaptador de la puerta MCP «{$tool->key()}» devolvió en el cuerpo algo que un formulario no puede mandar (un objeto)."));
             return self::finish(self::STATUS_ERROR, McpProtocol::text('La herramienta no pudo responder. El error quedó en el registro de errores de la instalación.'), [], $tool, $user, $layer, $arguments, 'cuerpo que no es de formulario');
+        }
+
+        //La misma comprobación que la petición del panel: el middleware global no corre aquí.
+        if (Utf8InputMiddleware::firstInvalid($formBody) !== null) {
+            return self::finish(self::STATUS_FAILED, Utf8InputMiddleware::message(), [], $tool, $user, $layer, $arguments, 'texto que no es UTF-8');
         }
 
         /** @var \Slim\Interfaces\RouteInterface $route */

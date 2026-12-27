@@ -11,6 +11,7 @@ use PiecesPHP\Core\Config;
 use PiecesPHP\Core\ConfigHelpers\ConfigOptions;
 use PiecesPHP\Core\ConfigHelpers\MailConfig;
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
+use PiecesPHP\Core\Http\Utf8InputMiddleware;
 use PiecesPHP\Core\Logs\ExpiredSessionsLog;
 use PiecesPHP\Core\MaintenanceMode;
 use PiecesPHP\Core\Roles;
@@ -25,6 +26,7 @@ use PiecesPHP\Core\Routing\Router;
 use PiecesPHP\Core\Routing\Slim3Compatibility\Exception\NotFoundException;
 use PiecesPHP\Core\Routing\Slim3Compatibility\Http\StatusCode;
 use PiecesPHP\Core\SessionToken;
+use PiecesPHP\Core\Statics\ProtectFileMiddleware;
 use PiecesPHP\Core\Validation\Parameters\Exceptions\InvalidParameterValueException;
 use PiecesPHP\Core\Validation\Parameters\Exceptions\MissingRequiredParameterException;
 use PiecesPHP\Core\Validation\Validator;
@@ -169,6 +171,15 @@ $routerBasePath = trim($routerBasePath, '/');
 $routerBasePath = "/" . $routerBasePath;
 $routerBasePath = $routerBasePath == '/' ? '' : $routerBasePath;
 $app->setBasePath($routerBasePath);
+
+/**
+ * --------------------------------------------------------------------------
+ * Lo que se envía tiene que ser texto legible (UTF-8)
+ * --------------------------------------------------------------------------
+ * ANTES del que analiza el cuerpo a propósito: el último registrado corre primero,
+ * así que este corre después de él, de la sesión y de los permisos.
+ */
+$app->add(new Utf8InputMiddleware());
 
 /**
  * --------------------------------------------------------------------------
@@ -820,6 +831,9 @@ require_once basepath("app/config/routes.php");
  * --------------------------------------------------------------------------
  */
 require_once basepath("app/config/final-configurations.php");
+
+//Aquí ya se registraron todas las carpetas protegidas: si cambiaron, sus enlaces directos se retiran.
+ProtectFileMiddleware::retireDelegatedLinksOnChange();
 
 /**
  * --------------------------------------------------------------------------

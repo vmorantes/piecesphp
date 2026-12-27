@@ -681,3 +681,14 @@ panel implementado**, y el tema se compara contra él:
   `public-site/kit`); (5) una ficha con problemas de compilación se sirve con la vista del módulo y lo avisa UNA vez en el
   registro único de errores (`PublicSite::logUnique()`, JTM `400c3e1e8`; la firma lleva la traza: cuenta una por cada
   línea que llama a `renderRecord()`).
+
+## Un formulario con mapa (`MapBoxAdapter`)
+
+- **El centro por omisión no es una ubicación.** Con `configurateWhitForm(controles, { fillEmptyCoordinates: false }, …)` o, solo en los formularios que monta `locations-config.js`, el atributo `data-keep-empty` en el campo, un formulario sin coordenadas las deja vacías hasta que la persona mueve el marcador, busca, elige ciudad o las escribe. Por omisión sigue en `true`, como antes. Un formulario nuevo lo pone en `false`.
+- Latitud y longitud van juntas: con una sola, se vacían las dos.
+- **`stopFollowing()` apaga «Mi ubicación»**: el control de MapBox mueve el marcador en cada lectura, así que todo lo que coloca la posición a mano (arrastrar, doble clic, buscar, elegir ciudad, escribirla) lo llama. Un camino nuevo que la coloque, también.
+- **El buscador del mapa repite lo elegido**: su «change» y su lista de sugerencias vuelven a lanzar el resultado al salir del campo o con Tab. El adaptador corta el «change» del navegador (`isTrusted`) y, al arrastrar o hacer doble clic, vacía la lista y saca el foco. Quien coloque la posición por otro camino con el buscador a medias, igual. Se apoya en piezas internas del geocodificador 2.3.0: al subirlo, el recorrido `ubicacion-pais-ciudad` dice si siguen valiendo.
+- **Una búsqueda que lanza el código (elegir País, Departamento o Ciudad) no abre la lista de sugerencias, y su respuesta se descarta** si la persona colocó la posición mientras tanto o se lanzó otra. Un camino nuevo que coloque la posición tiene que anularla igual que los demás.
+- `data-required-message` en el campo oculto es el aviso que sale junto al mapa si falta la posición: solo en el formulario de Localidades (`locations-forms.js`).
+- **El formulario no espera al mapa**: se enlaza siempre, y el cargador se quita aunque la clave o el mapa fallen.
+- El adaptador pone `type="button"` a los botones del mapa que nacen sin tipo: si no, Enter en un campo pulsaría la × del buscador.

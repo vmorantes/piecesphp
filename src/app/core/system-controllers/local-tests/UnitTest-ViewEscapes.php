@@ -297,13 +297,17 @@ CliActions::make('unit-tests:core/view-escapes', function ($args) {
             $politica = $escapar('<meta http-equiv="Content-Security-Policy" content="img-src \'self\' data:">');
             $check(str_starts_with((string) (preg_match('#srcdoc="([^"]*)"#', $marco, $srcdoc) === 1 ? $srcdoc[1] : ''), $politica), 'c2b el srcdoc empieza por la política de imágenes (solo del sitio y data:)', mb_substr($marco, 0, 200));
         }
-        $edicion = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $idPublicacion], true)), $jwtRoot, null, false, false);
-        //RETORNO-IGNORADO: cuenta la captura; si no casa, queda vacía y el caso de abajo falla.
-        preg_match('#<textarea name="content"[^>]*>(.*?)</textarea>#s', $edicion['body'], $campo);
-        $dentro = $campo[1] ?? null;
-        $check($edicion['status'] === 200 && !str_contains($edicion['body'], '</textarea><script>zzScript()'), 'c3 la edición de la publicación no deja que el contenido se salga del textarea', "HTTP {$edicion['status']}");
-        //El navegador decodifica el texto de un textarea: lo que el editor carga es lo que se guardó.
-        $check($dentro !== null && html_entity_decode($dentro, ENT_QUOTES | ENT_HTML5, 'UTF-8') === $contenido, 'c4 y lo que hay dentro, decodificado, es el contenido guardado tal cual', 'campo ' . var_export($dentro !== null, true));
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c3, c4: esta instalación tiene Publicaciones apagado.");
+        } else {
+            $edicion = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $idPublicacion], true)), $jwtRoot, null, false, false);
+            //RETORNO-IGNORADO: cuenta la captura; si no casa, queda vacía y el caso de abajo falla.
+            preg_match('#<textarea name="content"[^>]*>(.*?)</textarea>#s', $edicion['body'], $campo);
+            $dentro = $campo[1] ?? null;
+            $check($edicion['status'] === 200 && !str_contains($edicion['body'], '</textarea><script>zzScript()'), 'c3 la edición de la publicación no deja que el contenido se salga del textarea', "HTTP {$edicion['status']}");
+            //El navegador decodifica el texto de un textarea: lo que el editor carga es lo que se guardó.
+            $check($dentro !== null && html_entity_decode($dentro, ENT_QUOTES | ENT_HTML5, 'UTF-8') === $contenido, 'c4 y lo que hay dentro, decodificado, es el contenido guardado tal cual', 'campo ' . var_export($dentro !== null, true));
+        }
         if (!$omitir('c5', \PiecesPHP\BuiltIn\Banner\BuiltInBannerRoutes::class)) {
             $database->prepare('INSERT INTO `' . BuiltInBannerMapper::TABLE . '` (title, content, link, desktopImage, mobileImage, orderPosition, folder, createdAt, createdBy, status, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute(["{$prefijo}-banner", $contenido, '', 'statics/images/zz-prueba.jpg', '', 0, "{$prefijo}-banner", $ahora, $rootID, BuiltInBannerMapper::ACTIVE, json_encode(['baseLang' => $lang, 'langData' => new \stdClass])]);
@@ -317,11 +321,15 @@ CliActions::make('unit-tests:core/view-escapes', function ($args) {
         }
 
         //Los otros textarea: el seoDescription de la publicación, las noticias y los documentos.
-        $edicion = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $idPublicacion], true)), $jwtRoot, null, false, false);
-        //RETORNO-IGNORADO: cuenta la captura; si no casa, queda vacía y el caso de abajo falla.
-        preg_match('#<textarea name="seoDescription"[^>]*>(.*?)</textarea>#s', $edicion['body'], $campo);
-        $dentro = $campo[1] ?? null;
-        $check(!str_contains($edicion['body'], '</textarea><script>zzSeo()') && $dentro !== null && html_entity_decode($dentro, ENT_QUOTES | ENT_HTML5, 'UTF-8') === '</textarea><script>zzSeo()</script>', 'c6 el seoDescription de la publicación no se sale de su textarea', "HTTP {$edicion['status']}, campo " . var_export($dentro !== null, true));
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c6: esta instalación tiene Publicaciones apagado.");
+        } else {
+            $edicion = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $idPublicacion], true)), $jwtRoot, null, false, false);
+            //RETORNO-IGNORADO: cuenta la captura; si no casa, queda vacía y el caso de abajo falla.
+            preg_match('#<textarea name="seoDescription"[^>]*>(.*?)</textarea>#s', $edicion['body'], $campo);
+            $dentro = $campo[1] ?? null;
+            $check(!str_contains($edicion['body'], '</textarea><script>zzSeo()') && $dentro !== null && html_entity_decode($dentro, ENT_QUOTES | ENT_HTML5, 'UTF-8') === '</textarea><script>zzSeo()</script>', 'c6 el seoDescription de la publicación no se sale de su textarea', "HTTP {$edicion['status']}, campo " . var_export($dentro !== null, true));
+        }
         if (!$omitir('c7', \News\NewsRoutes::class)) {
             $database->prepare('INSERT INTO `news_categories` (name, iconImage, color, meta) VALUES (?, ?, ?, ?)')->execute(["{$prefijo}-categoria", 'statics/images/zz-prueba.jpg', '#000000', json_encode(['baseLang' => $lang, 'langData' => new \stdClass])]);
             $categoriaNoticia = (int) $database->lastInsertId();

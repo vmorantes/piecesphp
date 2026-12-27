@@ -1,7 +1,7 @@
 <?php
 
 //Eliminar un punto de Ubicaciones (H23), por HTTP: con permiso lo quita; sin permiso, 403; inexistente, 404; y el botón
-//sale en la edición solo con la ruta concedida. Siembra un punto y dos usuarios zz-prueba- y los retira.
+//sale en la edición solo con la ruta concedida. Y la edición trae la posición tal como se guardó. Siembra un punto y dos usuarios zz-prueba- y los retira.
 //@areas nucleo
 //@requires-module Organizations\OrganizationsRoutes
 
@@ -116,8 +116,8 @@ CliActions::make('unit-tests:core/locations-point-delete', function ($args) {
         $p->city = $ciudad;
         $p->address = "{$prefijo}-direccion";
         $p->name = "{$prefijo}-punto";
-        $p->longitude = -74.08;
-        $p->latitude = 4.6;
+        $p->longitude = -74.0817512345;
+        $p->latitude = 4.6097123456;
         $p->active = 1;
         $p->save();
         $idPunto = (int) $database->query('SELECT id FROM `' . PointMapper::PREFIX_TABLE . PointMapper::TABLE . '` WHERE name = ' . $database->quote("{$prefijo}-punto"))->fetchColumn();
@@ -130,6 +130,7 @@ CliActions::make('unit-tests:core/locations-point-delete', function ($args) {
         //─── b · El botón ───────────────────────────────────────────────────────────────────────────
         $formulario = $pedir($rutaEditar, $jwtRoot, false);
         $check($formulario['status'] === 200 && str_contains($formulario['body'], 'delete-point-button') && str_contains($formulario['body'], htmlspecialchars($rutaBorrar, ENT_QUOTES)), 'b1 DISCRIMINANTE: la edición del punto, con permiso, trae el botón «Eliminar» con su ruta', "HTTP {$formulario['status']}");
+        $check(str_contains($formulario['body'], 'value="4.6097123456"') && str_contains($formulario['body'], 'value="-74.0817512345"'), 'b1b DISCRIMINANTE: la edición trae la posición con sus diez decimales, sin redondear');
         $rutaCiudad = $camino(\PiecesPHP\App\Locations\Controllers\City::routeName('forms-edit', ['id' => $ciudad], true));
         $check(!str_contains($pedir($rutaCiudad, $jwtRoot, false)['body'], 'delete-point-button'), 'b2 y la edición de una ciudad (el mismo formulario) no lo trae');
 

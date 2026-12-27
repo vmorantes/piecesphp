@@ -3,6 +3,7 @@
 //El mapa del código, R6b (ADR 0091): el capítulo «Un módulo de verdad: Publicaciones», sus textos fijos, su determinismo
 //y sus enlaces. No escribe en files/atlas/; su temporal lo borra.
 //@areas nucleo
+//@requires-module Publications\PublicationsRoutes
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasManual;

@@ -165,11 +165,6 @@ window.addEventListener('load', function () {
 			return ignore
 		}
 
-		//Los botones del mapa que nacen sin type envían el formulario, y Enter en un campo pulsaría el primero (la × del buscador).
-		window.addEventListener(MapBoxAdapter.events.ConfigurationReady, () => {
-			document.querySelectorAll('#map button:not([type])').forEach((button) => button.type = 'button')
-		})
-
 		return fetch(pcsphpGlobals.mapboxKeyURL).then(response => response.text()).then(function (key) {
 			mapBoxAdapter
 				.setKey(key)
@@ -180,6 +175,8 @@ window.addEventListener('load', function () {
 						defaultLongitude: pcsphpGlobals.mapDefaultCenter !== null ? pcsphpGlobals.mapDefaultCenter.longitude : null,
 						defaultLatitude: pcsphpGlobals.mapDefaultCenter !== null ? pcsphpGlobals.mapDefaultCenter.latitude : null,
 						ignoreDefaultCss: true,
+						//Sin ubicación guardada, el centro del mapa no se envía como si lo fuera.
+						fillEmptyCoordinates: false,
 					},
 					{
 						zoom: pcsphpGlobals.mapDefaultCenter !== null ? pcsphpGlobals.mapDefaultCenter.zoom : 10,

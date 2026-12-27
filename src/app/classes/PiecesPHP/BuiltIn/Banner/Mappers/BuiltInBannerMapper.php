@@ -14,6 +14,7 @@ use PiecesPHP\Core\Database\EntityMapperExtensible;
 use PiecesPHP\Core\Database\Meta\MetaProperty;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
+use PiecesPHP\Core\Database\ReadableMetaColumn;
 use PiecesPHP\Core\Validation\Validator;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 
@@ -43,6 +44,8 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
  */
 class BuiltInBannerMapper extends EntityMapperExtensible
 {
+
+    use ReadableMetaColumn;
 
     protected $fields = [
         'id' => [
@@ -842,25 +845,7 @@ class BuiltInBannerMapper extends EntityMapperExtensible
             if (in_array($property, $fields)) {
 
                 if ($property == 'meta') {
-
-                    $value = $value instanceof \stdClass ? $value : @json_decode($value);
-                    //Sin langData el banner no tiene traducciones: un objeto vacío, no un mapper null que tumbaba sus
-                    //listados con un 500, también el público.
-                    if ($value instanceof \stdClass && !property_exists($value, 'langData')) {
-                        $value->langData = new \stdClass;
-                    }
-
-                    if ($value instanceof \stdClass) {
-                        foreach ($value as $metaPropertyName => $metaPropertyValue) {
-
-                            if ($mapper->hasMetaProperty($metaPropertyName)) {
-                                $mapper->$metaPropertyName = $metaPropertyValue;
-                                $fieldsFilleds[] = $metaPropertyName;
-                            }
-
-                        }
-                    }
-
+                    $fieldsFilleds = array_merge($fieldsFilleds, self::fillMeta($mapper, $value));
                 } else {
                     $mapper->$property = $value;
                 }

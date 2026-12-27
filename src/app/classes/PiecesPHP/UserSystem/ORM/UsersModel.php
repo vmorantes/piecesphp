@@ -18,6 +18,7 @@ use PiecesPHP\Mcp\McpApiKeys;
 use PiecesPHP\UserSystem\Authentication\UserSessions;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use PiecesPHP\UserSystem\UserDataPackage;
+use PiecesPHP\UserSystem\UserHierarchy;
 use PiecesPHP\UserSystem\UserTypes;
 
 /**
@@ -320,10 +321,26 @@ class UsersModel extends EntityMapperExtensible
     }
 
     /**
+     * Si puede administrar a los usuarios de ese tipo: crearlos, editarlos o cambiarles la contraseña. Prioridad suficiente
+     * y, si quien actúa es de un tipo de fábrica, un rango no menor que el del otro; los del proyecto, solo por prioridad.
+     *
      * @param int $type
      * @return bool
      */
     public function hasAuthorityOver(int $type)
+    {
+        $outranked = UserTypes::isCore((int) $this->type) && UserHierarchy::rank((int) $this->type) < UserHierarchy::rank($type);
+        return !$outranked && $this->hasPriorityOver($type);
+    }
+
+    /**
+     * Si la prioridad de su tipo alcanza la del otro, sin mirar el rango. Va aparte de hasAuthorityOver() porque aprobar un
+     * perfil no es administrarlo: solo cambia su estado, y quien aprueba puede tener menos rango que el aprobado.
+     *
+     * @param int $type
+     * @return bool
+     */
+    public function hasPriorityOver(int $type): bool
     {
         $typesOver = $this->getHigherPriorityTypes();
         $hasAuthority = !in_array((int) $type, $typesOver);

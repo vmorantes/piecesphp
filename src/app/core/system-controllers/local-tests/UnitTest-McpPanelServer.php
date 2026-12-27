@@ -286,9 +286,13 @@ CliActions::make('unit-tests:core/mcp-panel-server', function ($args) {
             $m3 = $buscar($root, 'manual de lo respectivo a publicaciones');
             $check($soloManualDelCapitulo($m3), 'm3 «manual de lo respectivo a publicaciones», lo mismo que m1', implode(' | ', array_column($m3, 'title')));
         }
-        $seccion = is_array($capitulo) ? (MySpaceController::manualVisibleSections($capitulo['secciones'])[0] ?? null) : null;
         $deRootManual = array_values(array_filter(PanelSearchSource::entries($root), fn(array $e): bool => $e['category'] === $catManual));
-        $check(is_array($seccion) && array_filter($deRootManual, fn(array $e): bool => $e['title'] === "{$catManual} › {$tituloCapitulo} › {$seccion['titulo']}" && str_ends_with($e['url'], '#' . $seccion['id'])) !== [], 'm5 una sección: «Manual › capítulo › sección» con su ancla', is_array($seccion) ? $seccion['id'] : 'sin sección');
+        if (!\Publications\PublicationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m m5: esta instalación tiene Publicaciones apagado y su capítulo no sale en el manual.");
+        } else {
+            $seccion = is_array($capitulo) ? (MySpaceController::manualVisibleSections($capitulo['secciones'])[0] ?? null) : null;
+            $check(is_array($seccion) && array_filter($deRootManual, fn(array $e): bool => $e['title'] === "{$catManual} › {$tituloCapitulo} › {$seccion['titulo']}" && str_ends_with($e['url'], '#' . $seccion['id'])) !== [], 'm5 una sección: «Manual › capítulo › sección» con su ancla', is_array($seccion) ? $seccion['id'] : 'sin sección');
+        }
         $needle = 'de-la';
         $deHoy = array_values(array_filter(PanelSearchSource::entries($root), fn(array $e): bool => str_contains(\PiecesPHP\Core\StringManipulate::friendlyURLString($e['title']), $needle) || str_contains(\PiecesPHP\Core\StringManipulate::friendlyURLString($e['category']), $needle)));
         $m6 = PanelSearchSource::find($root, 'de la', 50);

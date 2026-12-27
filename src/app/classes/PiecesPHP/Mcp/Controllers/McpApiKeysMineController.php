@@ -8,6 +8,7 @@ namespace PiecesPHP\Mcp\Controllers;
 
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
 use PiecesPHP\AdminPanel\Controllers\HelperController;
+use PiecesPHP\Core\Http\Utf8InputMiddleware;
 use PiecesPHP\Core\Mcp\McpToolRegistry;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\RouteGroup;
@@ -309,6 +310,7 @@ class McpApiKeysMineController extends AdminPanelController
     {
         $startRoute = (last_char($group->getGroupSegment()) == '/' ? '' : '/') . self::$URLDirectory;
         $allRoles = UserTypes::codes();
+        Utf8InputMiddleware::passwordFields(self::$baseRouteName . '-actions-add', ['password']);
         $group->register([
             new Route("{$startRoute}/action/add[/]", self::class . ':add', self::$baseRouteName . '-actions-add', 'POST', true, null, $allRoles),
             new Route("{$startRoute}/action/revoke/{id}[/]", self::class . ':revoke', self::$baseRouteName . '-actions-revoke', 'POST', true, null, $allRoles),

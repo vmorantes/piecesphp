@@ -6,6 +6,8 @@
 
 namespace PiecesPHP\SystemStatus;
 
+use Directory\DirectoryRoutes;
+use Organizations\OrganizationsRoutes;
 use PiecesPHP\BuiltIn\Helpers\Mappers\GenericContentPseudoMapper;
 use PiecesPHP\Core\AppEnvironment;
 use PiecesPHP\Core\Backups\BackupPolicy;
@@ -22,6 +24,7 @@ use PiecesPHP\Core\Routing\InvalidRoutes;
 use PiecesPHP\Core\Routing\RequestRoute as Request;
 use PiecesPHP\Core\Routing\ResponseRoute as Response;
 use PiecesPHP\Core\Statics\ServerStatics;
+use PiecesPHP\Geo\GeoRoutes;
 use PiecesPHP\Mcp\Mappers\McpApiKeyMapper;
 use PiecesPHP\Mcp\Mappers\McpApiKeyUsageMapper;
 use PiecesPHP\Mcp\McpApiKeys;
@@ -36,6 +39,7 @@ use PiecesPHP\SystemStatus\Mappers\MailLogMapper;
 use PiecesPHP\Terminal\TaskRunMapper;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\ORM\UserTypeArchiveMapper;
+use PiecesPHP\UserSystem\UserTypes;
 use Terminal\InstallationCommands;
 
 /**
@@ -253,6 +257,63 @@ class SystemStatusRoutes
             false,
             'system-status-maintenance',
             __(SystemStatusController::LANG_GROUP, 'Estado y cachés')
+        ));
+
+        //Lo mismo: recorre un árbol, y solo se evalúa en la página de avisos.
+        SystemAlertRegistry::register(new SystemAlert(
+            'server-delegated-protected-links',
+            SystemAlert::SEVERITY_DANGER,
+            function (): string {
+                $status = ServerDelegatedLinks::protectedStatus();
+                $messages = [];
+                if ($status['links'] !== []) {
+                    $messages[] = sprintf(__(SystemStatusController::LANG_GROUP, 'Hay %d acceso(s) directo(s) hacia carpetas protegidas, de antes de protegerlas. Bórralos con «Borrar todos los accesos directos».'), count($status['links']));
+                }
+                if ($status['unreadable'] > 0) {
+                    $messages[] = __(SystemStatusController::LANG_GROUP, 'No se pudo revisar si hay accesos directos hacia carpetas protegidas: el servidor web no puede leer statics/server-delegated o alguna de sus carpetas. Corrige sus permisos.');
+                }
+                return implode(' ', $messages);
+            },
+            fn() => ServerDelegatedLinks::protectedStatus() !== ['links' => [], 'unreadable' => 0],
+            false,
+            [UsersModel::TYPE_USER_ROOT],
+            false,
+            'system-status-maintenance',
+            __(SystemStatusController::LANG_GROUP, 'Estado y cachés')
+        ));
+
+        //Recorre un árbol: no va flotante, pero también lo evalúan la tarjeta «Errores y avisos» del inicio de root y la tarea de avisos.
+        /** @var array{exposed:int,legacy:int,incomplete:bool,failed:bool,skipped:int}|null $unmigrated La cuenta de la comprobación, para no repetirla en el texto */
+        $unmigrated = null;
+        SystemAlertRegistry::register(new SystemAlert(
+            'security-unmigrated-private-files',
+            SystemAlert::SEVERITY_DANGER,
+            function () use (&$unmigrated): string {
+                $status = $unmigrated ?? SystemHealth::unmigratedPrivateFilesStatus();
+                $counts = SystemHealth::unmigratedPrivateFilesCounts($status);
+                $messages = [];
+                if ($counts !== []) {
+                    $messages[] = sprintf(
+                        __(SystemStatusController::LANG_GROUP, 'Archivos privados sin migrar. Guarda una copia de statics/uploads, ejecuta el simulacro (%s) y después protégelos (%s). En la Salud de la instalación, «Exportar MD» explica cuándo es una falsa alarma.'),
+                        InstallationCommands::action('statics-protect-migrate'),
+                        InstallationCommands::action('statics-protect-migrate --run')
+                    );
+                    $messages[] = implode(' · ', $counts) . '.';
+                }
+                if ($status['incomplete']) {
+                    $messages[] = __(SystemStatusController::LANG_GROUP, 'No se pudo revisar si quedan archivos privados sin migrar: la base de datos no responde, el servidor web no puede leer alguna carpeta protegida o dentro de una hay un enlace simbólico a otra carpeta.');
+                }
+                return implode(' ', $messages);
+            },
+            function () use (&$unmigrated): bool {
+                $unmigrated = SystemHealth::unmigratedPrivateFilesStatus();
+                return $unmigrated['exposed'] > 0 || $unmigrated['legacy'] > 0 || $unmigrated['incomplete'];
+            },
+            false,
+            [UsersModel::TYPE_USER_ROOT],
+            false,
+            'system-status-health',
+            __(SystemStatusController::LANG_GROUP, 'Salud de la instalación')
         ));
 
         //El correo retenido: informativo en local, aviso fuera. Desde el 2026-10-03 lo decide `MailDelivery`
@@ -501,7 +562,7 @@ class SystemStatusRoutes
             'mapbox-key-missing',
             SystemAlert::SEVERITY_WARNING,
             fn() => __(SystemStatusController::LANG_GROUP, 'No hay llave de MapBox para este entorno: los mapas del panel no cargan. Configúrela en Configuración › Sistema › Llaves de Mapas.'),
-            fn() => self::mapboxKeyMissing(GenericContentPseudoMapper::getContentData(GenericContentPseudoMapper::CONTENT_MAPBOX_KEYS), is_local()),
+            fn() => self::mapboxKeyNeeded(self::mapScreens(), GenericContentPseudoMapper::getContentData(GenericContentPseudoMapper::CONTENT_MAPBOX_KEYS), is_local()),
             true,
             [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL],
             true,
@@ -671,6 +732,46 @@ class SystemStatusRoutes
             }
         }
         return false;
+    }
+
+    /**
+     * Las pantallas encendidas del panel que pintan un mapa. Una nueva con mapa se añade aquí.
+     *
+     * @return string[]
+     */
+    public static function mapScreens(): array
+    {
+        $screens = [];
+        if (GeoRoutes::ENABLE) {
+            $screens[] = 'geo';
+        }
+        if (LOCATIONS_ENABLED) {
+            $screens[] = 'locations';
+        }
+        if (OrganizationsRoutes::ENABLE) {
+            $screens[] = 'organizations';
+        }
+        if (DirectoryRoutes::ENABLE) {
+            $screens[] = 'directory';
+        }
+        //«Mi perfil» lleva su mapa siempre que algún tipo de usuario tenga perfil.
+        if (UserTypes::profileTypes() !== []) {
+            $screens[] = 'profile';
+        }
+        return $screens;
+    }
+
+    /**
+     * Si el aviso de la llave de MapBox procede: falta y alguna pantalla encendida pinta un mapa. Puro.
+     *
+     * @param string[] $screens Las de mapScreens()
+     * @param mixed $keys Lo guardado en CONTENT_MAPBOX_KEYS
+     * @param bool $local
+     * @return bool
+     */
+    public static function mapboxKeyNeeded(array $screens, mixed $keys, bool $local): bool
+    {
+        return $screens !== [] && self::mapboxKeyMissing($keys, $local);
     }
 
     /**

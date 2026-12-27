@@ -152,7 +152,7 @@ Archivos cargados al final del ciclo de configuración para extender la funciona
   framework (`src/app/core/extensions/api-keys.php`) lee las de IA (OpenAI, Mistral, Groq), la del cron y las
   dos de reCAPTCHA v3 (secreta y de sitio); las de tus
   servicios van en `src/app/config/extensions/api-keys.php`. **La llave de MapBox no va aquí**: se guarda en la base desde
-  Configuración › Integraciones › Llaves de MapBox. Sin ella, cada mapa enseña un aviso, y un formulario que pide una
+  Configuración › Sistema › Llaves de Mapas. Sin ella, cada mapa enseña un aviso, y un formulario que pide una
   ubicación con el mapa (un punto de Ubicaciones, los perfiles) deja escribir la latitud y la longitud a mano.
 
 - **`cronjobs.php`**: Registro de tareas programadas (CronJobs).

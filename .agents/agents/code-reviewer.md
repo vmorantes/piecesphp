@@ -29,7 +29,8 @@ desviaciones de las convenciones. Nunca modificas archivos.
 ## Qué buscar en este proyecto
 
 - **Rutas y permisos**: rutas fuera de `Route`/`RouteGroup`; URLs concatenadas en vez de
-  `routeName()` o `get_route()`; una ruta nueva sin decidir quién la usa; la operación de alta
+  `routeName()`; `get_route()` con un nombre escrito a mano fuera de
+  `files/dev/get-route-direct-allowed.json`; una ruta nueva sin decidir quién la usa; la operación de alta
   o edición deducida del cuerpo en vez de la ruta (`isEditRoute()`); un método de ruta que no
   devuelve `Response`.
 - **SQL**: `where(string)` o `having(string)` con valores de la petición (concatenan, y una

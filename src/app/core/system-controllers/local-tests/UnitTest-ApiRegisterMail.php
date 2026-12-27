@@ -5,6 +5,7 @@
 //@areas src/app/classes/API/
 //@areas src/app/classes/Organizations/
 //@requires-module Organizations\OrganizationsRoutes
+//@requires-module SystemApprovals\SystemApprovalsRoutes
 
 use API\Controllers\APIController;
 use Organizations\Controllers\OrganizationsController;
@@ -21,6 +22,7 @@ use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use Slim\Psr7\Factory\StreamFactory;
 use Slim\Psr7\Factory\UriFactory;
 use Slim\Psr7\Headers;
+use SystemApprovals\Mappers\SystemApprovalsMapper;
 
 CliActions::make('unit-tests:core/api-register-mail', function ($args) {
 
@@ -177,6 +179,20 @@ CliActions::make('unit-tests:core/api-register-mail', function ($args) {
         $check($usuarioR2 !== null && (int) $usuarioR2->type === UsersModel::TYPE_USER_GENERAL, 'r2 DISCRIMINANTE: queda como usuario general, no con el tipo del cuerpo', $usuarioR2 !== null ? 'tipo ' . $usuarioR2->type : 'sin usuario');
         echoTerminal(' ');
 
+        //─── e · La organización ya existe y está aprobada ────────────────────────────────────────
+        echoTerminal('[e] En una organización aprobada: el administrador de organización espera; el general se aprueba con ella');
+        $idPrevia = (string) ($organizacionPrevia !== null ? $organizacionPrevia->id : '');
+        $ahora = date('Y-m-d H:i:s');
+        $pdo->prepare('INSERT INTO `' . SystemApprovalsMapper::TABLE . '` (referenceAlias, referenceValue, referenceTable, referenceDate, createdAt, createdBy, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute(["{$marca}-aprobacion", $idPrevia, OrganizationMapper::TABLE, $ahora, $ahora, UsersModel::SYSTEM_USER_ID, SystemApprovalsMapper::STATUS_APPROVED]);
+        foreach (['e1' => [UsersModel::TYPE_USER_ADMIN_ORG, UsersModel::STATUS_USER_APPROVED_PENDING, 'el administrador de organización queda por aprobar'], 'e2' => [UsersModel::TYPE_USER_GENERAL, UsersModel::STATUS_USER_ACTIVE, 'CANARIO: el general queda activo']] as $sufijo => [$tipo, $esperado, $que]) {
+            [$cuerpoE, $textoE] = $alta(['__sufijo' => $sufijo, 'organizationID' => BaseHashEncryption::encryptBidirectionalHash($idPrevia), 'userType' => BaseHashEncryption::encryptBidirectionalHash((string) $tipo)]);
+            $usuarioE = $usuario($sufijo);
+            if ($usuarioE !== null) { $creados['usuarios'][] = (string) $usuarioE->username; }
+            $check(($cuerpoE['success'] ?? null) === true && $usuarioE !== null && (int) $usuarioE->type === $tipo && (int) $usuarioE->status === $esperado, "{$sufijo} {$que}", $usuarioE !== null ? "tipo {$usuarioE->type}, estado {$usuarioE->status}" : mb_substr($textoE, 0, 200));
+        }
+        echoTerminal(' ');
+
         //─── u1 · P442: el usuario llega con mayúsculas ─────────────────────────────────────────────────
         echoTerminal('[u1] Un alta con mayúsculas en el usuario guarda minúsculas y completa su perfil');
         //El usuario sale del correo; el alta lo guarda en minúsculas y el paso siguiente tiene que encontrarlo así.
@@ -215,12 +231,12 @@ CliActions::make('unit-tests:core/api-register-mail', function ($args) {
     }
 
     echoTerminal(' ');
-    echoTerminal('[z2] Esta mitad ENVÍA: cuatro correos, uno por cada alta que sale bien, al sumidero local; y los retira');
+    echoTerminal('[z2] Esta mitad ENVÍA: seis correos, uno por cada alta que sale bien, al sumidero local; y los retira');
     //CANARIO: un mensaje AJENO, sembrado por la API de Mailpit, tiene que seguir ahí después de retirar lo propio.
     $ajeno = 'demo-ajeno-' . bin2hex(random_bytes(3)) . '@localhost.test';
     $sembrado = $pedirMailpit('POST', '/send', ['From' => ['Email' => 'demo-remitente@localhost.test'], 'To' => [['Email' => $ajeno]], 'Subject' => 'Ajeno a core/api-register-mail', 'Text' => 'canario']);
     $propios = $idsCon($marca);
-    $check(count($propios) === 4, 'z2a los cuatro correos de las altas llegaron al sumidero', count($propios) . ' de 4');
+    $check(count($propios) === 6, 'z2a los seis correos de las altas llegaron al sumidero', count($propios) . ' de 6');
     if ($propios !== []) {
         //RETORNO-IGNORADO: quien dice si se borraron es z2b.
         $pedirMailpit('DELETE', '/messages', ['IDs' => $propios]);
@@ -239,4 +255,4 @@ CliActions::make('unit-tests:core/api-register-mail', function ($args) {
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('P37: las altas por API que salen bien, con organización nueva y con organización existente, un tipo sin cifrar que no cuenta y un usuario con mayúsculas que completa su perfil (P442). ENVÍA CUATRO CORREOS, uno por alta: el aviso de «a la espera de aprobación» sale dentro del flujo del alta y no hay forma de ejercitarla sin que salga.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_EMAIL])->register();
+})->setDescription('P37: las altas por API que salen bien, con organización nueva y con organización existente, un tipo sin cifrar que no cuenta, quién espera aprobación en una organización aprobada y un usuario con mayúsculas que completa su perfil (P442). ENVÍA SEIS CORREOS, uno por alta: el aviso de «a la espera de aprobación» sale dentro del flujo del alta y no hay forma de ejercitarla sin que salga.')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_EMAIL])->register();

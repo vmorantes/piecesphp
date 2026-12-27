@@ -121,6 +121,7 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
     $modCategoriasFormularios = ['Forms\Categories' => \Forms\Categories\CategoriesRoutes::ENABLE];
     $modNoticias = ['News' => \News\NewsRoutes::ENABLE];
     $modBanner = ['Banner' => \PiecesPHP\BuiltIn\Banner\BuiltInBannerRoutes::ENABLE];
+    $modPublicaciones = ['Publications' => \Publications\PublicationsRoutes::ENABLE];
     $modRegistro = ['EventsLog' => \EventsLog\LogsRoutes::enabled()];
     $modInformes = ['ReportsManage' => \ReportsManage\ReportsManageRoutes::ENABLE];
 
@@ -344,6 +345,8 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         echoTerminal('[r] El contenido enriquecido de una publicación sale EXACTAMENTE como se guardó');
         if ($sinPublicas !== null) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m r1, r2: {$sinPublicas}.");
+        } elseif ($omitir('r1, r2', $modPublicaciones)) {
+            //Sin el módulo no hay página de una publicación.
         } elseif (($motivoFicha = $fichaPropia($publicaPagina)) !== null) {
             //La ficha del diseño decide si pinta el contenido y si con {{!content}}: no es la vista del módulo que vigila el canario.
             echoTerminal("   \e[33m[OMITIDA]\e[39m r1, r2: {$motivoFicha}.");
@@ -604,8 +607,10 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
             $escapado($r['body'], 'zzbt', 'i1 Banner/forms/edit.php: el título', $r['status']);
             $escapado($r['body'], 'zzbl', 'i2 Banner/forms/edit.php: el enlace', $r['status']);
         }
-        $r = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $publicacionID], true)), $jwtRoot);
-        $escapado($r['body'], 'zzn', 'i3 publications/forms/edit.php: el autor en su opción', $r['status']);
+        if (!$omitir('i3', $modPublicaciones)) {
+            $r = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $publicacionID], true)), $jwtRoot);
+            $escapado($r['body'], 'zzn', 'i3 publications/forms/edit.php: el autor en su opción', $r['status']);
+        }
         //El registro de actividad, con un principal que lleva el marcador en el nombre. Desde el armazón (C4, ronda 2) la
         //pantalla ya no saluda: se mira que el nombre no salga crudo en ninguna parte de la página.
         $principalMarcado = $crearUsuario(UsersModel::TYPE_USER_ROOT, OrganizationMapper::INITIAL_ID_GLOBAL, $m('zzlog'), 'Zz', "{$prefijo}-log@example.com", "{$prefijo}-" . $m('zzlogu'));
@@ -666,25 +671,31 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         $database->prepare('INSERT INTO `publications_categories` (name, meta) VALUES (?, ?)')->execute([$m('zzpcat'), $meta()]);
         $categoriaPublicacionID = (int) $database->lastInsertId();
         $categoriasPublicaciones[] = $categoriaPublicacionID;
-        $r = $pedir($camino(\Publications\Controllers\PublicationsCategoryController::routeName('forms-edit', ['id' => $categoriaPublicacionID], true)), $jwtRoot);
-        $escapado($r['body'], 'zzpcat', 'l9 Publications/categories/forms/edit.php: el nombre', $r['status']);
-        $r = $pedir($camino(\Publications\Controllers\PublicationsCategoryController::routeName('datatables', [], true)), $jwtRoot, $tabla);
-        $escapado($celdasDe($r['body']), 'zzpcat', 'l10 Publications/categories datatables: el nombre en su celda', $r['status']);
-        $r = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-add', [], true)), $jwtRoot);
-        $escapado($r['body'], 'zzpcat', 'l11 publications/forms/add.php: la categoría en su opción', $r['status']);
+        if (!$omitir('l9-l11', $modPublicaciones)) {
+            $r = $pedir($camino(\Publications\Controllers\PublicationsCategoryController::routeName('forms-edit', ['id' => $categoriaPublicacionID], true)), $jwtRoot);
+            $escapado($r['body'], 'zzpcat', 'l9 Publications/categories/forms/edit.php: el nombre', $r['status']);
+            $r = $pedir($camino(\Publications\Controllers\PublicationsCategoryController::routeName('datatables', [], true)), $jwtRoot, $tabla);
+            $escapado($celdasDe($r['body']), 'zzpcat', 'l10 Publications/categories datatables: el nombre en su celda', $r['status']);
+            $r = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-add', [], true)), $jwtRoot);
+            $escapado($r['body'], 'zzpcat', 'l11 publications/forms/add.php: la categoría en su opción', $r['status']);
+        }
         //Antes de cambiar el título: con él cambia el slug y la página pública redirige.
         $publicaMenu = $sinPublicas === null ? $pedir($rutaPublica, null) : ['status' => 0, 'body' => ''];
         if ($sinPublicas !== null) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m l15: {$sinPublicas}.");
+        } elseif ($omitir('l15', $modPublicaciones)) {
+            //Sin el módulo no hay submenú de categorías.
         } elseif (($motivoFicha = $fichaPropia($publicaMenu)) !== null) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m l15: {$motivoFicha}.");
         } else {
             $escapado($publicaMenu['body'], 'zzpcat', 'l15 view/layout/menu.php: la categoría en el submenú Blog', $publicaMenu['status']);
         }
         $database->prepare('UPDATE `' . PublicationMapper::TABLE . '` SET title = ? WHERE id = ?')->execute([$m('zzptit'), $publicacionID]);
-        $r = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $publicacionID], true)), $jwtRoot);
-        $escapado($r['body'], 'zzptit', 'l12 publications/forms/edit.php: el título', $r['status']);
-        $escapado($r['body'], 'zzpcat', 'l13 y la categoría en su opción', $r['status']);
+        if (!$omitir('l12, l13', $modPublicaciones)) {
+            $r = $pedir($camino(\Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $publicacionID], true)), $jwtRoot);
+            $escapado($r['body'], 'zzptit', 'l12 publications/forms/edit.php: el título', $r['status']);
+            $escapado($r['body'], 'zzpcat', 'l13 y la categoría en su opción', $r['status']);
+        }
         $_GET['slugs'] = [(new PublicationMapper($publicacionID))->getSlug($lang)];
         try {
             $componente = (string) \Publications\Controllers\PublicationsPublicController::view('public/util/components', [], false);
@@ -765,7 +776,7 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
             'categorías de noticias' => [\News\Controllers\NewsCategoryController::routeName('datatables', [], true), ['zzncat' => 'el nombre', 'zznic' => 'el icono en src']],
             'publicaciones' => [\Publications\Controllers\PublicationsController::routeName('datatables', [], true), ['zzptit' => 'el título', 'zzn' => 'el autor, por su nombre']],
         ];
-        foreach (['banner' => $modBanner, 'noticias' => $modNoticias, 'categorías de noticias' => $modNoticias] as $listado => $modulo) {
+        foreach (['banner' => $modBanner, 'noticias' => $modNoticias, 'categorías de noticias' => $modNoticias, 'publicaciones' => $modPublicaciones] as $listado => $modulo) {
             if ($omitir("n1 listado de {$listado}", $modulo)) {
                 unset($listados[$listado]);
             }
@@ -889,7 +900,7 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
         $check(str_contains($recortador, 'default-reference-image="') && str_contains($recortador, 'img-gen/400/400'), 't4 y el default-reference-image sigue apuntando a su imagen de referencia');
         //CANARIO: las que pasaron a la tarjeta de imagen (JCZ), y la barra superior, con su foto de perfil.
         $pantallasTarjeta = ['organizaciones' => \Organizations\Controllers\OrganizationsController::routeName('forms-edit', ['id' => $orgID, 'lang' => $lang], true), 'banner' => \PiecesPHP\BuiltIn\Banner\Controllers\BuiltInBannerController::routeName('forms-add', [], true), 'publicaciones' => \Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $publicacionID], true), 'imagen principal' => \PiecesPHP\BuiltIn\Helpers\Controllers\GenericContentController::routeName('forms-home-image', [], true), 'barra superior' => \PiecesPHP\AdminPanel\Controllers\AdminPanelController::routeName('', [], true)];
-        foreach (['organizaciones' => $modOrganizaciones, 'banner' => $modBanner] as $pantalla => $modulo) {
+        foreach (['organizaciones' => $modOrganizaciones, 'banner' => $modBanner, 'publicaciones' => $modPublicaciones] as $pantalla => $modulo) {
             if ($omitir("t6 {$pantalla}", $modulo)) {
                 unset($pantallasTarjeta[$pantalla]);
             }
@@ -913,6 +924,9 @@ CliActions::make('unit-tests:core/user-data-escapes', function ($args) {
             'publicaciones' => \Publications\Controllers\PublicationsController::routeName('forms-edit', ['id' => $publicacionID], true),
         ];
         //Noticias NO usa el plugin: su JS solo nombra la clase .attach-placeholder al validar.
+        if ($omitir('u2 publicaciones', $modPublicaciones)) {
+            $pantallasAnexo = [];
+        }
         foreach ($pantallasAnexo as $pantalla => $ruta) {
             $r = $pedir($camino($ruta), $jwtRoot);
             $check($r['status'] === 200 && str_contains($r['body'], 'AttachmentPlaceholder.js') && str_contains($r['body'], 'attach-placeholder'), "u2 CANARIO: {$pantalla} carga el plugin y pinta su marcador de anexo", "HTTP {$r['status']}");

@@ -1,13 +1,14 @@
 <?php
 
 //P61: navegar NO escribe. El middleware del panel ya no asigna la organización global (-10) a quien no tiene; si el
-//tipo la requiere, anota el defecto una vez por sesión. Corre el foundHandler REAL, en transacción que se revierte.
+//tipo la requiere, anota el defecto una vez al día. Corre el foundHandler REAL, en transacción que se revierte.
 //@areas nucleo
 //@areas src/app/classes/Organizations/
 
 use Organizations\Controllers\OrganizationsController;
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\Config;
+use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\ProjectStart;
@@ -43,6 +44,11 @@ CliActions::make('unit-tests:core/organization-default', function ($args) {
     $guardadoPrevio = get_config('pcsphp_current_user_stored');
     $rutaLog = basepath('app/logs/error.plain.log');
     $creados = ['usuarios' => [], 'organizaciones' => []];
+    //Con su propia corrida: el defecto se anota una vez al día por corrida, y otra suite de gates puede haberlo gastado ya.
+    $corridaPrevia = getenv(GenericHandler::TEST_RUN_ENV);
+    //RETORNO-IGNORADO: si no se pudiera quitar, startTestRun() devuelve la de fuera y a2 lo delata.
+    putenv(GenericHandler::TEST_RUN_ENV);
+    $corrida = GenericHandler::startTestRun();
 
     //El middleware REAL del panel, tal como lo registra el contenedor.
     $foundHandler = get_router()->getDI()->get('foundHandler');
@@ -124,32 +130,27 @@ CliActions::make('unit-tests:core/organization-default', function ($args) {
             $nuevoLogA2 = $logDesde($tamanoLog);
             $check(UserTypes::requiresOrganization(UsersModel::TYPE_USER_GENERAL), 'a2 el tipo elegido SÍ requiere organización');
             $check($existeA2 && $orgA2 === null, 'a2 tras navegar, su organización sigue siendo null: nadie le pone el -10', 'organización: ' . var_export($orgA2, true));
-            $check(
-                str_contains($nuevoLogA2, (string) $idA2) && str_contains($nuevoLogA2, 'defecto de datos (P61)'),
-                'a2 el defecto queda anotado en error.plain.log, con el id del usuario',
-                mb_substr($nuevoLogA2, 0, 200)
-            );
+            if (!ORGANIZATIONS_MODULE) {
+                $check($nuevoLogA2 === '', 'a2 con Organizaciones apagado no es un defecto: no se anota nada', mb_substr($nuevoLogA2, 0, 200));
+            } else {
+                $check(
+                    str_contains($nuevoLogA2, "Hay cuentas en uso sin organización y su tipo la pide; la primera de hoy, la {$idA2}."),
+                    'a2 el defecto queda anotado en error.plain.log, con el id del usuario',
+                    mb_substr($nuevoLogA2, 0, 200)
+                );
+            }
             echoTerminal(' ');
 
-            //─── a2b · Una vez por sesión ───────────────────────────────────────────────────────────────────
-            echoTerminal('[a2b] Con sesión activa, se anota UNA vez, no una por petición');
-            $rutaSesiones = sys_get_temp_dir() . '/pcsphp-zz-p61-sesiones';
-            $rutaSesionesPrevia = (string) ini_get('session.save_path');
-            //RETORNO-IGNORADO: si la carpeta ya existe da false y da igual; lo que decide es si session_start() abre.
-            @mkdir($rutaSesiones, 0700, true);
-            //RETORNO-IGNORADO: devuelve el valor anterior, que ya se guardó arriba en $rutaSesionesPrevia.
-            ini_set('session.save_path', $rutaSesiones);
-            $sesionAbierta = session_status() === PHP_SESSION_ACTIVE ? true : @session_start();
+            //─── a2b · Una vez al día ──────────────────────────────────────────────────────────────────
+            echoTerminal('[a2b] Las visitas siguientes no lo vuelven a anotar');
             $tamanoLog = is_file($rutaLog) ? (int) filesize($rutaLog) : 0;
             $navegar($idA2);
             $navegar($idA2);
             $navegar($idA2);
-            $nuevoLogSesion = $logDesde($tamanoLog);
-            $vecesAnotado = mb_substr_count($nuevoLogSesion, 'defecto de datos (P61)');
-            $check($sesionAbierta && session_status() === PHP_SESSION_ACTIVE, 'a2b hay sesión activa para la prueba', 'estado ' . session_status());
-            $check($vecesAnotado === 1, 'a2b tres visitas, UNA sola anotación', "anotaciones: {$vecesAnotado}");
-            [, $orgA2Sesion] = $organizacionDe($idA2);
-            $check($orgA2Sesion === null, 'a2b y sigue sin organización tras las tres visitas', 'organización: ' . var_export($orgA2Sesion, true));
+            $nuevoLogVisitas = $logDesde($tamanoLog);
+            $check(!str_contains($nuevoLogVisitas, 'en uso sin organización'), 'a2b DISCRIMINANTE: tres visitas más, NINGUNA anotación nueva', mb_substr($nuevoLogVisitas, 0, 200));
+            [, $orgA2Despues] = $organizacionDe($idA2);
+            $check($orgA2Despues === null, 'a2b y sigue sin organización tras las tres visitas', 'organización: ' . var_export($orgA2Despues, true));
         }
         echoTerminal(' ');
 
@@ -176,27 +177,16 @@ CliActions::make('unit-tests:core/organization-default', function ($args) {
         echoTerminal('[z1] Los registros de la prueba');
         echoTerminal('   usuarios creados: ' . (count($creados['usuarios']) > 0 ? implode(', ', $creados['usuarios']) : 'ninguno'));
         echoTerminal('   organizaciones creadas: ' . (count($creados['organizaciones']) > 0 ? implode(', ', $creados['organizaciones']) : 'ninguna'));
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_destroy();
-        }
-        if (isset($rutaSesionesPrevia)) {
-            //RETORNO-IGNORADO: se repone el valor de antes; el anterior que devuelve no sirve para nada aquí.
-            ini_set('session.save_path', $rutaSesionesPrevia);
-        }
-        if (isset($rutaSesiones) && is_dir($rutaSesiones)) {
-            foreach ((array) glob($rutaSesiones . '/*') as $resto) {
-                //RETORNO-IGNORADO: limpieza de la carpeta temporal propia de la prueba.
-                if (is_string($resto) && is_file($resto)) { unlink($resto); }
-            }
-            //RETORNO-IGNORADO: limpieza de la carpeta temporal propia de la prueba.
-            rmdir($rutaSesiones);
-        }
         if ($pdo->inTransaction()) {
             //RETORNO-IGNORADO: ERRMODE_EXCEPTION; y z1 comprueba de verdad que no quedó ningún registro.
             $pdo->rollBack();
         }
         set_config('current_user', $usuarioPrevio);
         set_config('pcsphp_current_user_stored', $guardadoPrevio);
+        $podado = $corrida['created'] ? GenericHandler::pruneTestRun($corrida['run']) : null;
+        //RETORNO-IGNORADO: lo comprueba z1.
+        putenv($corridaPrevia === false ? GenericHandler::TEST_RUN_ENV : GenericHandler::TEST_RUN_ENV . '=' . $corridaPrevia);
+        $check($podado !== null && $podado['error'] === null && getenv(GenericHandler::TEST_RUN_ENV) === $corridaPrevia, 'z1 lo anotado se podó y la corrida de fuera sigue en su sitio', (string) json_encode($podado));
         $restosUsuarios = UsersModel::model();
         $restosUsuarios->resetAll();
         $restosUsuarios->select()->where(new WhereSegment([WhereItem::like('username', "{$marca}%")]))->execute();
@@ -216,4 +206,4 @@ CliActions::make('unit-tests:core/organization-default', function ($args) {
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('P61: navegar no asigna la organización global; el defecto se anota una vez por sesión.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('P61: navegar no asigna la organización global; el defecto se anota una vez al día.')->setEffects([CliActions::EFFECT_DATABASE])->register();

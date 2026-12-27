@@ -14,6 +14,7 @@ use PiecesPHP\Core\Database\Meta\MetaProperty;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\Database\PreferSlugMinter;
+use PiecesPHP\Core\Database\ReadableMetaColumn;
 use PiecesPHP\Core\StringManipulate;
 use PiecesPHP\Core\Validation\Validator;
 use Publications\Exceptions\DuplicateException;
@@ -37,6 +38,7 @@ class PublicationCategoryMapper extends EntityMapperExtensible
 {
 
     use PreferSlugMinter;
+    use ReadableMetaColumn;
 
     /** @var string|null Campo que da nombre: sin él no se acuña slug. */
     const SLUG_NAME_FIELD = 'name';
@@ -300,7 +302,7 @@ class PublicationCategoryMapper extends EntityMapperExtensible
 
         $fields = [
             "LPAD({$table}.id, GREATEST(5, CHAR_LENGTH({$table}.id)), '0') AS idPadding",
-            "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.baseLang')) AS baseLang",
+            self::baseLangForSQL() . ' AS baseLang',
             "{$table}.meta",
         ];
 
@@ -318,7 +320,7 @@ class PublicationCategoryMapper extends EntityMapperExtensible
         foreach ($translatables as $fieldToLang) {
             if (!array_key_exists($fieldToLang, $specialBehaviour)) {
                 $normalField = "{$table}.{$fieldToLang}";
-                $baseLang = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.baseLang'))";
+                $baseLang = self::baseLangForSQL();
                 $langField = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.langData.{$currentLang}.{$fieldToLang}'))";
                 $langFieldCondition = "IF({$langField} IS NOT NULL, {$langField}, {$normalField})";
                 $fields[] = "IF('{$currentLang}' = {$baseLang}, {$normalField}, {$langFieldCondition}) AS `{$fieldToLang}`";
@@ -345,7 +347,7 @@ class PublicationCategoryMapper extends EntityMapperExtensible
         $fieldSQL = '';
 
         $jsonExtractFieldConditional = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.langData.{$currentLang}.{$fieldName}'))";
-        $baseLangField = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.baseLang'))";
+        $baseLangField = self::baseLangForSQL();
         $fieldSQL = "IF({$baseLangField} = '{$currentLang}', {$table}.{$fieldName}, {$jsonExtractFieldConditional})";
 
         return $fieldSQL;
@@ -606,35 +608,12 @@ class PublicationCategoryMapper extends EntityMapperExtensible
         $fieldsFilleds = [];
         $fields = array_merge(array_keys($mapper->fields), array_keys($mapper->getMetaProperties()));
 
-        $defaultMetaPropertiesValues = [
-            'baseLang' => Config::get_default_lang(),
-        ];
-
         foreach ($element as $property => $value) {
 
             if (in_array($property, $fields)) {
 
                 if ($property == 'meta') {
-
-                    $value = $value instanceof \stdClass ? $value : @json_decode($value);
-
-                    foreach ($defaultMetaPropertiesValues as $defaultMetaProperty => $defaultMetaPropertyValue) {
-                        if (!property_exists($value, $defaultMetaProperty)) {
-                            $value->$defaultMetaProperty = $defaultMetaPropertyValue;
-                        }
-                    }
-
-                    if ($value instanceof \stdClass) {
-                        foreach ($value as $metaPropertyName => $metaPropertyValue) {
-
-                            if ($mapper->hasMetaProperty($metaPropertyName)) {
-                                $mapper->$metaPropertyName = $metaPropertyValue;
-                                $fieldsFilleds[] = $metaPropertyName;
-                            }
-
-                        }
-                    }
-
+                    $fieldsFilleds = array_merge($fieldsFilleds, self::fillMeta($mapper, $value));
                 } else {
                     $mapper->$property = $value;
                 }

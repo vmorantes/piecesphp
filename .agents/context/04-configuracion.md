@@ -221,7 +221,7 @@ Los del clon, en `src/app/config/extensions/` (medido con `git ls-files` el 2026
 
 | Archivo | Para qué |
 | :-- | :-- |
-| `api-keys.php` | Llaves de `secure-keys/` con `set_configs_from_secure_keys()` (las de IA —OpenAI, Mistral, Groq—, la del cron y las dos de reCAPTCHA v3, secreta y de sitio); **MapBox no**: va en la base, desde Integraciones › Llaves de MapBox, y sin ella salta el aviso `mapbox-key-missing` |
+| `api-keys.php` | Llaves de `secure-keys/` con `set_configs_from_secure_keys()` (las de IA —OpenAI, Mistral, Groq—, la del cron y las dos de reCAPTCHA v3, secreta y de sitio); **MapBox no**: va en la base, desde Integraciones › Llaves de MapBox, y sin ella salta el aviso `mapbox-key-missing` si alguna pantalla encendida pinta un mapa (`SystemStatusRoutes::mapScreens()`: una pantalla nueva con mapa se añade ahí) |
 | `cli-actions.php` | Acciones CLI personalizadas (`CliActions::make()`) |
 | `cronjobs.php` | Tareas programadas (`CronJobTask::make()`) |
 | `event-listeners.php` | `BaseEventDispatcher::listen()` |

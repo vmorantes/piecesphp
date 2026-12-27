@@ -17,14 +17,17 @@ use PiecesPHP\Core\Crypto\WebProcessMark;
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\InstalledPackages;
 use PiecesPHP\Core\Statics\ProtectedUploads;
+use PiecesPHP\Core\Statics\ProtectFileMiddleware;
 use PiecesPHP\LocalizationSystem\Util\ProjectTranslations;
 use PiecesPHP\Settings\Controllers\SettingsController;
 use PiecesPHP\SystemStatus\Controllers\SystemStatusController;
 use PiecesPHP\Terminal\CronJobTask;
 use PiecesPHP\Terminal\TaskRunMapper;
+use Publications\Controllers\PublicationsController;
 use Terminal\Distribution;
 use Terminal\InstallationCommands;
 use Terminal\Tasks\SchemeSqlTask;
+use Terminal\Tasks\StaticsProtectMigrateTask;
 
 /**
  * SystemHealth - La Salud de la instalación: cada fila es un hecho de esta instalación y de dónde sale.
@@ -547,6 +550,150 @@ final class SystemHealth
     }
 
     /**
+     * Los archivos privados de carpetas protegidas que siguen con su nombre público, solo contados. No lanza.
+     *
+     * @param (callable():array{0: array<int, array{module: string, directory: string, public: bool, recursive?: bool}>, 1: array<int, array{module: string, directory: string}>, 2: array<string, int>, 3: string[]})|null $inventory Otro que StaticsProtectMigrateTask::inventory(): solo para las suites
+     * @param bool|null $publicationsEnabled El de StaticsProtectMigrateTask::inventory(); otro que null, solo para las suites
+     * @return array{exposed:int,legacy:int,incomplete:bool,failed:bool,skipped:int} `legacy`, los que están tras el .htaccess antiguo; `failed`, no se supo ni qué mirar
+     */
+    public static function unmigratedPrivateFilesStatus(?callable $inventory = null, ?bool $publicationsEnabled = null): array
+    {
+        $status = ['exposed' => 0, 'legacy' => 0, 'incomplete' => false, 'failed' => false, 'skipped' => 0];
+        try {
+            [$folders, $roots, , $skipped] = $inventory !== null ? $inventory() : StaticsProtectMigrateTask::inventory($publicationsEnabled, true); //@pcsphp-llama \Terminal\Tasks\StaticsProtectMigrateTask::inventory
+            $status['skipped'] = count($skipped);
+            //Con el módulo apagado y sin que el proyecto la proteja, el inventario ni la nombra: si guarda algo con nombre público, no se revisó.
+            $publications = realpath(append_to_path_system((string) get_config('upload_dir'), PublicationsController::UPLOAD_DIR));
+            if ($skipped === [] && $publications !== false && !in_array($publications, array_column($roots, 'directory'), true)) {
+                $left = self::countPublicNames($publications, true, []);
+                $status['skipped'] = $left['files'] > 0 || $left['incomplete'] ? 1 : 0;
+            }
+            $legacyRoots = array_filter($roots, fn(array $root): bool => self::hasRewriteHtaccess($root['directory']));
+            $own = array_fill_keys(array_column($folders, 'directory'), true);
+            foreach ($folders as $folder) {
+                if ($folder['public']) {
+                    continue;
+                }
+                $count = self::countPublicNames($folder['directory'], $folder['recursive'] ?? true, $own);
+                $isLegacy = array_any($legacyRoots, fn(array $root): bool => str_starts_with($folder['directory'] . \DIRECTORY_SEPARATOR, $root['directory'] . \DIRECTORY_SEPARATOR));
+                $status[$isLegacy ? 'legacy' : 'exposed'] += $count['files'];
+                $status['incomplete'] = $status['incomplete'] || $count['incomplete'];
+            }
+        } catch (\Throwable $e) {
+            //Sin la base no se sabe qué es privado, y eso no es «Ninguno»; el motivo, solo en el registro de errores, una entrada al día.
+            GenericHandler::logSoft($e, 'log_soft_error');
+            $status['incomplete'] = $status['failed'] = true;
+        }
+        return $status;
+    }
+
+    /**
+     * @param (callable():array{0: array<int, array{module: string, directory: string, public: bool, recursive?: bool}>, 1: array<int, array{module: string, directory: string}>, 2: array<string, int>, 3: string[]})|null $inventory El de unmigratedPrivateFilesStatus()
+     * @param bool|null $publicationsEnabled El de unmigratedPrivateFilesStatus()
+     * @return array{group:string,label:string,value:string,state:string,origin:string,key:string}
+     */
+    public static function unmigratedPrivateFilesRow(?callable $inventory = null, ?bool $publicationsEnabled = null): array
+    {
+        $status = self::unmigratedPrivateFilesStatus($inventory, $publicationsEnabled);
+        $parts = self::unmigratedPrivateFilesCounts($status);
+        if ($status['incomplete']) {
+            $parts[] = $status['failed'] ? self::t('No se pudo revisar') : self::t('No se pudo revisar todo');
+        }
+        $pending = $parts !== [];
+        if ($status['skipped'] > 0) {
+            $parts[] = self::t('Sin revisar la carpeta de Publicaciones: su módulo está apagado');
+        }
+        $state = match (true) {
+            $pending => self::STATE_WARNING,
+            $status['skipped'] > 0 => self::STATE_INFO,
+            default => self::STATE_OK,
+        };
+        return self::row(self::GROUP_SECURITY, self::t('Archivos privados sin migrar'), $parts === [] ? self::t('Ninguno') : implode(' · ', $parts), $state, 'StaticsProtectMigrateTask::inventory() · ProtectedUploads::suffix()', 'security-unmigrated-private-files');
+    }
+
+    /**
+     * Los dos grupos, ya escritos, y solo los que tienen alguno: los mismos textos en la fila y en el aviso.
+     *
+     * @param array{exposed:int,legacy:int,incomplete:bool,failed:bool,skipped:int} $status
+     * @return string[]
+     */
+    public static function unmigratedPrivateFilesCounts(array $status): array
+    {
+        $counts = [];
+        if ($status['exposed'] > 0) {
+            $counts[] = sprintf(self::t('Ya se entregan sin sesión: %d'), $status['exposed']);
+        }
+        if ($status['legacy'] > 0) {
+            $counts[] = sprintf(self::t('Dependen de la protección antigua (.htaccess), que nginx no lee: %d'), $status['legacy']);
+        }
+        return $counts;
+    }
+
+    /**
+     * Si la carpeta conserva, tal cual, el .htaccess de «reescribir todo» que escribía protect(): uno distinto no protege.
+     *
+     * @param string $directory
+     * @return bool
+     */
+    private static function hasRewriteHtaccess(string $directory): bool
+    {
+        $htaccess = $directory . \DIRECTORY_SEPARATOR . '.htaccess';
+        return is_file($htaccess) && @file_get_contents($htaccess) === ProtectFileMiddleware::rewriteHtaccessContent($directory);
+    }
+
+    /**
+     * Cuántos archivos llevan su nombre público, los que ve ProtectedUploads::listFiles() sin guardar sus rutas, y si algo no se pudo mirar.
+     *
+     * @param string $directory
+     * @param bool $recursive Con sus subcarpetas o solo los archivos de la carpeta
+     * @param array<string,bool> $own Las carpetas del inventario, por ruta: cada una se cuenta en su turno, no dentro de otra
+     * @return array{files:int,incomplete:bool}
+     */
+    private static function countPublicNames(string $directory, bool $recursive, array $own): array
+    {
+        $suffix = ProtectedUploads::suffix();
+        $files = 0;
+        $incomplete = false;
+        $pending = [$directory];
+        while ($pending !== []) {
+            $current = array_pop($pending);
+            if (!is_dir($current)) {
+                continue;
+            }
+            //Si no se puede atravesar, is_file() dice que no a todo y daría cero sin fallar; en Windows no existe ese permiso.
+            if (!is_readable($current) || (\DIRECTORY_SEPARATOR === '/' && !is_executable($current))) {
+                $incomplete = true;
+                continue;
+            }
+            try {
+                foreach (new \FilesystemIterator($current, \FilesystemIterator::SKIP_DOTS) as $item) {
+                    if (!$item instanceof \SplFileInfo) {
+                        continue;
+                    }
+                    if ($item->isDir()) {
+                        if (!$recursive || isset($own[$item->getPathname()])) {
+                            continue;
+                        }
+                        //La migración no entra en un enlace a una carpeta y el servidor web sí: queda sin revisar.
+                        if ($item->isLink()) {
+                            $incomplete = true;
+                        } else {
+                            $pending[] = $item->getPathname();
+                        }
+                    } elseif ($item->isFile() && !str_starts_with($item->getFilename(), '.') && !str_ends_with($item->getFilename(), $suffix)) {
+                        $files++;
+                    }
+                }
+            } catch (\Throwable $e) {
+                //La que falla a medias no esconde la cuenta de las demás.
+                GenericHandler::logSoft($e, 'log_soft_error');
+                $incomplete = true;
+            }
+        }
+        return ['files' => $files, 'incomplete' => $incomplete];
+    }
+
+    /**
      * PHP apagado en las carpetas de subidas (P319), la lista de dominios permitidos y el entorno.
      *
      * @return array<int,array{group:string,label:string,value:string,state:string,origin:string,key:string}>
@@ -603,6 +750,23 @@ final class SystemHealth
             'ProjectTranslations::legacyFiles() · ' . ProjectTranslations::LEGACY_DIRECTORY,
             'security-legacy-translations'
         );
+
+        $protectedStatus = ServerDelegatedLinks::protectedStatus();
+        $protectedLinks = count($protectedStatus['links']);
+        $protectedValue = match (true) {
+            $protectedStatus['unreadable'] === 0 => $protectedLinks === 0 ? self::t('Ninguno') : (string) $protectedLinks,
+            $protectedLinks === 0 => self::t('No se pudo revisar'),
+            default => sprintf(self::t('%d, y no se pudo revisar todo'), $protectedLinks),
+        };
+        $rows[] = self::row(
+            self::GROUP_SECURITY,
+            self::t('Accesos directos hacia carpetas protegidas'),
+            $protectedValue,
+            $protectedLinks === 0 && $protectedStatus['unreadable'] === 0 ? self::STATE_OK : self::STATE_WARNING,
+            'ServerDelegatedLinks::protectedStatus() · ' . ServerDelegatedLinks::RELATIVE_ROOT,
+            'security-protected-links'
+        );
+        $rows[] = self::unmigratedPrivateFilesRow();
 
         $isLocal = AppEnvironment::get() === AppEnvironment::LOCAL;
         $rows[] = AppEnvironment::isConfigured()
@@ -740,6 +904,20 @@ final class SystemHealth
                 'measures' => self::t('Si quedan archivos .php en app/lang/dynamic-translations/, la carpeta de traducciones que escribe el servidor web. Ya no se cargan: las traducciones de proyecto en PHP van en app/lang/project-translations/<idioma>/.'),
                 'ifWrong' => self::t('Mueve cada archivo a la misma ruta dentro de app/lang/project-translations/ (con git mv si está versionado). Mientras tanto, sus textos se ven en el idioma por defecto.'),
                 'falseAlarm' => $none,
+            ],
+            'security-protected-links' => [
+                'measures' => self::t('Si queda algún acceso directo de statics/server-delegated hacia una carpeta protegida. El servidor web los entrega directamente, sin pasar por la aplicación.'),
+                'ifWrong' => self::t('Bórralos con «Borrar todos los accesos directos», en Estado y cachés: se borra el acceso, nunca el archivo. Si alguno no se puede borrar, es de otro usuario del servidor: corrige el dueño o los permisos de statics/server-delegated.') . ' ' . self::t('Si dice que no se pudo revisar, el servidor web no puede leer statics/server-delegated o alguna de sus carpetas: corrige sus permisos.'),
+                'falseAlarm' => self::t('Cuenta también los que hoy no llevan a ningún archivo, porque el archivo puede volver.'),
+            ],
+            'security-unmigrated-private-files' => [
+                'measures' => self::t('Cuántos archivos privados de las carpetas protegidas siguen con su nombre público, sin el sufijo que los protege: pasa al proteger una carpeta que ya tenía archivos. Los que ya se entregan sin sesión los da el servidor web a quien tenga su dirección. Los que dependen de la protección antigua solo los guarda Apache, con el .htaccess de su carpeta.'),
+                'ifWrong' => sprintf(
+                    self::t('Guarda una copia de statics/uploads. Después, con la cuenta dueña del sitio y no como root, ejecuta %s, que solo simula y dice qué cambiaría, y luego %s, que los protege y dice cuáles no pudo.'),
+                    InstallationCommands::actionWithoutPath('statics-protect-migrate'),
+                    InstallationCommands::actionWithoutPath('statics-protect-migrate --run')
+                ) . ' ' . self::t('Si dice que no se pudo revisar, la base de datos no responde, el servidor web no puede leer alguna carpeta protegida o dentro de una hay un enlace simbólico a otra carpeta, que esa orden tampoco cambia: corrígelo y vuelve a mirar. El motivo de un fallo queda en el registro de errores.'),
+                'falseAlarm' => self::t('Con Apache solo, los que dependen de la protección antigua no se entregan, pero falta migrarlos. Una publicación que acaba de caducar cuenta hasta que la tarea programada de cada hora protege sus archivos. También cuentan las imágenes que una publicación visible usa de la carpeta de otra que no lo está, o sueltas en la raíz de statics/uploads/publications. Al ejecutar la orden, esas dejan de verse sin sesión hasta la tarea de cada hora; ante la duda, ejecútala.'),
             ],
         ];
     }

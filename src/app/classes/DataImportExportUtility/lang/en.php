@@ -33,6 +33,7 @@ $lang = [
     'Ejemplo' => 'Example',
     'Ejemplo: %s' => 'Example: %s',
     'El archivo no es un CSV de texto.' => 'The file is not a text CSV.',
+    'El archivo no está en UTF-8 y sus tildes no se pueden leer. Guárdalo como CSV UTF-8 y vuelve a subirlo.' => 'The file is not in UTF-8 and its accented letters cannot be read. Save it as CSV UTF-8 and upload it again.',
     'El nombre debe tener entre 1 y %d caracteres.' => 'The name must be between 1 and %d characters long.',
     'El usuario que se actualiza; tiene que existir.' => 'The user to update; it must exist.',
     'Elige qué exportar y en qué formato, y descarga el archivo.' => 'Choose what to export and in which format, and download the file.',

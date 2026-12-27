@@ -61,7 +61,7 @@ módulos. No llames a `__()` ni a otros ayudantes, ni uses constantes de módulo
 | `translations` | Su nombre en otros idiomas, `['en' => '…']` | ninguna (se ve en español) |
 | `description` | El texto de la pantalla de elegir tipo al crear un usuario | el genérico |
 | `descriptionTranslations` | Ese texto en otros idiomas, `['en' => '…']` | ninguna |
-| `priority` | Su lugar en la jerarquía: tiene autoridad sobre los de prioridad igual o menor. Menor que 500 (la de root). En un tipo propio, desde 400 se aplica con un aviso (queda al nivel de la administración general); en uno de fábrica, desde 400 es un error | obligatoria (en uno de fábrica, si falta, la suya) |
+| `priority` | Su lugar en la jerarquía: tiene autoridad sobre los de prioridad igual o menor. Un tipo de fábrica, además, nunca administra a uno de más rango (principal, administrador general, administrador de organización y los demás, en ese orden), y subirle la prioridad no lo cambia. Menor que 500 (la de root). En un tipo propio, desde 400 se aplica con un aviso (queda al nivel de la administración general); en uno de fábrica, desde 400 es un error | obligatoria (en uno de fábrica, si falta, la suya) |
 | `organization` | Si pertenece a una organización | `true` |
 | `profile` | Si tiene perfil público | `false` |
 | `externalLogin` | Si puede entrar con un proveedor externo | `false` |

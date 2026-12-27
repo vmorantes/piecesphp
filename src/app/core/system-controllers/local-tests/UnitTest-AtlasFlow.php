@@ -3,6 +3,7 @@
 //El mapa del código, R6b (ADR 0091): flow sobre un corpus propio y sobre el árbol (el canario de la edición de una
 //publicación y los rechazos). Escribe solo en su temporal, que borra.
 //@areas nucleo
+//@requires-module Publications\PublicationsRoutes
 
 use PiecesPHP\Core\Atlas\AssetIndex;
 use PiecesPHP\Core\Atlas\Atlas;

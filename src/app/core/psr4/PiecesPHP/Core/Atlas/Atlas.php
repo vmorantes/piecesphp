@@ -2061,7 +2061,12 @@ final class Atlas
      */
     public static function textMarkFailures(): array
     {
-        return self::textMarkFailuresOf((array) self::textRequests()['marks'], (array) Dictionaries::build()['entries']);
+        $marks = (array) self::textRequests()['marks'];
+        $dictionaries = Dictionaries::build();
+        $failures = self::textMarkFailuresOf($marks, (array) $dictionaries['entries']);
+        $offLangs = array_map('strval', (array) ($dictionaries['langs']['notAllowed'] ?? []));
+        //Un grupo puede tener su texto solo en un idioma que la instalación no ofrece: se busca también en esos archivos.
+        return $failures === [] || $offLangs === [] ? $failures : self::textMarkFailuresOf($marks, (array) Dictionaries::build(null, $offLangs)['entries']);
     }
 
     /**

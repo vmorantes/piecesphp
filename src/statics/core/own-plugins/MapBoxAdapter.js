@@ -25,6 +25,7 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 	 * @property {String} [idMapContainer=map] 
 	 * @property {Boolean} [ignoreDefaultCss=false] 
 	 * @property {boolean} [draggableMarker=true] 
+	 * @property {boolean} [fillEmptyCoordinates=true] Con false, un formulario sin coordenadas las deja vacías hasta que la persona ponga una ubicación
 	 */
 	/**
 	 * @typedef {Object} ConfigurationFormObject
@@ -75,6 +76,41 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 	 * @type {HTMLElement} eventer
 	 */
 	let eventer = document.createElement('div')
+
+	/**
+	 * @type {Number} placements Sube cada vez que se pone la posición o se elige otro lugar: la respuesta de una elección anterior ya no vale
+	 */
+	let placements = 0
+
+	/**
+	 * @type {Number} choices Lo mismo para lo que se teclea en el buscador, sin las lecturas de «mi ubicación», que llegan solas
+	 */
+	let choices = 0
+
+	/**
+	 * Si hay texto propio para el idioma de la página: el español es la clave; en los demás, solo si está traducida
+	 * @param {String} message
+	 * @returns {Boolean}
+	 */
+	const hasTranslation = function (message) {
+		const messages = pcsphpGlobals.messages[pcsphpGlobals.lang]
+		return pcsphpGlobals.lang === 'es' || Boolean(messages && messages[langGroup] && messages[langGroup][message])
+	}
+
+	/**
+	 * Vacía y cierra la lista de sugerencias del buscador
+	 * @param {MapboxGeocoder} geocoder
+	 * @returns {void}
+	 */
+	const clearSuggestions = function (geocoder) {
+		const typeahead = geocoder._typeahead
+		if (typeahead && typeof typeahead.clear == 'function') {
+			typeahead.clear()
+		}
+		if (typeahead && typeahead.list && typeof typeahead.list.hide == 'function') {
+			typeahead.list.hide()
+		}
+	}
 
 	MapBoxAdapter.instances.push(instance)
 
@@ -221,6 +257,29 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 	}
 
 	/**
+	 * @method stopFollowing
+	 * @description Apaga «mi ubicación»: la posición la pone ya la persona, y el control la volvería a mover en cada lectura
+	 * @returns {MapBoxAdapter}
+	 */
+	this.stopFollowing = function () {
+		if (instance.currentMapElements === null) {
+			return instance
+		}
+		const { map, geolocator } = instance.currentMapElements
+		const isFollowing = () => geolocator._geolocateButton && geolocator._geolocateButton.getAttribute('aria-pressed') === 'true'
+		if (isFollowing()) {
+			//En segundo plano, la primera pulsación vuelve a centrar y la segunda apaga: el mapa se queda donde estaba.
+			const camera = { center: map.getCenter(), zoom: map.getZoom() }
+			geolocator.trigger()
+			if (isFollowing()) {
+				geolocator.trigger()
+			}
+			map.jumpTo(camera)
+		}
+		return instance
+	}
+
+	/**
 	 * @method configurate
 	 * @description Configura los parámetros iniciales de MapBox
 	 * @param {ConfigurationObject} configurations
@@ -265,9 +324,37 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 			//Opciones fijas
 			mapboxOptions.container = idContainer
 
+			//Los textos de los controles, en el idioma de la página si los tenemos; si no, los de mapbox-gl.
+			const controlTexts = {
+				'AttributionControl.ToggleAttribution': 'Mostrar u ocultar los créditos',
+				'FullscreenControl.Enter': 'Pantalla completa',
+				'FullscreenControl.Exit': 'Salir de pantalla completa',
+				'GeolocateControl.FindMyLocation': 'Buscar mi ubicación',
+				'GeolocateControl.LocationNotAvailable': 'Ubicación no disponible',
+				'LogoControl.Title': 'Página de Mapbox',
+				'Map.Title': 'Mapa',
+				'NavigationControl.ResetBearing': 'Orientar al norte',
+				'NavigationControl.ZoomIn': 'Acercar',
+				'NavigationControl.ZoomOut': 'Alejar',
+				'ScrollZoomBlocker.CtrlMessage': 'Usa Ctrl y la rueda para acercar o alejar el mapa',
+				'ScrollZoomBlocker.CmdMessage': 'Usa ⌘ y la rueda para acercar o alejar el mapa',
+				'TouchPanBlocker.Message': 'Usa dos dedos para mover el mapa',
+			}
+			const ownTexts = {}
+			for (const key in controlTexts) {
+				if (hasTranslation(controlTexts[key])) {
+					ownTexts[key] = _i18n(langGroup, controlTexts[key])
+				}
+			}
+			mapboxOptions.locale = Object.assign(ownTexts, mapboxOptions.locale)
+
 			const ignoreDefaultCss = configurations.ignoreDefaultCss === true
 			//Sin llave no hay mapa: el contenedor no se agranda y el aviso ocupa lo suyo.
 			const hasKey = typeof instanceKey == 'string' && instanceKey.trim().length > 0
+			//`visible`: dentro de un `ui form`, Fomantic oculta el mensaje que no lo lleva.
+			const showWarning = (text) => container.empty().append($('<div class="ui warning visible message"></div>').text(text))
+			const parentStyle = container.parent().attr('style')
+			const containerStyle = container.attr('style')
 			if (!ignoreDefaultCss && hasKey) {
 				container.parent().css({
 					position: 'relative',
@@ -285,10 +372,9 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 
 			if (container.length > 0) {
 				//Sin llave, mapbox-gl lanza en su constructor y corta todo lo de después: se avisa en el sitio del mapa y no
-				//se crea. La promesa queda pendiente, como cuando no hay contenedor. `visible`: dentro de un `ui form`, Fomantic
-				//oculta el mensaje que no lo lleva.
+				//se crea. La promesa queda pendiente, como cuando no hay contenedor.
 				if (!hasKey) {
-					container.empty().append($('<div class="ui warning visible message"></div>').text(_i18n(langGroup, 'Falta la llave de MapBox: configúrela en Configuración › Sistema › Llaves de MapBox.')))
+					showWarning(_i18n(langGroup, 'Falta la llave de MapBox: configúrela en Configuración › Sistema › Llaves de Mapas.'))
 					return
 				}
 				mapboxgl.accessToken = instanceKey
@@ -298,7 +384,19 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 				let longitude = defaultLongitude === null ? (configuredCenter !== null ? configuredCenter.longitude : -74.8199524) : defaultLongitude
 				let latitude = defaultLatitude === null ? (configuredCenter !== null ? configuredCenter.latitude : 4.6854957) : defaultLatitude
 
-				let mapboxInstance = new mapboxgl.Map(mapboxOptions)
+				let mapboxInstance = null
+				try {
+					mapboxInstance = new mapboxgl.Map(mapboxOptions)
+				} catch (error) {
+					if (mapboxgl.supported()) {
+						throw error
+					}
+					//Sin WebGL, como sin llave: el aviso, con el sitio del mapa como estaba, y la promesa pendiente.
+					container.removeClass('mapboxgl-map').attr('style', containerStyle || '')
+					container.parent().attr('style', parentStyle || '')
+					showWarning(_i18n(langGroup, 'Este navegador no puede mostrar el mapa: la ubicación no se puede cambiar aquí.'))
+					return
+				}
 
 				let marker = new mapboxgl.Marker({
 					draggable: draggableMarker
@@ -369,7 +467,7 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 						return geocodes
 					},
 					zoom: mapboxOptions.zoom,
-					placeholder: "Ej.: El Prado, Barranquilla, Colombia"
+					placeholder: _i18n(langGroup, 'Buscar un sitio')
 				}
 
 				let geocoder = new MapboxGeocoder(geocoderOptions)
@@ -390,6 +488,68 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 							onQueryResult(response)
 						}
 					}
+					if (geocoder._clearEl && hasTranslation('Borrar la búsqueda')) {
+						geocoder._clearEl.setAttribute('aria-label', _i18n(langGroup, 'Borrar la búsqueda'))
+					}
+					//Una búsqueda vale para lo que se estaba escribiendo: si después se puso la posición, su lista no se abre.
+					let typedAt = 0
+					let isSearching = false
+					const geocode = geocoder._geocode
+					geocoder._geocode = function (text) {
+						const askedAt = typedAt
+						const response = geocode.call(geocoder, text)
+						const discardOld = () => {
+							if (askedAt !== choices) {
+								clearSuggestions(geocoder)
+							} else if (document.activeElement !== geocoder._inputEl && geocoder._typeahead && geocoder._typeahead.list) {
+								//Ya se salió del buscador: la lista espera cerrada a que se vuelva a él, sin tapar el mapa.
+								geocoder._typeahead.list.hide()
+							}
+						}
+						response.then(discardOld, discardOld)
+						return response
+					}
+					//Sin este corte, al salir del buscador el «change» del navegador repite el último resultado y pisa la posición puesta después.
+					if (geocoder.container) {
+						geocoder.container.addEventListener('change', (e) => {
+							if (e.isTrusted) {
+								e.stopPropagation()
+								//Ese «change» también enseñaba la × de un texto sin elegir.
+								if (geocoder._inputEl && geocoder._clearEl && geocoder._inputEl.value) {
+									geocoder._clearEl.style.display = 'block'
+								}
+							}
+						}, true)
+						geocoder.container.addEventListener('input', () => {
+							typedAt = choices
+							isSearching = true
+						}, true)
+						geocoder.container.addEventListener('focus', () => {
+							isSearching = false
+						}, true)
+						//Tab elige si hay sugerencias a la vista y se está buscando; si no, sale del buscador, que lo retiene siempre.
+						geocoder.container.addEventListener('keydown', (e) => {
+							if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+								isSearching = true
+							}
+							const list = geocoder._typeahead ? geocoder._typeahead.list : null
+							const hasSuggestions = list && list.items && list.items.length > 0 && list.element && list.element.style.display !== 'none'
+							if (e.key === 'Tab' && !(hasSuggestions && isSearching)) {
+								e.stopPropagation()
+							}
+						}, true)
+					}
+					//Con sugerencias o con el foco en el buscador, Tab o Enter volverían a elegir el sitio encima de lo puesto a mano.
+					const leaveSearch = () => {
+						placements++
+						choices++
+						clearSuggestions(geocoder)
+						if (geocoder._inputEl && document.activeElement === geocoder._inputEl) {
+							geocoder._inputEl.blur()
+						}
+					}
+					marker.on('dragstart', leaveSearch)
+					mapboxInstance.on('dblclick', leaveSearch)
 				}
 				if (mapboxOptions.withGeolocator) {
 					mapboxInstance.addControl(geolocator)
@@ -397,6 +557,8 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 				if (mapboxOptions.withFullscreen) {
 					mapboxInstance.addControl(fullscreen)
 				}
+				//Un botón sin type (la × del buscador) sería el envío por omisión del formulario que contiene el mapa.
+				container.find('button:not([type])').attr('type', 'button')
 
 				mapboxInstance.setCenter([longitude, latitude])
 
@@ -408,7 +570,7 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 				mapboxInstance.on('load', (e) => {
 					if (defaultLatitude == null && defaultLongitude == null) {
 
-						if (mapboxOptions.withGeolocator) {
+						if (mapboxOptions.withGeolocator && configurations.fillEmptyCoordinates !== false) {
 							geolocator.trigger()
 						}
 
@@ -417,12 +579,14 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 
 				if (mapboxOptions.withGeolocator) {
 					geolocator.on('geolocate', (pos) => {
+						placements++
 						let coordinates = pos.coords
 						let lat = coordinates.latitude
 						let lng = coordinates.longitude
 						marker.setLngLat([lng, lat])
 						instance.dispatch(MapBoxAdapter.events.ChangeMarkerPosition)
 					})
+					marker.on('dragstart', () => instance.stopFollowing())
 				}
 
 				let returnObject = {}
@@ -533,6 +697,7 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 
 		let hasData = false
 		let keepFailData = false
+		const fillEmptyCoordinates = defaultValues.fillEmptyCoordinates !== false
 
 		if (hasInputsControl) {
 
@@ -587,7 +752,6 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 				let geocoder = res.geocoder
 				let geolocator = res.geolocator
 				let mapID = res.mapID
-				let isCustomQuery = false
 
 				if (triggerDrawView.length > 0 && triggerSatelitalView.length > 0) {
 
@@ -611,15 +775,23 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 					let lng = coords.lng
 					let lat = coords.lat
 
-					if (!keepFailData) {
+					//El marcador nace en el centro por omisión: eso no es una ubicación que haya puesto la persona.
+					if (!keepFailData && (hasData || fillEmptyCoordinates)) {
 						longitudeInput.val(lng)
 						latitudeInput.val(lat)
+					} else if (!keepFailData) {
+						//Una sola coordenada no es una ubicación: no se envía a medias.
+						longitudeInput.val('')
+						latitudeInput.val('')
 					}
 
 					longitudeInput.off('change')
 					longitudeInput.on('change', function (e) {
 						let lng = $(this).val()
 						let lat = latitudeInput.val()
+						placements++
+						choices++
+						instance.stopFollowing()
 						mapboxInstance.setCenter([lng, lat])
 						marker.setLngLat([lng, lat])
 						instance.dispatch(MapBoxAdapter.events.ChangeMarkerPosition)
@@ -632,6 +804,9 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 					latitudeInput.on('change', function (e) {
 						let lng = longitudeInput.val()
 						let lat = $(this).val()
+						placements++
+						choices++
+						instance.stopFollowing()
 						mapboxInstance.setCenter([lng, lat])
 						marker.setLngLat([lng, lat])
 						instance.dispatch(MapBoxAdapter.events.ChangeMarkerPosition)
@@ -642,7 +817,7 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 
 				}
 
-				if (hasAltitudeInput) {
+				if (hasAltitudeInput && (hasData || fillEmptyCoordinates)) {
 					let coords = marker.getLngLat()
 					instance.getElevation(coords.lng, coords.lat).then(function (altitude) {
 						altitudeInput.val(altitude)
@@ -691,148 +866,108 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 
 				if (selectForSearch.length > 0) {
 
-					let countryText = ''
-					let stateText = ''
-					let cityText = ''
-					let findForCity = false
-					let findForState = false
-					let findForCountry = false
-					let query = ''
-					let geoseaerchSelectLock = false
+					let searchTimer = null
+
+					const placeAt = function ([lng, lat]) {
+						placements++
+						instance.stopFollowing()
+						mapboxInstance.flyTo({
+							center: [
+								lng,
+								lat
+							]
+						})
+
+						marker.setLngLat([lng, lat])
+						instance.dispatch(MapBoxAdapter.events.ChangeMarkerPosition)
+
+						if (hasInputsControl) {
+							longitudeInput.val(lng)
+							latitudeInput.val(lat)
+						}
+					}
+
+					/**
+					 * Busca lo elegido en País, Departamento o Ciudad y pone ahí la posición. Va aparte del buscador: no abre su lista
+					 * ni le deja puesto el tipo de sitio.
+					 * @param {String[]} names De lo más concreto a lo más general
+					 * @param {String} type place, region o country
+					 * @param {Number} askedAt La cuenta de `placements` al elegir; el segundo intento conserva la del primero
+					 * @param {Boolean} isApproximate
+					 * @returns {void}
+					 */
+					const searchSelected = function (names, type, askedAt, isApproximate = false) {
+						const query = names.join(', ')
+						const showLoading = (display) => {
+							if (geocoder._loadingEl) {
+								geocoder._loadingEl.style.display = display
+							}
+						}
+						showLoading('block')
+						geocoder.mapboxClient.geocodeForward(query, Object.assign({}, geocoder.options, { types: type })).then((response) => {
+							showLoading('none')
+							const features = response && response.entity && Array.isArray(response.entity.features) ? response.entity.features : []
+							if (askedAt !== placements || features.length === 0) {
+								return
+							}
+							if (features[0].place_type.includes(type)) {
+								//Con la persona escribiendo en el buscador, solo se pone la posición: su texto y su lista no se tocan.
+								if (document.activeElement === geocoder._inputEl) {
+									placeAt(features[0].geometry.coordinates)
+								} else {
+									geocoder._onQueryResult(response)
+								}
+								return
+							}
+							const widerNames = names.slice(1)
+							const willRetry = !isApproximate && widerNames.length > 0
+							infoMessage(_i18n(langGroup, 'Información'), formatStr(
+								willRetry ? _i18n(langGroup, `La ubicación "%r" no se encontró en el mapa, se usará una posición aproximada.`) : _i18n(langGroup, `La ubicación "%r" no se encontró en el mapa.`),
+								[
+									query,
+								]
+							))
+							if (willRetry) {
+								searchSelected(widerNames, type, askedAt, true)
+							}
+						}, () => showLoading('none'))
+					}
 
 					selectForSearch.on('change', function (e) {
 
+						instance.stopFollowing()
 						instance.ignoreSearch = typeof instance.ignoreSearch == 'function' ? instance.ignoreSearch : () => false
 
 						let optionCountry = selectCountry.find(`option`).filter(':selected')
 						let optionState = selectState.find(`option`).filter(':selected')
 						let optionCity = selectCity.find(`option`).filter(':selected')
 
-						if (!geoseaerchSelectLock && !instance.ignoreSearch(optionCountry.val(), optionState.val(), optionCity.val())) {
-							let element = $(e.target)
+						placements++
+						choices++
+						clearTimeout(searchTimer)
+						if (instance.ignoreSearch(optionCountry.val(), optionState.val(), optionCity.val())) {
+							return
+						}
 
-							countryText = typeof optionCountry.val() == 'string' && optionCountry.val().trim().length > 0 ? optionCountry.html() : ''
-							stateText = typeof optionState.val() == 'string' && optionState.val().trim().length > 0 ? optionState.html() : ''
-							cityText = typeof optionCity.val() == 'string' && optionCity.val().trim().length > 0 ? optionCity.html() : ''
+						const nameOf = (option) => typeof option.val() == 'string' && option.val().trim().length > 0 ? option.html().trim() : ''
+						const selected = [
+							{ type: 'place', name: nameOf(optionCity) },
+							{ type: 'region', name: nameOf(optionState) },
+							{ type: 'country', name: nameOf(optionCountry) },
+						].filter((place) => place.name.length > 0)
 
-							findForCity = cityText.length > 0
-							findForState = stateText.length > 0 && !findForCity
-							findForCountry = countryText.length > 0 && (!findForState && !findForCity)
-
-							query = []
-							query.push(typeof cityText == 'string' ? cityText : '')
-							query.push(typeof stateText == 'string' ? stateText : '')
-							query.push(typeof countryText == 'string' ? countryText : '')
-							query = query.map(e => e.trim()).filter(e => e.length > 0)
-							query = query.join(', ').trim()
-
-							isCustomQuery = true
-
-							if (findForCity) {
-								geocoder.options.types = 'place'
-							} else if (findForState) {
-								geocoder.options.types = 'region'
-							} else if (findForCountry) {
-								geocoder.options.types = 'country'
-							}
-
-							geocoder.query(query)
-							geoseaerchSelectLock = true
-							setTimeout(function () {
-								geoseaerchSelectLock = false
-							}, 500)
+						//Sin buscador en el mapa no hay con qué buscar. Una elección lanza varios `change` seguidos: se busca una vez, con el último.
+						if (selected.length > 0 && geocoder.mapboxClient) {
+							clearSuggestions(geocoder)
+							const askedAt = placements
+							searchTimer = setTimeout(() => searchSelected(selected.map((place) => place.name), selected[0].type, askedAt), 50)
 						}
 
 					})
 
-					let recursivesQueriesCount = 0
-					let maxRecursivesQueries = 1
 					geocoder.on('result', function (r) {
-
-						let result = r.result
-						let coordinates = result.geometry.coordinates
-						let lat = coordinates[1]
-						let lng = coordinates[0]
-						let placeName = result.place_name
-						let placeType = result.place_type
-						let wasFound = true
-
-						if (findForCountry && !placeType.includes('country')) {
-							wasFound = false
-						} else if (findForState && !placeType.includes('region')) {
-							wasFound = false
-						} else if (findForCity && !placeType.includes('place')) {
-							wasFound = false
-						}
-
-						if (placeName.indexOf(countryText) == -1) {
-							//TODO: Corrgier, esta comparación directa no es funcional
-							//wasFound = false
-						}
-
-						if (!wasFound && isCustomQuery) {
-
-							if (findForCity || findForState) {
-								infoMessage(_i18n(langGroup, 'Información'), formatStr(
-									_i18n(langGroup, `La ubicación "%r" no se encontró en el mapa, se usará una posición aproximada.`),
-									[
-										query,
-									]
-								))
-							} else {
-								infoMessage(_i18n(langGroup, 'Información'), formatStr(
-									_i18n(langGroup, `La ubicación "%r" no se encontró en el mapa.`),
-									[
-										query,
-									]
-								))
-							}
-
-							query = []
-
-							if (findForCity) {
-								if (stateText.length > 0) {
-									query.push(stateText)
-								}
-								if (countryText.length > 0) {
-									query.push(countryText)
-								}
-							} else if (findForState) {
-								if (countryText.length > 0) {
-									query.push(countryText)
-								}
-							}
-
-							if (findForCity || findForState) {
-								query = query.map(e => e.trim()).filter(e => e.length > 0)
-								query = query.join(', ').trim()
-								isCustomQuery = true
-								if (recursivesQueriesCount < maxRecursivesQueries) {
-									geocoder.query(query)
-									recursivesQueriesCount++
-								} else {
-									recursivesQueriesCount = 0
-								}
-							}
-
-						} else {
-							isCustomQuery = false
-							mapboxInstance.flyTo({
-								center: [
-									lng,
-									lat
-								]
-							})
-
-							marker.setLngLat([lng, lat])
-							instance.dispatch(MapBoxAdapter.events.ChangeMarkerPosition)
-
-							if (hasInputsControl) {
-								longitudeInput.val(lng)
-								latitudeInput.val(lat)
-							}
-
-						}
+						choices++
+						placeAt(r.result.geometry.coordinates)
 					})
 				}
 
@@ -843,6 +978,7 @@ function MapBoxAdapter(mapStyle = MapBoxAdapter.styles.MapboxStreets) {
 					let lng = coords.lng
 					let lat = coords.lat
 
+					instance.stopFollowing()
 					marker.setLngLat([lng, lat])
 					instance.dispatch(MapBoxAdapter.events.ChangeMarkerPosition)
 
@@ -967,7 +1103,25 @@ MapBoxAdapter.registerDynamicMessages = function (name) {
 		'Información': 'Information',
 		'La ubicación "%r" no se encontró en el mapa, se usará una posición aproximada.': 'The location "%r" was not found on the map, an approximate position will be used.',
 		'La ubicación "%r" no se encontró en el mapa.': 'The location "%r" was not found on the map.',
-		'Falta la llave de MapBox: configúrela en Configuración › Sistema › Llaves de MapBox.': 'The MapBox key is missing: set it in Settings › System › MapBox keys.',
+		'Falta la llave de MapBox: configúrela en Configuración › Sistema › Llaves de Mapas.': 'The MapBox key is missing: set it in Settings › System › Maps keys.',
+		'Este navegador no puede mostrar el mapa: la ubicación no se puede cambiar aquí.': 'This browser cannot show the map: the location cannot be changed here.',
+		'La latitud debe ser un valor comprendido desde -90 hasta 90': 'Latitude must be a value from -90 to 90',
+		'La longitud debe ser un valor comprendido desde -180 hasta 180': 'Longitude must be a value from -180 to 180',
+		'Buscar un sitio': 'Search for a place',
+		'Borrar la búsqueda': 'Clear the search',
+		'Mostrar u ocultar los créditos': 'Toggle attribution',
+		'Pantalla completa': 'Enter fullscreen',
+		'Salir de pantalla completa': 'Exit fullscreen',
+		'Buscar mi ubicación': 'Find my location',
+		'Ubicación no disponible': 'Location not available',
+		'Página de Mapbox': 'Mapbox homepage',
+		'Mapa': 'Map',
+		'Orientar al norte': 'Reset bearing to north',
+		'Acercar': 'Zoom in',
+		'Alejar': 'Zoom out',
+		'Usa Ctrl y la rueda para acercar o alejar el mapa': 'Use ctrl + scroll to zoom the map',
+		'Usa ⌘ y la rueda para acercar o alejar el mapa': 'Use ⌘ + scroll to zoom the map',
+		'Usa dos dedos para mover el mapa': 'Use two fingers to move the map',
 		'Latitud': 'Latitude',
 		'Longitud': 'Longitude',
 	}

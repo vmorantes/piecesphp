@@ -580,7 +580,11 @@ CliActions::make('unit-tests:core/organizations-off', function ($args) {
             $p->update();
             return (int) $u->id;
         };
-        $check(SystemApprovalManager::getInstance()->isApproved(OrganizationMapper::class, OrganizationMapper::INITIAL_ID_GLOBAL) === (bool) OrganizationsRoutes::ENABLE, '11.0 CANARIO: la global cuenta como aprobada si y solo si el manejador está registrado');
+        if (!\SystemApprovals\SystemApprovalsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m 11.0: esta instalación tiene Aprobaciones apagado y nada depende de su manejador.");
+        } else {
+            $check(SystemApprovalManager::getInstance()->isApproved(OrganizationMapper::class, OrganizationMapper::INITIAL_ID_GLOBAL) === (bool) OrganizationsRoutes::ENABLE, '11.0 CANARIO: la global cuenta como aprobada si y solo si el manejador está registrado');
+        }
         $apagadoID = $pendienteEn('pendiente-apagado');
         OrganizationsRoutes::swapEnabledForTesting(false);
         $aprobadoApagado = \SystemApprovals\Util\Packages\UsersApprovalHandler::approveIfOrganizationApproved(new UsersModel($apagadoID));

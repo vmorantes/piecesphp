@@ -3,6 +3,7 @@
 //Importación de usuarios sobre DataTransfer: todo o nada en transacción, prioridad de tipos y contraseñas que solo salen una vez.
 //Escribe usuarios zz-prueba-imp-* y sus perfiles, y los borra en el finally: db-backup antes.
 //@areas src/app/classes/DataImportExportUtility/
+//@requires-module Organizations\OrganizationsRoutes
 //@requires-config type:2
 
 use DataImportExportUtility\Definitions\UsersImportDefinition;

@@ -4,6 +4,7 @@
 //nuevas y, en la vista, los tipos con sus intensidades y lo que pide cada función). Sin escribir en la base.
 //@areas src/app/classes/PiecesPHP/Settings/
 
+use API\APIRoutes;
 use PiecesPHP\AI\AIGateway;
 use PiecesPHP\AI\Providers\AIProviderRegistry;
 use PiecesPHP\Settings\Controllers\SettingsController;
@@ -75,13 +76,19 @@ CliActions::make('unit-tests:core/ai-provider-tabs-refresh', function ($args) {
         $check(($tipos['groq']['capabilities'] ?? null) === ['chat', 'tools', 'speech'] && ($tipos['custom']['name'] ?? null) === __(SettingsController::LANG_GROUP, 'Personalizado'), 'r2b y sus capacidades y su nombre (Personalizado, traducido)', (string) json_encode($tipos['custom'] ?? null));
         $check(($etiquetas[''] ?? null) === __(SettingsController::LANG_GROUP, 'La de fábrica del modelo') && ($etiquetas['minimal'] ?? null) === __(SettingsController::LANG_GROUP, 'Mínima') && ($etiquetas['high'] ?? null) === __(SettingsController::LANG_GROUP, 'Alta'), 'r2c data-ai-effort-labels: las etiquetas traducidas, con «La de fábrica del modelo»', (string) json_encode($etiquetas, \JSON_UNESCAPED_UNICODE));
         $necesita = fn(string $capacidad): ?string => $atributo("//*[@data-ai-capability='{$capacidad}']//select[@data-ai-capability-provider]/@data-ai-needs");
-        //Sin la capacidad de traducción la vista no pinta su fila: r2d mide solo las otras dos.
-        $sinTraduccion = \Terminal\ConfigConditions::unmet('ai:translation');
-        if ($sinTraduccion !== null) {
-            echoTerminal("   \e[33m[OMITIDA]\e[39m r2d (la parte de «translation»): {$sinTraduccion}.");
-            $check($necesita(AIGateway::SPEECH_CAPABILITY) === 'speech' && $necesita(\PiecesPHP\Mcp\Assistant::CAPABILITY) === 'tools', 'r2d data-ai-needs: speech y tools (el asistente usa herramientas)', (string) json_encode([$necesita(AIGateway::SPEECH_CAPABILITY), $necesita(\PiecesPHP\Mcp\Assistant::CAPABILITY)]));
-        } else {
-            $check($necesita('translation') === 'chat' && $necesita(AIGateway::SPEECH_CAPABILITY) === 'speech' && $necesita(\PiecesPHP\Mcp\Assistant::CAPABILITY) === 'tools', 'r2d data-ai-needs: chat, speech y tools (el asistente usa herramientas)', (string) json_encode([$necesita('translation'), $necesita(AIGateway::SPEECH_CAPABILITY), $necesita(\PiecesPHP\Mcp\Assistant::CAPABILITY)]));
+        //Lo que se omite lo decide el interruptor de su módulo, no el registro que la vista lee: una capacidad que faltara
+        //con su módulo encendido tiene que caer.
+        $capacidades = [
+            'translation' => ['chat', APIRoutes::ENABLE && APIRoutes::ENABLE_TRANSLATIONS, 'la API o sus traducciones'],
+            AIGateway::SPEECH_CAPABILITY => ['speech', APIRoutes::ENABLE, 'la API'],
+            \PiecesPHP\Mcp\Assistant::CAPABILITY => ['tools', \PiecesPHP\Mcp\McpRoutes::ENABLE, 'MCP'],
+        ];
+        foreach ($capacidades as $capacidad => [$tipo, $encendida, $modulo]) {
+            if (!$encendida) {
+                echoTerminal("   \e[33m[OMITIDA]\e[39m r2d «{$capacidad}»: esta instalación tiene {$modulo} apagado.");
+                continue;
+            }
+            $check($necesita($capacidad) === $tipo, "r2d data-ai-needs de «{$capacidad}»: {$tipo}", (string) json_encode($necesita($capacidad)));
         }
         echoTerminal(' ');
     } catch (\Throwable $e) {

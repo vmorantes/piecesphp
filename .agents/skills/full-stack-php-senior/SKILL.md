@@ -7,7 +7,7 @@ description: >
   rutas, controladores, mappers o vistas, tocar permisos y roles, traducciones, assets,
   tareas de terminal, o depurar cualquier cosa en src/app. Actívala también cuando el
   usuario solo mencione un módulo por su nombre (Publications, Organizations, MySpace,
-  News, SystemApprovals, ApplicationCalls…), un archivo bajo src/app, un mapper, un
+  News, SystemApprovals, Documents…), un archivo bajo src/app, un mapper, un
   RouteGroup, `bin/cli`, o hable de "el framework", "el panel", "la zona administrativa"
   o "la zona pública" — aunque no nombre PiecesPHP explícitamente.
 ---
@@ -60,7 +60,7 @@ primero.
 `News` sirve solo como ejemplo del caso mínimo (módulo solo-admin). Está marcado «por
 renovar»: **no lo tomes como referencia de estilo.**
 
-Cuidado: `PublicationsController` tiene ~1.900 líneas. Es referencia **de patrones**, no
+Cuidado: `PublicationsController` es muy largo. Es referencia **de patrones**, no
 plantilla de copia y pega.
 
 ## Idioma
@@ -86,8 +86,9 @@ enrutado o las traducciones, y el fallo casi nunca es evidente.
    autoriza por nombre de ruta. Añadir una ruta obliga a decidir qué roles la usan, en
    `config/roles.php` o en el 7.º parámetro de `Route`.
 
-3. **Las URLs se generan con `Controller::routeName('sufijo', $params)` o
-   `get_route()`**, jamás concatenando cadenas. `routeName()` devuelve cadena vacía si el
+3. **Las URLs se generan con `Controller::routeName('sufijo', $params)`**, jamás concatenando
+   cadenas. `get_route()` con un nombre escrito a mano está vetado, salvo lo que lista
+   `files/dev/get-route-direct-allowed.json`. `routeName()` devuelve cadena vacía si el
    usuario no tiene permiso, y de ahí sale `allowedRoute()`, que es lo que decide la
    visibilidad de menús y botones. Una URL escrita a mano se salta esa comprobación.
 
@@ -171,8 +172,8 @@ Hay **tres patrones** en el proyecto, con ejemplo completo en la receta 9 de
 
 | Patrón | Qué decide | De dónde sale |
 | :-- | :-- | :-- |
-| **Propiedad del recurso** | Solo el creador, o su organización, o un tipo con permiso global | `ApplicationCallsController` |
-| **Conflicto de interés** | Nadie decide sobre sí mismo | `SystemApprovalsController` |
+| **Propiedad del recurso** | Solo el creador, el encargado de su organización, o un tipo con permiso global | `DocumentsController` |
+| **Conflicto de interés** | Nadie decide sobre sí mismo; se comprueba con el registro cargado, no en `_allowedRoute()` | `SystemApprovalsController::isOwnApproval()` |
 | **Registro protegido** | Hay una fila que no se borra nunca | `NewsCategoryController` |
 
 **REGLA, y hay una puerta que la hace cumplir:** toda sobreescritura de esos tres métodos
@@ -181,14 +182,11 @@ su razón escrita. `bin/cli verify-integrity` falla si declaras uno sin registra
 también si una entrada del registro deja de decidir algo**.
 
 **No escribas un `_allowedRoute()` de relleno.** Un cuerpo que solo devuelve si la ruta vino
-vacía es lo que hace el trait, así que sobra — y hace fallar la puerta. De ese andamio
-salieron **89 copias muertas** repartidas en 26 controladores: closures `$getParam` que nadie
-llamaba, `$currentUserType` asignado y no leído, e `if ($name == 'SAMPLE')` comparando contra
-una ruta que no existe.
+vacía es lo que hace el trait, así que sobra — y hace fallar la puerta.
 
-Sobreviven **25** sobreescrituras: 15 que deciden de verdad y 10 estructurales —`App\Locations`
-usa un prefijo de dos niveles, `TerminalController` tiene otra firma—. **No las unifiques**:
-el método declarado en la clase gana al del trait, y esa diferencia está a propósito.
+**No unifiques las sobreescrituras registradas**: el método declarado en la clase gana al del
+trait, y esa diferencia está a propósito.
+
 ## Cómo abordar las tareas más comunes
 
 **Módulo nuevo.** Si se parece a `Publications`, clonarlo y renombrar sale más rápido que
@@ -204,7 +202,7 @@ corresponda dentro de `XController::routes()`, con el array de roles apropiado
 devolviendo `Response`, y crea la vista y su JS si aplica.
 
 **Cronjob, cola, listener o acción CLI.** No toques el núcleo: se registran en
-`src/app/config/final-configurations-includes/` (`cronjobs.php`, `queues.php`,
+`src/app/config/extensions/` (`cronjobs.php`, `queues.php`,
 `event-listeners.php`, `cli-actions.php`). Son los puntos de extensión previstos.
 
 **Consulta o listado.** `Mapper::model()->select()->where(...)->execute()->result()`.
@@ -212,16 +210,12 @@ Para listados del panel, el endpoint `-datatables` con `DataTablesHelper`.
 
 ## Versión de PHP
 
-El proyecto declara **`php: >=8.4.1 <8.6`** desde la versión 7.1.0. El piso efectivo es
-8.4.1 porque lo exige Symfony 8.1.
-
-**Escribe al nivel del piso, no del techo**: nada de sintaxis exclusiva de 8.5 —ni
-operador pipe, ni `clone with`, ni `array_first()`— mientras el piso siga en 8.4. Las
-funciones nuevas se polirrellenan en `AppHelpers.php` con `function_exists()`.
-
-Si el `composer.json` cambia, ese es el piso real: manda sobre este documento.
+La fija `src/composer.json` (`require.php`): hoy, `>=8.5 <8.6`. Escribe para esa versión.
 
 ## Antes de dar algo por terminado
+
+La verificación la dicta la instrucción; por defecto, `bin/verify` (`AGENTS.md`, regla 30), que
+encadena casi todo lo de esta lista.
 
 - **`bin/cli verify-integrity`** — comprueba docblocks sin cerrar y firmas de método
   desaparecidas sobre todo el árbol. Existe porque `php -l` es ciego a un docblock sin

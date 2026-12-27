@@ -3,6 +3,7 @@
 //H793: las categorías de publicaciones de $config['publications_protected_categories'] no se borran ni por la ruta ni
 //por la acción, y el listado no ofrece «Eliminar» en ellas. ESCRIBE: crea dos categorías zz y borra las que queden.
 //@areas src/app/classes/Publications/
+//@requires-module Publications\PublicationsRoutes
 
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\Config;

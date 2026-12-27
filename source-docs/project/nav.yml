@@ -44,6 +44,7 @@ nav:
             - Respaldos de la base de datos: piecesphp/new-features/backups.md
             - Registro de sesiones caducadas: piecesphp/new-features/expired-sessions-log.md
             - Escapado y nombres de subidas: piecesphp/new-features/escapado-y-subidas.md
+            - Textos ilegibles y datos dañados: piecesphp/new-features/datos-danados.md
             - Permisos de ruta: piecesphp/new-features/permisos-de-ruta.md
             - Campos que no salen nunca: piecesphp/new-features/campos-ocultos.md
             - Preguntar al usuario: piecesphp/new-features/preguntar.md

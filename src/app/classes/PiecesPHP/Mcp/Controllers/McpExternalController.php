@@ -6,6 +6,7 @@
 
 namespace PiecesPHP\Mcp\Controllers;
 
+use PiecesPHP\Core\Http\Utf8InputMiddleware;
 use PiecesPHP\Core\MaintenanceMode;
 use PiecesPHP\Core\Mcp\ExternalServer;
 use PiecesPHP\Core\Mcp\McpProtocol;
@@ -672,6 +673,7 @@ class McpExternalController
         //En mantenimiento, a un programa se le responde en JSON. La página de subida no: la abre una persona.
         foreach ([self::ROUTE_NAME, self::ROUTE_NAME_OTHER_METHODS, self::ROUTE_NAME_UPLOAD_INFO, self::ROUTE_NAME_UPLOAD] as $dataRoute) {
             MaintenanceMode::registerDataRoute($dataRoute);
+            Utf8InputMiddleware::answersMalformedJson($dataRoute);
         }
         return $group;
     }

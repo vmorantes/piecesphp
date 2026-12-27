@@ -5,6 +5,7 @@
 //@areas src/app/classes/Organizations/
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/SystemApprovals/
+//@requires-module Publications\PublicationsRoutes
 //@requires-config public-pages
 
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
@@ -191,9 +192,14 @@ CliActions::make('unit-tests:core/publications-true-url', function ($args) {
         $check($siguiente['status'] === 200, 'a4 y a donde manda responde 200: un solo salto, sin cadenas', "HTTP {$siguiente['status']}");
         $cualquiera = $pedir($single('cualquier-cosa-' . $tokenDe($verdadero)));
         $check($cualquiera['status'] === 301 && $destino($cualquiera['location']) === $single($verdadero), 'a5 un prefijo cualquiera con el token bueno, también 301 a la verdadera', "HTTP {$cualquiera['status']}");
-        $verdaderoEN = $slugDe('visible', 'en');
-        $viejaEN = $pedir($single($slugViejo($verdaderoEN), 'en'));
-        $check($viejaEN['status'] === 301 && $destino($viejaEN['location']) === $single($verdaderoEN, 'en'), 'a6 en inglés, a la verdadera en inglés, y el ?i18n=en viaja', (string) $viejaEN['location']);
+        $sinIngles = \Terminal\ConfigConditions::unmet('lang:en');
+        if ($sinIngles !== null) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m a6: {$sinIngles}.");
+        } else {
+            $verdaderoEN = $slugDe('visible', 'en');
+            $viejaEN = $pedir($single($slugViejo($verdaderoEN), 'en'));
+            $check($viejaEN['status'] === 301 && $destino($viejaEN['location']) === $single($verdaderoEN, 'en'), 'a6 en inglés, a la verdadera en inglés, y el ?i18n=en viaja', (string) $viejaEN['location']);
+        }
 
         //─── b · Lo que no se enseña no redirige ─────────────────────────────────────────────────
         echoTerminal(' ');

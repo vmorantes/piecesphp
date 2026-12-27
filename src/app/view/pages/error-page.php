@@ -1,7 +1,7 @@
 <?php
 /**
- * Las páginas de error (patrón `pagina-error`): marca, bloque centrado y pie, sin el layout. Las pintan 404.php, 403.php y
- * 503.php, tanto en el panel como en la zona pública: traen su hoja del tema y no pasan por los assets de la página.
+ * Las páginas de error (patrón `pagina-error`): marca, bloque centrado y pie, sin el layout. Las pintan 400.php, 403.php,
+ * 404.php y 503.php, tanto en el panel como en la zona pública: traen su hoja del tema y no pasan por los assets de la página.
  *
  * @var string $errorPageTitle El <title>.
  * @var string $errorCode El código grande, o vacío si lleva icono.

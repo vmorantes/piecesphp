@@ -10,7 +10,6 @@ use PiecesPHP\Core\Routing\InvocationStrategy;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Core\Routing\Slim3Compatibility\Http\StatusCode;
-use PiecesPHP\Core\SessionDataHandler;
 use PiecesPHP\Core\Statics\ServerStatics;
 use PiecesPHP\CSSVariables;
 use PiecesPHP\Settings\Controllers\SettingsController;
@@ -52,28 +51,19 @@ $container_configurations = [
         /* Ejecución antes de procesar la ruta: */
         //Do something
 
-        //P61: NAVEGAR NO ESCRIBE. Antes, a cualquier usuario con organización nula se le asignaba aquí la global
-        //(-10) y se guardaba, en cada petición; eso contradice P39 y tapaba el defecto en vez de enseñarlo.
-        $loggedUser = getLoggedFrameworkUser();
+        //Una cuenta sin la organización que su tipo pide es un defecto de datos: se anota como error suave, una entrada al día
+        //para todas (por eso nombra solo la primera), y nunca se arregla aquí. Sin el módulo de organizaciones no es un defecto.
+        $loggedUser = ORGANIZATIONS_MODULE ? getLoggedFrameworkUser() : null;
         if (
             $loggedUser !== null
                 && $loggedUser->organization === null
                 && UserTypes::requiresOrganization((int) $loggedUser->type)
         ) {
-            //Un usuario dentro sin la organización que su tipo exige es un DEFECTO DE DATOS: se anota una vez por
-            //sesión —si la hay— y se deja como está. Nunca se arregla solo.
-            $primeraVez = true;
-            if (session_status() === PHP_SESSION_ACTIVE) {
-                $avisos = new SessionDataHandler('pcsphp_user_without_organization');
-                $primeraVez = $avisos->getData('logged') === null;
-                $avisos->addData('logged', true);
-            }
-            if ($primeraVez) {
-                log_exception(new \RuntimeException(
-                    'El usuario ' . $loggedUser->id . ', de tipo ' . $loggedUser->type . ', está dentro sin organización'
-                        . ' y su tipo la requiere. No se le asigna ninguna: es un defecto de datos (P61).'
-                ));
-            }
+            //RETORNO-IGNORADO: la referencia no se enseña a nadie; el aviso queda en Registros › Errores.
+            log_soft_error("Hay cuentas en uso sin organización y su tipo la pide; la primera de hoy, la {$loggedUser->id}. Asígnales una en Usuarios.", [
+                'userID' => (int) $loggedUser->id,
+                'type' => (int) $loggedUser->type,
+            ]);
         }
 
         $response = null;

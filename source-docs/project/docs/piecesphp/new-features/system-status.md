@@ -37,7 +37,7 @@ lleva a donde se arregla y, para root, la columna «Acciones». Algunos avisos s
 
 ## Los avisos que trae el framework
 
-`SystemStatusRoutes::registerCoreAlerts()` registra **25 avisos**: 24 con `new SystemAlert(` y `new-errors`, por `NewErrorsAlert::register()`. Siete se pueden ocultar; los marca **Ocultable**.
+`SystemStatusRoutes::registerCoreAlerts()` registra **28 avisos**: 27 con `new SystemAlert(` y `new-errors`, por `NewErrorsAlert::register()`. Siete se pueden ocultar; los marca **Ocultable**.
 
 | Clave | Gravedad | Quién lo ve | Flotante | Cuándo salta | Dónde se arregla |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -48,6 +48,8 @@ lleva a donde se arregla y, para root, la columna «Acciones». Algunos avisos s
 | `legacy-extensions-folder` | atención | root y administrador general | sí | Existe la carpeta vieja `app/config/final-configurations-includes`; se sigue cargando. | Moverla a `app/config/extensions` |
 | `backup-overdue` | atención | root | sí | La política de respaldos está encendida y el último respaldo es más viejo que dos veces el intervalo configurado, o no hay ninguno. | `configurations-system-backups` («Respaldos»); revisar que corran las tareas programadas |
 | `server-delegated-broken-links` | atención | root | no | Hay enlaces rotos en `statics/server-delegated`. | `system-status-maintenance` («Estado y cachés») |
+| `server-delegated-protected-links` | grave | root | no | Quedan accesos directos de `statics/server-delegated` hacia carpetas protegidas, o no se pudo revisar si los hay. | `system-status-maintenance` («Estado y cachés»), «Borrar todos los accesos directos»; si no se pudo revisar, los permisos de esa carpeta |
+| `security-unmigrated-private-files` | grave | root | no | Quedan archivos privados con su nombre público en carpetas protegidas, o no se pudo revisar. Dice cuántos se entregan ya sin sesión y cuántos dependen de la protección antigua. | `bin/cli statics-protect-migrate`: primero el simulacro y luego `--run` ([cómo](protected-files.md)) |
 | `mail-test-mode` | info en local, atención fuera | root | no | El correo está retenido (modo de pruebas activo). | `configurations-integrations-mail` («Correo») |
 | `mail-sin-declarar` | grave | root | no | La instalación no declara su entorno, así que el correo se retiene. | Crear `app/config/environment.php`, o declarar la entrega en «Correo» |
 | `mail-retenido-en-produccion` | grave | root | no | Entorno de producción con el correo retenido: nadie recibe nada. | «Servidor de correo»: poner la entrega en «Real» |
@@ -63,7 +65,7 @@ lleva a donde se arregla y, para root, la columna «Acciones». Algunos avisos s
 | `mcp-api-key-usage-sin-tabla` | atención | root | sí | Falta la tabla del uso de las claves de API del MCP (solo con el MCP encendido): la entrada para programas no puede contar sus topes y no sirve ninguna petición. | Aplicar el archivo de actualización que nombra el propio aviso |
 | `invalid-route-pattern` | grave | root | sí | Se descartaron rutas por tener un patrón que no se puede analizar. | Corregir el patrón (están en el log) |
 | `environment-not-configured` | info | root | no | No existe `src/app/config/environment.php`: la instalación funciona como producción. | Crearlo desde `environment.example.php` |
-| `mapbox-key-missing` | atención | root y administrador general | sí | No hay llave de MapBox para este entorno: los mapas del panel no cargan. **Ocultable.** | «Llaves de Mapas» |
+| `mapbox-key-missing` | atención | root y administrador general | sí | No hay llave de MapBox para este entorno y alguna pantalla encendida usa un mapa (Geovisor, Ubicaciones, Organizaciones, Directorio o «Mi perfil»). **Ocultable.** | «Llaves de Mapas» |
 | `support-recipients-placeholder` | atención | root | sí | El formulario de soporte envía a una dirección de ejemplo. **Ocultable.** | `$config['support_form_recipients']` en `config.php` |
 | `allowed-hosts-empty` | atención | root | sí | La lista de dominios de confianza está vacía (también en local, desde la 10.67.0). **Ocultable.** | `$config['allowed_hosts']` en `config.php` |
 | `public-site-estimated-resources` | atención | root y administrador general | sí | Hay un sitio público activo y algún recurso registrado es un contrato estimado (`ResourceContract::estimated()`): en el sitio servido sus listas salen vacías. **Ocultable**; un recurso estimado nuevo lo vuelve a enseñar. | El módulo registra su lector real y sustituye al estimado |

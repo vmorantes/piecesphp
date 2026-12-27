@@ -2,7 +2,7 @@
 
 # PiecesPHP API
 
-Versión 10.86.5 · OpenAPI 3.1.0.
+Versión 10.86.6 · OpenAPI 3.1.0.
 
 [Descargar openapi.json](openapi.json)
 
@@ -56,6 +56,10 @@ const res = await fetch(`${API}/publications/all/`, {
 ## Idioma de la respuesta
 
 La cabecera `PCSPHP-Response-Expected-Language` fija el idioma de los mensajes de esa petición. Su valor tiene que ser uno de los idiomas que la instalación tiene permitidos (`es`, `en`…); si es otro, se usa el idioma por omisión de la instalación, y vacía se ignora. Desde otro origen, el preflight la permite porque repite lo que el cliente pide (ver arriba).
+
+## Los textos, en UTF-8 (400)
+
+Una petición `POST`, `PUT`, `PATCH` o `DELETE` cuyo cuerpo, consulta o parámetros de la dirección traigan un texto que no sea UTF-8 responde `400` y no guarda nada: `{"success": false, "error": "INVALID_TEXT_ENCODING", "message": "…", "field": "…"}`; `field` llega solo si es un campo del cuerpo. Vale también para los formularios. Si la petición no lleva `Accept: application/json` ni un cuerpo JSON, puede llegar la página de error en HTML. `/mcp/` contesta a un JSON ilegible con su propio error de JSON-RPC. Las peticiones `GET` no se rechazan por esto.
 
 ## Los cuerpos del 403 y del 404
 

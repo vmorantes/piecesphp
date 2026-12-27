@@ -347,7 +347,11 @@ CliActions::make('unit-tests:core/geo-sources', function ($args) {
         //El filtro de organizaciones, bajo demanda (G6): filters() ya no consulta, y las opciones se buscan con su límite.
         $deOrganizaciones = array_filter(array_merge($personas->filters(), $empresas->filters()), fn(GeoFilter $f): bool => $f->key() === 'organizations');
         $remotos = array_filter($deOrganizaciones, fn(GeoFilter $f): bool => $f->type() === GeoFilter::TYPE_REMOTE_OPTIONS && $f->options() === []);
-        $check(count($deOrganizaciones) === 2 && count($remotos) === 2, 'c14 el filtro de organizaciones de las dos fuentes no trae opciones: se buscan al escribir');
+        if (!\Organizations\OrganizationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c14: esta instalación tiene Organizaciones apagado y el mapa no filtra por organización.");
+        } else {
+            $check(count($deOrganizaciones) === 2 && count($remotos) === 2, 'c14 el filtro de organizaciones de las dos fuentes no trae opciones: se buscan al escribir');
+        }
         //Las sentencias de la sesión de la base, antes y después: la propia lectura del contador cuenta una.
         $sentencias = fn(): int => (int) $database->query("SHOW SESSION STATUS LIKE 'Questions'")->fetch(\PDO::FETCH_NUM)[1];
         $antes = $sentencias();
@@ -363,7 +367,9 @@ CliActions::make('unit-tests:core/geo-sources', function ($args) {
         $check($empresas->filterOptions('zz-no-es-suyo', '', 20) === [] && $personas->filterOptions('search', '', 20) === [] && count($empresas->filterOptions('organizations', '', 1)) === 1, 'c17 un filtro ajeno o de texto da vacío, y el límite se respeta');
         //H184: el perfil sobrevive al cambio a un tipo sin perfil; quien lo deja fuera del mapa es el filtro por tipo.
         $tiposSinPerfil = array_values(array_diff(array_map('intval', array_keys(UsersModel::getTypesUser())), UserTypes::profileTypes()));
-        if ($tiposSinPerfil === [] || !UserTypes::shouldHaveProfile(UsersModel::TYPE_USER_GENERAL)) {
+        if (!DirectoryRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m c18-c20: esta instalación tiene Directorio apagado y el detalle enlaza a su perfil.");
+        } elseif ($tiposSinPerfil === [] || !UserTypes::shouldHaveProfile(UsersModel::TYPE_USER_GENERAL)) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m c18-c20: esta instalación no tiene un tipo sin perfil, o el general no lo tiene.");
         } else {
             $cambiarTipo = function (int $id, int $tipo) use ($database): void {
@@ -412,7 +418,11 @@ CliActions::make('unit-tests:core/geo-sources', function ($args) {
         $check($personas->points(new GeoQuery([150.0, -41.0, 151.0, -40.0], 0, ['search' => '_']))->total() === 0, 'e2 «_» no es un comodín: no amplía');
         $check($personas->points(new GeoQuery([150.0, -41.0, 151.0, -40.0], 0, ['search' => "' OR '1'='1"]))->total() === 0, 'e3 una comilla no rompe la consulta ni la amplía');
         $check($personas->points(new GeoQuery([150.0, -41.0, 151.0, -40.0], 0, ['search' => $nombre]))->total() === 2, 'e4 CANARIO: el nombre sí encuentra a las dos');
-        $check($lanza(fn() => $personas->points(new GeoQuery(null, 0, ['organizations' => ['1 OR 1=1']]))), 'e5 un id de organización que no es entero lanza (400)');
+        if (!\Organizations\OrganizationsRoutes::ENABLE) {
+            echoTerminal("   \e[33m[OMITIDA]\e[39m e5: esta instalación tiene Organizaciones apagado y el mapa no filtra por organización.");
+        } else {
+            $check($lanza(fn() => $personas->points(new GeoQuery(null, 0, ['organizations' => ['1 OR 1=1']]))), 'e5 un id de organización que no es entero lanza (400)');
+        }
         echoTerminal(' ');
 
         //──── [h] Las dos rutas, por HTTP ─────────────────────────────────────────────────

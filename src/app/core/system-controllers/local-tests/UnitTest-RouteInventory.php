@@ -41,12 +41,13 @@ CliActions::make('unit-tests:core/route-inventory', function ($args) {
         }
         $nombresDelRouter[$nombre] = ($nombresDelRouter[$nombre] ?? 0) + 1;
     }
-    $check(count($nombresDelRouter) > 300, 'a1 CANARIO: el router tiene las rutas de la aplicación cargadas: ' . count($nombresDelRouter));
+    //El suelo vale también con los módulos opcionales apagados; con todo encendido son más de 400.
+    $check(count($nombresDelRouter) > 100, 'a1 CANARIO: el router tiene las rutas de la aplicación cargadas: ' . count($nombresDelRouter));
 
     $proyecto = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
     $ruta = "{$proyecto}/files/dev/route-inventory.json";
     $artefacto = is_file($ruta) ? json_decode((string) file_get_contents($ruta), true) : null;
-    if (!$check(is_array($artefacto) && count($artefacto) > 300, 'a2 CANARIO: el inventario existe y tiene filas', 'genéralo con: bin/cli route-inventory')) {
+    if (!$check(is_array($artefacto) && count($artefacto) > 100, 'a2 CANARIO: el inventario existe y tiene filas', 'genéralo con: bin/cli route-inventory')) {
         return $balance();
     }
 
@@ -156,7 +157,7 @@ CliActions::make('unit-tests:core/route-inventory', function ($args) {
             ob_end_clean();
         }
         $escrito = is_file($salida) ? json_decode((string) file_get_contents($salida), true) : null;
-        $check(is_array($escrito) && count($escrito) > 300, 'f1 con éxito, main() vuelve y deja el inventario escrito', is_array($escrito) ? count($escrito) . ' filas' : 'sin archivo');
+        $check(is_array($escrito) && count($escrito) === count($nombresDelRouter), 'f1 con éxito, main() vuelve y deja el inventario escrito, con todas las rutas del router', is_array($escrito) ? count($escrito) . ' filas de ' . count($nombresDelRouter) : 'sin archivo');
 
         //Una carpeta que no se puede crear: su padre es un archivo.
         $tapon = "{$temporal}/archivo";

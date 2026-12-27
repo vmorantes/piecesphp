@@ -43,7 +43,7 @@ $manyLangsOnCreation = count($langsOnCreation) > 1;
 
                 <div class="field">
                     <div class="ui toggle checkbox">
-                        <input type="checkbox" name="draft" value="yes" <?= $element->draft === 1 ? 'checked' : ''; ?>>
+                        <input type="checkbox" name="draft" value="yes" <?= (int) $element->draft !== 0 ? 'checked' : ''; ?>>
                         <label><?= __($langGroup, 'Borrador'); ?></label>
                     </div>
                 </div>

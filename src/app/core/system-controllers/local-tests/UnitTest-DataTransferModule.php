@@ -144,6 +144,9 @@ CliActions::make('unit-tests:core/data-transfer-module', function ($args) {
         $check($estado === 200 && ($json['persisted'] ?? null) === false && count($json['headerErrors'] ?? []) === 2 && !array_key_exists('artifact', $json), 'a4 un HTML renombrado a .csv se lee como texto: faltan code y name en las cabeceras, nada se ejecuta ni se guarda', json_encode($json, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         [$estado, $json] = $importar($archivo("co\0de,name\nA1,Uno\n", 'csv'), 'zz.csv');
         $check($estado === 400 && ($json['headerErrors'] ?? []) === ['El archivo no es un CSV de texto.'], 'a5 un CSV con un NUL → 400 «El archivo no es un CSV de texto.»', json_encode($json, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        $lejos = "code,name\n" . str_repeat("A1,Uno\n", 2000) . "A2,Mu\xF1oz\n";
+        [$estado, $json] = $importar($archivo($lejos, 'csv'), 'zz.csv');
+        $check($estado === 400 && ($json['persisted'] ?? null) === false && str_contains((string) json_encode($json['headerErrors'] ?? [], JSON_UNESCAPED_UNICODE), 'CSV UTF-8'), 'a5b un CSV en otra codificación, con la primera tilde en la última fila → 400 y dice cómo guardarlo', json_encode($json, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         [$estado, $json] = $importar($archivo("code,name\nA1,Uno\n", 'csv'), 'zz.html');
         $check($estado === 400 && ZzDataTransferModuleDefinition::persistCalls() === 1, 'a6 una extensión fuera de acceptedExtensions → 400', json_encode($json, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         echoTerminal(' ');

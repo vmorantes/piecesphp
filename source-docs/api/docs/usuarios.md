@@ -19,6 +19,8 @@ ACCIÓN CONDICIONAL: solo existe si la instalación enciende API_PUBLIC_SIGNUP y
 
 **Obligatorios** (medido en APIController::usersActions() y UsersController::createUserFromRequest()): `email`, `password`, `password2`, `firstname` y `first_lastname`; cada uno puede llegar con su nombre en camelCase (`passwordConfirm`, `firstName`, `firstLastName`). Sin alguno de ellos el alta falla con success false. El usuario se crea con su correo como nombre de usuario (`username` se ignora), de tipo «usuario general» o «administrador de organización», y nace pendiente de aprobación: puede iniciar sesión y completar su perfil, pero no opera hasta que lo aprueben. Recibe un correo avisándolo.
 
+**Quién lo aprueba (desde la 10.86.6)**: un usuario general que se une a una organización ya aprobada queda aprobado en el acto. Un administrador de organización que se une a una que ya existía espera a que lo apruebe un administrador o el encargado de esa organización. Quien crea su organización se aprueba con ella.
+
 **El alta pública no usa la firma del tipo** (`signedType()`) que usa el panel desde la 10.0.0: cambiarla rompería a quien ya integra esta ruta, y se hará en la 11.0.0. `userType` y `organizationID` van cifrados con BaseHashEncryption.
 
 **Alta con organización nueva**: con organizationID igual a NONE y organizationName, el alta crea primero la organización (pendiente de aprobación, con el NIT en un marcador SIN_INFORMACION_… que se corrige desde el panel) y deja al usuario como administrador de ella; su tipo pasa a «administrador de organización» aunque `userType` diga otra cosa. Si la organización no se puede crear no se crea el usuario, la organización a medias se retira y la respuesta trae success false con un mensaje genérico y un código de referencia (ERR-AAAAMMDD-XXXXXX) para buscar el error en los registros. Un tipo de usuario que exige organización necesita una organización válida; la organización global no es destino de un alta pública.
@@ -54,7 +56,7 @@ Se aceptan los nombres internos y los camelCase equivalentes: firstname o firstN
 | `firstLastName` | string | no | Sinónimo de first_lastname. |
 | `second_lastname` | string | no | Segundo apellido (opcional, o secondLastName). |
 | `secondLastName` | string | no | Sinónimo de second_lastname. |
-| `userType` | string | no | Tipo de usuario cifrado con BaseHashEncryption (en el cuerpo se llama userType, igual que organizationID va cifrado). Solo se aceptan «usuario general» y «administrador de organización»; cualquier otro valor, o uno que no se descifra, cae a «usuario general». El alta pública no usa la firma del tipo (signedType()) del panel; cambiarlo se hará en la 11.0.0. |
+| `userType` | string | no | Tipo de usuario cifrado con BaseHashEncryption (en el cuerpo se llama userType, igual que organizationID va cifrado). Solo se aceptan «usuario general» y «administrador de organización»; cualquier otro valor, o uno que no se descifra, cae a «usuario general». Un administrador de una organización que ya existía espera aprobación. El alta pública no usa la firma del tipo (signedType()) del panel; cambiarlo se hará en la 11.0.0. |
 | `organizationID` | string | no | Organización a la que se une, cifrada con BaseHashEncryption, o el valor literal NONE para crear una organización nueva. |
 | `organizationName` | string | no | Obligatorio si organizationID es NONE: nombre de la organización que se crea. |
 | `phoneCode` | string | no | Prefijo telefónico; desde la 9.0.0 tiene que ser el de un país activo en Ubicaciones (Países), o el perfil queda sin prefijo y message lo dice («El prefijo telefónico no es de ningún país activo.»). |
@@ -93,7 +95,7 @@ Se aceptan los nombres internos y los camelCase equivalentes: firstname o firstN
 | `firstLastName` | string | no | Sinónimo de first_lastname. |
 | `second_lastname` | string | no | Segundo apellido (opcional, o secondLastName). |
 | `secondLastName` | string | no | Sinónimo de second_lastname. |
-| `userType` | string | no | Tipo de usuario cifrado con BaseHashEncryption (en el cuerpo se llama userType, igual que organizationID va cifrado). Solo se aceptan «usuario general» y «administrador de organización»; cualquier otro valor, o uno que no se descifra, cae a «usuario general». El alta pública no usa la firma del tipo (signedType()) del panel; cambiarlo se hará en la 11.0.0. |
+| `userType` | string | no | Tipo de usuario cifrado con BaseHashEncryption (en el cuerpo se llama userType, igual que organizationID va cifrado). Solo se aceptan «usuario general» y «administrador de organización»; cualquier otro valor, o uno que no se descifra, cae a «usuario general». Un administrador de una organización que ya existía espera aprobación. El alta pública no usa la firma del tipo (signedType()) del panel; cambiarlo se hará en la 11.0.0. |
 | `organizationID` | string | no | Organización a la que se une, cifrada con BaseHashEncryption, o el valor literal NONE para crear una organización nueva. |
 | `organizationName` | string | no | Obligatorio si organizationID es NONE: nombre de la organización que se crea. |
 | `phoneCode` | string | no | Prefijo telefónico; desde la 9.0.0 tiene que ser el de un país activo en Ubicaciones (Países), o el perfil queda sin prefijo y message lo dice («El prefijo telefónico no es de ningún país activo.»). |

@@ -19,11 +19,11 @@ use PiecesPHP\Core\Database\Meta\MetaProperty;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\Database\PreferSlugMinter;
+use PiecesPHP\Core\Database\ReadableMetaColumn;
 use PiecesPHP\Core\StringManipulate;
 use PiecesPHP\Core\Validation\Validator;
 use PiecesPHP\UserSystem\Authentication\Impersonation;
 use PiecesPHP\UserSystem\ORM\UsersModel;
-use PiecesPHP\UserSystem\Profile\ReadableMeta;
 use PiecesPHP\UserSystem\UserDataPackage;
 
 /**
@@ -71,6 +71,7 @@ class OrganizationMapper extends EntityMapperExtensible
 {
 
     use PreferSlugMinter;
+    use ReadableMetaColumn;
 
     /** @var string|null Campo que da nombre: sin él no se acuña slug. */
     const SLUG_NAME_FIELD = 'name';
@@ -330,6 +331,7 @@ class OrganizationMapper extends EntityMapperExtensible
     const PERMISSIONS_ON_ADMINISTRATOR = [
         //Usuarios
         "users-list", //Listado de los usuarios
+        "users-datatables", //Los datos de ese listado: solo los de su organización
         "users-selection-create", //Selección de tipo de usuario para creación
         "users-form-create", //Formulario de creación de usuarios
         "users-form-edit", //Formulario de edición de usuarios
@@ -367,13 +369,6 @@ class OrganizationMapper extends EntityMapperExtensible
     protected $table = self::TABLE;
 
     /**
-     * Si en esta petición ya se anotó que hay `meta` que no se puede leer entera: se anota una vez, no en cada lectura.
-     *
-     * @var bool
-     */
-    private static bool $damagedMetaReported = false;
-
-    /**
      * @var string|null El código que traía la fila al cargarse, o null si es una organización nueva.
      */
     protected ?string $codeOnLoad = null;
@@ -409,32 +404,11 @@ class OrganizationMapper extends EntityMapperExtensible
     }
 
     /**
-     * Al cargar la fila, `meta` llega como texto: una dañada se lee con lo que se pueda, y el resto, por omisión.
-     *
-     * @param string $name
-     * @param mixed $value
-     * @return void
+     * @inheritDoc
      */
-    public function __set($name, $value)
+    protected static function metaReferences(): array
     {
-        parent::__set($name, $name === $this->metaColumnName && is_string($value) ? self::readableMeta($value, $this->getMetaProperties()) : $value);
-    }
-
-    /**
-     * La `meta` de una fila, siempre legible. No escribe en la base: la repara el siguiente guardado.
-     *
-     * @param mixed $value Como está en la fila
-     * @param array<string,MetaProperty> $properties
-     * @return \stdClass
-     */
-    private static function readableMeta(mixed $value, array $properties): \stdClass
-    {
-        [$meta, $damaged] = ReadableMeta::from($value, $properties, ['administrator']);
-        if ($damaged && !self::$damagedMetaReported) {
-            self::$damagedMetaReported = true;
-            log_soft_error('Hay una organización con datos adicionales que no se pueden leer enteros: se usa lo que se puede y, para el resto, lo de por omisión. Se corrige al volver a guardarla.');
-        }
-        return $meta;
+        return ['administrator'];
     }
 
     /**
@@ -1588,7 +1562,7 @@ class OrganizationMapper extends EntityMapperExtensible
 
                 if ($property == 'meta') {
 
-                    $value = self::readableMeta($value, $mapper->getMetaProperties());
+                    $value = $mapper->readableMeta($value);
 
                     foreach ($defaultMetaPropertiesValues as $defaultMetaProperty => $defaultMetaPropertyValue) {
                         if (!property_exists($value, $defaultMetaProperty)) {

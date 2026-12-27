@@ -3,6 +3,7 @@
 //La columna «Autor» del listado de publicaciones del panel enseña el nombre visible del autor, nunca su usuario de acceso.
 //En proceso, contra PublicationsController::dataTables. Siembra dos usuarios y una publicación, todos zz-, y los retira.
 //@areas src/app/classes/Publications/
+//@requires-module Publications\PublicationsRoutes
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;

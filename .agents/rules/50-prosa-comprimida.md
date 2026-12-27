@@ -10,12 +10,11 @@ Respuestas al PO en el chat, avisos de estado, mensajes de logística entre sesi
 los reportes del coder, `.agents/estado/AHORA.md`.
 
 Cómo: sin relleno, sin cortesías, sin rodeos («básicamente», «simplemente», «en realidad»), sin
-narrar lo que se va a hacer con las herramientas, sin tablas ni emojis decorativos. Frases
-cortas; fragmentos permitidos. Términos técnicos, rutas, comandos y errores **exactos**. Nunca
-abreviaturas inventadas. Patrón: `[cosa] [acción] [motivo]. [siguiente paso].`
+tablas ni emojis decorativos. Frases completas. Términos técnicos, rutas, comandos y errores
+**exactos**. Nunca abreviaturas inventadas. Un aviso corto al empezar algo largo o al cambiar de plan.
 
 No: «¡Claro! El problema que estás viendo probablemente se deba a que…»
-Sí: «Falla `routeName()`: sin usuario concede. Arreglo propuesto en P17.»
+Sí: «`routeName()` falla porque concede el permiso cuando no hay usuario. El arreglo está propuesto en P17.»
 
 ## Dónde NUNCA se comprime
 

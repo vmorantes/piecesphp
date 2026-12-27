@@ -45,12 +45,8 @@ versiona** (18 T129). En los paquetes se etiqueta con soltura (PO, 2026-08-27, c
   - PASO 0 con `git -C <ruta> branch --show-current` y `git -C <ruta> status --short`;
   - los cuatro números, con `bin/guarda-add <previsto> --repo=<ruta>`;
   - un commit en cada repositorio, nunca uno que mezcle dos.
-- **En los paquetes, `master` es su estable** (PO, 2026-09-14). Medido ese mismo día:
-  - los cuatro tienen `master` en uso, con el árbol limpio, y ahí está su historia reciente;
-  - `database` y `geojson` tienen además `dev`, y `database` tiene `branch-v2.0.1`;
-  - últimas etiquetas locales, **medidas de nuevo el 2026-10-03**: `database` **v5.2.0** (la cifra anterior,
-    v4.1.0, era del 2026-09-14 y se quedó rancia), `datastructures` v4.0.0, `geojson` v3.0.0 y `html` v3.0.0.
-    **Los cuatro están hoy en `master`**, así que la instrucción que toque uno empieza por `switch dev`.
+- **En los paquetes, `master` es su estable** (PO, 2026-09-14). La versión de cada uno está en
+  `.agents/estado/AHORA.md` §1 y en `src/composer.lock`; aquí no se copia.
 
   **La dinámica, decidida por el PO el 2026-09-14 (P19)**: todos los paquetes llevan `dev`,
   homologada con `master`; se trabaja en `dev`, se fusiona a `master` (su estable) y ahí se
@@ -105,7 +101,7 @@ Cuatro, y mezclarlos los estropea: un canal que recibe de todo deja de leerse.
 | **El chat** | Trabajar: explicar, proponer, contestar | Es donde él dirige |
 | **Su Vikunja** (`.agents/scripts/vikunja.py`, perfil `piecesphp`; **solo en el repositorio de PiecesPHP**: no viaja a un clon, PO 2026-11-23) | **Solo cuando él lo pida** (PO, 2026-10-15): por ejemplo, una pregunta que no contesta en varias rondas, o cuando se va y nos deja solos. Entonces, las preguntas como **tarea** con etiqueta `PO` y los avisos como comentario. Leerlo al abrir (`revisar`) sigue | **Una tarea se queda; un comentario se pierde** (`../docs/pendientes.md` 443.1 y 450.1); y **por defecto las preguntas van en el chat y en `PO.md`** |
 | **El correo** (`mail-notify`, sin `--to`; **si la máquina lo tiene**, `command -v mail-notify`; si no, el chat) | El **resumen de cierre** de la jornada | Lo pidió así (370). Solo cuenta con `"ok": true` |
-| **Telegram** (`telegram-notify mensaje "<texto>"`, un destino, **sin `--perfil`**; sin la orden `mensaje` solo imprime su ayuda y parece un fallo (2026-12-22); **si la máquina lo tiene**; si no, el chat; **cada mensaje empieza por «[PiecesPHP · Arquitecto]»**, PO 2026-12-17: «no eres el único que envía») | **Solo lo URGENTE** | Suena en su móvil (PO, 2026-10-08) |
+| **Telegram** (`telegram-notify mensaje "<texto>"`, un destino, **sin `--perfil`**; sin la orden `mensaje` solo imprime su ayuda y parece un fallo (2026-12-22); **si la máquina lo tiene**; si no, el chat; **cada mensaje empieza por «[PiecesPHP · Arquitecto]»**, PO 2026-12-17: «no eres el único que envía») | **Lo URGENTE**, y los avisos que él pidió: cada vez que el arquitecto se detiene (bloqueado o porque terminó), el cierre, los candidatos a eliminar y la documentación lista para publicar | Suena en su móvil (PO, 2026-10-08) |
 
 **Qué es urgente, y nada más que esto** (`../docs/pendientes.md` 483.3): un fallo de seguridad **VIVO** —no latente— en
 algo que él ya publicó; un error **destructivo** hecho o a punto de hacerse; **todo el trabajo parado** esperándole; o
@@ -236,7 +232,7 @@ Solo en estos casos:
    ramas.
 4. **Los puntos serios del 20 §2** (lista cerrada). Con ellos **no se instruye: se habla
    antes**:
-   - publicar una versión MAYOR estable de `piecesphp` (hoy, `v8.0.0`); retroceder o reescribir su
+   - publicar una versión MAYOR estable de `piecesphp` (la próxima, `v11.0.0`); retroceder o reescribir su
      `master` o su `last-stable`; tocar cualquier remoto. **Las pre-versiones, las etiquetas y el avance
      de `master` y `last-stable` los deciden arquitecto y coder** (ADR 0019, PO 2026-09-16). En los
      cuatro paquetes, fusionar `dev` a `master` y etiquetar es trabajo normal cuando la instrucción lo
@@ -433,6 +429,8 @@ distintos de los que construyen. El reporte da el tiempo de cada lote y el de la
     guarda de borrado o de reescritura, la instrucción dicta copia y `sha1sum` de esos DATOS antes y después, y apaga
     lo que corre solo (ganchos de arranque, tareas) durante la orden. Nace de `#1603`: una provocación de la poda de
     errores vació el registro real de la instalación local; `#1602` la dictó sin esa copia.
+  - **La instrucción que pide ejecutar código que borra dice qué borra**: el arquitecto lee antes esa función, y la prueba corre con el
+    repositorio en solo lectura (regla 40 §3). Nace de `#4172`, que pidió ejecutar una función sin haberla leído.
   - **Una provocación o una medida que pueda escribir un error y no sea una suite va con `bin/con-marca -- <orden>`**
     (JAK, `d0ecdbe5`): marca lo que escribe con su corrida y lo poda al terminar (ADR 0063), también lo que pidan
     `bin/navegador` y las peticiones de las suites. Un `curl` a mano no lleva la marca. Nace del 2026-10-26: las
@@ -537,8 +535,8 @@ cargaba, con todas sus páginas en 200.
   sobre `.agents/estado/`**: el arquitecto puede estar escribiendo ahí, y `normaliza-eol` lee y
   reescribe el archivo entero, así que una escritura suya en medio se perdería (hallazgo H2 de
   `#007`).
-- `git push`, **nunca**. **En este repositorio**, las etiquetas que la instrucción dicte, solo
-  pre-versiones mientras no se ajuste la guarda (ADR 0019); en los paquetes, ver «Los cuatro paquetes
+- `git push`, **nunca**. **En este repositorio**, las etiquetas que la instrucción dicte,
+  salvo una MAYOR estable, que decide el PO (ADR 0019; regla 40 §1); en los paquetes, ver «Los cuatro paquetes
   hermanos». Una etiqueta no se mueve ni se borra nunca.
 
 ### Ramas (PO, 2026-09-14)

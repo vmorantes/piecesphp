@@ -3,6 +3,7 @@
 //Las claves de interfaz sin inglés: cada __() y _i18n() con texto literal contra el diccionario 'en' que carga la
 //aplicación (H226, G12), tokenizado y con canario; trinquete en 0. Y ninguna clave con letras descompuestas (NFD).
 //@areas nucleo
+//@requires-config lang:en
 
 use PiecesPHP\Core\Config;
 use PiecesPHP\Terminal\CliActions;

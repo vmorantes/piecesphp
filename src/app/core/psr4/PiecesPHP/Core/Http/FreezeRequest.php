@@ -7,7 +7,6 @@
 namespace PiecesPHP\Core\Http;
 
 use PiecesPHP\Core\Forms\UploadedFilesStructureMapper;
-use PiecesPHP\Core\Helpers\Directories\DirectoryObject;
 use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\RequestRouteFactory;
@@ -26,6 +25,9 @@ use Slim\Psr7\UploadedFile as SlimUploadedFile;
  */
 class FreezeRequest
 {
+    /** Con lo que empieza el nombre de cada copia: cleanupFiles() no borra nada que no lo lleve. */
+    const COPY_PREFIX = 'freeze_';
+
     /**
      * @var string Método de la petición (GET, POST, PUT, DELETE, etc.)
      */
@@ -166,10 +168,15 @@ class FreezeRequest
                 if (is_string($finalDirectoryPath) && file_exists($finalDirectoryPath) && is_dir($finalDirectoryPath)) {
                     $instance->freezeFilesDirectory = $finalDirectoryPath;
                     $tmpName = $file['tmp_name'];
-                    $destinationFile = append_to_path_system($finalDirectoryPath, uniqid('freeze_') . '_' . $file['name']);
-                    if (file_exists($tmpName) && is_file($tmpName) && copy($tmpName, $destinationFile)) {
-                        chmod($destinationFile, 0664);
-                        $file['tmp_name'] = $destinationFile;
+                    $destinationFile = append_to_path_system($finalDirectoryPath, uniqid(self::COPY_PREFIX) . '_' . $file['name']);
+                    if (file_exists($tmpName) && is_file($tmpName)) {
+                        if (copy($tmpName, $destinationFile)) {
+                            chmod($destinationFile, 0664);
+                            $file['tmp_name'] = $destinationFile;
+                        } else {
+                            //RETORNO-IGNORADO: una copia a medias no figura en la petición y nadie más la borraría; puede no existir.
+                            @unlink($destinationFile);
+                        }
                     }
                 }
 
@@ -239,26 +246,40 @@ class FreezeRequest
     }
 
     /**
-     * Limpia los archivos temporales de la petición de forma recursiva.
+     * Borra las copias que hizo capture() y, si su carpeta queda vacía, también la carpeta. Lo que otro código haya dejado
+     * en ella se queda, y si la petición no traía archivos no hace nada.
      */
     public function cleanupFiles(): void
     {
-        $oldUmask = umask(0);
-        try {
-            $dir = realpath($this->freezeFilesDirectory);
-            if (is_string($dir) && file_exists($dir) && is_dir($dir)) {
-                @chmod($dir, 0775);
-                $directoryObject = new DirectoryObject($dir);
-                $directoryObject->process();
-                $directoryObject->delete(true);
-                if (file_exists($dir)) {
-                    rmdir($dir);
-                }
-            }
-        } catch (\Throwable $th) {
-        } finally {
-            umask($oldUmask);
+        //Sin carpeta guardada no hay nada que limpiar.
+        $directory = $this->freezeFilesDirectory !== '' && @is_dir($this->freezeFilesDirectory) ? realpath($this->freezeFilesDirectory) : false;
+        if ($directory === false) {
+            return;
         }
+        foreach ($this->files as $file) {
+            $copy = is_array($file) && is_array($file['data'] ?? null) ? ($file['data']['tmp_name'] ?? null) : null;
+            if (is_string($copy) && $this->isOwnCopy($copy, $directory)) {
+                //RETORNO-IGNORADO: una copia que no se puede borrar se queda en su carpeta, y la carpeta con ella.
+                @unlink($copy);
+            }
+        }
+        $remaining = @scandir($directory);
+        if (is_array($remaining) && count($remaining) === 2) {
+            //RETORNO-IGNORADO: una carpeta vacía que no se puede borrar no estorba.
+            @rmdir($directory);
+        }
+    }
+
+    /**
+     * Si es una copia de capture(): un archivo con su prefijo y directamente en la carpeta de la petición.
+     *
+     * @param string $path
+     * @param string $directory La carpeta de la petición, ya resuelta
+     * @return bool
+     */
+    private function isOwnCopy(string $path, string $directory): bool
+    {
+        return str_starts_with(basename($path), self::COPY_PREFIX) && @realpath(dirname($path)) === $directory && is_file($path);
     }
 
     /**

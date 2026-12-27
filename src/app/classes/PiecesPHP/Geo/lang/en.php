@@ -27,7 +27,7 @@ return [
     'Calles' => 'Streets',
     'Satélite' => 'Satellite',
     'Hay más puntos de los que se ven: acerque el mapa o filtre' => 'There are more points than you can see: zoom in or filter',
-    'Falta la llave de MapBox: configúrela en Configuración › Sistema › Llaves de Mapas.' => 'The MapBox key is missing: set it in Settings › System › MapBox keys.',
+    'Falta la llave de MapBox: configúrela en Configuración › Sistema › Llaves de Mapas.' => 'The MapBox key is missing: set it in Settings › System › Maps keys.',
     'Cargando los puntos…' => 'Loading the points…',
     'Viendo %r de %r' => 'Showing %r of %r',
     'No se pudieron cargar los puntos.' => 'The points could not be loaded.',

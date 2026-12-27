@@ -53,9 +53,9 @@ Trabaja con subagentes cuando la herramienta lo permita (están en `.claude/agen
 
 | Para | Lanza | Cuándo |
 | :-- | :-- | :-- |
-| Saber dónde está algo (qué página usa una parte, qué CSS afecta a un elemento, qué campos tiene una lista) | `design-explorer` | Antes de tocar más de un archivo |
+| Saber dónde está algo (qué página usa una parte, qué CSS afecta a un elemento, qué campos tiene una lista) | `design-explorer` | Cuando haya que buscar en muchos archivos; si ya sabes cuáles son, léelos tú |
 | Adaptar un diseño NUEVO que aún no está en el formato | `design-adapter` | Una sola vez por diseño |
-| Revisar antes de dar algo por terminado | `design-reviewer` | Siempre, al final de cada cambio |
+| Revisar antes de dar algo por terminado | `design-reviewer` | Siempre, antes de entregar |
 
 Sin subagentes (por ejemplo en Cursor), sigue los mismos pasos tú: localiza, cambia, revisa con la lista de
 `design-reviewer` y pasa `CHECK.html`.

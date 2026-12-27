@@ -139,6 +139,9 @@ class OrganizationApprovalHandler extends BaseApprovalHandler
             ],
         ], [], new UserDataPackage(1), true);
         $users = !empty($users) ? $users : [];
+        //De la base, no del objeto que llega: puede haberse cargado antes de ponerle encargado.
+        $administrator = (new OrganizationMapper((int) $element->id))->administrator;
+        $administratorID = $administrator instanceof UsersModel ? $administrator->id : $administrator;
         foreach ($users as $user) {
             //Solo activos y pendientes: inactivo, rechazado y borrado no se tocan, ni su estado ni su fila de aprobación.
             //Antes los dejaba activos a todos. Un bloqueado sigue bloqueado: cuenta, y se mueve, su estado guardado.
@@ -160,6 +163,13 @@ class OrganizationApprovalHandler extends BaseApprovalHandler
             ], [], false, true);
             //Un perfil que una persona rechazó no lo aprueba su organización: ni la fila ni el estado (pendientes.md 392).
             if ($approvalMapperUser !== null && (string) $approvalMapperUser->status === SystemApprovalsMapper::STATUS_REJECTED) {
+                continue;
+            }
+            //Un administrador de organización pendiente que no es su encargado espera su propia aprobación. Quien ya la
+            //tenía volvió a pendiente al rechazarse la organización, y vuelve con ella: lo dice su fila.
+            $alreadyApproved = $approvalMapperUser !== null && (string) $approvalMapperUser->status === SystemApprovalsMapper::STATUS_APPROVED;
+            $isAdministrator = $administratorID !== null && (int) $administratorID === (int) $user->id;
+            if ((int) $user->type === UsersModel::TYPE_USER_ADMIN_ORG && $effectiveStatus === UsersModel::STATUS_USER_APPROVED_PENDING && !$isAdministrator && !$alreadyApproved) {
                 continue;
             }
             if ($approvalMapperUser !== null) {

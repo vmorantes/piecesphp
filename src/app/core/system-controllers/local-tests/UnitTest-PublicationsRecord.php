@@ -5,6 +5,7 @@
 //@areas src/app/classes/Publications/
 //@areas nucleo
 //@areas src/app/classes/SystemApprovals/
+//@requires-module Publications\PublicationsRoutes
 //@requires-config public-pages
 
 use PiecesPHP\Core\BaseModel;

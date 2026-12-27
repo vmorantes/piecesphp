@@ -110,6 +110,11 @@ final class Dictionaries
     private string $allowedAt = '';
 
     /**
+     * @var string[]
+     */
+    private array $alsoLangs = [];
+
+    /**
      * @var string[] relativas a $root
      */
     private array $phpFiles = [];
@@ -186,12 +191,14 @@ final class Dictionaries
 
     /**
      * @param string|null $root La carpeta src/ (con app/ dentro); null, la de la aplicación.
+     * @param string[] $alsoLangs Idiomas que se leen además de los permitidos: para saber si un texto existe en el árbol, no si se carga.
      * @return array<string,mixed>
      */
-    public static function build(?string $root = null): array
+    public static function build(?string $root = null, array $alsoLangs = []): array
     {
         $started = hrtime(true);
         $self = new self($root);
+        $self->alsoLangs = $alsoLangs;
         $result = $self->run();
         $result['stats'] = ['milliseconds' => round((hrtime(true) - $started) / 1e6, 1), 'files' => count($self->read)];
         return $result;
@@ -295,6 +302,7 @@ final class Dictionaries
     private function run(): array
     {
         $this->readAllowedLangs();
+        $this->allowed = array_values(array_unique([...$this->allowed, ...$this->alsoLangs]));
         $this->listPhpFiles();
         $this->collectInjectLangCalls();
         foreach ($this->phpFiles as $rel) {

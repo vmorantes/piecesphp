@@ -386,7 +386,12 @@ final class AtlasChecks
             }
         }
         $winners = Dictionaries::winners($dictionaries);
+        $allowed = array_map('strval', (array) ($dictionaries['langs']['allowed'] ?? []));
         foreach (self::CANARY_TEXT_ENTRIES as $source => $canary) {
+            if (self::langIsOff($canary['lang'], $allowed)) {
+                $notApplicable[] = "canario de diccionario «{$source}»: NO APLICA, la instalación no ofrece el idioma «{$canary['lang']}» (allowed_langs)";
+                continue;
+            }
             $entry = $winners[$canary['lang']][$canary['group']][$canary['key']] ?? null;
             if ($entry === null || $entry['source'] !== $source || $entry['file'] !== $canary['file']) {
                 $failures[] = "canario de diccionario «{$source}»: {$canary['lang']} › {$canary['group']} › {$canary['key']} tendría que ganar desde {$canary['file']}, y el índice da " . ($entry === null ? 'nada' : "{$entry['source']} en {$entry['file']}");
@@ -436,6 +441,18 @@ final class AtlasChecks
             }
         }
         return ['failures' => $failures, 'notApplicable' => $notApplicable];
+    }
+
+    /**
+     * Si la instalación no ofrece ese idioma. Sin la lista de idiomas, no: el canario se busca y cae.
+     *
+     * @param string $lang
+     * @param string[] $allowed
+     * @return bool
+     */
+    private static function langIsOff(string $lang, array $allowed): bool
+    {
+        return $allowed !== [] && !in_array($lang, $allowed, true);
     }
 
     /**

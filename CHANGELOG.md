@@ -1,3 +1,71 @@
+# 10.86.6 (26-12-2026)
+
+## Al actualizar a esta versión
+
+- **Al actualizar**: ejecuta `composer install` en `src/`. Esta versión trae ocho paquetes de terceros con correcciones de seguridad. PHP necesita la extensión `dom`, que casi siempre viene puesta (`php -m`).
+- **Al actualizar**: si tu código pide una cabecera de la petición con guion bajo o con `HTTP_` delante, como `getHeaderLine('HTTP_ACCEPT')`, pídela por su nombre real, `getHeaderLine('Accept')`. La forma antigua ya no la encuentra. `$_SERVER` sigue igual.
+- **Al actualizar**: si un programa tuyo envía datos al sitio, que los mande en UTF-8, también los formularios. Un envío con un texto que no se puede leer recibe ahora un `400` y no se guarda nada.
+- **Al actualizar**: si un módulo tuyo pide o cambia contraseñas, declara sus campos con `Utf8InputMiddleware::passwordFields()`. Cómo, en «Textos ilegibles y datos dañados».
+- **Al actualizar**: si tu código escucha los eventos `updating` o `updated` de las publicaciones para contar visitas, deja de recibirlas: una visita ya no es una edición.
+- **Al actualizar**: ejecuta `bin/cli db-backup` y después `bin/cli db-update file=2026-12-25-coordenadas-con-toda-su-precision.sql apply=yes`. Se puede hacer con el sitio en marcha, antes o después de copiar los archivos.
+- **Al actualizar**: si tu código guarda registros con campos JSON, un valor que no se puede convertir ahora lanza una excepción en vez de guardarse mal en silencio. Viene con el paquete `piecesphp/database` 5.6.0.
+- **Al actualizar**: si tu JavaScript escucha los eventos `loading`, `results` o `error` del buscador del mapa, elegir País, Departamento o Ciudad ya no los emite; `result`, sí.
+- **Al actualizar**: si importas CSV hechos en Excel para Windows, guárdalos como «CSV UTF-8». Algunos entraban con las tildes rotas; ahora se rechazan y se dice cómo guardarlos.
+- **Al actualizar**: si tu sitio tiene encendida el alta pública de usuarios por la API, revisa qué administradores de organización no son su encargado. Las cuentas que ya existen no cambian. Cómo verlas, en «El alta pública de usuarios por API».
+- **Al actualizar**: si tu código usa `FreezeRequest` y guarda archivos propios en la carpeta de la petición, bórralos tú: `cleanupFiles()` borra ahora solo las copias que hizo ella.
+- **Al actualizar**: mira en la Salud de la instalación la fila «Archivos privados sin migrar». Si dice que quedan, ejecuta `bin/cli statics-protect-migrate` y después, con `--run`. Cómo, en «Archivos protegidos».
+
+## Seguridad
+
+- **Al día los paquetes de terceros que tenían avisos de seguridad**: Slim y `slim/psr7`, Guzzle con sus dos paquetes, PHPMailer, FPDI y la caché de Symfony.
+- **Al proteger una carpeta, sus accesos directos antiguos se retiran solos**, sin tocar los archivos. La Salud de la instalación y un aviso para root dicen si queda alguno o si no se pudo revisar.
+- **La Salud dice cuántos archivos privados quedan sin migrar** en las carpetas protegidas, y root recibe un aviso.
+- **Un encargado de organización no puede crear, editar ni cambiar la contraseña de un administrador de organización** si no tiene ese rol. Los tipos de usuario que declara un proyecto siguen como estaban, y las aprobaciones también. «Editar» solo sale donde se puede.
+- **Un envío con un texto que no se puede leer se rechaza con un mensaje claro**, en cualquier formulario y en la API.
+- **Quien se registra desde fuera como administrador de una organización que ya existe espera aprobación**, de un administrador o del encargado de esa organización. Aparece en Aprobaciones. El usuario general se sigue aprobando con su organización.
+
+## Usuarios y aprobaciones
+
+- **El encargado de una organización ve la tabla de sus usuarios** aunque su cuenta sea de tipo General: la pantalla abría y la tabla daba un error.
+- **Una aprobación se puede abrir siempre**, también cuando su número coincide con el de tu usuario.
+
+## Datos
+
+- **Limpiar los archivos temporales de una petición guardada borra solo los suyos.**
+- **Un valor que no se puede guardar es un error, y el registro se queda como estaba**, en vez de perder lo que tenía.
+- **Localidades guarda la posición entera**: el punto ya no vuelve movido al mapa. Las posiciones antiguas no cambian, pero se ven con más decimales.
+- **Buscar con un texto que no se puede leer responde sin resultados** en los listados públicos de publicaciones y banners y en las listas de los sitios por marcas.
+- **Con los anexos de Publicaciones apagados, guardar una publicación no añade ni quita ninguno.**
+- **Un registro con los datos adicionales dañados ya no impide abrir su listado**, en publicaciones, noticias, documentos, banners y formularios. Se lee lo que se pueda y se corrige al guardarlo. Una noticia así cuenta como borrador hasta que se guarde.
+- **Una categoría de publicaciones sin traducciones sale en el menú público** con su nombre base.
+- **Las visitas a una publicación se cuentan todas**, también las que llegan a la vez.
+
+## Mapas
+
+- **El centro del mapa ya no se guarda como ubicación** si nadie la ha elegido, en los perfiles y en Localidades. Localidades la pide antes de guardar, con el aviso junto al mapa: «Mueve el marcador o busca el sitio».
+- **Lo que colocas a mano en el mapa se queda.** Si antes habías buscado un sitio con el teclado, al salir del buscador, al pulsar el tabulador o al escribir otra cosa, el marcador volvía a él.
+- **En el móvil, tras elegir la ciudad, la lista de sugerencias ya no queda encima del marcador**: un toque podía guardar otro país.
+- **Con una conexión lenta, la búsqueda de la ciudad ya no pisa la posición que pongas mientras tanto.**
+- **Tras elegir país o ciudad, el buscador vuelve a encontrar direcciones.**
+- **Si el navegador no puede mostrar el mapa, se dice** en su sitio, en vez de dejar un hueco en blanco.
+- **El texto de ejemplo, los avisos y los botones del mapa salen en el idioma del panel** en español y en inglés; en los demás, los botones siguen en inglés.
+- **Enter guarda en Localidades.**
+- **En el móvil, el buscador del mapa ya no tapa el botón de acercar.**
+- **«Mi ubicación» deja de mover el marcador** en cuanto lo colocas tú.
+- **Una ciudad obligatoria se pide antes de enviar** también después de cambiar de país, y en el alta de organizaciones.
+
+## Instalaciones con un solo idioma o con módulos apagados
+
+- **`verify-integrity` ya no exige el inglés a quien no lo ofrece**, y las suites dicen qué configuración necesitan.
+- **«Agregar usuario» describe cada tipo solo con los módulos encendidos.**
+- **El aviso de la llave de MapBox sale solo si una pantalla encendida usa un mapa.**
+- **Una cuenta sin la organización que su tipo pide se anota una vez al día**, y no como error grave.
+
+## Para desarrolladores
+
+- **`ReadableMetaColumn`**, un trait para que un mapper lea una fila dañada sin tumbar su listado, y **`Utf8InputMiddleware`**. Las dos, en la página nueva «Textos ilegibles y datos dañados».
+- **`MapBoxAdapter`**: opción `fillEmptyCoordinates` y método `stopFollowing()`. En los formularios que monta `locations-config.js`, el atributo `data-keep-empty` pone esa opción en `false`.
+
 # 10.86.5 (25-12-2026)
 
 ## Al actualizar a esta versión

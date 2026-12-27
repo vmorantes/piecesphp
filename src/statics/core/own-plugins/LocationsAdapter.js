@@ -48,6 +48,14 @@ function LocationsAdapter(attributes = {
 	let currentCityDropdown = null
 	let currentPointDropdown = null
 
+	//Tras cambiar las opciones, Fomantic repone la elección inicial en el select que valida: se queda solo con lo elegido, y
+	//un campo obligatorio sin elegir se avisa antes de enviar. Uno opcional sigue siéndolo.
+	const keepRequired = (dropdown, select) => {
+		dropdown.setRequired(dropdown.simulatorNode.required)
+		const chosen = [select.val()].flat()
+		$(dropdown.simulatorNode).find('option').filter((index, option) => !chosen.includes(option.value)).remove()
+	}
+
 	let onConfigDropdowns = () => { }
 	let onChangeRegionDropdown = () => { }
 	let onChangeCountryDropdown = () => { }
@@ -393,7 +401,7 @@ function LocationsAdapter(attributes = {
 						currentStateDropdown.dropdown('clear')
 						currentStateDropdown.find('.default.text').text($(firstOption).text())
 						currentStateDropdown.dropdown('refresh')
-						currentStateDropdown.setRequired(true)
+						keepRequired(currentStateDropdown, statesSelect)
 					}
 				}
 
@@ -604,7 +612,7 @@ function LocationsAdapter(attributes = {
 						currentCityDropdown.dropdown('clear')
 						currentCityDropdown.find('.default.text').text($(firstOption).text())
 						currentCityDropdown.dropdown('refresh')
-						currentCityDropdown.setRequired(true)
+						keepRequired(currentCityDropdown, citiesSelect)
 					}
 				}
 
@@ -815,7 +823,7 @@ function LocationsAdapter(attributes = {
 						currentPointDropdown.dropdown('clear')
 						currentPointDropdown.find('.default.text').text($(firstOption).text())
 						currentPointDropdown.dropdown('refresh')
-						currentPointDropdown.setRequired(true)
+						keepRequired(currentPointDropdown, pointsSelect)
 					}
 				}
 
@@ -1105,7 +1113,7 @@ function LocationsAdapter(attributes = {
 						currentCityDropdown.dropdown('clear')
 						currentCityDropdown.find('.default.text').text($(firstOption).text())
 						currentCityDropdown.dropdown('refresh')
-						currentCityDropdown.setRequired(true)
+						keepRequired(currentCityDropdown, citiesSelect)
 					}
 				}
 
@@ -1470,6 +1478,8 @@ LocationsAdapter.registerDynamicMessages = function (name) {
 	let en = {
 		'Seleccione una opción': 'Select an option',
 		'Atención': 'Attention',
+		'No hay países registrados.': 'There are no registered countries.',
+		'No hay ciudades registradas.': 'There are no registered cities.',
 		'No hay departamentos registrados.': 'There are no registered departments.',
 		'No hay ciudades registradas en el/los departamento(s) seleccionado(s).': 'There are no cities registered in the selected state/states.',
 		'No hay locaciones registradas en la(s) ciudad(es) seleccionada(s).': 'There are no localities registered in the selected city(ies).',

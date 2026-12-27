@@ -57,6 +57,8 @@ $controller->handleAction($request);
 $freeze->cleanupFiles();
 ```
 
+`cleanupFiles()` borra solo las copias que hizo `capture()` y, si la carpeta queda vacía, también la carpeta. Lo que tu código haya guardado en esa carpeta se queda: bórralo tú. Tampoco borra las copias de una petición guardada con una versión anterior a la 7.1.0, que llevaban otro nombre.
+
 ---
 
 ## 📄 Casos de Uso Comunes

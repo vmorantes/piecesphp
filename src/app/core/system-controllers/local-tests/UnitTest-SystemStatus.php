@@ -110,6 +110,8 @@ CliActions::make('unit-tests:core/system-status', function ($args) {
         $check(!$falta(['keyLocal' => 'x', 'keyDomain' => ''], true), 'b8 local, keyLocal con valor y keyDomain vacía → no falta');
         $check($falta(['keyLocal' => 'x', 'keyDomain' => ''], false), 'b9 dominio, keyDomain vacía aunque haya keyLocal → falta');
         $check(!$falta(['keyLocal' => '', 'keyDomain' => 'x'], false), 'b10 dominio, keyDomain con valor → no falta');
+        $pantallas = SystemStatusRoutes::mapScreens();
+        $check(SystemStatusRoutes::mapboxKeyNeeded(['profile'], null, true) && !SystemStatusRoutes::mapboxKeyNeeded([], null, true) && in_array('geo', $pantallas, true) === \PiecesPHP\Geo\GeoRoutes::ENABLE && in_array('locations', $pantallas, true) === LOCATIONS_ENABLED, 'b10b DISCRIMINANTE: sin la llave, basta una pantalla con mapa para pedirla; sin ninguna no se pide', (string) json_encode($pantallas));
         $mapbox = SystemAlertRegistry::get('mapbox-key-missing');
         $check($mapbox !== null && $mapbox->severity() === SystemAlert::SEVERITY_WARNING && $mapbox->audience() === [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL] && $mapbox->isDismissible() && $mapbox->showAsNag() && $mapbox->fixRoute() === 'helpers-system-generic-content-admin-forms-mapbox-keys', 'b11 mapbox-key-missing registrado: warning, root y admin general, ocultable, flotante y con su ruta de arreglo');
         //El soporte de fábrica (P305): una dirección de ejemplo hace salir el botón y un aviso pide cambiarla.

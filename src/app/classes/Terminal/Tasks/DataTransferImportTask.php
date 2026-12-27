@@ -98,11 +98,12 @@ class DataTransferImportTask extends TerminalTaskAbstract
         if (!is_file($file) || !in_array($extension, array_map('mb_strtolower', $definition->acceptedExtensions()), true)) {
             self::fail("file debe ser un archivo existente con extensión " . implode(' o ', $definition->acceptedExtensions()) . '.');
         }
-        if ($extension === 'csv' && !DataTransferController::isTextCsv($file)) {
-            self::fail('el archivo no es un CSV de texto.');
-        }
         if ((int) filesize($file) > $definition->maxSizeMB() * 1000 * 1000) {
             self::fail("el archivo supera {$definition->maxSizeMB()} MB.");
+        }
+        $csvProblem = $extension === 'csv' ? DataTransferController::csvProblem($file) : null;
+        if ($csvProblem !== null) {
+            self::fail($csvProblem);
         }
 
         //En simulacro no hay entregables: no se exige dónde guardarlos.

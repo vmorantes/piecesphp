@@ -6,6 +6,8 @@
 
 namespace PiecesPHP\SystemStatus;
 
+use PiecesPHP\Core\Statics\ProtectFileMiddleware;
+
 /**
  * ServerDelegatedLinks - Los enlaces simbólicos de src/statics/server-delegated: cuántos hay, cuáles están rotos y su borrado.
  *
@@ -30,7 +32,12 @@ final class ServerDelegatedLinks
      */
     public static function root(): string
     {
-        return self::$testRoot ?? basepath(self::RELATIVE_ROOT);
+        if (self::$testRoot === null) {
+            return basepath(self::RELATIVE_ROOT);
+        }
+        //Como basepath(): con los enlaces resueltos.
+        $resolved = realpath(self::$testRoot);
+        return $resolved !== false ? $resolved : self::$testRoot;
     }
 
     /**
@@ -143,6 +150,105 @@ final class ServerDelegatedLinks
     }
 
     /**
+     * Los enlaces que apuntan a una carpeta protegida, rotos o no. Rutas relativas a la raíz.
+     *
+     * @return string[]
+     */
+    public static function protectedLinks(): array
+    {
+        return self::protectedStatus()['links'];
+    }
+
+    /**
+     * Los enlaces que apuntan a una carpeta protegida y cuántas carpetas no se pudieron mirar: con alguna, que no salga
+     * ningún enlace no significa que no los haya. No lanza.
+     *
+     * @return array{links:string[],unreadable:int}
+     */
+    public static function protectedStatus(): array
+    {
+        $walk = self::linksAndUnreadable();
+        $links = [];
+        $unreadable = $walk['unreadable'];
+        foreach ($walk['links'] as $path) {
+            try {
+                if (self::pointsToProtected($path)) {
+                    $links[] = self::relative($path);
+                }
+            } catch (\Throwable) {
+                //Un destino fuera de open_basedir da un aviso, y el aviso puede llegar como excepción.
+                $unreadable++;
+            }
+        }
+        sort($links);
+        return ['links' => $links, 'unreadable' => $unreadable];
+    }
+
+    /**
+     * Borra los enlaces que apuntan a una carpeta protegida. Las carpetas vacías se quedan: corre con el sitio en marcha, y
+     * otra petición puede estar a punto de enlazar en ellas.
+     *
+     * @return array{deleted:string[],failed:int,unreadable:int}
+     */
+    public static function deleteProtected(): array
+    {
+        $root = rtrim(self::root(), '/');
+        $deleted = [];
+        $failed = 0;
+        $walk = self::linksAndUnreadable();
+        $unreadable = $walk['unreadable'];
+        foreach ($walk['links'] as $path) {
+            try {
+                //Se borra el ENLACE, jamás su destino, y solo dentro de la raíz.
+                if (self::pointsToProtected($path) && is_link($path) && self::isInside($path, $root)) {
+                    if (self::removeLink($path)) {
+                        $deleted[] = self::relative($path);
+                    } else {
+                        $failed++;
+                    }
+                }
+            } catch (\Throwable) {
+                //Uno que no se puede mirar no deja sin retirar a los demás.
+                $unreadable++;
+            }
+        }
+        sort($deleted);
+        return ['deleted' => $deleted, 'failed' => $failed, 'unreadable' => $unreadable];
+    }
+
+    /**
+     * Si el enlace lleva a una carpeta protegida, a algo de dentro o a una carpeta que contiene alguna. De uno roto se mira
+     * adónde llevaría: su archivo puede volver.
+     *
+     * @param string $link
+     * @return bool
+     */
+    private static function pointsToProtected(string $link): bool
+    {
+        $target = @readlink($link);
+        if ($target === false) {
+            return false;
+        }
+        if (!str_starts_with($target, '/') && preg_match('#^([A-Za-z]:|\\\\)#', $target) !== 1) {
+            $target = dirname($link) . '/' . $target;
+        }
+        $real = realpath($target);
+        if ($real === false) {
+            $parent = realpath(dirname($target));
+            $real = $parent !== false ? $parent . \DIRECTORY_SEPARATOR . basename($target) : $target;
+        }
+        if (ProtectFileMiddleware::isProtected($real)) {
+            return true;
+        }
+        foreach (array_keys(ProtectFileMiddleware::getProtectedDirectories()) as $directory) {
+            if (str_starts_with($directory, rtrim($real, '/\\') . \DIRECTORY_SEPARATOR)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Borra un enlace si el proceso puede: sin permiso sobre su carpeta, un unlink da un aviso, y aquí un aviso aborta la
      * petición entera. Lo que no puede, no lo intenta y lo dice.
      *
@@ -151,7 +257,15 @@ final class ServerDelegatedLinks
      */
     private static function removeLink(string $path): bool
     {
-        return is_writable(dirname($path)) && unlink($path);
+        if (!is_writable(dirname($path))) {
+            return false;
+        }
+        if (@unlink($path)) {
+            return true;
+        }
+        //Otro proceso pudo borrarlo antes: si ya no está, está hecho.
+        clearstatcache(true, $path);
+        return !is_link($path);
     }
 
     /**
@@ -195,6 +309,59 @@ final class ServerDelegatedLinks
             }
         }
         return $links;
+    }
+
+    /**
+     * Lo mismo que links(), sin lanzar: lo que no se puede mirar se cuenta. Si server-delegated
+     * es un enlace (una carpeta que comparten varias versiones), root() ya da la de verdad y se recorre.
+     *
+     * @return array{links:string[],unreadable:int}
+     */
+    private static function linksAndUnreadable(): array
+    {
+        $links = [];
+        $unreadable = 0;
+        try {
+            $root = self::root();
+            if (!is_dir($root)) {
+                return ['links' => [], 'unreadable' => 0];
+            }
+            $unreadable += self::isUnreadableDirectory($root) ? 1 : 0;
+            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST, \RecursiveIteratorIterator::CATCH_GET_CHILD);
+            foreach ($it as $item) {
+                $path = (string) $item->getPathname();
+                try {
+                    if (is_link($path)) {
+                        $links[] = $path;
+                    } elseif (self::isUnreadableDirectory($path)) {
+                        $unreadable++;
+                    }
+                } catch (\Throwable) {
+                    //Un destino fuera de open_basedir da un aviso ya en is_link(): se cuenta ese, y se sigue con los demás.
+                    $unreadable++;
+                }
+            }
+        } catch (\Throwable) {
+            //No se pudo abrir, o un aviso de PHP llegó como excepción: lo que falte por ver cuenta como no mirado.
+            $unreadable = max(1, $unreadable);
+        }
+        return ['links' => $links, 'unreadable' => $unreadable];
+    }
+
+    /**
+     * Si es una carpeta que este proceso no puede listar o atravesar: sin lo segundo, lo que hay dentro no se sabe qué es.
+     *
+     * @param string $path
+     * @return bool
+     */
+    private static function isUnreadableDirectory(string $path): bool
+    {
+        if (!is_dir($path) || (is_readable($path) && (\DIRECTORY_SEPARATOR === '\\' || is_executable($path)))) {
+            return false;
+        }
+        //Otro proceso pudo borrarla mientras se miraba: entonces no hay nada que contar.
+        clearstatcache(true, $path);
+        return is_dir($path);
     }
 
     /**

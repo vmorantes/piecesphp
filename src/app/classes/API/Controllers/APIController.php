@@ -27,6 +27,7 @@ use PiecesPHP\Core\BaseHashEncryption;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\ConfigHelpers\MailConfig;
 use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;
+use PiecesPHP\Core\Http\Utf8InputMiddleware;
 use PiecesPHP\Core\Mailer;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Route;
@@ -1561,7 +1562,8 @@ class APIController extends AdminPanelController
                 ));
             }
 
-            $request = $request->withParsedBody($parsedBody);
+            //La que se crea aquí mismo no cuenta: su encargado se aprueba con ella.
+            $request = $request->withParsedBody($parsedBody)->withAttribute(UsersController::ATTRIBUTE_EXTERNAL_SIGNUP_TO_EXISTING_ORGANIZATION, $organizationCreated === null);
 
             $controller = new UsersController();
             $response = $controller->createUserFromRequest($request, $response);
@@ -2265,6 +2267,7 @@ class APIController extends AdminPanelController
 
         if (APIRoutes::ENABLE_USERS) {
             $routes = array_merge($routes, $routesUsers);
+            Utf8InputMiddleware::passwordFields(self::$baseRouteName . '-users-actions', ['current-password'], ['password', 'password2', 'passwordConfirm', 'repassword']);
         }
 
         if (APIRoutes::ENABLE_REPORTS) {

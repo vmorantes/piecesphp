@@ -562,7 +562,7 @@ class PublicationsController extends AdminPanelController
 
         //──── Anexos ────────────────────────────────────────────────────────────────────────────
 
-        $attachmentsPayload = new AttachmentsPayload('attachments');
+        $attachmentsPayload = self::attachmentsPayload();
         $attachmentsUploaded = $attachmentsPayload->items();
         //Solo la edición tiene bajas: en el alta no hay adjunto que quitar.
         $attachmentsToDelete = $attachmentsPayload->deletedIds();
@@ -1594,9 +1594,9 @@ class PublicationsController extends AdminPanelController
      */
     protected static function listCacheChecksum(string $lang, int $page, int $perPage, ?int $category, ?int $status, bool $ignoreStatus, ?string $title, ?int $featured, array $ignoreSlugs, bool $random, string $dataStamp, ?int $organizationScope = null): string
     {
-        //TODO LO QUE CAMBIA LA RESPUESTA ENTRA EN LA CLAVE. Sin `ignoreStatus`, el `status=ANY` de quien
-        //tiene permiso y el listado por defecto compartían respuesta, y se la llevaba un anónimo.
-        return sha1(json_encode([$lang, $page, $perPage, $category, $status, $ignoreStatus, $title, $featured, array_values($ignoreSlugs), $random, $dataStamp, $organizationScope], \JSON_THROW_ON_ERROR));
+        //TODO LO QUE CAMBIA LA RESPUESTA ENTRA EN LA CLAVE, también `ignoreStatus`: si no, un anónimo recibe lo de otro.
+        //serialize() y no JSON: el título de una visita puede no ser UTF-8, y la clave tiene que salir igual.
+        return sha1(serialize([$lang, $page, $perPage, $category, $status, $ignoreStatus, $title, $featured, array_values($ignoreSlugs), $random, $dataStamp, $organizationScope]));
     }
 
     /**
@@ -1869,9 +1869,13 @@ class PublicationsController extends AdminPanelController
 
             $beforeOperator = !empty($where) ? $and : '';
             $titleField = PublicationMapper::fieldCurrentLangForSQL('title');
-            //Valor de la petición: va por marcador, con %, _ y | escapados con | y ESCAPE '|' (como Region): se leen como texto.
-            $critery = "UPPER({$titleField}) LIKE UPPER(:title) ESCAPE '|'";
-            $boundValues[':title'] = '%' . str_replace(['|', '%', '_'], ['||', '|%', '|_'], $title) . '%';
+            //Lo que no es UTF-8 no casa con nada, sin depender de cómo lo lea el motor.
+            $critery = '0 = 1';
+            if (mb_check_encoding($title, 'UTF-8')) {
+                //Valor de la petición: va por marcador, con %, _ y | escapados con | y ESCAPE '|' (como Region): se leen como texto.
+                $critery = "UPPER({$titleField}) LIKE UPPER(:title) ESCAPE '|'";
+                $boundValues[':title'] = '%' . str_replace(['|', '%', '_'], ['||', '|%', '|_'], $title) . '%';
+            }
             $where[] = "{$beforeOperator} ({$critery})";
 
         }
@@ -1922,7 +1926,7 @@ class PublicationsController extends AdminPanelController
 
         if (!$showAlways) {
             $beforeOperator = !empty($where) ? $and : '';
-            $critery = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.langData.{$currentLang}')) IS NOT NULL || JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.baseLang')) = '{$currentLang}'";
+            $critery = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.langData.{$currentLang}')) IS NOT NULL || " . PublicationMapper::baseLangForSQL() . " = '{$currentLang}'";
             $where[] = "{$beforeOperator} ({$critery})";
         }
 
@@ -2084,6 +2088,18 @@ class PublicationsController extends AdminPanelController
         }
 
         return $allow;
+    }
+
+    /**
+     * Los anexos del envío. Con ellos apagados (PublicationMapper::WITH_ATTACHMENTS) no cuenta ninguno, ni altas ni bajas:
+     * lo que el formulario no ofrece tampoco se guarda si llega por POST.
+     *
+     * @param bool $enabled
+     * @return AttachmentsPayload
+     */
+    public static function attachmentsPayload(bool $enabled = PublicationMapper::WITH_ATTACHMENTS): AttachmentsPayload
+    {
+        return $enabled ? new AttachmentsPayload('attachments') : new AttachmentsPayload('attachments', [], []);
     }
 
     /**

@@ -190,6 +190,14 @@ $lang = [
         'Guardar'                                    => 'Save',
         'Recortar'                                   => 'Crop',
     ],
+    'page400' => [
+        '400 - Datos no válidos' => '400 - Invalid data',
+        'No se pudo leer lo que enviaste' => 'What you sent could not be read',
+        'Hay un texto que no se puede leer. Revísalo y vuelve a enviarlo.' => 'There is a text that cannot be read. Check it and send it again.',
+        'La contraseña tiene un carácter que no se puede leer. Escríbela de nuevo.' => 'The password has a character that cannot be read. Type it again.',
+        'Código 400' => 'Code 400',
+        'Código 400 · Campo: ${field}' => 'Code 400 · Field: ${field}',
+    ],
     'page404' => [
         'Página no encontrada' => 'Page not found',
         '404 - Página no encontrada'                                     => '404 - Page not found',

@@ -62,7 +62,7 @@ description: Reglas núcleo de comportamiento — git, verificación, idioma, pe
 
 ## Preguntas
 
-- Cuando hagas una pregunta, DETENTE y espera mi respuesta. Nunca continúes ni asumas una respuesta.
+- Cuando hagas una pregunta, DETENTE en todo lo que dependa de la respuesta y espérala. Nunca la asumas. Lo que no dependa de ella puede seguir.
 
 ## Idioma y tono
 
@@ -92,7 +92,6 @@ Al detectar alguno de estos contextos, carga la skill correspondiente ANTES de e
 
 | Contexto | Skill |
 | --- | --- |
-| Tests en Go, testing de Bubbletea TUI | go-testing |
 | Creación de nuevas skills de IA | skill-creator |
 
 Carga las skills ANTES de escribir código. Aplica TODOS los patrones. Pueden aplicar varias skills a la vez.

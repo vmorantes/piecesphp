@@ -3,6 +3,7 @@
 //El mapa del código, R4 (ADR 0091): qué apaga cada módulo, sobre un corpus propio y cotejado con el framework vivo
 //(el conmutador de prueba, que se restaura siempre). Escribe solo en su temporal, que borra.
 //@areas nucleo
+//@requires-module Publications\PublicationsRoutes
 
 use PiecesPHP\Core\Atlas\ModuleSwitches;
 use PiecesPHP\Terminal\CliActions;

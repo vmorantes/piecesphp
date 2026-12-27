@@ -30,6 +30,10 @@ CliActions::make('unit-tests:core/permissions-coherence', function ($args) {
     $rutas = get_routes();
     $roles = Roles::getRoles();
     $tipos = UserTypes::labels();
+    //Con Organizaciones apagado, el administrador de organización no tiene rol (UserTypes::roles()): no es un tipo usable.
+    if (!\Organizations\OrganizationsRoutes::ENABLE) {
+        unset($tipos[UsersModel::TYPE_USER_ADMIN_ORG]);
+    }
 
     echoTerminal('[canario] El universo de la puerta');
     //Por lo que no falta en ninguna instalación, no por un total: un proyecto apaga módulos y retira tipos (H563).
@@ -110,6 +114,11 @@ CliActions::make('unit-tests:core/permissions-coherence', function ($args) {
         }
     }
     $check($sinRol === [], '3a los tipos usables tienen rol', implode(' · ', $sinRol) ?: '-');
+    if (\Organizations\OrganizationsRoutes::ENABLE) {
+        echoTerminal("   \e[33m[OMITIDA]\e[39m 3b: esta instalación tiene Organizaciones encendido.");
+    } else {
+        $check(!Roles::roleExists(UsersModel::TYPE_USER_ADMIN_ORG), '3b con Organizaciones apagado, el administrador de organización no tiene rol');
+    }
     echoTerminal(' ');
 
     //─── 4 · Un tipo sin rol se salta la capa de permisos ────────────────────────────────────────────
@@ -145,6 +154,8 @@ CliActions::make('unit-tests:core/permissions-coherence', function ($args) {
         '4a ningún tipo usable se queda sin rol: si se descomenta TYPE_USER_GOOGLE_PLAY en TYPES_USERS, hay que darle el suyo en roles.php',
         implode(' · ', $usablesSinRol) ?: '-');
     $sinTipos = \Terminal\ConfigConditions::unmet('type:' . UsersModel::TYPE_USER_INSTITUCIONAL) ?? \Terminal\ConfigConditions::unmet('type:' . UsersModel::TYPE_USER_COMUNICACIONES);
+    //Con Organizaciones apagado, el administrador de organización tampoco es usable: lo mide 3b, y aquí no cuenta.
+    $noUsables = array_values(array_filter($noUsables, fn(string $tipo): bool => \Organizations\OrganizationsRoutes::ENABLE || !str_starts_with($tipo, 'TYPE_USER_ADMIN_ORG ')));
     if ($sinTipos !== null) {
         echoTerminal("   \e[33m[OMITIDA]\e[39m 4b: {$sinTipos}.");
     } else {
@@ -195,7 +206,7 @@ CliActions::make('unit-tests:core/permissions-coherence', function ($args) {
     };
     $comunicacionYSuperiores = $ordenar([UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL, UsersModel::TYPE_USER_COMUNICACIONES]);
     $soloPrincipal = [UsersModel::TYPE_USER_ROOT];
-    $todos = $ordenar(array_map('intval', UserTypes::codes()));
+    $todos = $ordenar(array_map('intval', array_intersect(UserTypes::codes(), array_keys($tipos))));
     $esperado = [];
     foreach (['-list', '-forms-add', '-forms-edit', '-ajax-all', '-datatables', '-actions-add', '-actions-edit', '-actions-delete'] as $sufijo) {
         $esperado['built-in-banner-admin' . $sufijo] = [$comunicacionYSuperiores, 'Comunicaciones y superiores'];

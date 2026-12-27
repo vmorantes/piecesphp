@@ -49,6 +49,8 @@ window.addEventListener('load', function (e) {
 							{
 								defaultLongitude: -74.8065913846496,
 								defaultLatitude: 11.0021516003209,
+								//Con `data-keep-empty` en la latitud, el centro del mapa no se envía como si fuera una ubicación.
+								fillEmptyCoordinates: !controlsMapBox.latitudeInput.is('[data-keep-empty]'),
 							},
 							{
 								zoom: 3,

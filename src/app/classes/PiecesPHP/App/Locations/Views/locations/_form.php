@@ -55,7 +55,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
                 <?php elseif ($kind === 'map'): ?>
                 <div class="field required">
                     <label><?= escape_html($label); ?></label>
-                    <input latitude-mapbox-handler name="latitude" type="hidden" required value="<?= escape_html((string) ($field['latitude'] ?? '')); ?>">
+                    <input latitude-mapbox-handler data-keep-empty data-required-message="<?= escape_html(__(LOCATIONS_LANG_GROUP, 'Mueve el marcador o busca el sitio')); ?>" name="latitude" type="hidden" required value="<?= escape_html((string) ($field['latitude'] ?? '')); ?>">
                     <input longitude-mapbox-handler name="longitude" type="hidden" required value="<?= escape_html((string) ($field['longitude'] ?? '')); ?>">
                 </div>
 

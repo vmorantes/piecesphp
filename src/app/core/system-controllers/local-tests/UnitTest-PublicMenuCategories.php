@@ -1,6 +1,6 @@
 <?php
 
-//Una categoría de publicaciones incompleta —sin langData en su meta— no tumba la portada: el menú público la salta.
+//Una categoría de publicaciones incompleta —sin langData en su meta— no tumba la portada: el menú público la enseña con su nombre base.
 //Por HTTP y sin sesión, como un visitante. Siembra dos categorías zz- y las retira.
 //@areas src/app/classes/Publications/
 //@requires-module Publications\PublicationsRoutes
@@ -88,7 +88,14 @@ CliActions::make('unit-tests:core/public-menu-categories', function ($args) {
         $portada = $pedir('/?i18n=' . $idioma);
         $check($portada['codigo'] === 200, 'a1 la portada responde 200 con una categoría sin langData en la base', 'HTTP ' . $portada['codigo']);
         $check(str_contains($portada['cuerpo'], $sana), 'a2 CANARIO: la categoría completa sigue en el menú público');
-        $check(!str_contains($portada['cuerpo'], $rota), 'a3 y la incompleta no aparece: se salta, no se inventa');
+        $check(str_contains($portada['cuerpo'], $rota), 'a3 y la incompleta también, con su nombre base');
+
+        //Una categoría no tiene estado: o está, o se borra su fila. Si un día lo tiene, el menú tendrá que mirarlo.
+        $campos = array_keys((new PublicationCategoryMapper())->getFields());
+        $check($campos === ['id', 'preferSlug', 'name', 'meta'], 'b1 no hay ningún campo que la dé por inactiva o eliminada', implode(', ', $campos));
+        $database->prepare("DELETE FROM `{$tabla}` WHERE name = ?")->execute([$rota]);
+        $portada = $pedir('/?i18n=' . $idioma);
+        $check($portada['codigo'] === 200 && str_contains($portada['cuerpo'], $sana) && !str_contains($portada['cuerpo'], $rota), 'b2 eliminada, deja de salir, y la otra sigue', 'HTTP ' . $portada['codigo']);
     } finally {
         $retiradas = $retirar();
     }
@@ -98,4 +105,4 @@ CliActions::make('unit-tests:core/public-menu-categories', function ($args) {
 
     return $balance();
 
-})->setDescription('Una categoría de publicaciones sin langData en su meta no tumba la portada con un 500: el menú público la salta, y las completas siguen. Por HTTP, sin sesión.')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('Una categoría de publicaciones sin langData en su meta no tumba la portada con un 500: el menú público la enseña con su nombre base, como a las completas. Por HTTP, sin sesión.')->setEffects([CliActions::EFFECT_DATABASE])->register();

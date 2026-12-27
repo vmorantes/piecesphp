@@ -1,6 +1,6 @@
 ---
 name: design-reviewer
-description: Revisa los cambios hechos en la carpeta de diseño de un sitio PiecesPHP antes de darlos por terminados o de entregarlos. Use PROACTIVELY después de cualquier cambio en site/ y siempre antes de decir que algo está listo. Solo revisa y reporta; no edita.
+description: Revisa los cambios hechos en la carpeta de diseño de un sitio PiecesPHP antes de darlos por terminados o de entregarlos. Use PROACTIVELY siempre, antes de entregar. Solo revisa y reporta; no edita.
 tools: Read, Grep, Glob
 ---
 

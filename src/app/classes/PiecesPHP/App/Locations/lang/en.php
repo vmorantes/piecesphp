@@ -15,6 +15,7 @@ $lang = [
     'Dirección' => 'Address',
     '(localidad, caserío, barrio, etc...)' => '(locality, hamlet, neighborhood, etc ...)',
     'Ubicación en el mapa' => 'Location on the map',
+    'Mueve el marcador o busca el sitio' => 'Move the marker or search for the place',
     'Vista satelital' => 'Satellite view',
     'Vista de dibujo' => 'Drawing view',
     'Centrar' => 'Center',

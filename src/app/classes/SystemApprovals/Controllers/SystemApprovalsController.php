@@ -492,12 +492,13 @@ class SystemApprovalsController extends AdminPanelController
                 new HavingItem('referenceCreatedBy', HavingItem::NOT_EQUAL_OPERATOR, $currentUserID, HavingItem::AND_OPERATOR),
             ]));
         }
-        //Oculta los perfiles que sean de organizaciones ya aprobadas
+        //Oculta los perfiles que sean de organizaciones ya aprobadas, salvo el que espera su propia aprobación
         $havingSegment->addGroup(new HavingItemGroup([
             new HavingItem("{$table}.referenceTable", HavingItem::NOT_EQUAL_OPERATOR, $tableUsers, HavingItem::OR_OPERATOR),
             new HavingItem('referenceOrganization', HavingItem::IS_NULL_OPERATOR, '', HavingItem::OR_OPERATOR),
             new HavingItem('referenceOrganization', HavingItem::EQUAL_OPERATOR, $baseOrgID, HavingItem::OR_OPERATOR),
-            new HavingItem('referenceOrtanizationApprovalValue', HavingItem::NOT_EQUAL_OPERATOR, $approved, HavingItem::AND_OPERATOR),
+            new HavingItem('referenceOrtanizationApprovalValue', HavingItem::NOT_EQUAL_OPERATOR, $approved, HavingItem::OR_OPERATOR),
+            new HavingItem('referenceAwaitsOwnApproval', HavingItem::EQUAL_OPERATOR, 1, HavingItem::AND_OPERATOR),
         ]));
 
         //La autoridad sobre el tipo, como canManage(), en LISTA BLANCA: un tipo sin etiqueta en UserTypes no se lista. Un `=` por
@@ -505,9 +506,13 @@ class SystemApprovalsController extends AdminPanelController
         $actorModel = new UsersModel((int) $currentUserID);
         $authorityItems = [new HavingItem("{$table}.referenceTable", HavingItem::NOT_EQUAL_OPERATOR, $tableUsers, HavingItem::OR_OPERATOR)];
         foreach (UserTypes::codes() as $type) {
-            if ($actorModel->hasAuthorityOver($type)) {
+            if ($actorModel->hasPriorityOver($type)) {
                 $authorityItems[] = new HavingItem('referenceUserType', HavingItem::EQUAL_OPERATOR, $type, HavingItem::OR_OPERATOR);
             }
+        }
+        //Su organización y que sea su encargado los pone C5, más abajo.
+        if (self::resolvesOwnTypeAsManager((int) $currentUserType)) {
+            $authorityItems[] = new HavingItem('referenceAwaitsOwnApproval', HavingItem::EQUAL_OPERATOR, 1, HavingItem::OR_OPERATOR);
         }
         //EL ÚLTIMO CIERRA EN AND, como generateHavingGroup(): el grupo se une a lo que le sigue con el operador de su último
         //criterio, y con OR la búsqueda, elapsedDays o C5 anularían todos los filtros de antes.
@@ -621,6 +626,21 @@ class SystemApprovalsController extends AdminPanelController
     }
 
     /**
+     * Si a quien es de ese tipo se le ofrecen, además, los perfiles de su mismo tipo que esperan su propia aprobación. SOLO
+     * aquí: el tipo no tiene autoridad sobre sí mismo (UsersModel::hasPriorityOver()) y así sigue para editar usuarios. Se
+     * limita a los que C5 recorta a la organización de la que son el encargado.
+     *
+     * @param int $userType
+     * @return bool
+     */
+    private static function resolvesOwnTypeAsManager(int $userType): bool
+    {
+        return $userType === UsersModel::TYPE_USER_ADMIN_ORG
+            && !OrganizationMapper::canModifyAnyOrganization($userType)
+            && !in_array($userType, SystemApprovalsMapper::CAN_APPROVAL_ALL);
+    }
+
+    /**
      * Si el usuario puede ver y resolver el elemento: C3, C5 y la autoridad sobre el tipo del perfil, como el listado,
      * aplicados en PHP; a los limitados por C5, además lo pendiente, C1 y C4.
      *
@@ -642,6 +662,8 @@ class SystemApprovalsController extends AdminPanelController
             return false;
         }
         $userType = (int) $user->type;
+        //Un administrador de organización que espera su propia aprobación: la misma columna que filtra el listado.
+        $awaitsOwnApproval = (int) $record->referenceAwaitsOwnApproval === 1;
         //C3: lo propio, solo CAN_APPROVAL_SELF.
         if (!in_array($userType, SystemApprovalsMapper::CAN_APPROVAL_SELF, true) && (string) $record->referenceCreatedBy === (string) $user->id) {
             return false;
@@ -651,7 +673,10 @@ class SystemApprovalsController extends AdminPanelController
         if ((string) $element->referenceTable === UsersModel::TABLE) {
             $subject = new UsersModel((int) $element->referenceValue);
             //Lista blanca, como el listado: un tipo sin etiqueta en UserTypes no se resuelve, tampoco por id.
-            if ($subject->id === null || !array_key_exists((int) $subject->type, UserTypes::labels()) || !(new UsersModel((int) $user->id))->hasAuthorityOver((int) $subject->type)) {
+            if ($subject->id === null || !array_key_exists((int) $subject->type, UserTypes::labels())) {
+                return false;
+            }
+            if (!(new UsersModel((int) $user->id))->hasPriorityOver((int) $subject->type) && !($awaitsOwnApproval && self::resolvesOwnTypeAsManager($userType))) {
                 return false;
             }
         }
@@ -668,7 +693,8 @@ class SystemApprovalsController extends AdminPanelController
             //Los que lo aprueban todo quedan fuera a propósito: pueden volver a resolver.
             $isPending = $record->status == SystemApprovalsMapper::STATUS_PENDING;
             $isActive = $record->referenceIsActive === null || (int) $record->referenceIsActive === 1;
-            $passesC4 = $record->referenceTable != UsersModel::TABLE
+            $passesC4 = $awaitsOwnApproval
+                || $record->referenceTable != UsersModel::TABLE
                 || $record->referenceOrganization === null
                 || (string) $record->referenceOrganization === (string) OrganizationMapper::INITIAL_ID_GLOBAL
                 || ($record->referenceOrtanizationApprovalValue !== null && $record->referenceOrtanizationApprovalValue != SystemApprovalsMapper::STATUS_APPROVED);
@@ -765,6 +791,9 @@ class SystemApprovalsController extends AdminPanelController
     /**
      * Verificar si una ruta es permitida y determinar pasos para permitirla o no
      *
+     * Aquí no se compara el `id` con el del usuario: es el de la aprobación. Lo propio lo niega isOwnApproval(), en el
+     * formulario y en la acción.
+     *
      * @param string $name
      * @param string $route
      * @param array $params
@@ -772,45 +801,7 @@ class SystemApprovalsController extends AdminPanelController
      */
     protected static function _allowedRoute(string $name, string $route, array $params = [])
     {
-
-        $getParam = function ($paramName) use ($params) {
-            $_POST = isset($_POST) && is_array($_POST) ? $_POST : [];
-            $_GET = isset($_GET) && is_array($_GET) ? $_GET : [];
-            $paramValue = $params[$paramName] ?? null;
-            $paramValue ??= $_GET[$paramName] ?? null;
-            $paramValue ??= $_POST[$paramName] ?? null;
-            return $paramValue;
-        };
-
-        $allow = $route !== '';
-
-        if ($allow) {
-
-            $currentUser = getLoggedFrameworkUser();
-
-            if ($currentUser !== null) {
-
-                $currentUserType = $currentUser->type;
-                $currentUserID = $currentUser->id;
-                $modificationViews = [
-                    'forms-approval',
-                    'actions-approval',
-                ];
-
-                if (in_array($name, $modificationViews)) {
-
-                    $id = ($getParam)('id');
-                    if ($currentUserID == $id) {
-                        $allow = false;
-                    }
-
-                }
-
-            }
-
-        }
-
-        return $allow;
+        return true;
     }
 
     /**

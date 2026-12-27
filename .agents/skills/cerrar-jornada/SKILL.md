@@ -129,8 +129,7 @@ tiene su sitio.
 
 Tres reglas, y son las que se vigilan por máquina:
 
-1. **Un solo bloque «al retomar».** Hoy `AHORA.md` tiene dos («lo primero del andamiaje», «lo
-   primero del producto») y uno de ellos siempre está rancio. Uno, con su lista en orden.
+1. **Un solo bloque «al retomar»**, con su lista en orden: con dos, uno siempre acaba rancio.
 2. **Ninguna decisión vive en `AHORA.md`.** Una decisión va a un ADR y `AHORA.md` la **apunta**. Si
    la decisión solo está aquí, el día que se poda se pierde; y si está en los dos sitios, el día que
    cambia miente uno de los dos.
@@ -228,9 +227,8 @@ mail-notify -s "PiecesPHP · <fecha>: <titular>" -f <resumen>.md --json
 
 ## 4. Las puertas, para que esto no dependa de la disciplina
 
-Un ritual que se cumple porque alguien se acuerda es un ritual que un día no se cumple. Estas tres
-comprobaciones van a `.agents/scripts/verificar.sh`, y mientras no estén se hacen a mano **y se dice
-que se hicieron a mano**:
+`verificar.sh` ya comprueba el tope, el bloque único, los contadores y los puntos `S` (`cadena.py`).
+La bandeja del PO, los reportes sin anotar y la guía se miran a mano, **y se dice que se hizo a mano**:
 
 | Puerta | Qué comprueba | Falla si |
 | :-- | :-- | :-- |

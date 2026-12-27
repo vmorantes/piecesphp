@@ -50,6 +50,10 @@ final class SiteLists
         $max = MarkRules::listRules()['maxLimit'];
         $offset = self::integer($query['offset'] ?? null, 0, 0, self::MAX_OFFSET);
         $limit = self::integer($query['limit'] ?? null, min($max, MarkRules::defaultListCount()), 1, $max);
+        //Una búsqueda que no es UTF-8 no casa con nada: responde como una sin resultados.
+        if (is_string($query['q'] ?? null) && !mb_check_encoding($query['q'], 'UTF-8')) {
+            return ['status' => 200, 'body' => ['items' => [], 'isFinal' => true, 'next' => $offset]];
+        }
         $text = is_string($query['q'] ?? null) ? trim((string) preg_replace('/[\x00-\x1F\x7F]/u', '', (string) $query['q'])) : '';
         $text = mb_substr($text, 0, self::MAX_QUERY_LENGTH);
         $exclude = is_string($query['exclude'] ?? null) ? MarkContext::pathOf((string) $query['exclude']) : '';

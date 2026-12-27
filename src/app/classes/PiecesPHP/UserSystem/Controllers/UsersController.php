@@ -7,11 +7,14 @@
 namespace PiecesPHP\UserSystem\Controllers;
 
 use EventsLog\Mappers\LogsMapper;
+use Forms\FormsRoutes;
 use MySpace\Controllers\MyProfileController;
+use News\NewsRoutes;
 use Organizations\Controllers\OrganizationsController;
 use Organizations\Mappers\OrganizationMapper;
 use Organizations\OrganizationsRoutes;
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
+use PiecesPHP\BuiltIn\Banner\BuiltInBannerRoutes;
 use PiecesPHP\Core\BaseToken;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;
@@ -64,6 +67,7 @@ use PiecesPHP\UserSystem\UserIdentity;
 use PiecesPHP\UserSystem\UserSystemFeaturesRoutes;
 use PiecesPHP\UserSystem\UserTypeChange;
 use PiecesPHP\UserSystem\UserTypes;
+use Publications\PublicationsRoutes;
 use Slim\Exception\HttpForbiddenException;
 use SystemApprovals\SystemApprovalsRoutes;
 use SystemApprovals\Util\Packages\UsersApprovalHandler;
@@ -101,6 +105,9 @@ class UsersController extends AdminPanelController
      * El propósito de la firma del {type} del alta (ADR 0061 §10): una llave propia sacada de app_key.
      */
     const SIGNUP_TYPE_PURPOSE = 'signup-type';
+
+    //Atributo de la petición que pone el alta pública por API (nunca un dato suyo): la organización pedida ya existía.
+    const ATTRIBUTE_EXTERNAL_SIGNUP_TO_EXISTING_ORGANIZATION = 'externalSignupToExistingOrganization';
 
     /**
      * Controlador de Tokens
@@ -360,6 +367,10 @@ class UsersController extends AdminPanelController
         DataTablesHelper::setTablePrefixOnOrder(false);
         DataTablesHelper::setTablePrefixOnSearch(false);
 
+        $viewer = new UsersModel($this->user->id);
+        //id => si quien mira puede editarlo. Se decide una vez, con la fila ya leída, para la tabla y la tarjeta.
+        $manageable = [];
+
         $result = DataTablesHelper::process([
             'where_segment' => $whereSegment,
             'select_fields' => $selectFields,
@@ -367,13 +378,22 @@ class UsersController extends AdminPanelController
             'custom_order' => $customOrder,
             'mapper' => new UsersModel(),
             'request' => $request,
-            'on_set_data' => function ($element) {
+            'on_set_data' => function ($element) use ($viewer, &$manageable) {
 
                 $buttons = [];
 
+                $target = new UsersModel();
+                $target->id = (int) $element->id;
+                $target->type = (int) $element->type;
+                if ($element->organization !== null) {
+                    $target->organization = (int) $element->organization;
+                }
+                $canManage = self::canManageUser($viewer, $target);
+                $manageable[(int) $element->id] = $canManage;
+
                 //Un tipo sin rol en esta instalación no se edita (formEditByType lo manda a cambiar su tipo): se ofrece eso.
                 $hasRole = Roles::roleExists((int) $element->type);
-                $editLink = $hasRole ? self::routeName('form-edit', ['id' => $element->id]) : '';
+                $editLink = $hasRole && $canManage ? self::routeName('form-edit', ['id' => $element->id]) : '';
                 $editLink = is_string($editLink) ? $editLink : '';
                 if (!$hasRole && self::canChangeTypeOf((int) $element->id)) {
                     $changeTypeLink = self::routeName('change-type-form', ['id' => (int) $element->id]);
@@ -422,6 +442,7 @@ class UsersController extends AdminPanelController
                     'mapper' => $mapper,
                     'data' => $result->getValue('data')[$index],
                     'langGroup' => self::LANG_GROUP,
+                    'canManage' => $manageable[(int) $element->id] ?? false,
                 ],
                 false
             );
@@ -434,7 +455,7 @@ class UsersController extends AdminPanelController
 
     /**
      * Los usuarios que quien mira puede ver en el listado: ni él mismo, ni los eliminados, ni el de sistema, ni los de
-     * tipos de más rango y, con el módulo de organizaciones encendido y sin poder sobre todas, solo los de la suya. Lo
+     * tipos de más prioridad y, con el módulo de organizaciones encendido y sin poder sobre todas, solo los de la suya. Lo
      * usan el listado y sus contadores: los dos ven lo mismo.
      *
      * @return WhereItem[]
@@ -730,6 +751,65 @@ class UsersController extends AdminPanelController
     }
 
     /**
+     * Qué hace cada tipo de fábrica, para «Agregar usuario», nombrando solo los módulos encendidos. El que no tenga nada que
+     * contar no sale: su tarjeta lleva la frase general.
+     *
+     * @param string[] $modules Los encendidos, de modulesInDescriptions()
+     * @return array<int,string>
+     */
+    public static function typeDescriptions(array $modules): array
+    {
+        $news = in_array('news', $modules, true);
+        $publications = in_array('publications', $modules, true);
+        $banners = in_array('banners', $modules, true);
+        $creates = array_values(array_filter([
+            $news ? __(self::LANG_GROUP, 'noticias') : null,
+            $publications ? __(self::LANG_GROUP, 'publicaciones') : null,
+            $banners ? __(self::LANG_GROUP, 'banners') : null,
+        ]));
+        $communications = match (count($creates)) {
+            0 => null,
+            1 => sprintf(__(self::LANG_GROUP, 'Crea %s'), $creates[0]),
+            2 => sprintf(__(self::LANG_GROUP, 'Crea %s y %s'), $creates[0], $creates[1]),
+            default => __(self::LANG_GROUP, 'Crea noticias, publicaciones y banners'),
+        };
+        return array_filter([
+            UsersModel::TYPE_USER_ROOT => __(self::LANG_GROUP, 'Acceso total y configuración del sistema'),
+            UsersModel::TYPE_USER_ADMIN_GRAL => __(self::LANG_GROUP, 'Gestiona contenidos y usuarios'),
+            UsersModel::TYPE_USER_ADMIN_ORG => in_array('organizations', $modules, true) ? __(self::LANG_GROUP, 'Gestiona usuarios de su organización') : null,
+            UsersModel::TYPE_USER_GENERAL => in_array('forms', $modules, true) ? __(self::LANG_GROUP, 'Consulta contenidos y diligencia formularios') : __(self::LANG_GROUP, 'Consulta contenidos'),
+            UsersModel::TYPE_USER_INSTITUCIONAL => $news || $publications ? __(self::LANG_GROUP, 'Publica contenidos en nombre de la institución') : null,
+            UsersModel::TYPE_USER_COMUNICACIONES => $communications,
+        ]);
+    }
+
+    /**
+     * Los módulos encendidos de los que hablan las descripciones de typeDescriptions().
+     *
+     * @return string[]
+     */
+    private static function modulesInDescriptions(): array
+    {
+        $modules = [];
+        if (OrganizationsRoutes::ENABLE) {
+            $modules[] = 'organizations';
+        }
+        if (FormsRoutes::ENABLE) {
+            $modules[] = 'forms';
+        }
+        if (NewsRoutes::ENABLE) {
+            $modules[] = 'news';
+        }
+        if (PublicationsRoutes::ENABLE) {
+            $modules[] = 'publications';
+        }
+        if (BuiltInBannerRoutes::ENABLE) {
+            $modules[] = 'banners';
+        }
+        return $modules;
+    }
+
+    /**
      * Vista de selección de tipo de usuario para crear
      *
      * @return void
@@ -742,14 +822,7 @@ class UsersController extends AdminPanelController
         $title = __(self::LANG_GROUP, 'Agregar usuario');
         set_title($title);
 
-        $typeDescriptions = [
-            UsersModel::TYPE_USER_ROOT => __(self::LANG_GROUP, 'Acceso total y configuración del sistema'),
-            UsersModel::TYPE_USER_ADMIN_GRAL => __(self::LANG_GROUP, 'Gestiona contenidos y usuarios'),
-            UsersModel::TYPE_USER_ADMIN_ORG => __(self::LANG_GROUP, 'Gestiona usuarios de su organización'),
-            UsersModel::TYPE_USER_GENERAL => __(self::LANG_GROUP, 'Consulta contenidos y diligencia formularios'),
-            UsersModel::TYPE_USER_INSTITUCIONAL => __(self::LANG_GROUP, 'Publica contenidos en nombre de la institución'),
-            UsersModel::TYPE_USER_COMUNICACIONES => __(self::LANG_GROUP, 'Crea noticias, publicaciones y banners'),
-        ];
+        $typeDescriptions = self::typeDescriptions(self::modulesInDescriptions());
 
         foreach ($types as $key => $display) {
 
@@ -2166,7 +2239,9 @@ class UsersController extends AdminPanelController
                     }
 
                     //Un pendiente de una organización aprobada se aprueba aquí, al crearlo; navegar ya no lo hace (P220 b).
-                    if (SystemApprovalsRoutes::enabled()) {
+                    //Salvo el administrador de organización que se registra desde fuera en una que ya existía: ese espera.
+                    $awaitsOwnApproval = $request->getAttribute(self::ATTRIBUTE_EXTERNAL_SIGNUP_TO_EXISTING_ORGANIZATION) === true && (int) $userMapper->type === UsersModel::TYPE_USER_ADMIN_ORG;
+                    if (SystemApprovalsRoutes::enabled() && !$awaitsOwnApproval) {
                         //RETORNO-IGNORADO: la respuesta del alta es la misma, quede aprobado o pendiente.
                         UsersApprovalHandler::approveIfOrganizationApproved($userMapper);
                     }
@@ -3072,8 +3147,8 @@ class UsersController extends AdminPanelController
          * @var int[]
          */
         $allRoles = UserTypes::codes();
-        //EL LISTADO DE USUARIOS NO LO VE `general` (PO, 2026-09-25). Sus dos fuentes de datos van con la pantalla
-        //`users-list`, que solo abren root y administrador general por las listas de `roles.php`.
+        //EL LISTADO DE USUARIOS NO LO VE `general` (PO, 2026-09-25), salvo que sea el encargado de su organización: la
+        //pantalla y su tabla le llegan de PERMISSIONS_ON_ADMINISTRATOR.
         $listadoDeUsuarios = [
             UsersModel::TYPE_USER_ROOT,
             UsersModel::TYPE_USER_ADMIN_GRAL,

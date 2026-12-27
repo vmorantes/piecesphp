@@ -7,6 +7,7 @@
 namespace PiecesPHP\Mcp\Controllers;
 
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
+use PiecesPHP\Core\Http\Utf8InputMiddleware;
 use PiecesPHP\Core\Mcp\McpProtocol;
 use PiecesPHP\Core\Mcp\PanelServer;
 use PiecesPHP\Core\Route;
@@ -257,6 +258,9 @@ class McpController extends AdminPanelController
             new Route((last_char($group->getGroupSegment()) == '/' ? '' : '/') . 'assistant[/]', self::class . ':ask', self::$baseRouteName . '-assistant-ask', 'POST', true, null, $allRoles),
             new Route((last_char($group->getGroupSegment()) == '/' ? '' : '/') . 'assistant/confirm[/]', self::class . ':confirmPending', self::$baseRouteName . '-assistant-confirm', 'POST', true, null, $allRoles),
         ]);
+        foreach (['-panel-server', '-assistant-ask', '-assistant-confirm'] as $suffix) {
+            Utf8InputMiddleware::answersMalformedJson(self::$baseRouteName . $suffix);
+        }
         return $group;
     }
 }

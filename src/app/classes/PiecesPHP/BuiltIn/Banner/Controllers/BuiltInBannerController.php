@@ -1023,9 +1023,13 @@ class BuiltInBannerController extends AdminPanelController
 
             $beforeOperator = !empty($where) ? $and : '';
             $titleField = BuiltInBannerMapper::fieldCurrentLangForSQL('title');
-            //Valor de la petición: va por marcador.
-            $critery = "UPPER({$titleField}) LIKE UPPER(:title)";
-            $boundValues[':title'] = "%{$title}%";
+            //Lo que no es UTF-8 no casa con nada, sin depender de cómo lo lea el motor.
+            $critery = '0 = 1';
+            if (mb_check_encoding($title, 'UTF-8')) {
+                //Valor de la petición: va por marcador.
+                $critery = "UPPER({$titleField}) LIKE UPPER(:title)";
+                $boundValues[':title'] = "%{$title}%";
+            }
             $where[] = "{$beforeOperator} ({$critery})";
 
         }

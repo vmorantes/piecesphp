@@ -20,22 +20,9 @@ description: Contrato de memoria persistente entre sesiones, agnóstico del back
 
 Este proyecto usa memoria persistente entre sesiones y compactaciones. No dependas de ningún MCP ni servicio externo de memoria: usa el motor de memoria persistente NATIVO de la herramienta en la que estés corriendo ahora mismo — cada una ya trae uno propio, sin instalar nada. Este archivo define SOLO el contrato de comportamiento: cuándo guardar, qué guardar, cuándo buscar. El mecanismo exacto para escribir y leer es el que tu motor nativo exponga.
 
-## Cuándo guardar (proactivo — no esperes a que se te pida)
+## Cuándo guardar
 
-Guarda inmediatamente después de cualquiera de estos eventos:
-
-- Se tomó una decisión de arquitectura o diseño
-- Se estableció o documentó una convención de equipo
-- Se acordó un cambio de flujo de trabajo
-- Se eligió una herramienta o librería, con sus tradeoffs
-- Se corrigió un bug (incluye la causa raíz)
-- Se implementó una feature con un approach no obvio
-- Se hizo un cambio de configuración o de entorno
-- Se descubrió algo no obvio sobre el código base
-- Se encontró un gotcha, edge case o comportamiento inesperado
-- Se aprendió una preferencia o restricción mía
-
-Autochequeo después de CADA tarea: "¿Tomé una decisión, arreglé un bug, aprendí algo no obvio, o establecí una convención? Si sí, guárdalo AHORA."
+Primero va al registro. En memoria queda una nota corta con su puntero, sin esperar a que te lo pida, si le ahorra una búsqueda a la próxima sesión: una preferencia o corrección mía sobre cómo trabajar, o una trampa no obvia. Lo que ya dicen el código, git o `AHORA.md` no se guarda.
 
 ## Qué guardar
 
@@ -62,16 +49,7 @@ Busca también de forma proactiva cuando:
 
 ## Cierre de sesión
 
-Antes de terminar una sesión o decir "listo", guarda un resumen de cierre con:
-
-- Objetivo de la sesión
-- Instrucciones o restricciones mías descubiertas (omite si no hay)
-- Hallazgos técnicos no obvios
-- Qué se logró
-- Próximos pasos para la siguiente sesión
-- Archivos relevantes y qué cambió en cada uno
-
-Esto no es opcional: sin este cierre, la siguiente sesión (o la siguiente herramienta) empieza a ciegas.
+El cierre se escribe en `.agents/estado/` (skill `cerrar-jornada`), que es lo que lee la sesión siguiente. En memoria, como mucho, una línea con el puntero.
 
 ## Nota de implementación (una vez, no repetir en cada sesión)
 

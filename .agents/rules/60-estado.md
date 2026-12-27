@@ -73,6 +73,8 @@ git show ecd2407f:.agents/docs/pendientes.md | grep -n '^482\.'
 git show ecd2407f:.agents/context/18-siguientes-ventanas.md | grep -n '^## T120 '
 ```
 
+Los tramos podados el 2026-12-26 (del 2026-12-02 al 2026-12-15-0919): `git show a0943147d:.agents/estado/tramos/<archivo>`.
+
 **Una cita al pasado es una referencia, no una fuente de trabajo**: lo vivo está en `abierto.md` y lo decidido en
 `decisiones-del-po.md`. Si algo vivo solo aparece en el pasado, **eso es el hallazgo** y se sube al índice.
 

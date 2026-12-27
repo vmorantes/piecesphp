@@ -189,7 +189,9 @@ CliActions::make('unit-tests:core/site-files', function ($args) {
         $check(str_contains($servidos['humans'], '/* TEAM */') && str_contains($servidos['humans'], "Owner: {$propietario}") && stripos($servidos['humans'], 'piecesphp') === false, 'a4 humans.txt con el equipo y el propietario, y sin nombrar el framework', $servidos['humans']);
         $titulo = (string) SettingsModel::getConfigValue(SettingsController::SEO_OPTION_TITLE_APP, true);
         if ($sinPublicas === null) {
-            $check(str_starts_with($servidos['llms'], "# {$titulo}\n") && str_contains($servidos['llms'], "\n> ") && str_contains($servidos['llms'], "]({$base}/)") && str_contains($servidos['llms'], "]({$base}/publications/list/)"), 'a5 llms.txt con título, descripción y las dos URL absolutas', $servidos['llms']);
+            //Sin Publicaciones, o con un sitio propio, la segunda URL no es la de su listado: solo se pide la del inicio.
+            $conListado = \Publications\PublicationsRoutes::ENABLE && \PiecesPHP\PublicSite\PublicSite::activeSite() === null;
+            $check(str_starts_with($servidos['llms'], "# {$titulo}\n") && str_contains($servidos['llms'], "\n> ") && str_contains($servidos['llms'], "]({$base}/)") && str_contains($servidos['llms'], "]({$base}/publications/list/)") === $conListado, 'a5 llms.txt con título, descripción y las dos URL absolutas', $servidos['llms']);
         }
         echoTerminal(' ');
 

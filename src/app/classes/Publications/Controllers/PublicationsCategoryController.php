@@ -808,7 +808,7 @@ class PublicationsCategoryController extends AdminPanelController
 
         if (!$showAlways) {
             $beforeOperator = !empty($where) ? 'AND' : '';
-            $critery = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.langData.{$currentLang}')) IS NOT NULL || JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.baseLang')) = '{$currentLang}'";
+            $critery = "JSON_UNQUOTE(JSON_EXTRACT({$table}.meta, '$.langData.{$currentLang}')) IS NOT NULL || " . PublicationCategoryMapper::baseLangForSQL() . " = '{$currentLang}'";
             $where[] = "{$beforeOperator} ({$critery})";
         }
 

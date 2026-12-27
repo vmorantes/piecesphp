@@ -401,7 +401,7 @@ cuerpo JSON la puerta ni siquiera ve el id). Un id que FALTA sigue con el 400 de
 Ver [13-recetas.md](./13-recetas.md), con un ejemplo de cada uno:
 
 1. **Propiedad del recurso** — solo el creador, o un tipo con permiso global.
-2. **Conflicto de interés** — nadie se aprueba a sí mismo.
+2. **Conflicto de interés** — nadie se aprueba a sí mismo; se comprueba con el registro cargado, en el controlador.
 3. **Registro protegido** — hay una fila que no se borra nunca.
 
 > **Al crear un módulo nuevo:** `use ControllerRoutingTrait;` y nada más. La referencia
@@ -560,6 +560,8 @@ Y el helper global `getLoggedFrameworkUser()` devuelve el usuario en sesión
 estándar que los módulos añaden como middleware de grupo. Recibe el prefijo de
 nombres de ruta y un resolvedor de URLs.
 
+**Una ruta con contraseñas las declara** con `Utf8InputMiddleware::passwordFields($ruta, $comparadas, $nuevas)`, donde el módulo registra sus rutas. Las que se comparan no se miran (una cuenta puede tener guardada una que no es UTF-8 y tiene que poder entrar); las nuevas se rechazan. Una suite cae si un archivo compara o guarda contraseñas sin declararlo o sin `//CAMPO-DE-CONTRASEÑA: <motivo>`. Una ruta que contesta ella a un JSON ilegible (JSON-RPC), con `answersMalformedJson()`.
+
 **`SystemApprovalsMiddleware` y los usuarios no aprobados:** a un usuario pendiente de aprobación solo le quedan los
 permisos generales más los que `SystemApprovalsMiddleware::keepsWhenNotApproved()` conserva de su rol: el nombre exacto
 `users-edit-request`, el prefijo `user-system-features-` y los prefijos de perfil propio del mismo método. **No se usa
@@ -567,10 +569,13 @@ permisos generales más los que `SystemApprovalsMiddleware::keepsWhenNotApproved
 aprobado deba poder usar se añade ahí, con su prueba.
 
 **El middleware solo LEE** (P220 b, `7df3dcb3`): llama a `UsersApprovalHandler::isAutoApproval()`, que ya no escribe.
-Un pendiente de una organización aprobada lo aprueban dos caminos que aplican la misma regla: el alta, con
+Un pendiente de una organización aprobada lo aprueban dos caminos: el alta y el cambio de tipo, con
 `UsersApprovalHandler::approveIfOrganizationApproved()` (desde `UsersController::createUserFromRequest()`), y la
 aprobación de su organización, con su propio bucle (`OrganizationApprovalHandler::onApprovedSpecificMapper()`, que además
-trata al bloqueado con `effectiveStatus()`). **Quien cambie la regla cambia los dos** (unificarlos: H58). **No vuelvas a meter una escritura en un camino que corre en
+trata al bloqueado con `effectiveStatus()`). **La excepción, en los dos**: un administrador de organización que se registra desde fuera en una que ya existía
+espera su propia aprobación. En el alta lo dice un atributo de la petición que pone el servidor (`ATTRIBUTE_EXTERNAL_SIGNUP_TO_EXISTING_ORGANIZATION`); al aprobar la
+organización, que no es su encargado y que su fila no está aprobada. Aprobaciones lo enseña con la columna `referenceAwaitsOwnApproval`, la misma en el listado y en
+`canManage()`. **Quien cambie la regla mira los tres sitios** (unificarlos: H58). **No vuelvas a meter una escritura en un camino que corre en
 cada petición**: lo vigilan `core/auto-approval-status` (b1) y `core/status-transitions` (b26).
 
 Otros middlewares notables: `SystemApprovals\SystemApprovalsMiddleware`,

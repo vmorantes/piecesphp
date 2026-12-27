@@ -16,6 +16,7 @@ use PiecesPHP\Core\Database\Meta\MetaProperty;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\Database\PreferSlugMinter;
+use PiecesPHP\Core\Database\ReadableMetaColumn;
 use PiecesPHP\Core\Validation\Validator;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 
@@ -45,6 +46,7 @@ class DocumentsMapper extends EntityMapperExtensible
 {
 
     use PreferSlugMinter;
+    use ReadableMetaColumn;
 
     /** @var string|null Campo que da nombre: sin él no se acuña slug. */
     const SLUG_NAME_FIELD = 'documentName';
@@ -802,35 +804,12 @@ class DocumentsMapper extends EntityMapperExtensible
         $fieldsFilleds = [];
         $fields = array_merge(array_keys($mapper->fields), array_keys($mapper->getMetaProperties()));
 
-        $defaultMetaPropertiesValues = [
-            'langData' => [],
-        ];
-
         foreach ($element as $property => $value) {
 
             if (in_array($property, $fields)) {
 
                 if ($property == 'meta') {
-
-                    $value = $value instanceof \stdClass ? $value : @json_decode($value);
-
-                    foreach ($defaultMetaPropertiesValues as $defaultMetaProperty => $defaultMetaPropertyValue) {
-                        if (!property_exists($value, $defaultMetaProperty)) {
-                            $value->$defaultMetaProperty = $defaultMetaPropertyValue;
-                        }
-                    }
-
-                    if ($value instanceof \stdClass) {
-                        foreach ($value as $metaPropertyName => $metaPropertyValue) {
-
-                            if ($mapper->hasMetaProperty($metaPropertyName)) {
-                                $mapper->$metaPropertyName = $metaPropertyValue;
-                                $fieldsFilleds[] = $metaPropertyName;
-                            }
-
-                        }
-                    }
-
+                    $fieldsFilleds = array_merge($fieldsFilleds, self::fillMeta($mapper, $value));
                 } else {
                     $mapper->$property = $value;
                 }

@@ -41,19 +41,21 @@ CliActions::make('unit-tests:core/atlas-dictionaries', function ($args) {
         echoTerminal('   inyectores con interruptor: ' . count($switched) . ' de ' . count($built['injectors']));
 
         echoTerminal("\e[36m[a] Una entrada por fuente, en el árbol\e[39m");
-        $framework = $find($built, 'en', 'usersProblems', 'Volver atrás');
+        //El inglés del árbol se mira aunque la instalación no lo ofrezca; lo cargado se coteja en [d].
+        $tree = Dictionaries::build(null, ['en']);
+        $framework = $find($tree, 'en', 'usersProblems', 'Volver atrás');
         $check(count($framework) === 1 && $framework[0]['source'] === Dictionaries::SOURCE_FRAMEWORK && $framework[0]['step'] === Dictionaries::STEP_BASE && $framework[0]['file'] === 'app/lang/en.php' && $framework[0]['value'] === 'Go back' && str_starts_with((string) $framework[0]['injector'], 'app/core/Config.php:'),
             'a1 framework: usersProblems › «Volver atrás» sale de app/lang/en.php, agrupado, por Config::initAppTranslations()', $show($framework));
         $html = $find($built, 'es', 'usersProblems', 'PROBLEMS_LIST');
         $check(count($html) === 1 && $html[0]['file'] === 'app/lang/files/usersProblems/PROBLEMS_LIST-es.html' && $html[0]['value'] !== '',
             'a2 DISCRIMINANTE: el .html de files/<grupo>/ da su clave sin el sufijo de idioma y en ese idioma', $show(array_map(fn(array $e): array => ['file' => $e['file'], 'lang' => $e['lang']], $html)));
-        $final = $find($built, 'en', 'adminZone', 'Usuario');
+        $final = $find($tree, 'en', 'adminZone', 'Usuario');
         $check(count($final) === 1 && $final[0]['source'] === Dictionaries::SOURCE_FRAMEWORK && $final[0]['step'] === Dictionaries::STEP_FINAL && $final[0]['file'] === 'app/lang/adminZone/en.php',
             'a3 subcarpeta de app/lang: adminZone › «Usuario», grupo de AdminPanelController::ADMIN_LANG_GROUP, en la fase final-configurations', $show($final));
-        $module = $find($built, 'en', \News\NewsLang::LANG_GROUP, 'Noticias internas');
+        $module = $find($tree, 'en', \News\NewsLang::LANG_GROUP, 'Noticias internas');
         $check(count($module) === 1 && $module[0]['source'] === Dictionaries::SOURCE_MODULE && $module[0]['step'] === Dictionaries::STEP_ROUTES && $module[0]['file'] === 'app/classes/News/lang/en.php' && str_starts_with((string) $module[0]['injector'], 'app/classes/News/NewsLang.php:'),
             'a4 módulo: news-lang › «Noticias internas», grupo por self::LANG_GROUP, inyectado desde NewsRoutes::routes()', $show($module));
-        $locations = $find($built, 'en', LOCATIONS_LANG_GROUP, 'País');
+        $locations = $find($tree, 'en', LOCATIONS_LANG_GROUP, 'País');
         $check(count($locations) === 1 && $locations[0]['file'] === 'app/classes/PiecesPHP/App/Locations/lang/en.php',
             'a5 DISCRIMINANTE: el grupo de LocationsLang sale de un define() (LOCATIONS_LANG_GROUP) leído por tokens', $show($locations));
         $project = $find($built, 'es', 'global', 'Francia');
@@ -111,6 +113,9 @@ CliActions::make('unit-tests:core/atlas-dictionaries', function ($args) {
         $notRead = array_column($zz['notRead'], 'reason', 'file');
         $check(str_contains($notRead['app/classes/Zz/lang/default.php'] ?? '', "no pide 'default'") && str_contains($notRead['app/classes/Zz/lang/fr.php'] ?? '', 'fuera de allowed_langs'),
             "c4 DISCRIMINANTE: un default.php que el inyector no pide y un idioma no permitido no dan entradas y van a notRead con su motivo", $show($notRead));
+        $alsoFrench = array_values(array_filter($find(Dictionaries::build($fixture, ['fr']), 'fr', 'zz-define-mod', 'Hola'), fn(array $e): bool => $e['source'] === Dictionaries::SOURCE_MODULE));
+        $check(count($alsoFrench) === 1 && $alsoFrench[0]['value'] === 'Salut' && array_filter($find($zz, 'fr', 'zz-define-mod', 'Hola'), fn(array $e): bool => $e['source'] === Dictionaries::SOURCE_MODULE) === [],
+            'c4b DISCRIMINANTE: pedido aparte, el idioma no permitido sí da sus entradas; sin pedirlo, no', $show($alsoFrench));
         $saludo = $find($zz, 'en', 'zz-define-mod', 'Saludo');
         $aviso = $find($zz, 'default', 'zz-define-mod', 'Aviso');
         $check(count($saludo) === 1 && $saludo[0]['value'] === '<b>hi</b>' && count($aviso) === 1, 'c5 files/*.html: Saludo-en.html es «en» sin sufijo y Aviso.html, sin idioma, va a «default»', $show([$saludo, $aviso]));
@@ -269,7 +274,7 @@ CliActions::make('unit-tests:core/atlas-dictionaries', function ($args) {
             echoTerminal('   ' . $show(['different' => $compare['different'], 'missing' => $compare['missingLive'], 'extra' => $compare['extraLiveSample']]));
         }
         $check($compare['compared'] > 0, 'd1 se coteja algo', $show($compare));
-        $one = $framework[0] ?? null;
+        $one = $html[0] ?? null;
         $tampered = $live;
         if ($one !== null) {
             $tampered[$one['lang']][$one['group']][$one['key']] = 'zz-otro-texto';
