@@ -30,7 +30,7 @@ return [
     'Todas las categorías' => 'Of all categories',
     'Elementos' => 'Elements',
     'Idiomas' => 'Languages',
-    'CAPTCHA_FAIL' => 'Failed the anti-spam captcha test, try again by refreshing the page.',
+    'CAPTCHA_FAIL' => 'The anti-robot check was not passed. Wait a few seconds and send again: what you wrote is still here.',
     "Política de datos" => "Data Policy",
     "Listas" => "Lists",
     "Recibe nuestras actualizaciones a tu correo" => "Receive our updates to your email",
@@ -55,4 +55,7 @@ return [
     "Inicio" => "Home",
     'Mensaje desde el sitio web' => 'Message from the website',
     'Otros campos del formulario' => 'Other form fields',
+    'Falta un campo obligatorio: %FIELDS%.' => 'A required field is missing: %FIELDS%.',
+    'Faltan campos obligatorios: %FIELDS%.' => 'Required fields are missing: %FIELDS%.',
+    'El correo electrónico no es válido.' => 'The email address is not valid.',
 ];

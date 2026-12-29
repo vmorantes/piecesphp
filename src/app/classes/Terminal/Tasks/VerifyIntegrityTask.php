@@ -16,8 +16,12 @@ use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Core\SessionToken;
 use PiecesPHP\Core\Utilities\Helpers\StructuredData;
 use PiecesPHP\LocalizationSystem\Util\ProjectTranslations;
+use PiecesPHP\PublicSite\MarkRules;
 use PiecesPHP\PublicSite\PublicSite;
+use PiecesPHP\PublicSite\Repository;
+use PiecesPHP\PublicSite\SiteContract;
 use PiecesPHP\PublicSite\SiteExporter;
+use PiecesPHP\PublicSite\SiteProjectFiles;
 use PiecesPHP\SystemStatus\SystemAlertRegistry;
 use PiecesPHP\SystemStatus\SystemHealth;
 use PiecesPHP\TerminalData;
@@ -28,6 +32,7 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserTypes;
 use Terminal\Distribution;
 use Terminal\FormActionFields;
+use Terminal\InstallationCommands;
 use Terminal\InternalNames;
 use Terminal\JsRequestFields;
 use Terminal\Shell;
@@ -802,6 +807,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //──── 88. Ningún nombre interno nuevo en los comentarios de lo que viaja ─────────
         $internalNameFailures = Distribution::applies('88', self::DISTRIBUTION_REQUIREMENTS[88]) ? self::withShell('88', fn(): array => self::checkInternalNames()) : [];
 
+        //──── 89 y 90. Avisos del diseño del sitio público: PROJECT.md viejo y los archivos del proyecto (ADR 0099) ─
+        self::reportPublicSiteDesign();
+
         //──── 56. La matriz de permisos y lo declarado dicen lo mismo ───────────────────
         $matrixFailures = Distribution::applies('56', ['files/dev/permissions-matrix.json', 'files/dev/permissions-declared.json', self::PERMISSIONS_MATRIX_EXCEPTIONS_RELATIVE_PATH])
             ? self::checkPermissionsMatrixAgainstDeclared() : [];
@@ -1120,7 +1128,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         }
 
         if ($failures === 0) {
-            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, el literal del nombre de sesión, las clases sin estilo, los controles nativos de fecha y de archivo, los nombres internos en los comentarios de lo que viaja, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes se informan arriba: avisan, no fallan.");
+            echoTerminal("\e[32mOK:\e[39m docblocks, firmas, carga, eclipses, rutas, deprecadas, instrumental, comentarios, bits de ejecución, tipos, volátiles, rutas prohibidas, universo de análisis, instantáneas, orden de propiedades, docblocks, ramas gemelas, línea base de PHPStan, permisos declarados, plantillas de las vistas, el modelo asignado de cada controlador, capacidades anunciadas, restos de la campaña, de quién es cada configuración, las rutas y las claves de configuración que nombra la documentación, las listas de tipos de usuario, el archivo de tipos de usuario, el mapa del código, las marcas del mapa, las acciones sin recorrido, los atributos del cargador en cada <html>, el literal del nombre de sesión, las clases sin estilo, los controles nativos de fecha y de archivo, los nombres internos en los comentarios de lo que viaja, la distribución pública, lo que envía cada formulario contra lo que lee su acción, el conmutador de prueba de los módulos y carga del arranque sin novedad. Las versiones de los paquetes y el diseño del sitio público (PROJECT.md y los archivos del proyecto) se informan arriba: avisan, no fallan.");
             if (self::$withoutShell > 0) {
                 echoTerminal("\e[33mSIN PROCESOS:\e[39m " . self::$withoutShell . ' comprobación(es) NO se hicieron, cada una con su línea «' . Shell::NOT_APPLICABLE . '» arriba: el OK solo vale para las demás.');
             }
@@ -10233,6 +10241,147 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
             $contents[] = $content;
         }
         return $contents[0] === $contents[1] ? [] : ["{$copy} no es igual que {$source}. Se edita {$source}; rehaga la copia desde la raíz: cp {$source} {$copy}"];
+    }
+
+    /**
+     * 89 y 90. Imprime los avisos del diseño del sitio público. No devuelve nada: un aviso no puede sumar un fallo.
+     *
+     * @param string|null $root Otra raíz que la del repositorio: solo para las suites.
+     * @return void
+     */
+    protected static function reportPublicSiteDesign(?string $root = null): void
+    {
+        $result = self::publicSiteDesignNotices($root);
+        foreach ($result['info'] as $line) {
+            echoTerminal("\e[94mINFO:\e[39m {$line}");
+        }
+        foreach ($result['notices'] as $line) {
+            echoTerminal("\e[33mAVISO:\e[39m {$line}");
+        }
+    }
+
+    /**
+     * Lo que dicen la 89 (PROJECT.md más viejo que la integración) y la 90 (los guiones y la guía del proyecto). Solo miran en
+     * un proyecto con files/design/ y repositorio; si no, una línea dice por qué no. Una excepción sale como aviso.
+     *
+     * @param string|null $root Otra raíz que la del repositorio: solo para las suites.
+     * @param bool|null $processes null, si este PHP puede lanzar git: solo para las suites.
+     * @return array{info:string[],notices:string[]}
+     */
+    protected static function publicSiteDesignNotices(?string $root = null, ?bool $processes = null): array
+    {
+        $isThisProject = $root === null;
+        $root = rtrim($root ?? Distribution::root(), '/');
+        if (SiteProjectFiles::isFramework($root)) {
+            return self::noPublicSiteDesign('este es el repositorio del framework y el diseño es de cada proyecto');
+        }
+        if (!is_dir($root . '/' . SiteExporter::DESIGN_DIRECTORY)) {
+            return self::noPublicSiteDesign('este proyecto no tiene ' . SiteExporter::DESIGN_DIRECTORY . '/');
+        }
+        //Sin Shell::withoutShell(): esa cuenta hace salir con 1, y esto solo avisa.
+        if (!($processes ?? Shell::available('proc_open'))) {
+            return self::noPublicSiteDesign(Shell::reason('proc_open'));
+        }
+        if (!Repository::exists($root)) {
+            return self::noPublicSiteDesign('aquí no hay un repositorio de git con algún commit');
+        }
+        $result = ['info' => [], 'notices' => []];
+        foreach (['89 PROJECT.md contra la integración' => true, '90 archivos del proyecto' => false] as $name => $isProjectFile) {
+            try {
+                $found = $isProjectFile ? self::staleProjectFileNotices($root) : self::projectFilesNotices($root, $isThisProject ? PublicSite::activeSite() : null);
+            } catch (\Throwable $e) {
+                $found = ['info' => [], 'notices' => ["{$name}: no se pudo mirar. " . MarkRules::printable(explode("\n", (string) $e, 2)[0])]];
+            }
+            $result = ['info' => [...$result['info'], ...$found['info']], 'notices' => [...$result['notices'], ...$found['notices']]];
+        }
+        return $result;
+    }
+
+    /**
+     * @param string $why
+     * @return array{info:string[],notices:string[]}
+     */
+    private static function noPublicSiteDesign(string $why): array
+    {
+        return ['info' => ["89 y 90 diseño del sitio público: nada que mirar, {$why}."], 'notices' => []];
+    }
+
+    /**
+     * 89. Lo que cambió después del último commit de PROJECT.md, que es lo que para o avisa al exportar.
+     *
+     * @param string $root
+     * @return array{info:string[],notices:string[]}
+     */
+    private static function staleProjectFileNotices(string $root): array
+    {
+        $file = SiteExporter::DESIGN_DIRECTORY . '/' . SiteExporter::PROJECT_FILE;
+        if (!is_file("{$root}/{$file}")) {
+            return ['info' => ["89 PROJECT.md contra la integración: nada que mirar, no existe {$file}."], 'notices' => []];
+        }
+        $uncommitted = Repository::uncommitted($root, [$file]);
+        if ($uncommitted === null) {
+            throw new \RuntimeException('git no contesta');
+        }
+        if ($uncommitted !== []) {
+            return ['info' => ["89 PROJECT.md contra la integración: nada que mirar, {$file} está sin commitear."], 'notices' => []];
+        }
+        $stale = SiteExporter::staleProjectFile($root);
+        $notices = [];
+        if ($stale['required'] !== []) {
+            $notices[] = "89 {$file} es más viejo que la integración: después de su último commit cambió lo que el proyecto entrega al diseñador: " . self::listedFiles($stale['required'])
+                . '. El siguiente paquete para el diseñador se parará. Revísalo y commitéalo; si no hay nada que cambiar en él, exporta con force=yes.';
+        }
+        if ($stale['declaring'] !== []) {
+            $notices[] = "89 después del último commit de {$file} cambió el código que declara el contrato del diseño: " . self::listedFiles($stale['declaring'])
+                . '. Puede haber cambiado por otra cosa, y no para el paquete: mira si PROJECT.md sigue diciendo la verdad. El aviso se va con su siguiente commit.';
+        }
+        $delivered = count(SiteContract::projectFiles()) + count(SiteContract::starterFiles());
+        return $notices !== [] ? ['info' => [], 'notices' => $notices] : ['info' => ["89 PROJECT.md contra la integración: al día. Mirados, {$delivered} archivo(s) que el proyecto entrega y " . count(SiteContract::declaringFiles()) . ' que declaran el contrato.'], 'notices' => []];
+    }
+
+    /**
+     * 90. Los dos guiones y la guía que escribe public-site-project-files. Sin un diseño adaptado ni importado no se mira: la
+     * orden todavía no se puede lanzar.
+     *
+     * @param string $root
+     * @param string|null $activeSite
+     * @return array{info:string[],notices:string[]}
+     */
+    private static function projectFilesNotices(string $root, ?string $activeSite): array
+    {
+        $site = SiteProjectFiles::resolveSite($root, $activeSite);
+        if ($site === null && (glob("{$root}/src/app/view/*/" . PublicSite::MANIFEST) ?: []) === []) {
+            return ['info' => ['90 archivos del proyecto: nada que mirar, todavía no hay un diseño adaptado ni importado.'], 'notices' => []];
+        }
+        $byStatus = [];
+        foreach (SiteProjectFiles::status($root, $site) as $file => $status) {
+            $byStatus[$status][] = $file;
+        }
+        $command = InstallationCommands::action('public-site-project-files' . ($site === null ? ' site=<nombre>' : ''));
+        $messages = [
+            SiteProjectFiles::STATUS_MISSING => "faltan: [files]. Escríbelos con {$command} y commitéalos.",
+            SiteProjectFiles::STATUS_OUTDATED => "quedaron viejos: [files]. Los dejó otra versión del framework u otro sitio, o no se pueden ejecutar. Rehazlos con {$command} y commitéalos.",
+            SiteProjectFiles::STATUS_EDITED => "cambiados a mano: [files]. {$command} no los pisa: se para sin escribir ninguno. Si el cambio es a propósito, no hay nada que hacer; para volver al del framework, cámbiale el nombre al tuyo y lanza la orden.",
+        ];
+        $notices = [];
+        foreach ($messages as $status => $message) {
+            if (isset($byStatus[$status])) {
+                $notices[] = '90 archivos del proyecto, ' . str_replace('[files]', self::listedFiles($byStatus[$status]), $message);
+            }
+        }
+        return $notices !== [] ? ['info' => [], 'notices' => $notices] : ['info' => ['90 archivos del proyecto: al día, ' . self::listedFiles($byStatus[SiteProjectFiles::STATUS_OK] ?? []) . '.'], 'notices' => []];
+    }
+
+    /**
+     * Los nombres de unos archivos para un aviso, con el tope de la exportación y sin caracteres de control.
+     *
+     * @param string[] $files
+     * @return string
+     */
+    private static function listedFiles(array $files): string
+    {
+        $more = count($files) - SiteExporter::LISTED_FILES;
+        return MarkRules::printable(implode(', ', array_slice($files, 0, SiteExporter::LISTED_FILES))) . ($more > 0 ? " y {$more} más" : '');
     }
 
     /**

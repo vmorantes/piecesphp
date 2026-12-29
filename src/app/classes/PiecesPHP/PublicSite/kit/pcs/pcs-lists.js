@@ -14,6 +14,7 @@
 	var EMPTY = 'data-pcs-empty'
 	var MORE = 'data-pcs-more'
 	var LOADING = 'data-pcs-loading'
+	var ERROR = 'data-pcs-error'
 	var SEARCH = 'data-pcs-search'
 	var SEARCH_INPUT = 'q'
 	var DONE = 'data-pcs-done'
@@ -85,17 +86,43 @@
 		this.offset = this.template ? number(this.template, 'data-pcs-next', this.skip + this.count) : 0
 		this.final = !this.template || this.template.getAttribute('data-pcs-final') === '1'
 		this.query = ''
+		this.asked = ''
+		this.searching = false
 		this.request = 0
 		this.controls = []
 		this.indicators = []
+		this.failures = []
+		//Los elementos del estado vacío que se ven y, mientras el aviso de fallo los oculta, el display que tenían.
+		this.blank = this.paintedEmpty()
+		this.displays = null
+	}
+
+	//El vacío que ya venía pintado lleva data-pcs-item como las filas: se reconoce porque la primera página no gastó ninguna fila
+	//tras el salto. Con la ficha excluida, una gastada puede ser ella: entonces decide si dice lo mismo que su <template>.
+	List.prototype.paintedEmpty = function () {
+		var used = this.offset - this.skip
+		var doubtful = used === 1 && this.container.hasAttribute('data-pcs-exclude-current')
+		if (!this.empty || !this.final || (used > 0 && !doubtful)) {
+			return []
+		}
+		var painted = Array.prototype.filter.call(this.container.children, function (child) {
+			return child.hasAttribute(ITEM)
+		})
+		var words = function (nodes) {
+			return Array.prototype.map.call(nodes, function (node) {
+				return node.textContent
+			}).join('')
+		}
+		return doubtful && words(painted) !== words(this.empty.content.children) ? [] : painted
 	}
 
 	//De dónde salen las filas: los ejemplos en la vista previa, la ruta del sitio fuera de ella. Siempre {items, isFinal}, y next si el servidor lo da.
-	List.prototype.fetch = function (offset, limit) {
+	List.prototype.fetch = function (offset, limit, query) {
 		var self = this
+		var excludeCurrent = self.container.hasAttribute('data-pcs-exclude-current')
 		var preview = window.PCSPreview && typeof window.PCSPreview.listRows === 'function'
 		if (preview) {
-			return Promise.resolve(window.PCSPreview.listRows(self.resource, offset, limit, self.query))
+			return Promise.resolve(window.PCSPreview.listRows(self.resource, offset, limit, query, excludeCurrent))
 		}
 		var source = self.template ? self.template.getAttribute('data-pcs-source') : ''
 		if (!source) {
@@ -104,19 +131,44 @@
 		var url = new URL(source, document.baseURI)
 		url.searchParams.set('offset', String(offset))
 		url.searchParams.set('limit', String(limit))
-		if (self.query) {
-			url.searchParams.set('q', self.query)
+		if (query) {
+			url.searchParams.set('q', query)
 		}
-		if (self.container.hasAttribute('data-pcs-exclude-current')) {
+		if (excludeCurrent) {
 			url.searchParams.set('exclude', location.pathname)
 		}
 		return fetch(url.href, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
 			.then(function (response) {
+				if (response.status === 404) {
+					return { items: [], isFinal: true, error: true, missing: true }
+				}
 				return response.ok ? response.json() : { items: [], isFinal: true, error: true }
 			})
 			.catch(function () {
 				return { items: [], isFinal: true, error: true }
 			})
+	}
+
+	//La primera página cuando se salta y además se excluye la ficha abierta: el salto cuenta sin ella, como en la primera pintada, y
+	//un offset la contaría. Se piden también las saltadas; si el servidor da menos (su límite), se sigue desde next.
+	List.prototype.fetchFirst = function (query) {
+		var self = this
+		var wanted = self.skip + self.count
+		var rows = []
+		var ask = function (offset) {
+			return Promise.resolve(self.fetch(offset, wanted - rows.length, query)).then(function (page) {
+				if (!page || page.error === true || !Array.isArray(page.items)) {
+					return page
+				}
+				rows = rows.concat(page.items)
+				var next = typeof page.next === 'number' ? page.next : offset + page.items.length
+				if (page.isFinal === false && rows.length < wanted && next > offset) {
+					return ask(next)
+				}
+				return { items: rows.slice(self.skip), isFinal: page.isFinal, next: next, fields: page.fields }
+			})
+		}
+		return ask(0)
 	}
 
 	List.prototype.clear = function () {
@@ -162,52 +214,109 @@
 		})
 	}
 
-	List.prototype.load = function (reset) {
+	//El aviso de fallo del diseño (data-pcs-error): sin hidden desde que una petición falla hasta que se pide otra.
+	List.prototype.failed = function (error) {
+		this.failures.forEach(function (failure) {
+			failure.hidden = !error
+		})
+	}
+
+	//El estado vacío no se ve junto al aviso de fallo. Si el diseño no puso aviso, se queda: sin él no habría nada.
+	List.prototype.hideEmpty = function (hide) {
+		if (hide && !this.displays && this.failures.length > 0) {
+			this.displays = this.blank.map(function (node) {
+				var display = node.style.display
+				node.style.display = 'none'
+				return display
+			})
+		} else if (!hide && this.displays) {
+			var displays = this.displays
+			this.displays = null
+			this.blank.forEach(function (node, index) {
+				node.style.display = displays[index]
+			})
+		}
+	}
+
+	//offset, final y query son los de las filas que se ven: solo los cambia una respuesta buena (y final, un 404), y por eso «Cargar
+	//más» tras una búsqueda fallida sigue con el texto de esas filas. Mientras se busca no se pide más: las filas van a cambiar.
+	List.prototype.load = function (reset, query) {
 		var self = this
-		if (!self.template || (!reset && self.final)) {
+		if (!self.template || (!reset && (self.final || self.searching))) {
 			return Promise.resolve()
 		}
-		if (reset) {
-			self.offset = self.skip
-			self.final = false
-		}
+		var text = reset ? query || '' : self.query
+		//El salto es de la primera página sin buscar: al buscar escondería los primeros resultados.
+		var skipped = text ? 0 : self.skip
+		var offset = reset ? skipped : self.offset
+		self.asked = text
+		self.searching = !!reset
 		var ticket = ++self.request
 		self.waiting(true)
+		self.failed(false)
 		self.container.dispatchEvent(new CustomEvent('pcs:loading', { bubbles: true, detail: { reset: !!reset } }))
-		return self.fetch(self.offset, self.count).then(function (page) {
+		return new Promise(function (resolve) {
+			var together = reset && skipped > 0 && self.container.hasAttribute('data-pcs-exclude-current')
+			resolve(together ? self.fetchFirst(text) : self.fetch(offset, self.count, text))
+		}).catch(function () {
+			return null
+		}).then(function (page) {
 			//Una petición sustituida (una búsqueda tras otra) no toca nada: la espera la cierra la vigente.
 			if (ticket !== self.request) {
 				return
 			}
-			var items = []
+			var count = 0
 			var nodes = []
 			var error = true
+			//Un 404: el recurso no existe o no tiene paginador, y repetir no sirve. Otra búsqueda sí se pide: si responde, la lista sigue.
+			var missing = !!page && page.error === true && page.missing === true
 			try {
-				if (reset) {
-					self.clear()
+				if (missing) {
+					self.final = true
+					self.update()
 				}
-				items = page && Array.isArray(page.items) ? page.items : []
-				var fields = page && page.fields ? page.fields : {}
-				items.forEach(function (item) {
-					var copy = document.importNode(self.template.content, true)
-					fillNode(copy, item, fields)
-					nodes = nodes.concat(self.insert(copy))
-				})
-				//next lo da el servidor contando la ficha excluida; sin él (servidor anterior), se suma lo recibido.
-				self.offset = page && typeof page.next === 'number' && page.next > self.offset ? page.next : self.offset + items.length
-				self.final = !page || page.isFinal !== false || items.length === 0
-				if (reset && items.length === 0 && self.empty) {
-					nodes = nodes.concat(self.insert(document.importNode(self.empty.content, true)))
+				if (page && page.error !== true && Array.isArray(page.items)) {
+					var fields = page.fields || {}
+					//Los moldes se rellenan antes de quitar nada: si uno falla, las filas que había siguen.
+					var copies = page.items.map(function (item) {
+						var copy = document.importNode(self.template.content, true)
+						fillNode(copy, item, fields)
+						return copy
+					})
+					if (reset) {
+						self.clear()
+						self.blank = []
+						self.displays = null
+					}
+					copies.forEach(function (copy) {
+						nodes = nodes.concat(self.insert(copy))
+					})
+					count = copies.length
+					//next lo da el servidor contando la ficha excluida; sin él (servidor anterior), se suma lo recibido.
+					self.offset = typeof page.next === 'number' && page.next > offset ? page.next : offset + count
+					self.final = page.isFinal !== false || count === 0
+					self.query = text
+					if (reset && count === 0 && self.empty) {
+						self.blank = self.insert(document.importNode(self.empty.content, true))
+						nodes = nodes.concat(self.blank)
+					}
+					self.update()
+					if (nodes.length) {
+						self.container.dispatchEvent(new CustomEvent('pcs:items', { bubbles: true, detail: { nodes: nodes } }))
+					}
+					error = false
 				}
-				self.update()
-				if (nodes.length) {
-					self.container.dispatchEvent(new CustomEvent('pcs:items', { bubbles: true, detail: { nodes: nodes } }))
-				}
-				error = !!(page && page.error === true)
 			} finally {
 				//También si algo de arriba lanza: aria-busy no se queda puesto y pcs:loaded sale con error.
+				self.searching = false
+				if (error && reset && !missing) {
+					//Nada pedido: la misma búsqueda se puede repetir. Si falló «Cargar más», no: recortaría las filas cargadas.
+					self.asked = null
+				}
 				self.waiting(false)
-				self.container.dispatchEvent(new CustomEvent('pcs:loaded', { bubbles: true, detail: { nodes: nodes, count: items.length, final: self.final, error: error } }))
+				self.failed(error && !missing)
+				self.hideEmpty(error && !missing)
+				self.container.dispatchEvent(new CustomEvent('pcs:loaded', { bubbles: true, detail: { nodes: nodes, count: count, final: self.final, error: error } }))
 			}
 		})
 	}
@@ -220,11 +329,10 @@
 		var timer = null
 		var run = function () {
 			var query = input.value.trim()
-			if (query === list.query) {
+			if (query === list.asked) {
 				return
 			}
-			list.query = query
-			list.load(true)
+			list.load(true, query)
 		}
 		input.addEventListener('input', function () {
 			clearTimeout(timer)
@@ -243,8 +351,9 @@
 			ITEM = rules.item
 			EMPTY = rules.empty
 			MORE = rules.more
-			//Unas reglas exportadas antes del indicador no lo traen: el nombre de siempre.
+			//Unas reglas exportadas antes del indicador o del aviso no los traen: el nombre de siempre.
 			LOADING = rules.loading || LOADING
+			ERROR = rules.error || ERROR
 			SEARCH = rules.search
 			SEARCH_INPUT = rules.searchInput
 		}
@@ -274,6 +383,12 @@
 			var list = listOf(indicator.getAttribute(LOADING))
 			if (list) {
 				list.indicators.push(indicator)
+			}
+		})
+		Array.prototype.forEach.call(document.querySelectorAll('[' + ERROR + ']'), function (failure) {
+			var list = listOf(failure.getAttribute(ERROR))
+			if (list) {
+				list.failures.push(failure)
 			}
 		})
 		Array.prototype.forEach.call(document.querySelectorAll('form[' + SEARCH + ']'), function (form) {

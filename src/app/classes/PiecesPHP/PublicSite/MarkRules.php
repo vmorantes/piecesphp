@@ -29,6 +29,9 @@ final class MarkRules
     /** Dónde pinta esa página el registro: data-pcs-record="<recurso>", con su <template> hija directa. */
     const RECORD_ATTRIBUTE = 'data-pcs-record';
 
+    /** La sección de una página: <meta name="pcs-parent" content="<página>">; el menú marca el enlace a esa página. */
+    const PARENT_META = 'pcs-parent';
+
     /** Dónde van, dentro de site/.pcs/, los scripts de vista previa de las marcas del proyecto. */
     const PREVIEW_DIRECTORY = 'project';
 
@@ -51,31 +54,73 @@ final class MarkRules
      */
     private static $rules = null;
 
-    /**
-     * El suelo de lo que un sitio no puede llevar (lo que el servidor ejecutaría o leería como configuración): vale si
-     * rules.json pierde o estropea forbiddenFilesPattern. La guarda no puede fallar abierta.
-     */
-    const FORBIDDEN_FILES_FLOOR = '\\.(php\\d?|phtml|phar|pht|phps|cgi|pl|py|sh|bat|ps1|asp|aspx|jsp|shtml?)(\\.|$)|(^|/)(\\.htaccess|\\.user\\.ini|web\\.config)$';
+    /** Lo que el servidor podría ejecutar o leer como configuración. */
+    const EXECUTABLE_FILES_FLOOR = '\\.(php\\d*|phtml|phtm|phar|pht|phps|cgi|fcgi|pl|py|sh|bat|ps1|asp|aspx|jsp|shtml?)(\\.|$)|(^|/)(\\.htaccess|\\.user\\.ini|web\\.config)$';
 
     /**
-     * El patrón de archivos prohibidos: el de las reglas si es una cadena que compila; si no, el suelo. Siempre con el
-     * suelo unido, para que una edición del kit no pueda dejar pasar lo ejecutable.
+     * Lo que statics/.htaccess niega sin que se ejecute: importado, daría 403 y no se vería. Los mapas de fuentes de CSS y JS
+     * sí se sirven. Sin mirar hacia atrás («(?<!…)»): es el mismo patrón de rules.json, y un navegador viejo no lo entiende.
+     */
+    const UNSERVED_FILES_FLOOR = '\\.(var|asis)(\\.|$)|\\.map\\.|^(?![\\s\\S]*\\.(css|js)\\.map$)[\\s\\S]*\\.map$|\\.(php_|php~|php-dist|inc)$|(^|/)php\\.ini$';
+
+    /**
+     * El suelo de lo que un sitio no puede llevar: vale si rules.json pierde o estropea sus patrones. La guarda no puede
+     * fallar abierta.
+     */
+    const FORBIDDEN_FILES_FLOOR = self::EXECUTABLE_FILES_FLOOR . '|' . self::UNSERVED_FILES_FLOOR;
+
+    /** Los textos de un archivo prohibido; los mismos en check.js. */
+    const EXECUTABLE_FILE_PROBLEM = ['message' => 'Este tipo de archivo no se admite en un sitio: el servidor podría ejecutarlo.', 'fix' => 'Quítalo; el sitio solo lleva HTML, CSS, JavaScript, imágenes, fuentes y documentos.'];
+    const UNSERVED_FILE_PROBLEM = ['message' => 'Este archivo no se admite en un sitio: por su nombre, el servidor no lo serviría y no se vería.', 'fix' => 'Si el sitio lo usa, cámbiale el nombre (por ejemplo, «Inter.var.woff2» por «Inter-var.woff2») y corrige sus enlaces; si no, quítalo.'];
+
+    /** Lo que puede ocupar una página o una parte si rules.json no trae pageMaxBytes: 2 MB. */
+    const PAGE_MAX_BYTES = 2097152;
+
+    /**
+     * El patrón de archivos prohibidos: los de las reglas que sean una cadena que compila, siempre con el suelo unido, para
+     * que una edición del kit no pueda dejar pasar lo ejecutable.
      *
      * @param array<string,mixed>|null $rules null, rules()
      * @return string Sin delimitadores; se usa con «~» y la bandera i
      */
     public static function forbiddenFilesPattern(?array $rules = null): string
     {
-        $pattern = ($rules ?? self::rules())['forbiddenFilesPattern'] ?? null;
-        //Sin verbos de PCRE («(*COMMIT)», «(*SKIP)»…): pueden cortar la unión y que el suelo no llegue a mirarse.
-        $valid = is_string($pattern) && $pattern !== '' && !str_contains($pattern, '(*') && @preg_match('~' . str_replace('~', '\\~', $pattern) . '~i', '') !== false;
-        return $valid ? '(?:' . $pattern . ')|(?:' . self::FORBIDDEN_FILES_FLOOR . ')' : self::FORBIDDEN_FILES_FLOOR;
+        $rules ??= self::rules();
+        $patterns = [];
+        foreach (['forbiddenFilesPattern', 'unservedFilesPattern'] as $key) {
+            $pattern = self::validPattern($rules[$key] ?? null);
+            if ($pattern !== null) {
+                $patterns[] = "(?:{$pattern})";
+            }
+        }
+        return $patterns === [] ? self::FORBIDDEN_FILES_FLOOR : implode('|', $patterns) . '|(?:' . self::FORBIDDEN_FILES_FLOOR . ')';
     }
 
     /**
-     * Si una ruta de un sitio es de las que el servidor ejecutaría o leería como configuración. El suelo se mira en su
-     * propia expresión (no puede romperlo la de las reglas) y una regla que no se puede evaluar cuenta como prohibido: la
-     * guarda falla cerrada.
+     * Un patrón de las reglas si es una cadena que compila; si no, null.
+     *
+     * @param mixed $pattern
+     * @return string|null
+     */
+    private static function validPattern(mixed $pattern): ?string
+    {
+        //Sin verbos de PCRE («(*COMMIT)», «(*SKIP)»…): pueden cortar la unión y que el suelo no llegue a mirarse.
+        return is_string($pattern) && $pattern !== '' && !str_contains($pattern, '(*') && @preg_match(self::delimited($pattern), '') !== false ? $pattern : null;
+    }
+
+    /**
+     * @param string $pattern
+     * @return string
+     */
+    private static function delimited(string $pattern): string
+    {
+        return '~' . str_replace('~', '\\~', $pattern) . '~i';
+    }
+
+    /**
+     * Si una ruta de un sitio es de las que el servidor ejecutaría, leería como configuración o no serviría. El suelo se
+     * mira en su propia expresión (no puede romperlo la de las reglas) y una regla que no se puede evaluar cuenta como
+     * prohibido: la guarda falla cerrada.
      *
      * @param string $path
      * @param array<string,mixed>|null $rules null, rules()
@@ -83,11 +128,52 @@ final class MarkRules
      */
     public static function isForbiddenPath(string $path, ?array $rules = null): bool
     {
-        if (preg_match('~' . self::FORBIDDEN_FILES_FLOOR . '~i', $path) === 1) {
+        if (preg_match(self::delimited(self::FORBIDDEN_FILES_FLOOR), $path) === 1) {
             return true;
         }
-        $result = @preg_match('~' . str_replace('~', '\\~', self::forbiddenFilesPattern($rules)) . '~i', $path);
-        return $result !== 0;
+        return @preg_match(self::delimited(self::forbiddenFilesPattern($rules)), $path) !== 0;
+    }
+
+    /**
+     * Lo que se dice de una ruta prohibida, o null si se admite. Lo que además se ejecutaría se dice como ejecutable.
+     *
+     * @param string $path
+     * @param array<string,mixed>|null $rules null, rules()
+     * @return array{message:string,fix:string}|null
+     */
+    public static function forbiddenFileProblem(string $path, ?array $rules = null): ?array
+    {
+        $rules ??= self::rules();
+        if (!self::isForbiddenPath($path, $rules)) {
+            return null;
+        }
+        $executable = self::validPattern($rules['forbiddenFilesPattern'] ?? null);
+        if (preg_match(self::delimited(self::EXECUTABLE_FILES_FLOOR), $path) === 1 || ($executable !== null && @preg_match(self::delimited($executable), $path) !== 0)) {
+            return self::EXECUTABLE_FILE_PROBLEM;
+        }
+        return self::UNSERVED_FILE_PROBLEM;
+    }
+
+    /**
+     * Las páginas y las partes que ocupan más de lo que se admite (rules.json, pageMaxBytes), en cualquier carpeta de site/.
+     * Se mira por el tamaño del archivo, antes de leer ninguna: analizar una enorme es justo lo que hay que evitar.
+     *
+     * @param array<string,int> $sizes Ruta relativa a site/ => bytes; lo que no es .html ni .htm no cuenta, ni lo oculto
+     * @return array<int,array{level:string,file:string,line:int,message:string,fix:string}>
+     */
+    public static function oversizedPages(array $sizes): array
+    {
+        $limit = self::rules()['pageMaxBytes'] ?? null;
+        $limit = is_int($limit) && $limit > 0 ? $limit : self::PAGE_MAX_BYTES;
+        ksort($sizes, \SORT_STRING);
+        $problems = [];
+        foreach ($sizes as $path => $size) {
+            $path = (string) $path;
+            if ($size > $limit && preg_match('/\.html?$/iD', $path) === 1 && preg_match(DesignerKit::HIDDEN_PATTERN, $path) !== 1) {
+                $problems[] = ['level' => 'error', 'file' => DesignerKit::SITE_DIRECTORY . "/{$path}", 'line' => 0, 'message' => 'Esta página pasa de ' . round($limit / 1048576, 1) . ' MB.', 'fix' => 'Saca de ella lo que va en site/assets/: imágenes, estilos o scripts escritos dentro del HTML.'];
+            }
+        }
+        return $problems;
     }
 
     /**
@@ -373,19 +459,19 @@ final class MarkRules
 
     /**
      * La sección `lists` de las reglas: los atributos de una lista por atributo (data-pcs-list y los suyos) y los nombres
-     * de lo que la acompaña (filas, vacío, «Cargar más», búsqueda).
+     * de lo que la acompaña (filas, vacío, «Cargar más», espera, fallo, búsqueda).
      *
-     * @return array{attributes:array<string,array<string,mixed>>,item:string,empty:string,more:string,loading:string,search:string,searchInput:string,maxLimit:int}
+     * @return array{attributes:array<string,array<string,mixed>>,item:string,empty:string,more:string,loading:string,error:string,search:string,searchInput:string,maxLimit:int}
      * @throws \RuntimeException Si falta o no tiene la forma esperada
      */
     public static function listRules(): array
     {
         $lists = self::rules()['lists'] ?? null;
-        $names = ['item', 'empty', 'more', 'loading', 'search', 'searchInput'];
+        $names = ['item', 'empty', 'more', 'loading', 'error', 'search', 'searchInput'];
         if (!is_array($lists) || !is_array($lists['attributes'] ?? null) || !is_int($lists['maxLimit'] ?? null) || array_filter($names, fn (string $name): bool => !is_string($lists[$name] ?? null)) !== []) {
             throw new \RuntimeException('Las reglas de las marcas (' . self::RULES_FILE . ') no traen la sección «lists» con la forma esperada.');
         }
-        /** @var array{attributes:array<string,array<string,mixed>>,item:string,empty:string,more:string,loading:string,search:string,searchInput:string,maxLimit:int} $lists */
+        /** @var array{attributes:array<string,array<string,mixed>>,item:string,empty:string,more:string,loading:string,error:string,search:string,searchInput:string,maxLimit:int} $lists */
         return $lists;
     }
 

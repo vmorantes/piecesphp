@@ -150,7 +150,7 @@ final class ResourceRegistry
                 'author' => ['type' => ResourceContract::TYPE_TEXT, 'example' => 'Ana Pérez'],
             ],
             fn (int $count): array => self::publicationsPage(1, max(1, $count), null),
-            [],
+            self::publicationExamples(),
             //Las filas [offset, offset + limit) de la misma consulta, por páginas del tamaño del límite: si el desplazamiento
             //cae a mitad de una, se juntan esa y la siguiente (nunca más de 2 × limit filas).
             function (int $offset, int $limit, string $query): array {
@@ -164,6 +164,106 @@ final class ResourceRegistry
                 return array_slice($rows, $from, $limit);
             },
         );
+    }
+
+    /**
+     * Las filas de ejemplo de `publications`. Viajan en todos los paquetes y en la distribución: nada de nombres reales, y
+     * cada imagen tiene que ser un archivo de kit/pcs/, lo único que llega a todos.
+     *
+     * @return array<int,array<string,string>>
+     */
+    private static function publicationExamples(): array
+    {
+        return [
+            [
+                'title' => 'Abrimos las inscripciones a los talleres del primer semestre',
+                'excerpt' => 'Doce talleres gratuitos, en horario de mañana y de tarde. Las plazas se asignan por orden de inscripción.',
+                'url' => 'index.html',
+                'image' => '.pcs/example-desk.svg',
+                'mainImage' => '.pcs/example-desk.svg',
+                'date' => '18/12/2026',
+                'category' => 'Convocatorias',
+                'content' => '<p>Desde hoy es posible inscribirse en los <strong>doce talleres</strong> del primer semestre. Todos son gratuitos y no piden conocimientos previos.</p><h2>Cómo inscribirse</h2><ul><li>Elige un taller y un horario, de mañana o de tarde.</li><li>Entrega el formulario en la recepción.</li><li>Espera la confirmación de tu plaza.</li></ul><p>Las plazas se asignan por orden de inscripción.</p>',
+                'author' => 'Ana Pérez',
+            ],
+            [
+                'title' => 'La biblioteca amplía su horario los sábados',
+                'excerpt' => 'A partir de enero, la sala de lectura y el préstamo estarán disponibles también los sábados por la tarde.',
+                'url' => 'index.html',
+                'image' => '.pcs/example-books.svg',
+                'mainImage' => '.pcs/example-books.svg',
+                'date' => '11/12/2026',
+                'category' => 'Servicios',
+                'content' => '<p>A partir de enero, la biblioteca abrirá los sábados <strong>de 9:00 a 18:00</strong>. Hasta ahora cerraba al mediodía.</p><p>El nuevo horario incluye la sala de lectura, el préstamo y la devolución de libros. De lunes a viernes no hay cambios.</p>',
+                'author' => 'Luis Gómez',
+            ],
+            [
+                'title' => 'Así fue la jornada de puertas abiertas',
+                'excerpt' => 'Vecinos de todas las edades recorrieron las instalaciones y conversaron con los equipos de trabajo.',
+                'url' => 'index.html',
+                'image' => '.pcs/example-people.svg',
+                'mainImage' => '.pcs/example-people.svg',
+                'date' => '27/11/2026',
+                'category' => 'Eventos',
+                'content' => '<p>Durante toda la mañana, familias, estudiantes y vecinos recorrieron las instalaciones y conocieron el trabajo de cada equipo.</p><blockquote><p>Venía por una visita corta y me quedé hasta el final.</p></blockquote><p>La jornada terminó con una muestra de los trabajos hechos en los talleres del año.</p>',
+                'author' => 'Marta Ruiz',
+            ],
+            [
+                'title' => 'Publicamos el informe anual de actividades',
+                'excerpt' => 'El documento resume los programas del año, el uso de los recursos y las metas para el siguiente.',
+                'url' => 'index.html',
+                'image' => '.pcs/example-desk.svg',
+                'mainImage' => '.pcs/example-desk.svg',
+                'date' => '13/11/2026',
+                'category' => 'Transparencia',
+                'content' => '<p>El informe reúne en un solo documento lo que hicimos durante el año, con un lenguaje claro.</p><h2>Qué contiene</h2><ul><li>Los programas y quiénes participaron.</li><li>El uso de los recursos.</li><li>Las metas para el próximo año.</li></ul><p>También hay una copia impresa para consulta en la recepción.</p>',
+                'author' => 'Ana Pérez',
+            ],
+            [
+                'title' => 'Un taller de huerta para toda la familia',
+                'excerpt' => 'Cuatro sesiones prácticas para sembrar, regar y cosechar en espacios pequeños, con materiales incluidos.',
+                'url' => 'index.html',
+                'image' => '.pcs/example-garden.svg',
+                'mainImage' => '.pcs/example-garden.svg',
+                'date' => '30/10/2026',
+                'category' => 'Comunidad',
+                'content' => '<p>El taller enseña a cultivar hortalizas y plantas aromáticas en macetas, balcones y patios pequeños.</p><ol><li>Preparar la tierra.</li><li>Sembrar y trasplantar.</li><li>Regar y cuidar sin desperdiciar agua.</li><li>Cosechar y volver a empezar.</li></ol><p>Los materiales están incluidos. Los menores asisten con un adulto.</p>',
+                'author' => 'Luis Gómez',
+            ],
+            [
+                'title' => 'La sala de lectura reabre renovada',
+                'excerpt' => 'Más luz natural, nuevas mesas de estudio y un rincón infantil, tras seis semanas de obras.',
+                'url' => 'index.html',
+                'image' => '.pcs/example-books.svg',
+                'mainImage' => '.pcs/example-books.svg',
+                'date' => '16/10/2026',
+                'category' => 'Servicios',
+                'content' => '<p>Después de seis semanas de obras, la sala de lectura vuelve a abrir con <strong>más luz natural</strong>, mesas de estudio nuevas y un rincón infantil.</p><p>El acceso es ahora a nivel de calle, sin escalones, y hay dos puestos adaptados.</p>',
+                'author' => 'Marta Ruiz',
+            ],
+            [
+                'title' => 'Buscamos voluntarios para acompañar a personas mayores',
+                'excerpt' => 'Dos horas a la semana bastan para leer, conversar o dar un paseo. Incluye una formación inicial.',
+                'url' => 'index.html',
+                'image' => '.pcs/example-people.svg',
+                'mainImage' => '.pcs/example-people.svg',
+                'date' => '02/10/2026',
+                'category' => 'Convocatorias',
+                'content' => '<p>El programa de acompañamiento busca personas con <strong>dos horas libres a la semana</strong> para leer, conversar o pasear con personas mayores del barrio.</p><p>Antes de empezar hay una formación de una tarde, y un coordinador acompaña a cada voluntario durante el primer mes.</p>',
+                'author' => 'Ana Pérez',
+            ],
+            [
+                'title' => 'Cinco hábitos para ahorrar agua en casa',
+                'excerpt' => 'Pequeños cambios en la cocina, el baño y el jardín que reducen el consumo desde el primer día.',
+                'url' => 'index.html',
+                'image' => '.pcs/example-garden.svg',
+                'mainImage' => '.pcs/example-garden.svg',
+                'date' => '18/09/2026',
+                'category' => 'Comunidad',
+                'content' => '<p>Ahorrar agua no exige grandes cambios. Estos cinco hábitos se pueden empezar hoy:</p><ul><li>Cerrar el grifo al enjabonarse.</li><li>Llenar la lavadora antes de usarla.</li><li>Reparar los goteos en cuanto aparecen.</li><li>Regar al amanecer o al anochecer.</li><li>Guardar el agua de lavar verduras para las plantas.</li></ul>',
+                'author' => 'Luis Gómez',
+            ],
+        ];
     }
 
     /**

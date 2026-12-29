@@ -35,6 +35,15 @@ class TestQueueRequest
 
     public function process(Request $request, Response $response, array $args): Response
     {
+        //Aquí no vale is_local(): lee $_SERVER, que ya no es el de la instalación. Decide solo environment.php.
+        if (AppEnvironment::get() !== AppEnvironment::LOCAL) {
+            return $response->withJson([
+                'success' => false,
+                'retry' => false,
+                'message' => __(\PiecesPHP\SystemStatus\SystemStatusLang::LANG_GROUP, 'La cola de prueba solo funciona en local.'),
+            ]);
+        }
+
         $reponseJSON = [
             'success' => false,
             'retry' => false,

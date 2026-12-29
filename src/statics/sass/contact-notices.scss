@@ -1,0 +1,213 @@
+//Los avisos de la acción `contact` en un sitio por marcas, que no carga el tema: solo el contenedor de avisos y lo de dentro.
+//Un diseño cambia las variables --contact-notice-* en :root o en html[data-theme="dark"]; aquí solo está su valor por defecto.
+$container: '.ui.toast-container';
+
+@mixin dark {
+    --_notice-background: #1f2430;
+    --_notice-color: #f2f4f7;
+    --_notice-border: #667085;
+    --_notice-neutral: #98a2b3;
+    --_notice-error: #fda29b;
+    --_notice-success: #75e0a7;
+}
+
+#{$container} {
+    --_notice-background: #ffffff;
+    --_notice-color: #1f2430;
+    --_notice-border: #98a2b3;
+    --_notice-neutral: #475467;
+    --_notice-error: #b42318;
+    --_notice-success: #067647;
+    position: fixed;
+    z-index: var(--contact-notice-z-index, 2147483000);
+    top: 0;
+    right: 0;
+    box-sizing: border-box;
+    max-height: 100vh;
+    padding: var(--contact-notice-offset, 16px);
+    overflow-y: auto;
+    //El contenedor se queda en la página al irse los avisos: sin esto, taparía los clics de su esquina.
+    pointer-events: none;
+}
+
+html[data-theme='dark'] #{$container} {
+    @include dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    html[data-theme='auto'] #{$container} {
+        @include dark;
+    }
+}
+
+#{$container} .toast-box {
+    box-sizing: border-box;
+    width: min(var(--contact-notice-width, 360px), calc(100vw - 2 * var(--contact-notice-offset, 16px)));
+    margin: 0 0 8px;
+    pointer-events: auto;
+    cursor: pointer;
+
+    &.transition {
+        animation-duration: 250ms;
+        animation-timing-function: ease-out;
+        animation-fill-mode: both;
+    }
+
+    //El complemento solo quita el aviso si entrada y salida tienen animación: con !important, aunque el diseño apague las suyas.
+    &.transition.scale.in {
+        animation-name: contact-notice-in !important;
+    }
+
+    &.transition.scale.out {
+        animation-name: contact-notice-fade !important;
+    }
+
+    &.hidden.transition {
+        display: none;
+    }
+}
+
+//`all: unset`: las clases del aviso (.content, .header, .message, .icon) son también las de muchos diseños.
+#{$container} .toast-box > .ui.toast {
+    --_notice-accent: var(--contact-notice-neutral, var(--_notice-neutral));
+    all: unset;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    box-sizing: border-box;
+    width: 100%;
+    padding: var(--contact-notice-padding, 14px 16px);
+    border: 1px solid var(--contact-notice-border, var(--_notice-border));
+    border-left: 4px solid var(--_notice-accent);
+    border-radius: var(--contact-notice-radius, 8px);
+    background-color: var(--contact-notice-background, var(--_notice-background));
+    box-shadow: var(--contact-notice-shadow, 0 4px 12px rgba(0, 0, 0, 0.2));
+    color: var(--contact-notice-color, var(--_notice-color));
+    font-size: var(--contact-notice-font-size, 16px);
+    line-height: 1.4;
+    text-align: left;
+
+    &.error {
+        --_notice-accent: var(--contact-notice-error, var(--_notice-error));
+    }
+
+    &.success {
+        --_notice-accent: var(--contact-notice-success, var(--_notice-success));
+    }
+
+    > .content {
+        all: unset;
+        display: block;
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    > .content > .header,
+    > .content > .message {
+        all: unset;
+        display: block;
+    }
+
+    > .content > .header {
+        font-weight: 600;
+    }
+
+    > .content > .message:empty {
+        display: none;
+    }
+
+    //Sin fuente de iconos: un círculo con un aspa (error) o una marca (éxito), dibujados con sus bordes.
+    > .icon {
+        all: unset;
+        display: none;
+        position: relative;
+        flex: none;
+        width: 20px;
+        height: 20px;
+        margin-top: 1px;
+        border-radius: 50%;
+        background-color: var(--_notice-accent);
+        forced-color-adjust: none;
+    }
+
+    > .icon::before,
+    > .icon::after {
+        all: unset;
+        content: none;
+        position: absolute;
+        box-sizing: border-box;
+    }
+
+    &.error > .icon,
+    &.success > .icon {
+        display: block;
+    }
+
+    &.error > .icon::before,
+    &.error > .icon::after {
+        content: '';
+        top: 9px;
+        left: 5px;
+        width: 10px;
+        height: 2px;
+        background-color: var(--contact-notice-background, var(--_notice-background));
+        transform: rotate(45deg);
+    }
+
+    &.error > .icon::after {
+        transform: rotate(-45deg);
+    }
+
+    &.success > .icon::before {
+        content: '';
+        top: 4px;
+        left: 7px;
+        width: 6px;
+        height: 10px;
+        border: solid var(--contact-notice-background, var(--_notice-background));
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+    }
+
+    //Cuánto dura el aviso: empieza a irse al acabar ESTA animación, también con las del diseño apagadas.
+    > .wait.progressing {
+        display: block;
+        width: 0;
+        height: 0;
+        animation: contact-notice-fade var(--contact-notice-duration, 6s) linear 1 !important;
+    }
+}
+
+#{$container} .toast-box:hover > .ui.toast > .wait.pausable {
+    animation-play-state: paused !important;
+}
+
+@keyframes contact-notice-in {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes contact-notice-fade {
+    from {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #{$container} .toast-box.transition.scale.in {
+        animation-name: contact-notice-fade !important;
+        animation-direction: reverse;
+    }
+}

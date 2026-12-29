@@ -7,6 +7,8 @@
 namespace PiecesPHP\GoogleReCaptchaV3\Controllers;
 
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
+use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;
+use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Http\HttpClient;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Route;
@@ -48,6 +50,10 @@ class GoogleReCaptchaV3Controller extends AdminPanelController
      * El nombre de su opción en la configuración: cambiarlo dejaría huérfana la ya guardada.
      */
     const CONFIG_NAME = 'GoogleReCaptchaV3Controller';
+    /**
+     * Segundos que se espera a Google; menos que los 10 del adaptador, para que la página reciba la respuesta.
+     */
+    const VERIFY_TIMEOUT = 8;
 
     public function __construct()
     {
@@ -130,7 +136,7 @@ class GoogleReCaptchaV3Controller extends AdminPanelController
                 $responseJSON['verify'] = (object) ['success' => false, 'score' => 0.0, 'token' => $token];
                 return $response->withJson($responseJSON);
             }
-            $requestHTTP = new HttpClient('https://www.google.com/recaptcha/api/');
+            $requestHTTP = $this->verificationClient();
             $requestHTTP->request('siteverify', 'POST', [
                 'secret' => $secretKey,
                 'response' => $token,
@@ -144,7 +150,10 @@ class GoogleReCaptchaV3Controller extends AdminPanelController
             ];
             $recaptchaResult = $requestHTTP->getResponseParsedBody(HttpClient::MODE_PARSED_FROM_JSON);
             $recaptchaResult = $recaptchaResult instanceof \stdClass ? $recaptchaResult : (is_array($recaptchaResult) ? (object) $recaptchaResult : null);
-            $recaptchaResult = $recaptchaResult !== null ? $recaptchaResult : $defaultResult;
+            //SIN RESPUESTA NO HAY RESULTADO, y no es un rechazo: `verify` va vacío, el adaptador no lo da por bueno y reintenta.
+            if ($recaptchaResult === null || !is_bool($recaptchaResult->success ?? null)) {
+                return $response->withJson($responseJSON);
+            }
             if (array_key_exists('error-codes', (array) $recaptchaResult)) {
                 $captchaErrorCodes = ((array) $recaptchaResult)['error-codes'];
                 if (is_array($captchaErrorCodes) && !empty($captchaErrorCodes)) {
@@ -153,16 +162,11 @@ class GoogleReCaptchaV3Controller extends AdminPanelController
             }
             $recaptchaResult->token = $token;
             //Verificar validez
-            $recaptchaResult->success = $recaptchaResult->score >= 0.5;
+            $recaptchaResult->success = ($recaptchaResult->score ?? 0.0) >= 0.5;
 
             $configElement = new SettingsModel(self::CONFIG_NAME);
-            if ($configElement->id === null) {
-                $configElement->name = self::CONFIG_NAME;
-                $configElement->value = [];
-                $configElement->save();
-                $configElement->id = $configElement->getLastInsertID();
-            }
             $tokens = (array) $configElement->value;
+            $hasChanged = $recaptchaResult->success;
 
             if ($recaptchaResult->success) {
                 $tokens[] = [
@@ -176,36 +180,59 @@ class GoogleReCaptchaV3Controller extends AdminPanelController
                 $dateAddedToken = new \DateTime($valueToken['date']);
                 if ($dateAddedToken < $nowLess1Hour) {
                     unset($tokens[$indexToken]);
+                    $hasChanged = true;
                 }
             }
 
-            $configElement->value = $tokens;
-            $configElement->update();
+            //SOLO SI CAMBIÓ: la ruta es pública, y un token rechazado no tiene nada que guardar.
+            if ($hasChanged) {
+                $configElement->value = $tokens;
+                if ($configElement->id === null) {
+                    $configElement->name = self::CONFIG_NAME;
+                    $configElement->save();
+                } else {
+                    $configElement->update();
+                }
+            }
             $responseJSON['verify'] = $recaptchaResult;
 
-        } catch (MissingRequiredParameterException $e) {
+        } catch (MissingRequiredParameterException|ParsedValueException|InvalidParameterValueException $e) {
 
             $responseJSON['message'] = $e->getMessage();
-            log_exception($e);
-
-        } catch (ParsedValueException $e) {
-
-            $responseJSON['message'] = $e->getMessage();
-            log_exception($e);
-
-        } catch (InvalidParameterValueException $e) {
-
-            $responseJSON['message'] = $e->getMessage();
-            log_exception($e);
+            self::logMalformedRequest($e);
 
         } catch (\Exception $e) {
 
-            $responseJSON['message'] = $e->getMessage();
-            log_exception($e);
+            //La ruta es pública: el texto de la excepción va al registro, nunca a la respuesta.
+            $responseJSON['message'] = CustomSlimErrorHandler::genericMessage(log_exception($e));
 
         }
 
         return $response->withJson($responseJSON);
+    }
+
+    /**
+     * El cliente con el que se pregunta a Google. Es un método para que las pruebas lo dirijan a un servidor local.
+     *
+     * @return HttpClient
+     */
+    protected function verificationClient(): HttpClient
+    {
+        return new HttpClient('https://www.google.com/recaptcha/api/', ['timeout' => self::VERIFY_TIMEOUT]);
+    }
+
+    /**
+     * Anota una petición mal formada: el adaptador siempre manda un token de texto. Leve, y una sola entrada al día.
+     *
+     * @param \Exception $e La de Parameters: su texto lleva el nombre del parámetro y el tipo recibido, nunca el valor
+     * @return void
+     */
+    private static function logMalformedRequest(\Exception $e): void
+    {
+        //Creada aquí y no la original: el registro agrupa por tipo, archivo y línea, y Parameters lanza desde varias.
+        $notice = new \ErrorException('Comprobación de reCAPTCHA sin hacer: petición mal formada. ' . $e->getMessage(), 0, \E_USER_NOTICE, __FILE__, __LINE__);
+        //RETORNO-IGNORADO: si no se puede anotar, no hay otro sitio donde decirlo, y la respuesta no cambia.
+        GenericHandler::logSoft($notice, 'recaptcha-verify:malformed');
     }
 
     /**

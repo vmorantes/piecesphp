@@ -46,8 +46,8 @@ por otra ruta. Si aun así una colisión llegara al servidor, esa página no se 
 
 **Qué se carga del framework con el sitio activo** (solo en las páginas del sitio):
 
-- Los **CSS globales del framework no se cargan**: el sitio trae los suyos. Llegan solo el CSS del cargador y las
-  fuentes globales (ver «Lo global», abajo).
+- Los **CSS globales del framework no se cargan**: el sitio trae los suyos. Llegan solo el CSS del cargador, las
+  fuentes globales (ver «Lo global», abajo) y, en una página con un `<pcs-form>`, las hojas de su acción.
 - Los **JS globales del framework** (jQuery, Fomantic, `configurations.min.js`) **no se cargan**, salvo que la página
   lleve un `<pcs-form>` (entonces sí, más el JavaScript propio de esa acción: el del contacto, por ejemplo) o que el
   proyecto los pida para todo el sitio con `PublicSite::useShared('framework-js')` (junto con lo demás que el proyecto
@@ -174,14 +174,15 @@ En el proyecto ese script no se carga.
 | Marca | Atributos | Contenido | Qué pinta en el proyecto |
 | :-- | :-- | :-- | :-- |
 | `<pcs-part name="menu">` | `name` (obligatorio) | vacío | La parte `parts/menu.html`, ya compilada |
-| `<pcs-link page="contact">…</pcs-link>` | `page` (obligatorio); `anchor` (un fragmento, sin `#`); `current-class` (una o más clases) | en línea | Un `<a>` a la URL de esa página en el idioma actual (más `#anchor` si lo lleva), con el contenido dentro y el resto de atributos. Si apunta a la página que se pinta, añade `aria-current="page"` y las clases de `current-class` |
+| `<pcs-link page="contact">…</pcs-link>` | `page` (obligatorio); `anchor` (un fragmento, sin `#`); `current-class` (una o más clases) | en línea | Un `<a>` a la URL de esa página en el idioma actual (más `#anchor` si lo lleva), con el contenido dentro y el resto de atributos. Si apunta a la página que se pinta, añade `aria-current="page"` y las clases de `current-class`. Si apunta a la sección de esa página (la que nombra su `<meta name="pcs-parent" content="news">`) **y lleva `current-class`**, las mismas clases y `aria-current="true"`; sin `current-class`, un enlace como «Volver a las noticias» queda como está. La meta va en una página, no en una parte, y nombra una página del sitio que no sea ella misma ni la ficha de un recurso: cualquier otra cosa es un error al comprobar |
 | `<pcs-meta>` | `structured-data="off"` (opcional) | vacío | El SEO del framework (`MetaTags`: lo de `seo` en «Lo global, y cómo quitarlo»), en ese punto del `<head>` y aunque el proyecto excluya `seo`. Con `structured-data="off"`, sin los datos estructurados, y el JSON-LD del diseñador se queda. Sin la marca, el SEO llega igual por defecto |
 | `<pcs-image brand="logo">` | `brand` (obligatorio): `logo`, `partners`, `partners-vertical`, `loader-animation`, `loader-logo`, `loader-screen`, `loader-screen-mobile`; `alt`, `class`; `width` y `height` (enteros de 1 a 10000), `loading` (`lazy`, `eager`), `decoding` (`async`, `sync`, `auto`), `sizes` | vacío | La imagen de marca configurada en el panel, con su versión clara y oscura (`SettingsController::brandImageTag()`) |
 | `<pcs-text key="…">texto</pcs-text>` | `key` (obligatorio) | texto | `__()` con el grupo `public-site-<sitio>` y esa clave; si no hay traducción, el texto escrito dentro. Siempre escapado |
 | `<pcs-list resource="…" count="n">` | `resource` (obligatorio); `count`, de 1 a 100 (sin él, 10) | una `<template>` con `{{campo}}` | La plantilla repetida con las filas reales del recurso, escapadas |
 | `<pcs-form action="contact">…</pcs-form>` | `action` (obligatorio) | cualquiera | Un `<form method="POST">` hacia la acción registrada, con su protección y un campo oculto `from` con la página actual. En `contact`, los campos que el formulario envía y la acción no espera (un teléfono, por ejemplo) llegan al correo como «Etiqueta: valor», con un tope de campos y de longitud |
 
-Ejemplos mínimos (los de `kit/example/site/` del framework, que se ven funcionando importándolos):
+Ejemplos mínimos. Para verlas en un sitio entero, importa el de ejemplo, `kit/example/site/` del framework: una casa de
+cultura inventada, con noticias, ficha, documentos y contacto.
 
 ```html
 <!-- pcs-part: parts/menu.html entra aquí -->
@@ -213,9 +214,12 @@ Ejemplos mínimos (los de `kit/example/site/` del framework, que se ven funciona
 
 <!-- pcs-form: los name de los campos no cambian -->
 <pcs-form action="contact" class="form">
-    <label>Tu nombre <input type="text" name="name" required></label>
-    <label>Tu correo <input type="email" name="email" required></label>
-    <label>Mensaje <textarea name="message" rows="4"></textarea></label>
+    <label for="contact-name">Tu nombre</label>
+    <input type="text" name="name" id="contact-name" required>
+    <label for="contact-email">Tu correo</label>
+    <input type="email" name="email" id="contact-email" required>
+    <label for="contact-message">Mensaje</label>
+    <textarea name="message" id="contact-message" rows="4" required></textarea>
     <button type="submit">Enviar</button>
 </pcs-form>
 ```
@@ -258,8 +262,8 @@ El comprobador del diseñador sigue siendo donde se corrigen: el diseñador ve l
 
 **Lo que el framework trae registrado de fábrica:**
 
-- Recurso `publications`, con los campos `title`, `excerpt`, `url`, `image`, `date` y `category`: las publicaciones que ve
-  el público, con el mismo filtrado de siempre (estado, fechas, aprobación, idioma). Existe solo si el módulo
+- Recurso `publications`, con los campos `title`, `excerpt`, `url`, `image`, `mainImage`, `date`, `category`, `author` y
+  `content` (este, solo en la ficha): las publicaciones que ve el público, con el mismo filtrado de siempre (estado, fechas, aprobación, idioma). Existe solo si el módulo
   Publications está encendido.
 - Acción de formulario `contact`: el formulario de contacto con su reCAPTCHA. Existe solo si la zona pública tiene
   habilitados los formularios de contacto (`PUBLIC_AREA_CONTACT_FORMS`).
@@ -302,6 +306,14 @@ bin/cli public-site-import folder=<ruta del paquete> site=<nombre> [check=yes [c
 | `contract=no` | Solo con `check=yes`: comprueba sin el contrato del proyecto (`SiteContract`). Lo usan las pruebas; sin `check=yes`, la orden falla |
 | `remove-pages=yes` | Importa aunque el paquete no traiga alguna página del sitio instalado: esa página deja de existir y queda solo en el respaldo. Sin él, la importación se para |
 
+**Un argumento mal escrito para la orden** (`check=si`, `--check`, un nombre que no existe), y no toca nada: si se pasara por alto,
+haría lo contrario de lo que pediste. Vale para importar, exportar, recibir y escribir los archivos del proyecto.
+
+**Topes.** Cada página `.html` puede pesar hasta 2 MB: lo mismo dice `CHECK.html`. Mientras comprueba, PHP no pasa de 1 GB de
+memoria ni de 120 segundos, y en la terminal el proceso entero no pasa de 2,5 GB; si se pasa, la orden se corta antes de tocar
+nada. Un solo archivo muy grande, como un vídeo de más de unos 180 MB, puede agotarlo: ponlo en un servicio de vídeo. La
+exportación con `from=` no lleva estos topes.
+
 **Páginas que se perderían.** Si el sitio instalado tiene una página que el paquete nuevo no trae, `check=yes` avisa «se
 perdería site/<x>.html», aunque nadie la enlace, y la importación real **se para antes de tocar nada** (sin temporales,
 sin mover y sin respaldo) y las lista. Si de verdad sobran, se repite la orden con `remove-pages=yes`: entonces importa y
@@ -330,9 +342,9 @@ y el sitio anterior sigue sirviendo. La caché compilada del sitio se borra al t
 `app/backups/public-site/<sitio>-<AAAAMMDDHHMMSS>-<código>/`, con dos carpetas: `view/` y `statics/`. La carpeta solo la
 puede leer el usuario que corre la terminal (modo `0700`) y git la ignora. Los respaldos de versiones anteriores, en
 `app/cache/public-site/backups/`, no se mueven ni se borran solos: la orden avisa de que siguen ahí. La orden
-imprime esa ruta. **No hay una orden para restaurar**: para volver, se apartan `app/view/<sitio>/` y `statics/<sitio>/`
-actuales y se mueven allí `view/` y `statics/` del respaldo. La caché no estorba: cada vista compilada lleva en su huella
-el HTML del que salió.
+imprime esa ruta. **No hay una orden para restaurar**: se vuelve atrás con git o recibiendo el respaldo como si fuera una entrega,
+que deja iguales el sitio y `files/design/adaptado/`. Los pasos, en el apartado 5 de `files/design/LEEME.md`. En un servidor, sin
+repositorio, se apartan `app/view/<sitio>/` y `statics/<sitio>/` y se mueven allí `view/` y `statics/` del respaldo.
 
 **Se guardan los 3 respaldos más recientes de cada sitio.** Tras una importación que termina bien, la orden borra los
 más antiguos de ESE sitio (los de otro sitio, y las carpetas que no tienen la forma `<sitio>-<fecha>-<código>`, no se
@@ -340,14 +352,14 @@ tocan). Tampoco se toca un respaldo de otro usuario, ni uno con fecha futura, qu
 borra. Antes de borrar uno, lo renombra a `.pcs-borrando-<nombre>`, y lo borra con `rm` (la terminal necesita poder
 lanzarlo; si no puede, avisa y no borra nada). Si un borrado falla, la importación sale bien igualmente y la orden avisa
 de qué carpeta quedó. Si quieres
-conservar un respaldo, cópialo fuera de `app/cache/` o renómbralo antes de la siguiente importación.
+conservar un respaldo, cópialo fuera de `app/backups/public-site/` o renómbralo antes de la siguiente importación.
 
 Al terminar, si `$config['public_site']` no es ese sitio, la orden recuerda la línea que falta en `config.php`.
 
 ## La orden de exportar
 
 ```bash
-bin/cli public-site-export (site=<nombre> | from=<carpeta> [site=<nombre>]) destination=<ruta> [project-file=<ruta>] [zip=yes]
+bin/cli public-site-export (site=<nombre> | from=<carpeta> [site=<nombre>]) [destination=<ruta>] [project-file=<ruta>] [zip=yes] [committed=yes] [force=yes]
 ```
 
 Arma la carpeta del diseñador, lista para que siga trabajando: sus páginas, partes y `assets/`; los
@@ -355,18 +367,20 @@ Arma la carpeta del diseñador, lista para que siga trabajando: sus páginas, pa
 de la vista previa; `CHECK.html`, `GUIDE.html`, `pcs.json` con las huellas, el andamiaje de su asistente, `DESIGN.md` si
 el origen lo trae y `PROJECT.md` (las reglas del proyecto).
 
-**De dónde sale el sitio** (uno de estos tres; `from=` y un sitio importado con el mismo nombre no se combinan: la orden
-falla):
+**De dónde sale el sitio** (uno de estos tres):
 
 1. `from=<carpeta>`: una carpeta con `site/` y `pcs.json`, relativa a la raíz del repositorio (por ejemplo
    `files/design/adaptado`) o absoluta. Pasa las mismas comprobaciones que una importación, y no hace falta que el sitio
-   esté importado. El nombre sale de `site=` o, si falta, del `name` de su `pcs.json`.
+   esté importado. El nombre sale de `site=` o, si falta, del `name` de su `pcs.json`. Si ya hay un sitio importado con ese
+   nombre, el `name` del `pcs.json` tiene que ser ese; si la carpeta y el sitio importado no son iguales, la orden lo avisa.
 2. `site=<nombre>` de un sitio importado: sale del proyecto.
 3. `site=<nombre>` que no está importado y sin `from=`: sale del sitio de ejemplo del kit, con ese nombre (la orden lo
    dice).
 
 **Adónde va:**
 
+- **Sin `destination=`, y con `zip=yes`**: solo el zip, en `files/design/paquetes/<sitio>-diseno-<AAAA-MM-DD>-<commit>.zip`. Git
+  ignora esa carpeta, y la orden la crea si falta. Es lo que se le envía al diseñador.
 - `destination=` es una carpeta **nueva**: no puede existir y su carpeta padre sí. No se sobrescribe nada. Una ruta
   relativa se resuelve contra la raíz del repositorio.
 - **Fuera del repositorio**: el paquete entero para el diseñador. Lleva `PROJECT.md`, que sale de `project-file=<ruta>` (un
@@ -377,6 +391,12 @@ falla):
 - **Dentro de `files/design/`**: solo el sitio (`site/` con `.pcs/`, `pcs.json` y `DESIGN.md` si el origen lo trae), sin el kit ni
   `CHECK.html`, `GUIDE.html` o `PROJECT.md`. Con `zip=yes` ahí, da error.
 - En cualquier otro sitio del repositorio, la orden no exporta.
+- **`committed=yes`**: se para si algo de lo que viaja está sin commitear, o git lo ignora: el diseño, `PROJECT.md`, los
+  archivos de la integración y el kit. Dice cuáles. Sin repositorio de git, falla.
+- **`PROJECT.md` más viejo que la integración.** Si después de su último commit cambió un archivo que el proyecto entrega al
+  diseñador (`requireFile()` o `starterFile()` con origen), la orden se para: revisa `PROJECT.md`, commitéalo y repite, o
+  añade `force=yes`. Si lo que cambió es el código que declara el contrato (`SiteContract`), solo avisa, porque ese archivo
+  puede haber cambiado por otra cosa. `bin/cli verify-integrity` dice lo mismo.
 - `zip=yes` deja además `<sitio>-<AAAA-MM-DD>.zip` junto a la carpeta de destino (necesita la extensión `zip` de PHP; si el
   `.zip` ya existe, falla).
 - **Falla, y no deja nada**, si falta el lector de la vista previa del kit (en cualquier destino) o, al exportar fuera del
@@ -396,8 +416,74 @@ falla):
 `PROJECT.md` lleva dos secciones obligatorias, «Censo funcional» y «Pendientes conocidos». Hoy la orden solo comprueba la
 segunda; escribe las dos.
 
+**Un recurso o una acción que el ejemplo usa y el proyecto no tiene** (Publicaciones o Contacto apagados) es un aviso al
+sacar el paquete de partida, no un error: quien adapte quitará esa parte. Cualquier otro error del origen sí la para.
+
 Importar y exportar sin cambios de por medio no cambia ningún archivo: los archivos generados se escriben con los mismos
 bytes en PHP y en el navegador.
+
+## Recibir un diseño y entregarlo: lo de cada día
+
+Importar y exportar son las piezas. Para el trabajo de cada día, con el sitio ya en marcha, hay una orden que recibe, y dos
+guiones cortos en cada proyecto. **Las tres cosas son para el equipo de desarrollo, no para un servidor**: necesitan el
+repositorio, y sin él se paran y lo dicen.
+
+### `public-site-update`: recibir
+
+```bash
+bin/cli public-site-update package=<zip o carpeta> [site=<nombre>] [check=yes] [remove-pages=yes]
+```
+
+| Parámetro | Qué es |
+| :-- | :-- |
+| `package=` | Lo que devolvió el diseñador: un `.zip` o una carpeta. Vale el paquete entero o solo `site/` (con su `DESIGN.md`, si lo cambió) |
+| `site=` | El nombre del sitio. Si falta: el del `pcs.json` del paquete, el de `files/design/adaptado/` o el que está activo. Si el paquete y `adaptado/` dicen nombres distintos, la orden se para y pide `site=` |
+| `check=yes` | Solo comprueba y dice qué cambiaría. Falla si la orden real fallaría |
+| `remove-pages=yes` | Quita del sitio las páginas que el paquete no trae |
+
+Qué hace, en este orden:
+
+1. **Abre el zip** en una carpeta temporal y busca su única `site/`. Rechaza rutas que se salen, enlaces, y un tamaño o un
+   número de archivos fuera de lo razonable (5000 entradas, 300 MB descomprimido).
+2. **Comprueba** todo lo que comprueba la importación. Con un error, o con páginas que se perderían, **se para sin tocar
+   nada**.
+3. **Importa**, con su respaldo.
+4. **Pone al día `files/design/adaptado/`** con el sitio que acaba de colocar y el lector del kit de ahora. Si esa carpeta
+   tenía cambios sin commitear, la orden se paró al principio: su respaldo es git.
+5. **Dice qué cambió**: los archivos nuevos, cambiados y quitados, y **las páginas a las que afecta**. Una parte cambiada
+   afecta a las que la incluyen; una hoja de estilos, a las que la cargan; si son todas, dice «todas las páginas».
+
+**También se para** si el sitio lleva rastro de la metodología del proyecto (no se podría sacar de él el paquete siguiente) o si tu
+usuario no puede escribir donde se coloca. **Y avisa, sin pararse**, si el sitio instalado tiene cambios a mano sin commitear que el
+paquete no trae: se reemplazan y quedan en el respaldo.
+
+**Un archivo del proyecto que cambió mientras el diseñador trabajaba** (`requireFile()` con origen) no para la entrega: si el que
+llega es una versión anterior del tuyo, según la historia de git, la orden pone el de ahora y lo avisa. Si lo cambió el diseñador,
+se para, como siempre.
+
+No commitea: el cambio queda en el árbol para que lo mires. Si falla el paso 4, el sitio ya está bien colocado: la orden lo
+dice, y repetirla con el mismo paquete lo termina. Si una orden se cortó a mitad y `files/design/adaptado/` no está en su
+sitio, la siguiente la devuelve y lo dice; con `check=yes` solo lo dice.
+
+### Los guiones y la guía de cada proyecto
+
+```bash
+bin/cli public-site-project-files [site=<nombre>]
+```
+
+Escribe tres archivos, con los datos de ese proyecto. Se lanza una vez, tras la primera importación (que lo recuerda si
+faltan), y otra al actualizar el framework si `bin/cli verify-integrity` avisa de que quedaron viejos:
+
+| Archivo | Para qué |
+| :-- | :-- |
+| `bin/public-site-compile <zip o carpeta>` | Recibe un diseño: es `public-site-update` |
+| `bin/public-site-package` | Deja el zip para el diseñador: es `public-site-export` desde `files/design/adaptado/`, con `committed=yes` y `zip=yes` |
+| `files/design/LEEME.md` | Cómo se trabaja el diseño de este sitio, para una persona, con asistente o sin él |
+
+Los dos guiones admiten los demás parámetros de su orden, detrás. **Se commitean con el proyecto.** El trabajo lo hace el
+framework, así que mejoran al actualizarlo. `LEEME.md` tiene una parte generada, entre dos marcas, que la orden rehace; lo que
+el proyecto escriba fuera de ellas no se toca. Un guion que alguien cambió a mano no se pisa, ni la guía si se tocó entre sus
+marcas: la orden lo dice y se para sin escribir ninguno de los tres.
 
 ### El kit y el asistente del diseñador
 
@@ -448,6 +534,7 @@ public static function routes(RouteGroup $group)
         'url' => MiControlador::routeName('add', [], true),   // la ruta que recibe el POST
         'attributes' => ['data-newsletter' => ''],             // atributos fijos del <form>
         'js' => ['statics/js/newsletter.js'],                  // se cargan en las páginas que la usan
+        'css' => ['statics/css/newsletter.css'],               // opcional: antes de las hojas del diseño
     ]);
 
     return $group;
@@ -563,7 +650,15 @@ búsqueda que sustituye a otra solo cierra la espera de la última. `pcs:items` 
 solo si hay elementos nuevos. Un elemento con `data-pcs-loading="<id de la lista>"`, escrito con `hidden`, es el
 indicador de espera del diseño: se ve solo mientras la lista espera, y dentro puede llevar
 `<pcs-image brand="loader-animation">`. Se comprueba como `data-pcs-more`: el id tiene que ser una lista de la página, y
-en un recurso sin paginador avisa de que no hará nada. Un error sigue dejando la lista como final, sin «Cargar más».
+en un recurso sin paginador, la comprobación avisa de que no hará nada.
+
+**Si la petición falla**, la lista se queda como estaba: las filas siguen, «Cargar más» también, y la misma búsqueda se
+puede repetir. Si lo que se veía era el estado vacío y el diseño tiene `data-pcs-error`, el vacío se oculta mientras se ve
+el aviso. El estado vacío (`data-pcs-empty`) solo sale cuando de verdad no hay resultados. Un elemento con
+`data-pcs-error="<id de la lista>"`, escrito con `hidden`, es el aviso del diseño: se ve desde que una petición falla hasta
+que se pide otra. Lleva `role="alert"` si quieres que un lector de pantalla lo anuncie. Se comprueba como
+`data-pcs-loading`. La excepción es un 404 (el recurso no existe o no tiene paginador): no hay nada que reintentar, y
+«Cargar más» se retira.
 
 ### La ficha de un recurso: la página del detalle
 
@@ -660,8 +755,8 @@ SiteContract::handleAttributes('data-mi-proyecto-');
 
 - El primer argumento es el destino: una página (`index`), una parte (`parts/footer`), un archivo de `site/` o `*` (todas
   las páginas). El selector es simple: etiqueta, `#id`, `.clase` y `[atributo]` o `[atributo="valor"]`.
-- `requireFile()` **con origen** es un archivo DEL PROYECTO: viaja en el paquete protegido y la importación rechaza uno
-  distinto; sin origen, lo tiene que traer el diseñador. `starterFile()` es una pieza de partida: la exportación la pone
+- `requireFile()` **con origen** es un archivo DEL PROYECTO: viaja en el paquete protegido y `public-site-import` rechaza uno
+  distinto (`public-site-update` acepta una versión anterior del tuyo y coloca la de ahora); sin origen, lo tiene que traer el diseñador. `starterFile()` es una pieza de partida: la exportación la pone
   si no viene, y después es del diseñador.
 - `handleAttributes()` declara prefijos de atributos que maneja el JavaScript del proyecto, para que el comprobador no los
   tome por algo que finge funcionar.
@@ -679,15 +774,26 @@ Dos formas de ver una lista sin filas en la vista previa, para comprobar el dise
 
 `count` es el **máximo** de filas que pinta una `<pcs-list>`; su paginación la hace el JavaScript del diseño sobre las
 filas ya pintadas. Una lista por atributo (`data-pcs-list`) pinta las primeras en el servidor y pide las siguientes y la
-búsqueda con el JavaScript del kit, igual en la vista previa (con los ejemplos repetidos hasta 20 filas) y en el sitio
-servido (con el paginador del recurso).
+búsqueda con el JavaScript del kit, igual en la vista previa (con los ejemplos repetidos hasta 20 filas; al buscar, sin
+repetir) y en el sitio servido (con el paginador del recurso).
 
 ### Una acción de formulario
 
 `register(string $name, callable $definition)`. La definición se llama al pintar y devuelve
-`['url' => string, 'attributes' => array<string,string>, 'js' => string[]]`: la dirección del POST (obligatoria; si falta o
+`['url' => string, 'attributes' => array<string,string>, 'js' => string[], 'css' => string[]]`: la dirección del POST (obligatoria; si falta o
 está vacía, la acción se trata como no registrada y se anota), los atributos fijos del `<form>` y los JavaScript que esa
-acción necesita, que se cargan en las páginas que la usan (junto con los globales del framework, ver «Activarlo»).
+acción necesita, que se cargan en las páginas que la usan (junto con los globales del framework, ver «Activarlo»). `css`,
+opcional, son sus hojas de estilo: van antes que las del diseño, que así puede cambiar su aspecto. La acción `contact` trae
+la de sus avisos.
+
+**El aspecto de los avisos de Contacto** se cambia en el CSS del diseño, en `:root`, con estas variables (todas opcionales):
+`--contact-notice-background`, `-color`, `-border`, `-error`, `-success`, `-neutral`, `-width`, `-offset`, `-padding`,
+`-radius`, `-shadow`, `-font-size`, `-z-index` y `-duration` (lo que tarda en irse: 6 s, y 12 s el aviso antirrobots, que es más largo; si el diseño la define, manda en todos). Traen valores
+para claro y oscuro.
+
+**En la vista previa** el formulario no se envía a nadie: valida los campos y, con la acción `contact`, enseña los mismos
+avisos que el sitio servido, con una línea que dice que es una vista previa. Sale el de éxito; con `?pcs-form=error` en la
+dirección de la página, el de error. De una acción del proyecto no se conocen los textos: enseña uno general.
 
 ## La caché
 

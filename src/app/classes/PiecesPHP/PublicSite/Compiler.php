@@ -98,6 +98,11 @@ final class Compiler
     private $recordElements = 0;
 
     /**
+     * @var string La sección de esta página (<meta name="pcs-parent">), ya comprobada; vacía si no la dice o no vale
+     */
+    private $parent = '';
+
+    /**
      * @var array<int,string[]> Línea => motivos de cada <pcs-part> que, en el HTML sin convertir, está dentro de <svg>,
      * <math> o <noscript> (misplacedParts()): convertida en <meta>, el analizador la sacaría de ahí sin decir nada
      */
@@ -147,6 +152,13 @@ final class Compiler
     private $notices = [];
 
     /**
+     * El que hace de analizador de PHP. Solo para las suites, que simulan que se queda sin memoria.
+     *
+     * @var (callable(string): mixed)|null
+     */
+    private static $parserForTesting = null;
+
+    /**
      * @param string $site
      * @param string[] $pages Las páginas que existen
      * @param string[] $parts Las partes que existen
@@ -184,6 +196,7 @@ final class Compiler
         $this->record = '';
         $this->recordLine = 0;
         $this->recordElements = 0;
+        $this->parent = '';
 
         foreach (self::phpTagLines($html) as $line) {
             $this->problem($line, 'hay código de servidor (<?, <% o <script language="php">): se sale como texto y no se ejecuta');
@@ -196,10 +209,10 @@ final class Compiler
             $source = $html;
         }
         if ($kind === self::KIND_PAGE) {
-            $document = \Dom\HTMLDocument::createFromString($source, \LIBXML_NOERROR);
+            $document = self::parse($source);
             $root = $document->documentElement;
         } else {
-            $document = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR);
+            $document = self::parse('<!DOCTYPE html><html><head></head><body></body></html>');
             $root = $document->body;
             if ($root !== null) {
                 $root->innerHTML = $source;
@@ -223,6 +236,10 @@ final class Compiler
         } else {
             foreach (self::recordMetas($root) as $meta) {
                 $this->problemWithFix($meta->getLineNo() + 1, 'La meta pcs-record no puede ir en una parte.', 'Llévala a la página de la ficha.');
+                $meta->remove();
+            }
+            foreach (self::namedMetas($root, MarkRules::PARENT_META) as $meta) {
+                $this->problemWithFix($meta->getLineNo() + 1, 'La meta pcs-parent no puede ir en una parte.', 'Llévala a cada página de esa sección.');
                 $meta->remove();
             }
         }
@@ -359,9 +376,9 @@ final class Compiler
             return [];
         }
         if ($kind === self::KIND_PAGE) {
-            $root = \Dom\HTMLDocument::createFromString($html, \LIBXML_NOERROR)->documentElement;
+            $root = self::parse($html)->documentElement;
         } else {
-            $root = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR)->body;
+            $root = self::parse('<!DOCTYPE html><html><head></head><body></body></html>')->body;
             if ($root !== null) {
                 $root->innerHTML = $html;
             }
@@ -418,8 +435,8 @@ final class Compiler
         $this->seoMode = SiteRenderer::SEO_DEFAULT;
         $metas = self::recordMetas($document);
         if ($metas !== []) {
-            //Con trim(), como check.js: « publications» es publications.
-            $this->record = trim((string) $metas[0]->getAttribute('content'));
+            //Con mb_trim(), como check.js: « publications» es publications, también con un espacio duro.
+            $this->record = mb_trim((string) $metas[0]->getAttribute('content'));
             $this->recordLine = $metas[0]->getLineNo() + 1;
             if (count($metas) > 1) {
                 $this->problemWithFix($metas[1]->getLineNo() + 1, 'Esta página declara dos veces de qué recurso es la ficha.', 'Deja una sola <meta name="pcs-record">.');
@@ -439,6 +456,7 @@ final class Compiler
                 $meta->remove();
             }
         }
+        $this->parent = $this->parentPage($document, $name);
         $head = $document->head;
         if ($head === null) {
             return;
@@ -464,13 +482,62 @@ final class Compiler
      */
     private static function recordMetas(\Dom\HTMLDocument|\Dom\Element $root): array
     {
+        return self::namedMetas($root, MarkRules::RECORD_META);
+    }
+
+    /**
+     * Las metas con ese nombre, comparado como en check.js y pcs.js: sin mayúsculas ni espacios alrededor, tampoco duros.
+     *
+     * @param \Dom\HTMLDocument|\Dom\Element $root
+     * @param string $name En minúsculas
+     * @return \Dom\Element[]
+     */
+    private static function namedMetas(\Dom\HTMLDocument|\Dom\Element $root, string $name): array
+    {
         $metas = [];
         foreach (iterator_to_array($root->getElementsByTagName('meta')) as $meta) {
-            if (mb_strtolower(trim((string) $meta->getAttribute('name'))) === MarkRules::RECORD_META) {
+            if (mb_strtolower(mb_trim((string) $meta->getAttribute('name'))) === $name) {
                 $metas[] = $meta;
             }
         }
         return $metas;
+    }
+
+    /**
+     * La sección que dice una página con <meta name="pcs-parent">, comprobada; quita la meta, que no se sirve. Los mismos
+     * casos y textos que checkParentMetas() de check.js. Una ficha no vale: ningún <pcs-link> puede ir a ella.
+     *
+     * @param \Dom\HTMLDocument $document
+     * @param string $name
+     * @return string Vacía si no la dice o no vale
+     */
+    private function parentPage(\Dom\HTMLDocument $document, string $name): string
+    {
+        $metas = self::namedMetas($document, MarkRules::PARENT_META);
+        if ($metas === []) {
+            return '';
+        }
+        if (count($metas) > 1) {
+            $this->problemWithFix($metas[1]->getLineNo() + 1, 'Esta página declara dos veces cuál es su sección.', 'Deja una sola <meta name="pcs-parent">.');
+        }
+        //mb_trim(), como el trim() de check.js y pcs.js: un espacio duro pegado al nombre no cuenta.
+        $parent = mb_trim((string) $metas[0]->getAttribute('content'));
+        $line = $metas[0]->getLineNo() + 1;
+        foreach ($metas as $meta) {
+            $meta->remove();
+        }
+        if ($parent === '') {
+            $this->problemWithFix($line, 'La meta pcs-parent no dice cuál es la sección de la página.', 'Escribe el nombre de su página, sin .html: <meta name="pcs-parent" content="news">.');
+        } elseif ($parent === $name) {
+            $this->problemWithFix($line, 'La sección de esta página es ella misma.', 'Nombra otra página, o quita la meta pcs-parent.');
+        } elseif (!in_array($parent, $this->pages, true)) {
+            $this->problemWithFix($line, "La sección de esta página es «{$parent}», una página que no existe.", 'Escribe el nombre de una página de site/, sin .html.');
+        } elseif (in_array($parent, $this->records, true)) {
+            $this->problemWithFix($line, "La sección de esta página es «{$parent}», la ficha de un recurso, y ningún enlace del menú puede ir a ella.", 'Nombra la página que lleva la lista de ese recurso.');
+        } else {
+            return $parent;
+        }
+        return '';
     }
 
     /**
@@ -492,8 +559,47 @@ final class Compiler
      */
     public static function declaredRecords(string $html): array
     {
-        $document = \Dom\HTMLDocument::createFromString(self::voidMarks($html) ?? $html, \LIBXML_NOERROR);
-        return array_map(fn (\Dom\Element $meta): string => trim((string) $meta->getAttribute('content')), self::recordMetas($document));
+        $document = self::parse(self::voidMarks($html) ?? $html);
+        return array_map(fn (\Dom\Element $meta): string => mb_trim((string) $meta->getAttribute('content')), self::recordMetas($document));
+    }
+
+    /**
+     * @param (callable(string): mixed)|null $parser
+     * @return void
+     */
+    public static function parserForTesting(?callable $parser): void
+    {
+        self::$parserForTesting = $parser;
+    }
+
+    /**
+     * Un HTML analizado. Sin memoria, el analizador solo avisa y devuelve false, y quien lo tomara por «no hay nada» daría por
+     * buena una página sin mirarla: aquí es siempre una excepción.
+     *
+     * @param string $html
+     * @return \Dom\HTMLDocument
+     * @throws \RuntimeException
+     */
+    public static function parse(string $html): \Dom\HTMLDocument
+    {
+        try {
+            $document = self::rawParse($html);
+        } catch (\ErrorException) {
+            $document = false; //En local, el aviso de PHP ya es una excepción.
+        }
+        if (!$document instanceof \Dom\HTMLDocument) {
+            throw new \RuntimeException('una página o una parte del diseño gasta demasiada memoria al leerla. Lleva muchas etiquetas sin cerrar o demasiados elementos: que el diseñador la revise en CHECK.html.');
+        }
+        return $document;
+    }
+
+    /**
+     * @param string $html
+     * @return mixed El documento; false sin memoria, aunque PHP declare que no
+     */
+    private static function rawParse(string $html): mixed
+    {
+        return self::$parserForTesting !== null ? (self::$parserForTesting)($html) : \Dom\HTMLDocument::createFromString($html, \LIBXML_NOERROR);
     }
 
     /**
@@ -508,7 +614,7 @@ final class Compiler
         if (!str_contains($html, 'pcs-list')) {
             return [];
         }
-        $document = \Dom\HTMLDocument::createFromString(self::voidMarks($html) ?? $html, \LIBXML_NOERROR);
+        $document = self::parse(self::voidMarks($html) ?? $html);
         $resources = [];
         foreach ($document->querySelectorAll('pcs-list[resource], [' . MarkRules::LIST_ATTRIBUTE . ']') as $list) {
             /** @var \Dom\Element $list */
@@ -752,7 +858,7 @@ final class Compiler
         };
         $open = implode('', array_map(fn (string $tag): string => "<{$tag}>", $wrappers));
         $close = implode('', array_map(fn (string $tag): string => "</{$tag}>", array_reverse($wrappers)));
-        $container = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body>' . $open . $inner . $close . '</body></html>', \LIBXML_NOERROR)->body;
+        $container = self::parse('<!DOCTYPE html><html><head></head><body>' . $open . $inner . $close . '</body></html>')->body;
         foreach ($wrappers as $tag) {
             $container = $container?->firstElementChild;
             if ($container === null || $container->localName !== $tag) {
@@ -1018,7 +1124,7 @@ final class Compiler
         //En el contexto que pide su primera etiqueta: en un <body>, una fila de tabla perdería <tr> y <td>.
         $body = self::templateContainer((string) $template->innerHTML);
         if ($body === null) {
-            $body = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR)->body;
+            $body = self::parse('<!DOCTYPE html><html><head></head><body></body></html>')->body;
             if ($body === null) {
                 return "''";
             }
@@ -1313,7 +1419,7 @@ final class Compiler
         $inner = (string) $template->innerHTML;
         $body = self::templateContainer($inner);
         if ($body === null) {
-            $body = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR)->body;
+            $body = self::parse('<!DOCTYPE html><html><head></head><body></body></html>')->body;
             if ($body === null) {
                 return false;
             }
@@ -1428,7 +1534,7 @@ final class Compiler
         if ($container !== null) {
             return $container;
         }
-        $body = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR)->body;
+        $body = self::parse('<!DOCTYPE html><html><head></head><body></body></html>')->body;
         if ($body !== null) {
             $body->innerHTML = $html;
         }
@@ -1690,7 +1796,7 @@ final class Compiler
     {
         $body = self::templateContainer($html);
         if ($body === null) {
-            $body = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body></body></html>', \LIBXML_NOERROR)->body;
+            $body = self::parse('<!DOCTYPE html><html><head></head><body></body></html>')->body;
             if ($body === null) {
                 return null;
             }
@@ -1731,8 +1837,8 @@ final class Compiler
     }
 
     /**
-     * Apunta un «Cargar más» (data-pcs-more), una búsqueda (data-pcs-search) o un indicador de espera (data-pcs-loading)
-     * para comprobar a qué lista van.
+     * Apunta un «Cargar más» (data-pcs-more), una búsqueda (data-pcs-search), un indicador de espera (data-pcs-loading) o
+     * un aviso de fallo (data-pcs-error) para comprobar a qué lista van.
      *
      * @param \Dom\Element $element
      * @return void
@@ -1740,7 +1846,7 @@ final class Compiler
     private function noteListControl(\Dom\Element $element): void
     {
         $rules = MarkRules::listRules();
-        foreach ([$rules['more'], $rules['search'], $rules['loading']] as $attribute) {
+        foreach ([$rules['more'], $rules['search'], $rules['loading'], $rules['error']] as $attribute) {
             if (!$element->hasAttribute($attribute)) {
                 continue;
             }
@@ -1754,7 +1860,7 @@ final class Compiler
     }
 
     /**
-     * Cada «Cargar más» y cada búsqueda apunta al id de una lista por atributo de la misma vista; una búsqueda es un
+     * Cada control de lista (noteListControl()) apunta al id de una lista por atributo de la misma vista; una búsqueda es un
      * <form> con su input; y si el recurso no tiene paginador, se avisa: no podrá pedir más.
      *
      * @return void
@@ -1897,7 +2003,7 @@ final class Compiler
         }
         //Con el <base> del framework, «#x» iría a la portada: va a la página que se pinta, también desde una parte.
         if ($mayBePage && str_starts_with(trim($url), '#')) {
-            return $this->slot('<?php echo escape_html(\\PiecesPHP\\PublicSite\\PublicSite::pageURL($pcs->page) . ' . var_export(trim($url), true) . '); ?>');
+            return $this->slot('<?php echo escape_html($pcs->pageURL() . ' . var_export(trim($url), true) . '); ?>');
         }
         //Con un {{campo}} no se sabe a qué página irá: no se comprueba ni se reescribe.
         if ($mayBePage && !str_contains($url, '{{') && preg_match('#^(?:\./)?(?:\.\./pages/)?([^/?\#]+)\.html(\#[^\s]*)?$#', trim($url), $match) === 1) {
@@ -2031,6 +2137,9 @@ final class Compiler
     {
         $chunks = preg_split('/(?:<!--PCS)?PCSSLOT' . $this->nonce . 'x(\d+)x(?:-->)?/', $serialized, -1, \PREG_SPLIT_DELIM_CAPTURE) ?: [$serialized];
         $php = "<?php defined('BASEPATH') or die(); /* Vista compilada por PiecesPHP\\PublicSite " . PublicSite::ENGINE_VERSION . ": no se edita. */ ?>\n";
+        if ($this->parent !== '') {
+            $php .= '<?php $pcs = $pcs->withParent(' . var_export($this->parent, true) . "); ?>\n";
+        }
         foreach ($chunks as $index => $chunk) {
             $php .= $index % 2 === 0 ? self::neutralize($chunk) : ($this->slots[(int) $chunk] ?? '');
         }

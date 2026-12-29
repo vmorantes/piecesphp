@@ -12,6 +12,8 @@ use PiecesPHP\Core\Route;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\PublicSite\SiteExporter;
+use PiecesPHP\PublicSite\SiteProjectFiles;
+use PiecesPHP\PublicSite\TraceScanner;
 use PiecesPHP\TerminalData;
 use PiecesPHP\Terminal\Tasks\Abstracts\TerminalTaskAbstract;
 use PiecesPHP\UserSystem\ORM\UsersModel;
@@ -28,6 +30,8 @@ use Terminal\InstallationCommands;
 class PublicSiteExportTask extends TerminalTaskAbstract
 {
 
+    const USAGE = 'public-site-export (site=<nombre> | from=<carpeta> [site=<nombre>]) [destination=<ruta>] [project-file=<ruta>] [zip=yes] [committed=yes] [force=yes]';
+
     public function __construct(string $startRoute = '', ?string $namePrefix = null)
     {
         $lastIsBar = last_char($startRoute) == '/';
@@ -38,20 +42,24 @@ class PublicSiteExportTask extends TerminalTaskAbstract
         }
         $this->description = new StringArray([
             "Arma la carpeta del diseñador del sitio público, lista para seguir trabajando, o deja solo el sitio en files/design/.\r\n",
-            "\tOrigen (uno de los tres; from= con un sitio ya importado de ese nombre no se combina: falla):\r\n",
+            "\tOrigen (uno de los tres):\r\n",
             "\t  from=<carpeta>       Una carpeta con site/ y pcs.json (relativa a la raíz o absoluta), p. ej. files/design/adaptado;\r\n",
-            "\t                       no hace falta un sitio importado. site= da el nombre (si falta, el de su pcs.json)\r\n",
+            "\t                       no hace falta un sitio importado. site= da el nombre (si falta, el de su pcs.json). Si el sitio\r\n",
+            "\t                       ya está importado, ese pcs.json tiene que ser el suyo; si no son iguales, avisa\r\n",
             "\t  site=<nombre>        Un sitio importado\r\n",
             "\t  site=<nombre>        Si no está importado y no hay from: el sitio de ejemplo del kit, con ese nombre\r\n",
             "\tDestino:\r\n",
+            "\t  (sin destination=)   Con zip=yes, solo el zip del diseñador: files/design/paquetes/<sitio>-diseno-<AAAA-MM-DD>-<commit>.zip\r\n",
             "\t  destination=<ruta>   La carpeta que se crea (relativa a la raíz o absoluta); no puede existir. Fuera del proyecto: el paquete entero del\r\n",
             "\t                       diseñador (con DESIGN.md y PROJECT.md). Dentro de files/design/: solo site/, pcs.json y\r\n",
             "\t                       DESIGN.md. En otro sitio del proyecto, no se exporta\r\n",
             "\tOpciones:\r\n",
             "\t  project-file=<ruta>  Las reglas del proyecto para el paquete (por omisión files/design/PROJECT.md), dentro del\r\n",
-            "\t                       repositorio. Fuera del proyecto ese archivo tiene que existir, con la línea «## Pendientes conocidos»\r\n",
+            "\t                       repositorio. Para el paquete ese archivo tiene que existir, con la línea «## Pendientes conocidos»\r\n",
             "\t                       (puede ir numerada: «## 3. Pendientes conocidos»)\r\n",
-            "\t  zip=yes              Además, <sitio>-<AAAA-MM-DD>.zip junto al destino (solo fuera del proyecto)\r\n",
+            "\t  zip=yes              Con destination=, además, <sitio>-<AAAA-MM-DD>.zip junto al destino (solo fuera del proyecto)\r\n",
+            "\t  committed=yes        Se para si algo de lo que viaja no está en el último commit\r\n",
+            "\t  force=yes            Exporta aunque PROJECT.md sea más viejo que la integración, y lo avisa\r\n",
         ]);
         $this->route = "{$startRoute}/public-site-export[/]";
         $this->controller = self::class . '::main';
@@ -67,6 +75,13 @@ class PublicSiteExportTask extends TerminalTaskAbstract
     public static function main(?RequestRoute $requestRoute = null, ?ResponseRoute $responseRoute = null, ?array $parameters = []): void
     {
         $terminal = TerminalData::instance();
+        //Un «committed=si» que se pasara por alto exportaría sin comprobar nada.
+        $arguments = $terminal->arguments();
+        $bad = PublicSiteImportTask::badArguments(is_array($arguments) ? $arguments : [], ['site', 'destination', 'from', 'project-file', 'zip', 'committed', 'force'], ['zip', 'committed', 'force']);
+        if ($bad !== null) {
+            echoTerminal("\e[31mERROR:\e[39m {$bad} No se ha exportado nada. Uso: " . self::usage());
+            exit(1);
+        }
         $site = $terminal->getArgument('site', '');
         $destination = $terminal->getArgument('destination', '');
         $from = $terminal->getArgument('from', '');
@@ -81,24 +96,34 @@ class PublicSiteExportTask extends TerminalTaskAbstract
                 exit(1);
             }
         }
-        if (!is_string($site) || $site === '' || !is_string($destination) || $destination === '') {
-            echoTerminal("\e[31mERROR:\e[39m faltan parámetros. Uso: " . InstallationCommands::action('public-site-export (site=<nombre> | from=<carpeta> [site=<nombre>]) destination=<ruta> [project-file=<ruta>] [zip=yes]'));
+        if (!is_string($site) || $site === '' || !is_string($destination)) {
+            echoTerminal("\e[31mERROR:\e[39m faltan parámetros. Uso: " . self::usage());
             exit(1);
         }
-        $result = (new SiteExporter($site, $destination, $terminal->getArgument('zip', 'no') === 'yes', from: $from, projectFile: $projectFile))->export();
+        $result = (new SiteExporter($site, $destination, $terminal->getArgument('zip', 'no') === 'yes', from: $from, projectFile: $projectFile, committed: $terminal->getArgument('committed', 'no') === 'yes', force: $terminal->getArgument('force', 'no') === 'yes'))->export();
         PublicSiteImportTask::printProblems($result['problems']);
         if ($result['trace'] !== '') {
-            echoTerminal($result['trace']);
+            echoTerminal(TraceScanner::readable($result['trace']));
         }
         if (!$result['ok']) {
             echoTerminal("\e[31mNo se ha exportado nada.\e[39m");
             exit(1);
         }
-        echoTerminal("\e[32mExportado:\e[39m " . ($result['destination'] ?? $destination) . " ({$result['files']} archivos), desde {$result['origin']}.");
-        if ($result['zip'] !== null) {
+        echoTerminal("\e[32mExportado:\e[39m " . ($result['destination'] ?? $result['zip']) . " ({$result['files']} archivos), desde {$result['origin']}.");
+        if ($result['zip'] !== null && isset($result['destination'])) {
             echoTerminal("Zip: {$result['zip']}");
         }
         exit(0);
+    }
+
+    /**
+     * Cómo se escribe la orden: la del guion del proyecto si es él quien la lanzó.
+     *
+     * @return string
+     */
+    private static function usage(): string
+    {
+        return SiteProjectFiles::isLaunchedBy(SiteProjectFiles::PACKAGE_SCRIPT) ? SiteProjectFiles::PACKAGE_USAGE : InstallationCommands::action(self::USAGE);
     }
 
     /**

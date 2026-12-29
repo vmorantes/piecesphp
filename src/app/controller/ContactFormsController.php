@@ -10,6 +10,7 @@ use Newsletter\Mappers\NewsletterSuscriberMapper;
 use Newsletter\NewsletterRoutes;
 use PiecesPHP\Core\ConfigHelpers\MailConfig;
 use PiecesPHP\Core\CustomErrorsHandlers\CustomSlimErrorHandler;
+use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Mailer;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Route;
@@ -193,6 +194,110 @@ class ContactFormsController extends PublicAreaController
     }
 
     /**
+     * El mensaje para quien escribe si algún campo obligatorio falta o llega en blanco, con todos sus nombres.
+     *
+     * @param array<mixed> $input El cuerpo de la petición
+     * @return string|null Null si no falta ninguno
+     */
+    private static function blankFieldsMessage(array $input): ?string
+    {
+        //`from` es un campo oculto: solo le falta a quien integra, y lo reconoce por su nombre técnico.
+        $labels = [
+            'from' => 'from',
+            'name' => __(LANG_GROUP, 'Nombre'),
+            'email' => __(LANG_GROUP, 'Correo electrónico'),
+            'message' => __(LANG_GROUP, 'Mensaje'),
+        ];
+        $blank = array_filter($labels, function (string $fieldName) use ($input): bool {
+            $value = $input[$fieldName] ?? null;
+            return $value === null || (is_string($value) && mb_trim($value) === '');
+        }, \ARRAY_FILTER_USE_KEY);
+        if (count($blank) === 0) {
+            return null;
+        }
+        $text = count($blank) === 1 ? __(LANG_GROUP, 'Falta un campo obligatorio: %FIELDS%.') : __(LANG_GROUP, 'Faltan campos obligatorios: %FIELDS%.');
+        return strReplaceTemplate($text, ['%FIELDS%' => implode(', ', $blank)]);
+    }
+
+    /**
+     * Anota los campos obligatorios que el formulario no trae: está mal montado y sus mensajes se pierden. Un campo en
+     * blanco es de quien escribe y no se anota; `from` sí, porque lo rellena la página.
+     *
+     * @param array<mixed> $input El cuerpo de la petición
+     * @return void
+     */
+    private static function logMissingFields(array $input): void
+    {
+        $missing = array_values(array_filter(['name', 'email', 'message'], fn(string $fieldName): bool => !array_key_exists($fieldName, $input)));
+        $from = $input['from'] ?? null;
+        if ($from === null || (is_string($from) && mb_trim($from) === '')) {
+            array_unshift($missing, 'from');
+        }
+        if (count($missing) === 0) {
+            return;
+        }
+        $notice = new \ErrorException('Formulario de contacto sin enviar: no trae estos campos obligatorios: ' . implode(', ', $missing) . '. Revisa que el formulario los tenga, con ese nombre.', 0, \E_USER_NOTICE, __FILE__, __LINE__);
+        //EL TIPO LLEVA LOS CAMPOS: el registro agrupa por tipo y línea, y sin ellos un aviso taparía a otro distinto el mismo día.
+        //RETORNO-IGNORADO: si no se puede anotar, no hay otro sitio donde decirlo, y la respuesta no cambia.
+        GenericHandler::logSoft($notice, 'contact-form:' . implode('+', $missing));
+    }
+
+    /**
+     * El correo de quien escribe tal como se usa: lo que se valida y lo que recibe el mensaje salen de aquí.
+     *
+     * @param string $email
+     * @return string
+     */
+    private static function cleanEmail(string $email): string
+    {
+        return mb_trim(clean_string($email));
+    }
+
+    /**
+     * Si se puede contestar a ese correo. Un dominio con tildes o eñes vale solo si el servidor sabe convertirlo (ext-intl).
+     *
+     * @param string $email Ya limpio
+     * @return bool
+     */
+    private static function isValidEmail(string $email): bool
+    {
+        //Antes de convertir el dominio: ningún correo real se acerca a este largo, y así no se trabaja con lo que no lo es.
+        if (strlen($email) > 1000) {
+            return false;
+        }
+        $at = strrpos($email, '@');
+        $domain = $at !== false ? substr($email, $at + 1) : '';
+        if ($at !== false && preg_match('/[^\x00-\x7F]/', $domain) === 1 && function_exists('idn_to_ascii')) {
+            //Las opciones de PHPMailer: con otras se aceptaría un dominio que él no convierte, y el mensaje no saldría.
+            $options = \IDNA_DEFAULT | \IDNA_USE_STD3_RULES | \IDNA_CHECK_BIDI | \IDNA_CHECK_CONTEXTJ | \IDNA_NONTRANSITIONAL_TO_ASCII;
+            $domain = idn_to_ascii($domain, $options, \INTL_IDNA_VARIANT_UTS46);
+            if ($domain === false) {
+                return false;
+            }
+            $email = substr($email, 0, $at + 1) . $domain;
+        }
+        return filter_var($email, \FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    /**
+     * Anota un valor con otra forma que la esperada: lo manda un formulario mal montado (una casilla `updates` sin
+     * value="yes" envía «on») o quien llama sin él. Leve, y una entrada al día por parámetro.
+     *
+     * @param \Exception $e La de Parameters: su texto lleva el nombre del parámetro y el tipo recibido, nunca el valor
+     * @param string[] $declaredNames Los parámetros de la acción
+     * @return void
+     */
+    private static function logMalformedRequest(\Exception $e, array $declaredNames): void
+    {
+        //EL TIPO LLEVA EL PARÁMETRO: sin él, el aviso de uno taparía el de otro el mismo día. Solo los declarados.
+        $named = array_filter($declaredNames, fn(string $name): bool => preg_match('/(?<![\w-])' . preg_quote($name, '/') . '(?![\w-])/u', $e->getMessage()) === 1);
+        //Creada aquí y no la original: el registro agrupa por tipo, archivo y línea, y Parameters lanza desde varias.
+        $notice = new \ErrorException('Formulario de contacto sin enviar: petición mal formada. ' . $e->getMessage(), 0, \E_USER_NOTICE, __FILE__, __LINE__);
+        //RETORNO-IGNORADO: si no se puede anotar, no hay otro sitio donde decirlo, y la respuesta no cambia.
+        GenericHandler::logSoft($notice, 'contact-form:malformed' . ($named !== [] ? ':' . implode('+', $named) : ''));
+    }
+
+    /**
      * @param Request $req
      * @param Response $res
      * @return Response
@@ -234,7 +339,7 @@ class ContactFormsController extends PublicAreaController
                 },
                 false,
                 function ($value) {
-                    return clean_string($value);
+                    return self::cleanEmail($value);
                 }
             ),
             //Opcional: sin él, o vacío, ContactFormMail pone el asunto por defecto.
@@ -288,7 +393,8 @@ class ContactFormsController extends PublicAreaController
         $inputData = $req->getParsedBody();
 
         //Asignación de datos para procesar
-        $expectedParameters->setInputValues(is_array($inputData) ? $inputData : []);
+        $inputData = is_array($inputData) ? $inputData : [];
+        $expectedParameters->setInputValues($inputData);
 
         //──── Estructura de respuesta ───────────────────────────────────────────────────────────
 
@@ -306,6 +412,19 @@ class ContactFormsController extends PublicAreaController
         $unknowErrorMessage = __(LANG_GROUP, 'Ha ocurrido un error desconocido, intente más tarde.');
         $unknowErrorWithValuesMessage = __(LANG_GROUP, 'Ha ocurrido un error desconocido al procesar los valores ingresados.');
         $captchaFailErrorMessage = __(LANG_GROUP, 'CAPTCHA_FAIL');
+
+        $blankFieldsMessage = self::blankFieldsMessage($inputData);
+        if ($blankFieldsMessage !== null) {
+            self::logMissingFields($inputData);
+            $resultOperation->setMessage($blankFieldsMessage);
+            return $res->withJson($resultOperation);
+        }
+        //ANTES DEL CAPTCHA: verificarlo gasta el token, y quien corrige su correo no podría reenviar con él.
+        $rawEmail = $inputData['email'];
+        if (is_string($rawEmail) && !self::isValidEmail(self::cleanEmail($rawEmail))) {
+            $resultOperation->setMessage(__(LANG_GROUP, 'El correo electrónico no es válido.'));
+            return $res->withJson($resultOperation);
+        }
 
         //──── Acciones ──────────────────────────────────────────────────────────────────────────
         try {
@@ -364,7 +483,7 @@ class ContactFormsController extends PublicAreaController
                             'subject' => $subject,
                             'message' => $message,
                             'updates' => $updates,
-                            'extraFields' => self::extraFields(is_array($inputData) ? $inputData : [], array_keys($expectedParameters->getParameters())),
+                            'extraFields' => self::extraFields($inputData, array_keys($expectedParameters->getParameters())),
                             'titleSuffix' => get_title(),
                             'renderer' => $this,
                         ];
@@ -428,20 +547,11 @@ class ContactFormsController extends PublicAreaController
 
             }
 
-        } catch (MissingRequiredParameterException $e) {
+        } catch (MissingRequiredParameterException|ParsedValueException|InvalidParameterValueException $e) {
 
-            $resultOperation->setMessage($e->getMessage());
-            log_exception($e);
-
-        } catch (ParsedValueException $e) {
-
+            //El texto de estas excepciones es técnico (parámetros y tipos): al registro, no al visitante.
             $resultOperation->setMessage($unknowErrorWithValuesMessage);
-            log_exception($e);
-
-        } catch (InvalidParameterValueException $e) {
-
-            $resultOperation->setMessage($e->getMessage());
-            log_exception($e);
+            self::logMalformedRequest($e, array_keys($expectedParameters->getParameters()));
 
         }
 

@@ -273,6 +273,7 @@ return [
     'Excepción durante la ejecución: ' => 'Exception during the run: ',
     'El respaldo falló: no se borró ningún respaldo.' => 'The backup failed: no backup was deleted.',
     'Procesado' => 'Processed',
+    'La cola de prueba solo funciona en local.' => 'The test queue only works locally.',
     'Tarea ejecutada con éxito.' => 'Task run successfully.',
     'Omitida: el módulo Publicaciones está apagado; la sella su dueño.' => 'Skipped: the Publications module is off; its owner seals it.',
     'La app_key es la de relleno: las sesiones y los tokens se firman con una clave conocida. %s' => 'The app_key is the placeholder one: sessions and tokens are signed with a known key. %s',

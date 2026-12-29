@@ -13,7 +13,9 @@ window.PCS_RULES = {
 		"video": ["www.youtube.com", "www.youtube-nocookie.com", "player.vimeo.com"],
 		"maps": ["maps.googleapis.com", "www.google.com", "api.mapbox.com"]
 	},
-	"forbiddenFilesPattern": "\\.(php\\d?|phtml|phar|pht|phps|cgi|pl|py|sh|bat|ps1|asp|aspx|jsp|shtml?)(\\.|$)|(^|/)(\\.htaccess|\\.user\\.ini|web\\.config)$",
+	"forbiddenFilesPattern": "\\.(php\\d*|phtml|phtm|phar|pht|phps|cgi|fcgi|pl|py|sh|bat|ps1|asp|aspx|jsp|shtml?)(\\.|$)|(^|/)(\\.htaccess|\\.user\\.ini|web\\.config)$",
+	"unservedFilesPattern": "\\.(var|asis)(\\.|$)|\\.map\\.|^(?![\\s\\S]*\\.(css|js)\\.map$)[\\s\\S]*\\.map$|\\.(php_|php~|php-dist|inc)$|(^|/)php\\.ini$",
+	"pageMaxBytes": 2097152,
 	"imageWarningBytes": 307200,
 	"lists": {
 		"attributes": {
@@ -44,6 +46,7 @@ window.PCS_RULES = {
 		"empty": "data-pcs-empty",
 		"more": "data-pcs-more",
 		"loading": "data-pcs-loading",
+		"error": "data-pcs-error",
 		"search": "data-pcs-search",
 		"searchInput": "q",
 		"maxLimit": 50

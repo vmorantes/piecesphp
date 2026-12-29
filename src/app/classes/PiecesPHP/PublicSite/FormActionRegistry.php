@@ -9,8 +9,9 @@ namespace PiecesPHP\PublicSite;
 use App\Controller\ContactFormsController;
 
 /**
- * FormActionRegistry - Las acciones de <pcs-form action="…">: adónde envía, con qué atributos y qué JavaScript la
- * protege. El framework registra `contact` (el formulario de contacto, con su reCAPTCHA) si la zona pública lo tiene.
+ * FormActionRegistry - Las acciones de <pcs-form action="…">: adónde envía, con qué atributos, qué JavaScript la
+ * protege y qué hojas de estilo trae (opcional). El framework registra `contact` (el formulario de contacto, con su
+ * reCAPTCHA y sus avisos) si la zona pública lo tiene.
  *
  * @package     PiecesPHP\PublicSite
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -20,7 +21,7 @@ final class FormActionRegistry
 {
 
     /**
-     * @var array<string,callable():array{url:string,attributes:array<string,string>,js:string[]}>
+     * @var array<string,callable():array{url:string,attributes:array<string,string>,js:string[],css?:string[]}>
      */
     private static $actions = [];
 
@@ -31,7 +32,7 @@ final class FormActionRegistry
 
     /**
      * @param string $name
-     * @param callable():array{url:string,attributes:array<string,string>,js:string[]} $definition Se llama al pintar
+     * @param callable():array{url:string,attributes:array<string,string>,js:string[],css?:string[]} $definition Se llama al pintar
      * @return void
      * @throws \InvalidArgumentException Si ya existe: usa replace()
      */
@@ -46,7 +47,7 @@ final class FormActionRegistry
 
     /**
      * @param string $name
-     * @param callable():array{url:string,attributes:array<string,string>,js:string[]} $definition
+     * @param callable():array{url:string,attributes:array<string,string>,js:string[],css?:string[]} $definition
      * @return void
      * @throws \InvalidArgumentException Si no existe
      */
@@ -96,7 +97,7 @@ final class FormActionRegistry
      * La definición de una acción, o null si no existe o no devuelve la forma esperada (eso queda registrado).
      *
      * @param string $name
-     * @return array{url:string,attributes:array<string,string>,js:string[]}|null
+     * @return array{url:string,attributes:array<string,string>,js:string[],css:string[]}|null
      */
     public static function resolve(string $name): ?array
     {
@@ -116,7 +117,8 @@ final class FormActionRegistry
         }
         $attributes = is_array($definition['attributes'] ?? null) ? array_filter($definition['attributes'], fn ($value, $key) => is_string($key) && is_string($value) && MarkRegistry::isSafeAttributeName($key), \ARRAY_FILTER_USE_BOTH) : [];
         $js = is_array($definition['js'] ?? null) ? array_values(array_filter($definition['js'], 'is_string')) : [];
-        return ['url' => $definition['url'], 'attributes' => $attributes, 'js' => $js];
+        $css = is_array($definition['css'] ?? null) ? array_values(array_filter($definition['css'], 'is_string')) : [];
+        return ['url' => $definition['url'], 'attributes' => $attributes, 'js' => $js, 'css' => $css];
     }
 
     /**
@@ -133,6 +135,7 @@ final class FormActionRegistry
                 'url' => (string) ContactFormsController::routeName('general', [], true),
                 'attributes' => ['contact-form' => ''],
                 'js' => ['statics/js/contact-form.js'],
+                'css' => ['statics/css/contact-notices.css'],
             ];
         }
     }

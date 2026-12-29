@@ -13,8 +13,8 @@ Comprueba, en este orden, y reporta cada punto como BIEN o MAL con archivo y lí
 2. **Marcas intactas**: cada marca es una de `<pcs-part>`, `<pcs-link>`, `<pcs-meta>`, `<pcs-image>`, `<pcs-text>`,
    `<pcs-list>` y `<pcs-form>` (o una marca del proyecto que nombre `PROJECT.md`), con los atributos que admite
    `GUIDE.html` y sin marcas inventadas; las listas por atributo, con `data-pcs-list`, `data-pcs-count`, `data-pcs-skip`,
-   `data-pcs-exclude-current`, `data-pcs-empty`, `data-pcs-more` y `data-pcs-search` bien escritos, cada `data-pcs-more`
-   o `data-pcs-search` apuntando al `id` de una lista que existe, y ninguna lista dentro de la `<template>` de otra; la
+   `data-pcs-exclude-current`, `data-pcs-empty`, `data-pcs-more`, `data-pcs-search`, `data-pcs-loading` y `data-pcs-error`
+   bien escritos, cada uno de los cuatro últimos apuntando al `id` de una lista que existe, y ninguna lista dentro de la `<template>` de otra; la
    ficha de cada recurso, en una sola página de la raíz (ni la portada, ni la de contacto) con su
    `<meta name="pcs-record">` (en el `<head>` o en el `<body>`, nunca en una parte) y al menos un `data-pcs-record` de ese recurso, sin `data-pcs-record` en
    otras páginas ni en las partes, sin enlaces a ella con `<pcs-link>` o `<a href>` (se llega con `{{url}}`), y cada

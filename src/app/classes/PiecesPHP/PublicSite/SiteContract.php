@@ -75,6 +75,14 @@ final class SiteContract
     private static $starterFiles = [];
 
     /**
+     * Quién declaró cada cosa del contrato: su clave (declarationKey) => los archivos. Va aparte de los registros y no se
+     * vacía con ellos: declaringFiles() solo mira las claves de lo registrado, así que tras un swap…ForTesting() cuadra solo.
+     *
+     * @var array<string,array<string,true>>
+     */
+    private static $declaredBy = [];
+
+    /**
      * Un elemento que tiene que estar entre $min y $max veces (sin $max, al menos $min).
      *
      * @param string $target
@@ -95,7 +103,7 @@ final class SiteContract
         if ($max !== null) {
             $requirement['max'] = $max;
         }
-        self::$requirements[] = $requirement + ['message' => $message];
+        self::addRequirement($requirement + ['message' => $message]);
     }
 
     /**
@@ -117,7 +125,7 @@ final class SiteContract
         if ($warningOnly) {
             $requirement['level'] = 'aviso';
         }
-        self::$requirements[] = $requirement;
+        self::addRequirement($requirement);
     }
 
     /**
@@ -133,7 +141,7 @@ final class SiteContract
     {
         self::checkTarget($target, true);
         self::checkText($text);
-        self::$requirements[] = ['type' => self::TYPE_FORBID_TEXT, 'target' => $target, 'text' => $text, 'message' => $message];
+        self::addRequirement(['type' => self::TYPE_FORBID_TEXT, 'target' => $target, 'text' => $text, 'message' => $message]);
     }
 
     /**
@@ -157,9 +165,10 @@ final class SiteContract
         if ($source !== null && (!is_file($source) || is_link($source))) {
             throw new \InvalidArgumentException("El origen de «{$path}» no es un archivo normal del proyecto.");
         }
-        self::$requirements[] = ['type' => self::TYPE_FILE, 'target' => $path, 'message' => $message];
+        self::addRequirement(['type' => self::TYPE_FILE, 'target' => $path, 'message' => $message]);
         if ($source !== null) {
             self::$projectFiles[$path] = $source;
+            self::noteCaller(self::declarationKey('project', [$path, $source]));
         }
     }
 
@@ -181,6 +190,7 @@ final class SiteContract
             throw new \InvalidArgumentException("El origen de «{$path}» no es un archivo normal del proyecto.");
         }
         self::$starterFiles[$path] = $source;
+        self::noteCaller(self::declarationKey('starter', [$path, $source]));
     }
 
     /**
@@ -203,18 +213,19 @@ final class SiteContract
      * Los archivos del proyecto que llegan distintos (o que faltan) en un sitio: el veredicto de la importación.
      *
      * @param string $siteRoot La carpeta site/
+     * @param array<string,string> $replaced Los que no se colocan como llegan, sino como están en el proyecto (SiteImporter)
      * @return array<int,array{level:string,file:string,line:int,message:string,fix:string}>
      */
-    public static function projectFileProblems(string $siteRoot): array
+    public static function projectFileProblems(string $siteRoot, array $replaced = []): array
     {
         $problems = [];
-        foreach (self::$projectFiles as $path => $source) {
+        foreach (array_diff_key(self::$projectFiles, $replaced) as $path => $source) {
             $incoming = "{$siteRoot}/{$path}";
             if (!is_file($incoming) || is_link($incoming)) {
                 continue; //Que falte lo dice requireFile, con su mensaje.
             }
             if (hash_file('sha256', $incoming) !== hash_file('sha256', $source)) {
-                $problems[] = ['level' => 'error', 'file' => 'site/' . $path, 'line' => 0, 'message' => 'Este archivo es del proyecto y llegó cambiado.', 'fix' => 'No lo cambies: pide el paquete nuevo al equipo del proyecto, que lo trae al día.'];
+                $problems[] = ['level' => 'error', 'file' => 'site/' . $path, 'line' => 0, 'message' => 'Este archivo es del proyecto y llegó cambiado.', 'fix' => 'Si lo cambió el diseñador, que lo deje como venía en su paquete; si necesita ese cambio, que lo pida. Si no lo tocó, su paquete es viejo: dale uno nuevo.'];
             }
         }
         return $problems;
@@ -238,6 +249,7 @@ final class SiteContract
             if (!in_array($prefix, self::$handled, true)) {
                 self::$handled[] = $prefix;
             }
+            self::noteCaller(self::declarationKey('handled', $prefix));
         }
     }
 
@@ -257,6 +269,69 @@ final class SiteContract
     public static function all(): array
     {
         return self::$requirements;
+    }
+
+    /**
+     * Los archivos que declaran el contrato registrado ahora mismo: el código del proyecto que llamó a cada método.
+     *
+     * @return string[] Rutas absolutas, en orden
+     */
+    public static function declaringFiles(): array
+    {
+        $keys = array_map(fn (array $requirement): string => self::declarationKey('requirement', $requirement), self::$requirements);
+        foreach (['project' => self::$projectFiles, 'starter' => self::$starterFiles] as $kind => $sources) {
+            foreach ($sources as $path => $source) {
+                $keys[] = self::declarationKey($kind, [(string) $path, $source]);
+            }
+        }
+        foreach (self::$handled as $prefix) {
+            $keys[] = self::declarationKey('handled', $prefix);
+        }
+        $files = [];
+        foreach ($keys as $key) {
+            $files += self::$declaredBy[$key] ?? [];
+        }
+        $files = array_keys($files);
+        sort($files, \SORT_STRING);
+        return $files;
+    }
+
+    /**
+     * @param array<string,mixed> $requirement
+     * @return void
+     */
+    private static function addRequirement(array $requirement): void
+    {
+        self::$requirements[] = $requirement;
+        self::noteCaller(self::declarationKey('requirement', $requirement));
+    }
+
+    /**
+     * @param string $kind
+     * @param mixed $declaration
+     * @return string
+     */
+    private static function declarationKey(string $kind, mixed $declaration): string
+    {
+        return $kind . "\0" . serialize($declaration);
+    }
+
+    /**
+     * Anota el archivo que llamó: el primero de la pila que no es de esta carpeta. Un marco sin archivo (una función de PHP que
+     * llama por su cuenta, como array_map) se salta.
+     *
+     * @param string $key
+     * @return void
+     */
+    private static function noteCaller(string $key): void
+    {
+        foreach (debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+            $file = $frame['file'] ?? null;
+            if (is_string($file) && dirname($file) !== __DIR__) {
+                self::$declaredBy[$key][$file] = true;
+                return;
+            }
+        }
     }
 
     /**

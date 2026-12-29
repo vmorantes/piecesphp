@@ -101,7 +101,10 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     $at = strpos($generated, $prefix);
     $embedded = $at === false ? null : json_decode(substr($generated, $at + strlen($prefix)), true);
     $check($embedded !== null && $embedded === $rules, 'r2 pcs/rules.js es rules.json tal cual (si falla: abre CHECK.html sobre el kit, o regenera con check.js buildRulesJs)');
+    $floors = [\PiecesPHP\PublicSite\MarkRules::EXECUTABLE_FILES_FLOOR, \PiecesPHP\PublicSite\MarkRules::UNSERVED_FILES_FLOOR, \PiecesPHP\PublicSite\MarkRules::PAGE_MAX_BYTES];
+    $check([$rules['forbiddenFilesPattern'] ?? null, $rules['unservedFilesPattern'] ?? null, $rules['pageMaxBytes'] ?? null] === $floors, 'r2b los archivos prohibidos y el tope de una página de rules.json son los de MarkRules');
     $checkJs = $read('pcs/check.js');
+    $check(str_contains($checkJs, 'var PAGE_MAX_BYTES = ' . \PiecesPHP\PublicSite\MarkRules::PAGE_MAX_BYTES . "\n"), 'r2c y el tope que usa check.js si las reglas no lo traen, también');
     $check(str_contains($checkJs, "var RULES_FILE = READER + 'rules.json'") && str_contains($checkJs, 'files[RULES_FILE]') && preg_match('/\bmarks\s*=\s*\[|var\s+KNOWN_MARKS/', $checkJs) !== 1, 'r3 el comprobador toma las marcas de rules.json, sin lista propia');
     $checkHtml = $read('CHECK.html');
     $check(str_contains($checkHtml, '<script src="site/.pcs/rules.js"></script>') && str_contains($checkHtml, '<script src="site/.pcs/check.js"></script>'), 'r4 CHECK.html carga las reglas y el comprobador con <script>, que vale con doble clic');
@@ -584,7 +587,7 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
         return $got;
     };
     $noscriptChecked = $noscriptRun($checkJs);
-    $noscriptMutated = $noscriptRun(str_replace("if (node.tag === 'noscript' && closesNoscript(node)) {", 'if (false) {', $checkJs));
+    $noscriptMutated = $noscriptRun(str_replace("if (node.tag === 'noscript' && node.closesNoscript) {", 'if (false) {', $checkJs));
     $brokenNoscripts = function (string $pcsSource): ?array {
         $source = (string) preg_replace(['#/\*.*?\*/#s', '#^\s*//.*$#m'], '', $pcsSource);
         $code = preg_match('/\tfunction brokenNoscripts\([^)]*\) \{.*?\n\t\}\n/s', $source, $match) === 1 ? $match[0] : '';
@@ -641,15 +644,33 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
 
     //El comprobador ejecutado con node sobre unos archivos: problemas, lo que cambiaría y, si se pide, un parts.js.
     $runCheck = function (string $checkSource, array $files, ?array $parts = null) use ($rules): ?array {
-        $script = 'const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",a.check)(m);const r=m.exports.run(a.files,a.rules);'
-            . 'process.stdout.write(JSON.stringify({problems:r.problems,changed:r.changed,parts:a.parts?m.exports.buildPartsJs(a.parts.parts,a.parts.pages,a.parts.formatVersion,a.parts.resources):null}))';
+        $script = 'let s="";process.stdin.setEncoding("utf8").on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s),m={exports:{}};new Function("module",a.check)(m);'
+            . 'for(const f of Object.values(a.files))if(typeof f.bytes==="string")f.bytes=new Uint8Array(Buffer.from(f.bytes,"base64"));const r=m.exports.run(a.files,a.rules);'
+            . 'process.stdout.write(JSON.stringify({problems:r.problems,changed:r.changed,parts:a.parts?m.exports.buildPartsJs(a.parts.parts,a.parts.pages,a.parts.formatVersion,a.parts.resources):null}))})';
         $input = (string) json_encode(['check' => $checkSource, 'files' => $files, 'rules' => $rules, 'parts' => $parts], JSON_UNESCAPED_UNICODE);
-        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg($input) . ' 2>/dev/null'), true);
+        //Por la entrada y no como argumento: Linux corta cada argumento en 131.072 bytes. Los errores, a /dev/null: una tubería sin leer bloquea.
+        $process = proc_open('node -e ' . escapeshellarg($script), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        if (!is_resource($process)) {
+            return null;
+        }
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fwrite($pipes[0], $input);
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fclose($pipes[0]);
+        $output = (string) stream_get_contents($pipes[1]);
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        fclose($pipes[1]);
+        //RETORNO-IGNORADO: si node falla, la salida no es JSON y la prueba cae con null.
+        proc_close($process);
+        $decoded = json_decode($output, true);
         return is_array($decoded) ? $decoded : null;
     };
+    //Como CHECK.html: todo site/, y un binario va con sus bytes (en base64 hasta node) y el texto vacío.
     $exampleFiles = [];
-    foreach (array_merge(glob("{$kit}/example/site/*.html") ?: [], glob("{$kit}/example/site/parts/*") ?: [], glob("{$kit}/example/site/data/*") ?: [], glob("{$kit}/example/site/assets/*") ?: []) as $file) {
-        $exampleFiles['site/' . substr($file, strlen("{$kit}/example/site/"))] = ['text' => (string) file_get_contents($file)];
+    foreach (\PiecesPHP\PublicSite\PublicSite::filesIn("{$kit}/example/site") as $relative) {
+        $content = (string) file_get_contents("{$kit}/example/site/{$relative}");
+        $isText = preg_match(\PiecesPHP\PublicSite\SiteImporter::TEXT_FILES_PATTERN, $relative) === 1;
+        $exampleFiles["site/{$relative}"] = $isText ? ['text' => $content] : ['bytes' => base64_encode($content), 'text' => ''];
     }
     $errorsOf = fn (?array $result): array => array_values(array_map(fn (array $p): string => "{$p['file']}: {$p['message']}", array_filter($result['problems'] ?? [['level' => 'error', 'file' => '-', 'message' => 'sin node o sin salida']], fn (array $p): bool => ($p['level'] ?? '') === 'error')));
     $exampleRun = $runCheck($checkJs, $exampleFiles);
@@ -691,6 +712,10 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     $check($placementOf($runCheck($checkJs, $placementFiles)) === ['antes', 'modulo', 'tarde'], 'c1 CHECK avisa, con su «Qué hacer», si pcs.js va con async, defer o module, o tras otro <script>: así las partes no llegan antes que el JS del diseñador', (string) json_encode($placementOf($runCheck($checkJs, $placementFiles))));
     $mutatedPlacement = str_replace("!hasScript && !scriptBefore && /^(", "false && /^(", $checkJs);
     $check($mutatedPlacement !== $checkJs && $placementOf($runCheck($mutatedPlacement, $placementFiles)) === ['modulo', 'tarde'], 'c2 CANARIO: sin el aviso del <script> anterior, c1 cae');
+    //Más de lo que cabe en un argumento de Linux (131.072 bytes) y de lo que cabe en una tubería (65.536).
+    $largeFiles = ['site/antes.html' => ['text' => str_replace('</body>', '<!--' . str_repeat('ñ', 131072) . '--></body>', $placement['site/antes.html'])]];
+    $largeRun = $runCheck($checkJs, $largeFiles);
+    $check($placementOf($largeRun) === ['antes'], 'c3 CHECK recibe por la entrada un sitio de más de 131.072 bytes y da su resultado: como argumento de node, no llegaría a arrancar', $largeRun === null ? 'sin resultado de node' : (string) json_encode($placementOf($largeRun)));
     echoTerminal(' ');
 
     echoTerminal('[6/6] Salvaguardas del agente del diseñador');
@@ -790,9 +815,10 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
             $lintPaths[] = substr($path, strlen('site/'));
         }
     }
-    $paritySource = 'const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",a.check)(m);'
+    //check.js, por su ruta: entero no cabe en un argumento de la orden (128 KB).
+    $paritySource = 'const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",require("fs").readFileSync(a.check,"utf8"))(m);'
         . 'process.stdout.write(JSON.stringify({urls:m.exports.externalUrls(a.inputs,m.exports.knownHostList(a.rules),a.names),blocks:m.exports.repeatedBlocks(a.pages)}))';
-    $parityJs = json_decode((string) shell_exec('node -e ' . escapeshellarg($paritySource) . ' ' . escapeshellarg((string) json_encode(['check' => $checkJs, 'inputs' => $lintInputs, 'rules' => $rules, 'names' => $lintPaths, 'pages' => $lintPages], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+    $parityJs = json_decode((string) shell_exec('node -e ' . escapeshellarg($paritySource) . ' ' . escapeshellarg((string) json_encode(['check' => "{$kit}/pcs/check.js", 'inputs' => $lintInputs, 'rules' => $rules, 'names' => $lintPaths, 'pages' => $lintPages], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
     $parityPhp = ['urls' => \PiecesPHP\PublicSite\SiteLint::externalUrls($lintInputs, \PiecesPHP\PublicSite\MarkRules::knownHosts(), $lintPaths), 'blocks' => \PiecesPHP\PublicSite\SiteLint::repeatedBlocks($lintPages)];
     $check(is_array($parityJs) && count($parityPhp['urls']) >= 12 && count($parityPhp['blocks']) === 1 && $parityJs === $parityPhp, 'l11 PARIDAD: SiteLint.php y check.js dan las mismas URL (archivo, línea, host, ruta disfrazada y si es exacta) y los mismos bloques, también con texto no ASCII', (string) json_encode(['js' => $parityJs, 'php' => $parityPhp], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     $check(\PiecesPHP\PublicSite\MarkRules::knownHosts() === (function () use ($rules): array {
@@ -864,9 +890,9 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     $check($recordCaught === array_keys($recordCanaries), 'f2 CANARIO: sin la comprobación de T5, de T9 o de T8 en check.js, f1 cae', 'cazados: ' . implode(', ', $recordCaught));
     //PCS_RECORDS: los mismos bytes en check.js y en DesignerKit::partsScript(), vacío y con dos fichas desordenadas.
     $recordsSample = ['zz-b' => 'b-page', 'zz-a' => 'a-page'];
-    $recordsScript = 'const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",a.check)(m);'
+    $recordsScript = 'const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",require("fs").readFileSync(a.check,"utf8"))(m);'
         . 'process.stdout.write(JSON.stringify([m.exports.buildPartsJs(a.parts,a.pages,a.fv,a.resources),m.exports.buildPartsJs(a.parts,a.pages,a.fv,a.resources,a.records)]))';
-    $recordsJs = json_decode((string) shell_exec('node -e ' . escapeshellarg($recordsScript) . ' ' . escapeshellarg((string) json_encode(['check' => $checkJs, 'parts' => $sampleParts, 'pages' => ['index', 'about-zz'], 'fv' => \PiecesPHP\PublicSite\MarkRules::formatVersion(), 'resources' => $registered, 'records' => $recordsSample], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+    $recordsJs = json_decode((string) shell_exec('node -e ' . escapeshellarg($recordsScript) . ' ' . escapeshellarg((string) json_encode(['check' => "{$kit}/pcs/check.js", 'parts' => $sampleParts, 'pages' => ['index', 'about-zz'], 'fv' => \PiecesPHP\PublicSite\MarkRules::formatVersion(), 'resources' => $registered, 'records' => $recordsSample], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
     $recordsLine = "\nwindow.PCS_RECORDS = {\n\t\"zz-a\": \"a-page\",\n\t\"zz-b\": \"b-page\"\n}\nwindow.PCS_PARTS_INFO";
     $phpRecordsEmpty = \PiecesPHP\PublicSite\DesignerKit::partsScript($sampleParts, ['index', 'about-zz']);
     $phpRecords = \PiecesPHP\PublicSite\DesignerKit::partsScript($sampleParts, ['index', 'about-zz'], $recordsSample);

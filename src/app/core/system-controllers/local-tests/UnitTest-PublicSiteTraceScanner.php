@@ -185,6 +185,12 @@ CliActions::make('unit-tests:public-site/trace-scanner', function ($args) {
         $api = TraceScanner::check("{$root}/c10", $allowedC10);
         $check($api === [false, $c10['output']], 'a1 check() devuelve [false, salida], igual que scan()', (string) json_encode($api, JSON_UNESCAPED_UNICODE));
         $check(TraceScanner::check("{$root}/c01", [])[0] === true, 'a2 check() sobre una carpeta limpia da true');
+        //Para enseñar: el resumen, sin la jerga del guion; lo encontrado y la cifra, igual.
+        $clean = TraceScanner::scan("{$root}/c01", []);
+        $check(preg_match('/^rastro ejecutado: ([0-9]+) /', $clean['output'], $count) === 1 && TraceScanner::readable($clean['output']) === "Comprobado: el paquete no lleva nada interno del equipo de desarrollo ({$count[1]} archivos mirados).", 'a3 readable() limpio: qué se miró, cuánto y que está limpio', TraceScanner::readable($clean['output']));
+        $shown = TraceScanner::readable($c10['output']);
+        $check(str_starts_with($shown, implode("\n", array_map(fn (string $f): string => "  RASTRO {$f}", $c10['findings'])) . "\nComprobado si el paquete lleva algo interno del equipo de desarrollo: ") && str_ends_with($shown, ' archivos mirados y 2 sitio(s) con algo que quitar, los de arriba.'), 'a4 con rastro, cada hallazgo sigue saliendo entero y el resumen no dice que esté limpio', $shown);
+        $check(TraceScanner::readable('otra cosa') === 'otra cosa', 'a5 lo que no tiene ese resumen se enseña tal cual');
 
         //Las exenciones de PROJECT.md (H743): un término exacto, en páginas exactas, con motivo; nada más.
         $title = ucfirst($architect);
@@ -195,6 +201,7 @@ CliActions::make('unit-tests:public-site/trace-scanner', function ($args) {
         $write("{$exemptFolder}/site/x.html", "<p>Directora:</p>\n<p>{$title} jefe y " . strtoupper($architect) . "</p>\n");
         $scanExempt = TraceScanner::scan($exemptFolder, [], $exemptions);
         $check($scanExempt['clean'] && str_ends_with($scanExempt['output'], '2 coincidencia(s) eximida(s) por PROJECT.md'), 'e2 con la exención, el término en esa página pasa (y el resumen cuenta lo eximido)', $scanExempt['output']);
+        $check(str_ends_with(TraceScanner::readable($scanExempt['output']), ' archivos mirados). Aparte, PROJECT.md permite 2 coincidencia(s).'), 'e2b y en pantalla también dice cuánto permite PROJECT.md', TraceScanner::readable($scanExempt['output']));
         $write("{$exemptFolder}/site/y.html", "<p>{$title}</p>\n");
         $scanOther = TraceScanner::scan($exemptFolder, [], $exemptions);
         $check(!$scanOther['clean'] && $scanOther['files'] === ['site/y.html'], 'e3 en otra página, el mismo término sigue siendo rastro', $scanOther['output']);

@@ -30,7 +30,7 @@ final class PublicSite
     const CONFIG_KEY = 'public_site';
 
     /** Sube cuando cambia lo que escribe el compilador: invalida todas las vistas compiladas. */
-    const ENGINE_VERSION = '11';
+    const ENGINE_VERSION = '13';
 
     const MANIFEST = 'pcs.json';
 

@@ -3,30 +3,84 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Inicio</title>
+    <title>Casa Puentelirio: biblioteca y taller de reparación</title>
+    <meta name="description" content="Biblioteca, taller de reparación y huerto de semillas en el antiguo molino de Puentelirio. Entrada libre de lunes a sábado.">
     <pcs-meta></pcs-meta>
+    <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="assets/site.css">
     <script src=".pcs/pcs.js"></script>
 </head>
 <body>
     <pcs-part name="menu"></pcs-part>
     <main class="wrap">
-        <h1><pcs-text key="home-title">Bienvenido a nuestro sitio</pcs-text></h1>
-        <p><pcs-text key="home-intro">Esto es un sitio de ejemplo con las siete marcas.</pcs-text></p>
-        <h2><pcs-text key="home-news">Últimas noticias</pcs-text></h2>
-        <div class="cards">
-            <pcs-list resource="publications" count="3">
+        <section class="hero full">
+            <div class="hero-text">
+                <h1 id="content" tabindex="-1"><pcs-text key="home-title">Una biblioteca donde también se arreglan cosas</pcs-text></h1>
+                <p class="lead"><pcs-text key="home-intro">En el antiguo molino de Puentelirio prestamos libros, herramientas y semillas. La entrada es libre y el carné, gratuito.</pcs-text></p>
+                <p class="actions">
+                    <pcs-link page="contact" anchor="visit" class="button button-light"><pcs-text key="home-visit">Preparar la visita</pcs-text></pcs-link>
+                    <pcs-link page="about" anchor="spaces" class="hero-link"><pcs-text key="home-spaces">Conocer los tres espacios</pcs-text></pcs-link>
+                </p>
+            </div>
+            <img class="hero-image" src="assets/images/mill.svg" width="720" height="560" alt="Dibujo del molino de Puentelirio al anochecer, con las ventanas encendidas, junto al puente y el río.">
+        </section>
+
+        <section class="offers" aria-labelledby="offers-title">
+            <h2 id="offers-title"><pcs-text key="home-offers">Qué puedes hacer aquí</pcs-text></h2>
+            <ul class="columns">
+                <li>
+                    <h3><pcs-text key="home-read">Leer y llevarte libros</pcs-text></h3>
+                    <p><pcs-text key="home-read-text">Hasta seis libros durante 21 días. Si no lo tenemos, lo pedimos a otra biblioteca de la comarca.</pcs-text></p>
+                </li>
+                <li>
+                    <h3><pcs-text key="home-repair">Arreglar lo que se rompió</pcs-text></h3>
+                    <p><pcs-text key="home-repair-text">Trae la lámpara, la silla o la bicicleta: los martes y jueves por la tarde hay alguien que te enseña a repararla.</pcs-text></p>
+                </li>
+                <li>
+                    <h3><pcs-text key="home-seeds">Compartir semillas</pcs-text></h3>
+                    <p><pcs-text key="home-seeds-text">Te llevas un sobre en primavera y devuelves otro tras la cosecha. Guardamos 64 variedades de la zona.</pcs-text></p>
+                </li>
+            </ul>
+        </section>
+
+        <section class="news" aria-labelledby="news-title">
+            <div class="section-head">
+                <h2 id="news-title"><pcs-text key="home-news">Noticias de la casa</pcs-text></h2>
+                <pcs-link page="news"><pcs-text key="home-news-all">Ver todas las noticias</pcs-text></pcs-link>
+            </div>
+            <div class="featured" data-pcs-list="publications" data-pcs-count="1">
                 <template>
-                    <article class="card">
-                        <img src="{{image}}" alt="{{title}}">
-                        <h3><a href="{{url}}">{{title}}</a></h3>
-                        <p class="date">{{date}}</p>
-                        <p>{{excerpt}}</p>
+                    <article class="featured-item">
+                        <img src="{{mainImage}}" alt="">
+                        <div>
+                            <p class="meta">{{category}} · {{date}}</p>
+                            <h3><a href="{{url}}">{{title}}</a></h3>
+                            <p>{{excerpt}}</p>
+                        </div>
                     </article>
                 </template>
-            </pcs-list>
-        </div>
-        <p><pcs-link page="news" class="button">Ver todas las noticias</pcs-link></p>
+                <template data-pcs-empty>
+                    <p>Todavía no hay noticias publicadas.</p>
+                </template>
+            </div>
+            <div class="cards" data-pcs-list="publications" data-pcs-skip="1" data-pcs-count="3">
+                <template>
+                    <article class="card">
+                        <img src="{{image}}" alt="" loading="lazy">
+                        <p class="meta">{{date}}</p>
+                        <h3><a href="{{url}}">{{title}}</a></h3>
+                    </article>
+                </template>
+            </div>
+        </section>
+
+        <section class="visit full" aria-labelledby="visit-title">
+            <div class="visit-text">
+                <h2 id="visit-title"><pcs-text key="home-hours">Ven cuando quieras</pcs-text></h2>
+                <p><pcs-text key="home-hours-text">No hace falta cita ni carné para entrar, leer la prensa o preguntar. En agosto abrimos solo por la mañana.</pcs-text></p>
+            </div>
+            <pcs-part name="hours"></pcs-part>
+        </section>
     </main>
     <pcs-part name="footer"></pcs-part>
 </body>

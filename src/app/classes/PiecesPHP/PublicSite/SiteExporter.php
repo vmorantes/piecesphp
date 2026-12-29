@@ -6,6 +6,8 @@
 
 namespace PiecesPHP\PublicSite;
 
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
+
 /**
  * SiteExporter - `bin/cli public-site-export`: arma desde el proyecto el paquete del diseñador. site/ es el sitio tal
  * cual (las páginas en su raíz, index.html la portada; parts/, assets/, data/ y el lector oculto .pcs/); en la raíz,
@@ -14,7 +16,8 @@ namespace PiecesPHP\PublicSite;
  *
  * El origen (ADR 0086/0087): una carpeta con site/ y pcs.json (from=), un sitio importado, o, si el sitio no está
  * importado, el ejemplo del kit. El destino: fuera del proyecto, el paquete entero; dentro de files/design/, solo el
- * sitio (site/, pcs.json y DESIGN.md), que es lo que el proyecto versiona.
+ * sitio (site/, pcs.json y DESIGN.md), que es lo que el proyecto versiona; sin destino y con zip, solo el .zip del paquete,
+ * en files/design/paquetes/, montado en un temporal de fuera.
  *
  * Qué sale del kit y adónde: PACKAGE_FILES, más kit/package-map.json si existe ({"files": {destino: origen | null}}).
  * El andamiaje solo puede caer en ALLOWED_AGENT_PATTERNS, y el paquete pasa por la comprobación de rastro
@@ -87,6 +90,12 @@ final class SiteExporter
     /** Donde el proyecto guarda el diseño, relativa a la raíz: el único destino permitido dentro del proyecto. */
     const DESIGN_DIRECTORY = 'files/design';
 
+    /** Donde queda el .zip para el diseñador si no se pide otro destino; git la ignora. */
+    const PACKAGES_DIRECTORY = 'files/design/paquetes';
+
+    /** Los archivos que se nombran en una parada o un aviso; del resto se dice cuántos son. */
+    const LISTED_FILES = 30;
+
     /** El sitio de ejemplo del kit, origen de un sitio que aún no existe. */
     const EXAMPLE_DIRECTORY = 'example';
 
@@ -107,7 +116,7 @@ final class SiteExporter
 
     /**
      * @param string $site
-     * @param string $destination La carpeta que se crea; no puede existir
+     * @param string $destination La carpeta que se crea; no puede existir. Vacío y con $zip, solo el .zip en PACKAGES_DIRECTORY
      * @param bool $zip Además, <sitio>-<AAAA-MM-DD>.zip junto al destino
      * @param string|null $kitDirectory null, el kit del framework
      * @param string|null $siteDirectory null, app/view/<sitio>
@@ -115,6 +124,8 @@ final class SiteExporter
      * @param string|null $from Una carpeta con site/ y pcs.json como origen (relativa a la raíz o absoluta)
      * @param string|null $projectFile null, <raíz>/files/design/PROJECT.md (relativa a la raíz o absoluta)
      * @param string|null $repositoryRoot null, la raíz del repositorio
+     * @param bool $committed Parar si algo de lo que viaja no está en el último commit
+     * @param bool $force Seguir, con aviso, si PROJECT.md es más viejo que la integración
      */
     public function __construct(
         private readonly string $site,
@@ -126,6 +137,8 @@ final class SiteExporter
         private readonly ?string $from = null,
         private readonly ?string $projectFile = null,
         private readonly ?string $repositoryRoot = null,
+        private readonly bool $committed = false,
+        private readonly bool $force = false,
     ) {
         $this->kitDirectory = rtrim($kitDirectory ?? DesignerKit::KIT_DIRECTORY, '/');
         $this->siteDirectory = rtrim($siteDirectory ?? PublicSite::viewDirectory($site), '/');
@@ -133,7 +146,7 @@ final class SiteExporter
     }
 
     /**
-     * La ruta del .zip que se crea con zip=yes.
+     * La ruta del .zip que se crea con zip=yes y un destino.
      *
      * @return string
      */
@@ -185,6 +198,237 @@ final class SiteExporter
             }
         }
         return $problems;
+    }
+
+    /**
+     * El ejemplo del kit pide un recurso y una acción que este proyecto puede no tener (Publicaciones o Contacto apagados):
+     * baja a aviso solo ese error. Los problemas no llevan tipo: se reconoce la frase del compilador y, además, se comprueba
+     * en el registro que el nombre falta de verdad.
+     *
+     * @param array<int,array{level:string,file:string,line:int,message:string,fix:string}> $problems
+     * @return array<int,array{level:string,file:string,line:int,message:string,fix:string}>
+     */
+    public static function unregisteredAsWarnings(array $problems): array
+    {
+        $pattern = '/^(?:La lista data-pcs-list|La ficha pcs-record|<pcs-list resource|<(pcs-form) action)="([^"]*)">? pide (?:un recurso|una acción) que no existe \(/u';
+        foreach ($problems as $index => $problem) {
+            if ($problem['level'] !== 'error' || preg_match($pattern, $problem['message'], $match) !== 1) {
+                continue;
+            }
+            $isAction = $match[1] !== '';
+            if ($isAction ? !FormActionRegistry::has($match[2]) : ResourceRegistry::get($match[2]) === null) {
+                $problems[$index]['level'] = 'aviso';
+                $problems[$index]['message'] .= $isAction ? ' (Este proyecto no tiene esa acción: al adaptar, se quita esa parte.)' : ' (Este proyecto no tiene ese recurso: al adaptar, se quita esa parte.)';
+            }
+        }
+        return $problems;
+    }
+
+    /**
+     * Lo que cambió después del último commit de PROJECT.md, y por eso puede haberlo dejado viejo: en un commit posterior o
+     * todavía sin commitear. Un PROJECT.md sin commitear no es viejo: se está escribiendo. Un archivo que git ignora no tiene
+     * historia y no cuenta. Sin repositorio, sin PROJECT.md o sin ningún commit suyo no hay nada que mirar.
+     *
+     * @param string $root La raíz del repositorio
+     * @param string|null $projectFile null, files/design/PROJECT.md (relativa a la raíz o absoluta)
+     * @return array{required:string[],declaring:string[]} Relativas a la raíz: lo que el proyecto entrega (requireFile() y
+     *                                                     starterFile() con origen) y el código que declara el contrato
+     * @throws \RuntimeException Si git deja de contestar a mitad
+     */
+    public static function staleProjectFile(string $root, ?string $projectFile = null): array
+    {
+        $none = ['required' => [], 'declaring' => []];
+        $project = self::inRepository(self::fromRoot($projectFile ?? self::DESIGN_DIRECTORY . '/' . self::PROJECT_FILE, $root), $root);
+        if ($project === null || !is_file(rtrim($root, '/') . "/{$project}") || !Repository::exists($root)) {
+            return $none;
+        }
+        $commit = Repository::run($root, ['log', '-1', '--no-show-signature', '--format=%H', '--', $project]);
+        if ($commit === null) {
+            throw new \RuntimeException('git no contesta');
+        }
+        $commit = trim($commit);
+        if ($commit === '' || self::changedSince($root, 'HEAD', [$project]) !== []) {
+            return $none;
+        }
+        $relative = fn (array $files): array => array_values(array_unique(array_filter(array_map(fn (string $file): ?string => self::inRepository($file, $root), array_values($files)))));
+        $required = $relative(array_merge(SiteContract::projectFiles(), SiteContract::starterFiles()));
+        $declaring = array_values(array_diff($relative(SiteContract::declaringFiles()), $required));
+        return ['required' => self::changedSince($root, $commit, $required), 'declaring' => self::changedSince($root, $commit, $declaring)];
+    }
+
+    /**
+     * De esas rutas, las que toca un commit posterior a ese o tienen algo sin commitear (sin contar lo que git ignora).
+     *
+     * @param string $root
+     * @param string $commit
+     * @param string[] $paths Relativas a la raíz
+     * @return string[] En orden
+     * @throws \RuntimeException Si git falla: vacío diría que no cambió nada
+     */
+    private static function changedSince(string $root, string $commit, array $paths): array
+    {
+        if ($paths === []) {
+            return [];
+        }
+        //-c: una mezcla cuenta si trae algo que no estaba en ninguna de sus ramas.
+        $history = Repository::run($root, ['log', '-c', '--no-show-signature', '--format=', '--name-only', '--no-renames', '-z', "{$commit}..HEAD", '--', ...$paths]);
+        $status = Repository::run($root, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', ...$paths]);
+        if ($history === null || $status === null) {
+            throw new \RuntimeException('git no contesta');
+        }
+        $files = array_merge(array_map(fn (string $name): string => ltrim($name, "\n"), explode("\0", $history)), array_map(fn (string $entry): string => substr($entry, 3), explode("\0", $status)));
+        $files = array_values(array_unique(array_filter($files, fn (string $file): bool => $file !== '')));
+        sort($files, \SORT_STRING);
+        return $files;
+    }
+
+    /**
+     * Una ruta absoluta, relativa a la raíz del repositorio y con sus enlaces resueltos; null si queda fuera. Vale también
+     * para un archivo borrado, si su carpeta sigue ahí.
+     *
+     * @param string $path
+     * @param string $root
+     * @return string|null
+     */
+    private static function inRepository(string $path, string $root): ?string
+    {
+        $realRoot = realpath($root);
+        $real = realpath($path);
+        if ($real === false && realpath(dirname($path)) !== false) {
+            $real = realpath(dirname($path)) . '/' . basename($path);
+        }
+        return $realRoot !== false && $real !== false && str_starts_with($real, $realRoot . '/') ? substr($real, strlen($realRoot) + 1) : null;
+    }
+
+    /**
+     * De lo que viaja, lo que no está tal cual en el último commit: cambiado, borrado, nuevo, ignorado por git o de fuera del
+     * repositorio. Lo que la exportación genera (site/.pcs/, site/data/ y parts.js) no viaja: no cuenta.
+     *
+     * @param string $repository
+     * @param array<string,callable(string):bool> $folders Carpeta absoluta => si uno de sus archivos (relativo a ella) viaja
+     * @param string[] $files Archivos sueltos, absolutos
+     * @return string[]|null En orden; null si git no contesta
+     */
+    private static function uncommittedIn(string $repository, array $folders, array $files): ?array
+    {
+        $outside = [];
+        $roots = [];
+        $travels = [];
+        $present = [];
+        foreach ($folders as $folder => $accepts) {
+            //Una carpeta borrada también se mira: lo que tenía el commit ya no viaja.
+            $relative = self::inRepository($folder, $repository);
+            if ($relative === null) {
+                if (is_dir($folder)) {
+                    $outside[] = $folder;
+                }
+                continue;
+            }
+            $roots[] = $relative;
+            $travels[$relative] = $accepts;
+            foreach (array_filter(PublicSite::filesIn($folder), $accepts) as $file) {
+                $present["{$relative}/{$file}"] = true;
+            }
+        }
+        foreach ($files as $file) {
+            $relative = self::inRepository($file, $repository);
+            if ($relative === null) {
+                if (is_file($file)) {
+                    $outside[] = $file;
+                }
+                continue;
+            }
+            $roots[] = $relative;
+            if (is_file($file)) {
+                $present[$relative] = true;
+            }
+        }
+        $roots = array_values(array_unique($roots));
+        $changed = Repository::uncommitted($repository, $roots);
+        $tracked = $roots === [] ? '' : Repository::run($repository, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', 'HEAD', '--', ...$roots]);
+        if ($changed === null || $tracked === null) {
+            return null;
+        }
+        //git no dice nada de lo que hay dentro de otro repositorio, y de una carpeta ignorada solo da su nombre: cada archivo
+        //que viaja tiene que estar en el commit.
+        $pending = array_keys(array_diff_key($present, array_flip(explode("\0", $tracked))));
+        foreach ($changed as $file) {
+            $isLoose = in_array($file, $roots, true);
+            foreach ($travels as $folder => $accepts) {
+                $isLoose = $isLoose || (str_starts_with($file, "{$folder}/") && !str_ends_with($file, '/') && $accepts(substr($file, strlen($folder) + 1)));
+            }
+            if ($isLoose) {
+                $pending[] = $file;
+            }
+        }
+        $pending = array_values(array_unique(array_merge($outside, $pending)));
+        sort($pending, \SORT_STRING);
+        return $pending;
+    }
+
+    /**
+     * Las páginas, las partes y los archivos de assets/ que no son iguales en la carpeta de origen y en el sitio importado.
+     *
+     * @param array{pages:string,parts:string,assets:string} $folder
+     * @param array{pages:string,parts:string,assets:string} $installed
+     * @return string[] Relativas al paquete («site/index.html»), en orden
+     */
+    private static function differences(array $folder, array $installed): array
+    {
+        $hashes = function (array $directories): array {
+            $files = [];
+            foreach (['pages' => '', 'parts' => PublicSite::PARTS_DIRECTORY . '/'] as $kind => $prefix) {
+                foreach (PublicSite::namesIn($directories[$kind]) as $name) {
+                    $files["{$prefix}{$name}.html"] = hash_file('sha256', "{$directories[$kind]}/{$name}.html");
+                }
+            }
+            foreach (array_filter(PublicSite::filesIn($directories['assets']), self::isAsset(...)) as $relative) {
+                $files[PublicSite::ASSETS_DIRECTORY . "/{$relative}"] = hash_file('sha256', "{$directories['assets']}/{$relative}");
+            }
+            return $files;
+        };
+        [$ours, $theirs] = [$hashes($folder), $hashes($installed)];
+        //Una pieza de partida que la exportación puso en la carpeta y el sitio aún no tiene: nadie la cambió.
+        foreach (SiteContract::starterFiles() as $path => $source) {
+            if (isset($ours[$path]) && !isset($theirs[$path]) && $ours[$path] === hash_file('sha256', $source)) {
+                unset($ours[$path]);
+            }
+        }
+        $different = array_filter(array_keys($ours + $theirs), fn (string $file): bool => ($ours[$file] ?? null) !== ($theirs[$file] ?? null));
+        sort($different, \SORT_STRING);
+        return array_map(fn (string $file): string => DesignerKit::SITE_DIRECTORY . "/{$file}", $different);
+    }
+
+    /**
+     * Si un archivo de una carpeta de páginas o de partes (relativo a ella) es una página o una parte.
+     *
+     * @param string $relative
+     * @return bool
+     */
+    private static function isPage(string $relative): bool
+    {
+        return str_ends_with($relative, '.html') && PublicSite::isValidName(substr($relative, 0, -5));
+    }
+
+    /**
+     * Si un archivo de assets/ (relativo a ella) viaja: lo oculto, no.
+     *
+     * @param string $relative
+     * @return bool
+     */
+    private static function isAsset(string $relative): bool
+    {
+        return preg_match(DesignerKit::HIDDEN_PATTERN, $relative) !== 1;
+    }
+
+    /**
+     * @param string[] $files
+     * @return string
+     */
+    private static function listed(array $files): string
+    {
+        $more = count($files) - self::LISTED_FILES;
+        return implode(', ', array_slice($files, 0, self::LISTED_FILES)) . ($more > 0 ? " y {$more} más" : '');
     }
 
     /**
@@ -264,25 +508,19 @@ final class SiteExporter
     }
 
     /**
-     * @return array{ok:bool,problems:array<int,array{level:string,file:string,line:int,message:string,fix:string}>,files:int,zip:string|null,trace:string,origin:string,destination?:string}
+     * @return array{ok:bool,problems:array<int,array{level:string,file:string,line:int,message:string,fix:string}>,files:int,zip:string|null,trace:string,origin:string,destination?:string} Sin `destination` si solo se deja el .zip
      */
     public function export(): array
     {
         $problems = [];
-        $fail = function (string $file, string $message, string $fix, string $trace = '') use (&$problems): array {
-            return self::failed($problems, $file, $message, $fix, $trace);
-        };
         $repository = rtrim($this->repositoryRoot ?? dirname(rtrim(basepath(), '/')), '/');
         $resolve = fn (string $path): string => self::fromRoot($path, $repository);
         if (!PublicSite::isValidName($this->site)) {
-            return $fail('', "El nombre del sitio «{$this->site}» no vale.", 'Usa solo minúsculas, números y guiones, por ejemplo site=mi-sitio.');
+            return self::failed($problems, '', "El nombre del sitio «{$this->site}» no vale.", 'Usa solo minúsculas, números y guiones, por ejemplo site=mi-sitio.');
         }
 
         //El origen: una carpeta (from=), el sitio importado, o el ejemplo del kit si el sitio no existe todavía.
         $imported = is_file("{$this->siteDirectory}/" . PublicSite::MANIFEST);
-        if ($this->from !== null && $imported) {
-            return $fail('', "«{$this->site}» ya es un sitio importado y además se pide exportar desde una carpeta (from=).", 'Usa uno de los dos: site=<sitio importado> sin from, o from=<carpeta> con un nombre de sitio que no esté importado.');
-        }
         $folder = null;
         if ($this->from !== null) {
             $folder = rtrim($resolve($this->from), '/');
@@ -295,24 +533,40 @@ final class SiteExporter
         }
         if ($folder !== null) {
             if (!is_dir("{$folder}/" . DesignerKit::SITE_DIRECTORY) || !is_file("{$folder}/" . PublicSite::MANIFEST)) {
-                return $fail($this->from ?? 'kit/' . self::EXAMPLE_DIRECTORY, 'La carpeta de origen no tiene site/ y pcs.json.', 'Indica con from= una carpeta del diseño: la que tiene site/ y pcs.json (por ejemplo files/design/adaptado).');
+                return self::failed($problems, $this->from ?? 'kit/' . self::EXAMPLE_DIRECTORY, 'La carpeta de origen no tiene site/ y pcs.json.', 'Indica con from= una carpeta del diseño: la que tiene site/ y pcs.json (por ejemplo files/design/adaptado).');
+            }
+            //Con el sitio importado, la carpeta tiene que ser la suya: con otro nombre se entregaría un sitio por otro.
+            if ($this->from !== null && $imported) {
+                $manifest = json_decode((string) file_get_contents("{$folder}/" . PublicSite::MANIFEST), true);
+                $name = is_array($manifest) && is_string($manifest['name'] ?? null) ? $manifest['name'] : '';
+                if ($name !== $this->site) {
+                    return self::failed($problems, "{$this->from}/" . PublicSite::MANIFEST, "«{$this->site}» ya es un sitio importado, y la carpeta de from= " . ($name === '' ? 'no dice de qué sitio es.' : "es de otro: «{$name}»."), 'Usa la carpeta de ese sitio, la que dice «name»: «' . $this->site . '» en su pcs.json; o exporta el importado, con site= y sin from=.');
+                }
             }
             //Las mismas comprobaciones que la importación: lo que no se podría importar tampoco se exporta, y sus avisos (lo
             //que no se importa tampoco viaja) se dicen.
-            $sourceChecks = (new SiteImporter($folder, $this->site, dirname($this->siteDirectory), dirname($this->staticsDirectory)))->check();
+            $sourceChecks = (new SiteImporter($folder, $this->site, dirname($this->siteDirectory), dirname($this->staticsDirectory)))->check(false);
             //El ejemplo se llama «example» en su pcs.json: que el sitio nuevo se llame de otra forma es lo normal.
             if ($this->from === null) {
                 $sourceChecks = array_values(array_filter($sourceChecks, fn (array $p): bool => !($p['level'] === 'aviso' && $p['file'] === PublicSite::MANIFEST && str_starts_with($p['message'], 'El manifiesto dice que el sitio es'))));
+                $sourceChecks = self::unregisteredAsWarnings($sourceChecks);
+            } else {
+                //Exportar no quita páginas del sitio importado: que falten en la carpeta lo dice, abajo, el aviso de las diferencias.
+                $sourceChecks = array_values(array_filter($sourceChecks, fn (array $p): bool => !($p['level'] === 'aviso' && str_starts_with($p['message'], 'Si se importa, se perdería '))));
             }
             $sourceChecks = self::contractAsWarnings($sourceChecks, "{$folder}/" . DesignerKit::SITE_DIRECTORY);
             $problems = $sourceChecks;
             if (array_filter($sourceChecks, fn (array $p): bool => $p['level'] === 'error') !== []) {
-                return $fail($this->from ?? 'kit/' . self::EXAMPLE_DIRECTORY, 'La carpeta de origen no pasa las comprobaciones de la importación (arriba).', 'Corrígela antes de exportarla.');
+                return self::failed($problems, $this->from ?? 'kit/' . self::EXAMPLE_DIRECTORY, 'La carpeta de origen no pasa las comprobaciones de la importación (arriba).', 'Corrígela antes de exportarla.');
             }
             $pagesDirectory = "{$folder}/" . DesignerKit::SITE_DIRECTORY;
             $partsDirectory = "{$pagesDirectory}/" . PublicSite::PARTS_DIRECTORY;
             $assetsDirectory = "{$pagesDirectory}/" . PublicSite::ASSETS_DIRECTORY;
             $designFile = "{$folder}/" . self::DESIGN_FILE;
+            $different = $imported ? self::differences(['pages' => $pagesDirectory, 'parts' => $partsDirectory, 'assets' => $assetsDirectory], ['pages' => "{$this->siteDirectory}/" . PublicSite::PAGES_DIRECTORY, 'parts' => "{$this->siteDirectory}/" . PublicSite::PARTS_DIRECTORY, 'assets' => $this->staticsDirectory]) : [];
+            if ($different !== []) {
+                self::warn($problems, (string) $this->from, "La carpeta y el sitio importado «{$this->site}» no son iguales: " . self::listed($different) . '. Se exporta la carpeta.', "Si la carpeta es la buena, ponla antes en el sitio: " . SiteProjectFiles::receiveCommand($repository, (string) $this->from) . '. Si el cambio bueno está en el sitio, no: la carpeta lo pisaría.');
+            }
         } else {
             $pagesDirectory = "{$this->siteDirectory}/" . PublicSite::PAGES_DIRECTORY;
             $partsDirectory = "{$this->siteDirectory}/" . PublicSite::PARTS_DIRECTORY;
@@ -320,39 +574,64 @@ final class SiteExporter
             $designFile = "{$this->siteDirectory}/" . self::DESIGN_FILE;
         }
         if (is_link($designFile)) {
-            return $fail(self::DESIGN_FILE, 'DESIGN.md es un enlace simbólico.', 'Cópialo como archivo normal.');
+            return self::failed($problems, self::DESIGN_FILE, 'DESIGN.md es un enlace simbólico.', 'Cópialo como archivo normal.');
         }
         //Se lee una vez: lo que se escribe son estos bytes, aunque el archivo cambie después.
         $designBytes = is_file($designFile) ? file_get_contents($designFile) : null;
         if ($designBytes === false) {
-            return $fail(self::DESIGN_FILE, 'No se pudo leer DESIGN.md.', 'Revisa sus permisos.');
+            return self::failed($problems, self::DESIGN_FILE, 'No se pudo leer DESIGN.md.', 'Revisa sus permisos.');
         }
 
-        //El destino: fuera del proyecto, el paquete del diseñador; dentro, solo bajo files/design/ y solo el sitio.
-        //Relativo, contra la raíz del repositorio, como from= y project-file= (bin/cli corre desde src/).
-        $destination = rtrim($this->destination === '' ? '' : $resolve($this->destination), '/');
-        $parent = dirname($destination);
-        if ($destination === '' || file_exists($destination) || is_link($destination) || !is_dir($parent)) {
-            return $fail($destination, 'El destino ya existe o su carpeta padre no existe.', 'Indica una carpeta nueva dentro de una que exista: no se sobrescribe nada.');
-        }
-        $realParent = realpath($parent);
         $realRepository = realpath($repository);
         $realDesign = realpath($repository . '/' . self::DESIGN_DIRECTORY);
         //files/design/ cuenta solo si es esa carpeta de verdad: un enlace la haría apuntar a otro sitio del repositorio o fuera.
         $designPath = $realRepository === false ? null : $realRepository . '/' . self::DESIGN_DIRECTORY;
         if ($realDesign !== false && $realDesign !== $designPath) {
-            return $fail(self::DESIGN_DIRECTORY . '/', self::DESIGN_DIRECTORY . '/ es un enlace a otra carpeta.', 'Que sea una carpeta normal del repositorio.');
+            return self::failed($problems, self::DESIGN_DIRECTORY . '/', self::DESIGN_DIRECTORY . '/ es un enlace a otra carpeta.', 'Que sea una carpeta normal del repositorio.');
         }
-        $inProject = $realParent !== false && $realRepository !== false && str_starts_with($realParent . '/', $realRepository . '/');
-        $inDesign = $inProject && $realDesign !== false && str_starts_with($realParent . '/', $realDesign . '/');
-        if ($realParent === false || ($inProject && !$inDesign)) {
-            return $fail($destination, 'El destino queda dentro del proyecto, fuera de ' . self::DESIGN_DIRECTORY . '/.', 'Exporta fuera del repositorio (el paquete del diseñador) o dentro de ' . self::DESIGN_DIRECTORY . '/ (solo el sitio).');
+        //El destino: fuera del proyecto, el paquete del diseñador; dentro, solo bajo files/design/ y solo el sitio; sin él, el
+        //.zip del paquete en PACKAGES_DIRECTORY. Relativo, contra la raíz del repositorio, como from= y project-file=.
+        $onlyZip = $this->destination === '';
+        $packages = "{$repository}/" . self::PACKAGES_DIRECTORY;
+        $inDesign = false;
+        if ($onlyZip) {
+            if (!$this->zip) {
+                return self::failed($problems, '', 'Falta decir dónde se deja la exportación.', 'Añade zip=yes para dejar el .zip del diseñador en ' . self::PACKAGES_DIRECTORY . '/, o destination=<carpeta nueva> (fuera del repositorio, el paquete entero; dentro de ' . self::DESIGN_DIRECTORY . '/, solo el sitio).');
+            }
+            $head = Repository::exists($repository) ? Repository::head($repository) : null;
+            if ($head === null) {
+                return self::failed($problems, '', 'No hay un repositorio de git que se pueda leer, y el nombre del paquete lleva su commit.', 'Esta orden es del equipo de desarrollo: se lanza en el repositorio del proyecto, con algún commit, no en un servidor. Para dejar el paquete en otra parte, indica destination=<carpeta nueva>.');
+            }
+            if (is_link($packages) || (file_exists($packages) && !is_dir($packages))) {
+                return self::failed($problems, self::PACKAGES_DIRECTORY . '/', self::PACKAGES_DIRECTORY . '/ no es una carpeta normal.', 'Quítala: la orden la crea.');
+            }
+            $rootName = "{$this->site}-diseno-" . date('Y-m-d') . "-{$head}";
+            $zipFile = "{$packages}/{$rootName}.zip";
+            $parent = '';
+            $destination = '';
+        } else {
+            $destination = rtrim($resolve($this->destination), '/');
+            $parent = dirname($destination);
+            $rootName = basename($destination);
+            if ($realDesign === false && !is_dir($parent) && str_starts_with($destination, "{$repository}/" . self::DESIGN_DIRECTORY . '/')) {
+                return self::failed($problems, self::DESIGN_DIRECTORY . '/', 'Falta la carpeta ' . self::DESIGN_DIRECTORY . '/, donde el proyecto guarda su diseño.', 'Créala desde la raíz del proyecto (mkdir -p ' . self::DESIGN_DIRECTORY . ') y repite la orden.');
+            }
+            if (file_exists($destination) || is_link($destination) || !is_dir($parent)) {
+                return self::failed($problems, $destination, 'El destino ya existe o su carpeta padre no existe.', 'Indica una carpeta nueva dentro de una que exista: no se sobrescribe nada.');
+            }
+            $realParent = realpath($parent);
+            $inProject = $realParent !== false && $realRepository !== false && str_starts_with($realParent . '/', $realRepository . '/');
+            $inDesign = $inProject && $realDesign !== false && str_starts_with($realParent . '/', $realDesign . '/');
+            if ($realParent === false || ($inProject && !$inDesign)) {
+                return self::failed($problems, $destination, 'El destino queda dentro del proyecto, fuera de ' . self::DESIGN_DIRECTORY . '/.', 'Exporta fuera del repositorio (el paquete del diseñador) o dentro de ' . self::DESIGN_DIRECTORY . '/ (solo el sitio).');
+            }
+            if ($inDesign && $this->zip) {
+                return self::failed($problems, $destination, 'zip=yes no vale dentro de ' . self::DESIGN_DIRECTORY . '/: ahí solo se deja el sitio.', 'Quita zip=yes, o quita destination= para dejar el paquete comprimido en ' . self::PACKAGES_DIRECTORY . '/.');
+            }
+            $zipFile = $this->zip ? $this->zipPath() : null;
         }
-        if ($inDesign && $this->zip) {
-            return $fail($destination, 'zip=yes no vale dentro de ' . self::DESIGN_DIRECTORY . '/: ahí solo se deja el sitio.', 'Quita zip=yes, o exporta fuera del repositorio.');
-        }
-        if ($this->zip && (file_exists($this->zipPath()) || !class_exists(\ZipArchive::class))) {
-            return $fail($this->zipPath(), class_exists(\ZipArchive::class) ? 'El .zip ya existe.' : 'Este PHP no tiene ZipArchive: no se puede crear el .zip.', class_exists(\ZipArchive::class) ? 'Muévelo o bórralo antes.' : 'Exporta sin zip=yes y comprímelo a mano.');
+        if ($zipFile !== null && !class_exists(\ZipArchive::class)) {
+            return self::failed($problems, $zipFile, 'Este PHP no tiene ZipArchive: no se puede crear el .zip.', $onlyZip ? 'Instala la extensión zip de PHP, o exporta con destination=<carpeta nueva> y comprímela a mano.' : 'Exporta sin zip=yes y comprímelo a mano.');
         }
 
         //PROJECT.md, solo para el paquete: dentro del repositorio, archivo normal y con su sección de pendientes.
@@ -362,13 +641,58 @@ final class SiteExporter
             $projectFile = $resolve($this->projectFile ?? self::DESIGN_DIRECTORY . '/' . self::PROJECT_FILE);
             $realProject = is_link($projectFile) ? false : realpath($projectFile);
             if ($realProject === false || !is_file($realProject) || $realRepository === false || !str_starts_with($realProject, $realRepository . '/')) {
-                return $fail($projectFile, 'No está PROJECT.md (las reglas del proyecto para el diseñador), o no es un archivo normal dentro del repositorio.', 'Escríbelo en ' . self::DESIGN_DIRECTORY . '/' . self::PROJECT_FILE . ' (o indica otro dentro del repositorio con project-file=), con su sección «' . self::PENDING_HEADING . '».');
+                return self::failed($problems, $projectFile, 'No está PROJECT.md (las reglas del proyecto para el diseñador), o no es un archivo normal dentro del repositorio.', 'Escríbelo en ' . self::DESIGN_DIRECTORY . '/' . self::PROJECT_FILE . ' (o indica otro dentro del repositorio con project-file=), con su sección «' . self::PENDING_HEADING . '».');
             }
             $projectBytes = file_get_contents($realProject);
             if ($projectBytes === false || preg_match(self::PENDING_HEADING_PATTERN, $projectBytes) !== 1) {
-                return $fail($projectFile, 'PROJECT.md no tiene la línea «' . self::PENDING_HEADING . '».', 'Añádela tal cual (o numerada, «## 5. Pendientes conocidos»), con lo que queda pendiente debajo (o «Ninguno»): sin ella no se exporta.');
+                return self::failed($problems, $projectFile, 'PROJECT.md no tiene la línea «' . self::PENDING_HEADING . '».', 'Añádela tal cual (o numerada, «## 5. Pendientes conocidos»), con lo que queda pendiente debajo (o «Ninguno»): sin ella no se exporta.');
             }
             $projectFile = $realProject;
+        }
+
+        if ($this->committed) {
+            if (!Repository::exists($repository)) {
+                return self::failed($problems, '', 'committed=yes necesita un repositorio de git que se pueda leer y con algún commit, y aquí no lo hay.', 'Lanza la orden en el repositorio del proyecto, o quita committed=yes.');
+            }
+            $pending = self::uncommittedIn($repository, [
+                $pagesDirectory => self::isPage(...),
+                $partsDirectory => self::isPage(...),
+                $assetsDirectory => self::isAsset(...),
+                $this->kitDirectory => fn (string $file): bool => true,
+            ], array_merge(
+                [$designFile, $folder !== null ? "{$folder}/" . PublicSite::MANIFEST : "{$this->siteDirectory}/" . PublicSite::MANIFEST],
+                $projectFile !== null ? [$projectFile] : [],
+                array_values(SiteContract::projectFiles()),
+                array_values(SiteContract::starterFiles()),
+                array_values(DesignerKit::previewScripts()),
+            ));
+            if ($pending === null) {
+                return self::failed($problems, '', 'git no contesta: no se puede comprobar que lo que viaja está commiteado.', 'Prueba git status en la raíz del proyecto, o quita committed=yes.');
+            }
+            if ($pending !== []) {
+                return self::failed($problems, '', 'Hay archivos que viajan en la exportación y no están en el último commit (sin commitear, ignorados por git o fuera del repositorio): ' . self::listed($pending) . '.', 'Commitéalos o descarta el cambio, y repite. (Lo comprueba committed=yes.)');
+            }
+        }
+        if (!$inDesign) {
+            try {
+                $stale = self::staleProjectFile($repository, $projectFile);
+            } catch (\RuntimeException) {
+                return self::failed($problems, (string) $projectFile, 'git no contesta: no se puede saber si PROJECT.md es más viejo que la integración.', 'Prueba git status en la raíz del proyecto y repite.');
+            }
+            if ($stale['declaring'] !== []) {
+                self::warn($problems, (string) $projectFile, 'Después del último commit de PROJECT.md cambió el código que declara el contrato del diseño: ' . self::listed($stale['declaring']) . '.', 'Mira si PROJECT.md sigue diciendo la verdad. Si el cambio era de otra cosa, no hay nada que hacer.');
+            }
+            if ($stale['required'] !== []) {
+                $message = 'PROJECT.md es más viejo que la integración: después de su último commit cambió lo que el proyecto entrega al diseñador: ' . self::listed($stale['required']) . '.';
+                if (!$this->force) {
+                    return self::failed($problems, (string) $projectFile, $message, 'Revisa PROJECT.md, commitéalo y repite. Si no hay nada que cambiar en él, repite con force=yes.');
+                }
+                self::warn($problems, (string) $projectFile, $message . ' Se exporta igual (force=yes).', 'Revisa PROJECT.md cuando puedas: el diseñador lo lee.');
+            }
+        }
+        //Después de lo que está sin commitear: con el paquete de antes ya hecho, aquí se diría que se envíe ese.
+        if ($zipFile !== null && (file_exists($zipFile) || is_link($zipFile))) {
+            return self::failed($problems, $zipFile, 'El .zip ya existe.', $onlyZip ? 'Ya hay un paquete de hoy con este mismo commit. Si es el que buscas, envía ese; si no, muévelo o bórralo y repite.' : 'Muévelo o bórralo antes.');
         }
         //Las exenciones de rastro de PROJECT.md (H743): del paquete, el exigido; hacia files/design/, el que haya.
         $exemptionsFile = $projectFile;
@@ -392,7 +716,7 @@ final class SiteExporter
         try {
             $packageFiles = $inDesign ? [] : $this->packageFiles();
         } catch (\RuntimeException $e) {
-            return $fail('kit/' . self::PACKAGE_MAP, 'El mapa del kit está dañado.', 'Corrígelo: {"files": {"<destino en el paquete>": "<origen en el kit>"}}.');
+            return self::failed($problems, 'kit/' . self::PACKAGE_MAP, 'El mapa del kit está dañado.', 'Corrígelo: {"files": {"<destino en el paquete>": "<origen en el kit>"}}.');
         }
         $reader = null;
         foreach (self::READER_SOURCES as $candidate) {
@@ -406,30 +730,36 @@ final class SiteExporter
             $missing[] = 'el lector (' . implode(' o ', array_map(fn (string $c): string => "{$c}/pcs.js", self::READER_SOURCES)) . ')';
         }
         if ($missing !== [] || $reader === null) {
-            return $fail('kit/', 'Faltan piezas del kit del diseñador: ' . implode(', ', $missing) . '.', 'Sin ellas el paquete no sirve al diseñador: hay que depositarlas en ' . $this->kitDirectory . '.');
+            return self::failed($problems, 'kit/', 'Faltan piezas del kit del diseñador: ' . implode(', ', $missing) . '.', 'Sin ellas el paquete no sirve al diseñador: hay que depositarlas en ' . $this->kitDirectory . '.');
         }
         $badEntries = $this->packageFileProblems($packageFiles);
         if ($badEntries !== []) {
-            return $fail('kit/' . self::PACKAGE_MAP, 'El mapa del kit tiene rutas que no valen: ' . implode('; ', $badEntries) . '.', 'Cada destino y cada origen es una ruta relativa, sin «..», sin «\\» y dentro del paquete o del kit; site/ y pcs.json no se mapean.');
+            return self::failed($problems, 'kit/' . self::PACKAGE_MAP, 'El mapa del kit tiene rutas que no valen: ' . implode('; ', $badEntries) . '.', 'Cada destino y cada origen es una ruta relativa, sin «..», sin «\\» y dentro del paquete o del kit; site/ y pcs.json no se mapean.');
         }
         $notAllowed = array_values(array_filter(array_keys($packageFiles), fn (string $path): bool => self::isAgentFile($path) && !self::isAllowedAgentFile($path)));
         if ($notAllowed !== []) {
-            return $fail('kit/' . self::PACKAGE_MAP, 'El mapa pone archivos fuera del andamiaje permitido del diseñador: ' . implode(', ', $notAllowed) . '.', 'Solo valen: ' . implode(', ', self::ALLOWED_AGENT_PATTERNS) . '.');
+            return self::failed($problems, 'kit/' . self::PACKAGE_MAP, 'El mapa pone archivos fuera del andamiaje permitido del diseñador: ' . implode(', ', $notAllowed) . '.', 'Solo valen: ' . implode(', ', self::ALLOWED_AGENT_PATTERNS) . '.');
         }
         foreach (self::CURSOR_RULES as $rule => $alwaysApply) {
             $source = $packageFiles[".cursor/rules/{$rule}.mdc"] ?? null;
             $problem = $source !== null ? self::cursorRuleProblem((string) file_get_contents("{$this->kitDirectory}/{$source}"), $alwaysApply) : null;
             if ($problem !== null) {
-                return $fail("kit/{$source}", "La regla de Cursor no es válida: {$problem}.", 'Corrige su cabecera: «---», description, globs y alwaysApply, y «---».');
+                return self::failed($problems, "kit/{$source}", "La regla de Cursor no es válida: {$problem}.", 'Corrige su cabecera: «---», description, globs y alwaysApply, y «---».');
             }
         }
 
         $site = DesignerKit::SITE_DIRECTORY;
-        $staging = "{$parent}/." . basename($destination) . '.pcs-exporting-' . bin2hex(random_bytes(3));
-        $zipTemporary = $this->zip ? $this->zipPath() . '.tmp-' . bin2hex(random_bytes(3)) : null;
+        $workDirectory = null;
+        $staging = $onlyZip ? null : "{$parent}/." . basename($destination) . '.pcs-exporting-' . bin2hex(random_bytes(3));
+        $zipTemporary = $zipFile !== null ? $zipFile . '.tmp-' . bin2hex(random_bytes(3)) : null;
         $trace = '';
+        $createdDirectories = [];
         $previousUmask = umask(0002);
         try {
+            if ($staging === null) {
+                $workDirectory = PackageReader::temporaryDirectory();
+                $staging = "{$workDirectory}/package";
+            }
             foreach (PublicSite::namesIn($pagesDirectory) as $name) {
                 SiteImporter::copyFile("{$pagesDirectory}/{$name}.html", "{$staging}/{$site}/{$name}.html");
             }
@@ -499,7 +829,7 @@ final class SiteExporter
             if (is_string($projectBytes)) {
                 $protected[self::PROJECT_FILE] = (string) hash_file('sha256', "{$staging}/" . self::PROJECT_FILE);
             }
-            SiteImporter::write("{$staging}/" . PublicSite::MANIFEST, DesignerKit::manifest($this->site, $siteHashes, $protected, PublicSite::servedPrefixesIn($this->siteDirectory)));
+            SiteImporter::write("{$staging}/" . PublicSite::MANIFEST, DesignerKit::manifest($this->site, $siteHashes, $protected, PublicSite::servedPrefixesIn($folder ?? $this->siteDirectory)));
 
             //Exentos: el andamiaje, pcs.json (lista sus rutas en protected), el lector, que comprueba esas rutas, y las notas
             //del diseño y del proyecto, que pueden nombrar AGENTS.md sin ser rastro de la metodología.
@@ -507,27 +837,45 @@ final class SiteExporter
             [$clean, $trace] = self::traceCheck($staging, $exempt, $exemptions);
             if (!$clean) {
                 SiteImporter::removeTree($staging);
-                return $fail('', 'El paquete lleva rastro de la metodología del proyecto: no se deja nada.', 'Revisa lo que señala la comprobación (abajo) y quítalo del kit o del sitio.', $trace);
+                return self::failed($problems, '', 'El paquete lleva rastro de la metodología del proyecto: no se deja nada.', 'Revisa lo que señala la comprobación (abajo) y quítalo del kit o del sitio.', $trace);
+            }
+            $count = count(PublicSite::filesIn($staging));
+            if ($onlyZip) {
+                for ($missing = $packages; !is_dir($missing) && $missing !== $repository; $missing = dirname($missing)) {
+                    $createdDirectories[] = $missing;
+                }
+                if (!InheritedDirectory::create($packages)) {
+                    throw new \RuntimeException("no se pudo crear {$packages}");
+                }
             }
             if ($zipTemporary !== null) {
-                self::zipFolder($staging, $zipTemporary, basename($destination));
+                self::zipFolder($staging, $zipTemporary, $rootName);
             }
-            if (!rename($staging, $destination)) {
+            if (!$onlyZip && !rename($staging, $destination)) {
                 throw new \RuntimeException("no se pudo mover el paquete a {$destination}");
             }
-            if ($zipTemporary !== null && !rename($zipTemporary, $this->zipPath())) {
-                throw new \RuntimeException('no se pudo dejar el .zip en ' . $this->zipPath());
+            if ($zipTemporary !== null && !rename($zipTemporary, (string) $zipFile)) {
+                throw new \RuntimeException("no se pudo dejar el .zip en {$zipFile}");
             }
         } catch (\Throwable $e) {
-            SiteImporter::removeTree($staging);
+            if ($staging !== null) {
+                SiteImporter::removeTree($staging);
+            }
             if ($zipTemporary !== null && is_file($zipTemporary)) {
                 @unlink($zipTemporary); //RETORNO-IGNORADO: un .zip a medias que queda lleva sufijo .tmp-: no se confunde
             }
-            return $fail('', 'No se pudo exportar: ' . $e->getMessage(), 'Revisa los permisos del destino.');
+            foreach ($createdDirectories as $created) {
+                @rmdir($created); //RETORNO-IGNORADO: solo quita la carpeta que creó esta orden, y solo si sigue vacía
+            }
+            return self::failed($problems, '', 'No se pudo exportar: ' . $e->getMessage(), 'Revisa los permisos del destino.');
         } finally {
+            if ($workDirectory !== null) {
+                SiteImporter::removeTree($workDirectory);
+            }
             umask($previousUmask);
         }
-        return ['ok' => true, 'problems' => $problems, 'files' => count(PublicSite::filesIn($destination)), 'zip' => $this->zip ? $this->zipPath() : null, 'trace' => MarkRules::printable($trace), 'origin' => MarkRules::printable($origin), 'destination' => $destination];
+        $result = ['ok' => true, 'problems' => $problems, 'files' => $count, 'zip' => $zipFile, 'trace' => MarkRules::printable($trace), 'origin' => MarkRules::printable($origin)];
+        return $onlyZip ? $result : $result + ['destination' => $destination];
     }
 
     /**
@@ -584,6 +932,18 @@ final class SiteExporter
         //Sin órdenes de terminal: el nombre o un archivo pueden venir del diseñador (su pcs.json).
         $problems[] = ['level' => 'error', 'file' => MarkRules::printable($file), 'line' => 0, 'message' => MarkRules::printable($message), 'fix' => MarkRules::printable($fix)];
         return ['ok' => false, 'problems' => $problems, 'files' => 0, 'zip' => null, 'trace' => MarkRules::printable($trace), 'origin' => ''];
+    }
+
+    /**
+     * @param array<int,array{level:string,file:string,line:int,message:string,fix:string}> $problems
+     * @param string $file
+     * @param string $message
+     * @param string $fix
+     * @return void
+     */
+    private static function warn(array &$problems, string $file, string $message, string $fix): void
+    {
+        $problems[] = ['level' => 'aviso', 'file' => MarkRules::printable($file), 'line' => 0, 'message' => MarkRules::printable($message), 'fix' => MarkRules::printable($fix)];
     }
 
     /**

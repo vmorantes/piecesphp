@@ -199,7 +199,7 @@ Componentes: `PiecesPHP\Terminal\QueueTask` (despacho y registro),
 **Tomar un trabajo es una actualización condicional** (`… WHERE id = ? AND status = 'pending'`, y solo se procesa con
 `rowCount() === 1`, `c4f895e0`): el turno de archivos solo excluye en una máquina. `QueueTask::execute()` atrapa
 `\Exception` y la convierte en fallo, así que al `catch` de `processPending` solo llega un `\Error` (las pruebas usan
-`\Error`). **Abierto** (`#1401` H2): `processPending` reintenta aunque el manejador devuelva `fail(retry: false)`. La
+`\Error`). `fail(retry: false)` deja la tarea fallida sin reintentar (`ProcessQueueTask::processJob()`). La
 purga (`QueueJobMapper::purge()`, 30 y 90 días) la llama la tarea diaria «Purgar registros viejos».
 
 **Handler** — en `extensions/queues.php`:
@@ -210,7 +210,7 @@ use PiecesPHP\Terminal\{QueueTask, QueueHandlerResponse};
 $queueHandlers[] = QueueTask::make('nombre-de-la-cola', function ($data) {
     return $ok
         ? QueueHandlerResponse::success()
-        : QueueHandlerResponse::error("Error al procesar", true); // true = reintentar
+        : QueueHandlerResponse::fail("Error al procesar", true); // true = reintentar
 });
 ```
 

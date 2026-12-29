@@ -38,7 +38,7 @@ $id = QueueTask::dispatch($name, $data, $maxAttempts, $scheduledAt);
 ## 🛠️ Creando un Manejador (Handler)
 
 Los manejadores de tus módulos se registran en el archivo `src/app/config/extensions/queues.php` (el del framework,
-`src/app/core/extensions/queues.php`, trae el manejador de prueba y no se edita). Se declara la lista y se registra
+`src/app/core/extensions/queues.php`, trae el manejador de prueba, que solo se registra en local, y no se edita). Se declara la lista y se registra
 con `QueueTask::addQueueHandlers()`; sin esa última llamada el manejador no existe para el worker:
 
 ```php
@@ -56,7 +56,7 @@ $queueHandlers[] = QueueTask::make('nombre-de-la-cola', function ($data) {
         return QueueHandlerResponse::success();
     }
 
-    // fail($mensaje, $reintentar = true, $demoraMinutos = 0)
+    // fail($mensaje, $reintentar = true, $demoraMinutos = -1)
     return QueueHandlerResponse::fail('Error al procesar', true);
 });
 
@@ -68,7 +68,7 @@ El manejador devuelve un `QueueHandlerResponse`, creado con una de estas tres f�
 | Fábrica | Cuándo |
 | --- | --- |
 | `success($message, $data)` | La tarea terminó bien. |
-| `fail($message, $retry = true, $delay = 0, $data)` | Falló. Con `$retry` en `true` se reintenta mientras queden intentos; con `false` falla definitivamente. |
+| `fail($message, $retry = true, $delay = -1, $data)` | Falló. Con `$retry` en `true` se reintenta mientras queden intentos; con `false` falla definitivamente. Un `$delay` negativo deja la espera al sistema (1, 5, 15, 30 y 60 minutos). |
 | `wait($message, $delay = 5, $data)` | Se pospone voluntariamente (no es un error) y se reprograma tras `$delay` minutos. |
 
 Un manejador también puede devolver un arreglo con las claves `success`, `message`, `retry`, `delay` y `data`, y una
@@ -84,6 +84,8 @@ Para comenzar a procesar las tareas pendientes, utiliza el comando CLI:
 bin/cli process-queue
 ```
 
+En un servidor no está `bin/cli`: desde la carpeta del sitio, `php8.5 index.php cli process-queue`.
+
 ---
 
 ## 📊 Monitoreo y Reintentos
@@ -93,7 +95,8 @@ Las tareas en cola pueden tener los siguientes estados (los valores son los de
 - **`pending`**: Esperando ejecución.
 - **`running`**: En ejecución activa.
 - **`completed`**: Finalizada con éxito.
-- **`failed`**: Falló definitivamente tras agotar los intentos (`maxAttempts`).
+- **`failed`**: Falló definitivamente: agotó los intentos (`maxAttempts`), el manejador pidió no reintentar, lanzó una
+  excepción o no está registrado.
 
 El sistema registra automáticamente el último error y el número de intentos realizados en la base de datos.
 

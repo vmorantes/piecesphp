@@ -20,6 +20,6 @@ else
     PHP_BIN="php"
 fi
 
-SCRIPT_DIR=$(cd $(dirname "${BASH_SOURCE[0]}") && pwd)
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$SCRIPT_DIR/../src"
 $PHP_BIN index.php cli --local "$@"

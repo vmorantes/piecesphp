@@ -109,7 +109,7 @@ CliActions::make('unit-tests:core/public-site', function ($args) {
     $contactStandIn = !FormActionRegistry::has('contact');
     $contactUrl = $contactStandIn ? 'https://zz-contacto.invalid/zz-public-site' : (string) ContactFormsController::routeName('general');
     if ($contactStandIn) {
-        FormActionRegistry::register('contact', fn (): array => ['url' => $contactUrl, 'attributes' => ['contact-form' => ''], 'js' => ['statics/js/contact-form.js']]);
+        FormActionRegistry::register('contact', fn (): array => ['url' => $contactUrl, 'attributes' => ['contact-form' => ''], 'js' => ['statics/js/contact-form.js'], 'css' => ['statics/css/contact-notices.css']]);
         echoTerminal("   \e[33mAVISO:\e[39m esta instalación no registra la acción contact (PUBLIC_AREA_CONTACT_FORMS apagado): la suite registra una de prueba mientras corre.");
     }
     if ($relativeBefore !== []) {
@@ -210,7 +210,27 @@ HTML;
         $info = $renderer->pageInfo('index');
         $html = $renderer->renderPage('index');
         $check(is_array($info) && $info['title'] === 'Inicio ZZ' && $info['description'] === 'Descripción ZZ' && $info['usesForm'] === true, 'c1 título y descripción del diseñador, y la página lleva formulario', (string) json_encode($info));
-        $check(is_array($info) && $info['css'] === ["statics/{$site}/css/site.css"] && in_array("statics/{$site}/js/app.js", $info['js'], true) && in_array('statics/js/contact-form.js', $info['js'], true), 'c2 sus estáticos van por set_custom_assets, con el JavaScript del formulario', (string) json_encode($info));
+        $check(is_array($info) && $info['css'] === ['statics/css/contact-notices.css', "statics/{$site}/css/site.css"] && in_array("statics/{$site}/js/app.js", $info['js'], true) && in_array('statics/js/contact-form.js', $info['js'], true), 'c2 sus estáticos van por set_custom_assets, con el JavaScript del formulario y la hoja de sus avisos antes que la del diseño', (string) json_encode($info));
+        //Una acción con hojas repetidas y otra sin `css`, como las que ya registre un clon: solo en memoria.
+        try {
+            //Por reflexión: son definiciones mal formadas a propósito, que el tipo de register() no admite.
+            $register = new \ReflectionMethod(FormActionRegistry::class, 'register');
+            $register->invoke(null, 'zz-with-css', fn (): array => ['url' => 'https://zz.invalid/a', 'attributes' => [], 'js' => [], 'css' => ['zz/action.css', 5, null, 'zz/action.css', "statics/{$site}/css/site.css"]]);
+            FormActionRegistry::register('zz-without-css', fn (): array => ['url' => 'https://zz.invalid/b', 'attributes' => [], 'js' => ['zz/b.js']]);
+            $register->invoke(null, 'zz-bad-css', fn (): array => ['url' => 'https://zz.invalid/c', 'attributes' => [], 'js' => [], 'css' => 'zz/suelta.css']);
+            $resolvedCss = array_map(fn (string $name): mixed => FormActionRegistry::resolve($name)['css'] ?? null, ['zz-with-css', 'zz-without-css', 'zz-bad-css']);
+            $check($resolvedCss === [['zz/action.css', 'zz/action.css', "statics/{$site}/css/site.css"], [], []], 'c2b resolve() devuelve siempre `css`: solo cadenas, y vacía si falta o no es una lista', (string) json_encode($resolvedCss));
+            $actionView = "{$root}/action-view/{$site}";
+            $write("{$actionView}/pages/zz-actions.html", '<!DOCTYPE html><html><head><title>t</title><link rel="stylesheet" href="assets/css/site.css"><link rel="stylesheet" href="assets/css/page.css"></head><body><pcs-part name="zz-form"></pcs-part><pcs-form action="zz-without-css"></pcs-form></body></html>');
+            $write("{$actionView}/parts/zz-form.html", '<pcs-form action="zz-with-css"></pcs-form>');
+            $actionInfo = (new SiteRenderer($site, $actionView, "{$root}/action-cache"))->pageInfo('zz-actions');
+            $check(($actionInfo['css'] ?? null) === ['zz/action.css', "statics/{$site}/css/site.css", "statics/{$site}/css/page.css"] && ($actionInfo['js'] ?? null) === ['zz/b.js'], 'c2c las hojas de una acción, también la de una parte, van primero y sin repetir; una acción sin `css` sigue igual', (string) json_encode($actionInfo));
+        } finally {
+            foreach (['zz-with-css', 'zz-without-css', 'zz-bad-css'] as $actionName) {
+                //RETORNO-IGNORADO: si no llegó a registrarse, no hay nada que quitar.
+                FormActionRegistry::remove($actionName);
+            }
+        }
         $check(str_contains($html, 'MENU-ZZ') && str_contains($html, 'FOOTER-ZZ') && str_contains($html, 'Bienvenida ZZ'), 'c3 pcs-part y pcs-text (el texto del diseñador si no hay traducción)');
         $check(str_contains($html, 'href="' . escape_html((string) PublicAreaController::routeName('index')) . '" class="zz-home"'), 'c4 pcs-link: la URL de la ruta de la página, con sus atributos');
         $check(substr_count($html, '<title>') === 1 && !str_contains($html, 'content="Descripción ZZ"') && str_contains($html, "rel='canonical'"), 'c5 pcs-meta pinta los metadatos del framework y quita los del diseñador');
@@ -446,8 +466,15 @@ HTML;
         $fromExport = (new SiteExporter($fromSite, $outFrom, false, $kit, "{$viewRoot}/{$fromSite}", "{$staticsRoot}/{$fromSite}", from: $package, repositoryRoot: $repo))->export();
         $fromManifest = json_decode((string) @file_get_contents("{$outFrom}/pcs.json"), true);
         $check($fromExport['ok'] && !is_dir("{$viewRoot}/{$fromSite}") && @file_get_contents("{$outFrom}/site/index.html") === file_get_contents("{$package}/site/index.html") && is_file("{$outFrom}/site/assets/img/a.png") && ($fromManifest['name'] ?? null) === $fromSite, 'ex8 exportar from=<carpeta> sin sitio importado: el sitio de la carpeta, con el nombre pedido', (string) json_encode($fromExport['problems'], JSON_UNESCAPED_UNICODE));
-        $both = (new SiteExporter($site, "{$root}/out/k-ambos", false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", from: $package, repositoryRoot: $repo))->export();
-        $check(!$both['ok'] && !file_exists("{$root}/out/k-ambos") && str_contains((string) json_encode($both['problems'], JSON_UNESCAPED_UNICODE), 'from='), 'ex9 from= con un sitio importado falla');
+        $both = (new SiteExporter($site, "{$root}/out/k-ambos", false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", from: $outK, repositoryRoot: $repo))->export();
+        $check($both['ok'] && @file_get_contents("{$root}/out/k-ambos/site/index.html") === file_get_contents("{$outK}/site/index.html"), 'ex9 from= con el sitio importado se exporta si su pcs.json es el de ese sitio', (string) json_encode($both['problems'], JSON_UNESCAPED_UNICODE));
+        $otherName = "{$root}/k-otro-nombre";
+        foreach (PublicSite::filesIn($outK) as $relativeFile) {
+            SiteImporter::copyFile("{$outK}/{$relativeFile}", "{$otherName}/{$relativeFile}");
+        }
+        $write("{$otherName}/pcs.json", json_encode(['name' => 'zz-otro'] + (array) $kManifest) ?: '');
+        $wrongName = (new SiteExporter($site, "{$root}/out/k-otro", false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", from: $otherName, repositoryRoot: $repo))->export();
+        $check(!$wrongName['ok'] && !file_exists("{$root}/out/k-otro") && str_contains((string) json_encode($wrongName['problems'], JSON_UNESCAPED_UNICODE), 'zz-otro'), 'ex9b y con el de otro sitio falla y no deja nada', (string) json_encode($wrongName['problems'], JSON_UNESCAPED_UNICODE));
 
         foreach (PublicSite::filesIn(DesignerKit::KIT_DIRECTORY . '/example') as $relative) {
             SiteImporter::copyFile(DesignerKit::KIT_DIRECTORY . "/example/{$relative}", "{$kit}/example/{$relative}");
@@ -456,11 +483,7 @@ HTML;
         $outNew = "{$root}/out/k-nuevo";
         $newExport = (new SiteExporter($newSite, $outNew, false, $kit, "{$viewRoot}/{$newSite}", "{$staticsRoot}/{$newSite}", repositoryRoot: $repo))->export();
         $newManifest = json_decode((string) @file_get_contents("{$outNew}/pcs.json"), true);
-        if (!\Publications\PublicationsRoutes::ENABLE) {
-            echoTerminal("   \e[33m[OMITIDA]\e[39m ex10: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el ejemplo del kit pide el recurso publications.");
-        } else {
-            $check($newExport['ok'] && @file_get_contents("{$outNew}/site/index.html") === file_get_contents(DesignerKit::KIT_DIRECTORY . '/example/site/index.html') && ($newManifest['name'] ?? null) === $newSite, 'ex10 un site= no importado y sin from sale del ejemplo del kit, con ese nombre', (string) json_encode($newExport['problems'], JSON_UNESCAPED_UNICODE));
-        }
+        $check($newExport['ok'] && @file_get_contents("{$outNew}/site/index.html") === file_get_contents(DesignerKit::KIT_DIRECTORY . '/example/site/index.html') && ($newManifest['name'] ?? null) === $newSite, 'ex10 un site= no importado y sin from sale del ejemplo del kit, con ese nombre', (string) json_encode($newExport['problems'], JSON_UNESCAPED_UNICODE));
 
         $designOut = "{$repo}/files/design/adaptado";
         $toDesign = (new SiteExporter($site, $designOut, false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", repositoryRoot: $repo))->export();
@@ -471,11 +494,7 @@ HTML;
         $inside = (new SiteExporter($site, "{$repo}/otra/paquete", false, $kit, "{$viewRoot}/{$site}", "{$staticsRoot}/{$site}", repositoryRoot: $repo))->export();
         $check(!$inside['ok'] && !file_exists("{$repo}/otra/paquete") && str_contains((string) json_encode($inside['problems'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'files/design'), 'ex12 dentro del proyecto fuera de files/design/ falla y no deja nada', (string) json_encode($inside['problems'], JSON_UNESCAPED_UNICODE));
 
-        if (!\Publications\PublicationsRoutes::ENABLE) {
-            echoTerminal("   \e[33m[OMITIDA]\e[39m ex14: esta instalación tiene Publicaciones apagado (PublicationsRoutes::ENABLE); el ejemplo del kit pide el recurso publications.");
-        } else {
-            $check(str_contains((string) ($newExport['origin'] ?? ''), 'ejemplo del kit') && str_contains((string) ($fromExport['origin'] ?? ''), $package), 'ex14 el resultado dice de qué origen salió (el ejemplo, la carpeta)', (string) json_encode([$newExport['origin'] ?? null, $fromExport['origin'] ?? null], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        }
+        $check(str_contains((string) ($newExport['origin'] ?? ''), 'ejemplo del kit') && str_contains((string) ($fromExport['origin'] ?? ''), $package), 'ex14 el resultado dice de qué origen salió (el ejemplo, la carpeta)', (string) json_encode([$newExport['origin'] ?? null, $fromExport['origin'] ?? null], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
         //Las carpetas de origen que no valen y las guardas de enlaces (LEY 24: cada una, su caso).
         $badFrom = "{$root}/k-carpetas";
@@ -665,7 +684,7 @@ HTML;
             $file = $relative === null ? null : (str_starts_with($relative, "statics/{$site}/") ? "{$staticsRoot}/{$site}/" . substr($relative, strlen("statics/{$site}/")) : basepath($relative));
             $resolved[$file !== null && is_file($file) ? 'ok' : 'missing'][] = $absolute;
         }
-        $wanted = ["statics/{$site}/css/site.css", "statics/{$site}/js/app.js", 'statics/js/contact-form.js'];
+        $wanted = ['statics/css/contact-notices.css', "statics/{$site}/css/site.css", "statics/{$site}/js/app.js", 'statics/js/contact-form.js'];
         $found = array_filter($wanted, fn (string $asset): bool => in_array(baseurl($asset), $resolved['ok'], true));
         $check($resolved['missing'] === [] && count($found) === count($wanted), 'N3 en una página interior, cada <link rel=stylesheet> y <script src> (del diseñador y del formulario) se resuelve contra el <base> a un archivo que existe', (string) json_encode($resolved, JSON_UNESCAPED_SLASHES));
         $remove("{$viewRoot}/{$site}/pages/contact.html");
@@ -895,6 +914,11 @@ HTML;
             $publicationsValues = $publications === null ? [] : array_merge(array_column($publications->fields, 'example'), ...array_map('array_values', $publications->exampleRows()));
             $fakeValues = array_filter($publicationsValues, fn (mixed $v): bool => $v === '#' || str_contains((string) $v, 'placehold.co'));
             $check($publications !== null && $publicationsValues !== [] && $fakeValues === [] && ($publications->fields['image']['example'] ?? '') === '.pcs/example.svg' && is_file(DesignerKit::KIT_DIRECTORY . '/pcs/example.svg'), 'l5 los ejemplos de publications no fingen: ni «#» ni placehold.co; la imagen es .pcs/example.svg, que el kit trae', (string) json_encode($fakeValues, JSON_UNESCAPED_UNICODE));
+            $exampleRows = $publications === null ? [] : $publications->exampleRows();
+            $exampleTitles = array_unique(array_column($exampleRows, 'title'));
+            $exampleImages = array_unique(array_merge(array_column($exampleRows, 'image'), array_column($exampleRows, 'mainImage')));
+            $untravelled = array_filter($exampleImages, fn (mixed $image): bool => preg_match('#^\.pcs/[a-z-]+\.svg$#D', (string) $image) !== 1 || !is_file(DesignerKit::KIT_DIRECTORY . '/pcs/' . basename((string) $image)) || !is_file("{$out}/site/{$image}") || !isset($exportManifest['protected']["site/{$image}"]));
+            $check(count($exampleTitles) >= 8 && count($exampleTitles) === count($exampleRows) && count($exampleImages) >= 3 && $untravelled === [], 'l5b publications trae al menos ocho ejemplos de títulos distintos, y cada imagen suya viaja en site/.pcs/ del paquete exportado y pcs.json la protege', (string) json_encode([$exampleTitles, array_values($untravelled)], JSON_UNESCAPED_UNICODE));
         }
         $check(is_file("{$out}/site/.pcs/example.svg") && isset($exportManifest['protected']['site/.pcs/example.svg']), 'l6 la exportación copia example.svg con el lector a site/.pcs/, y pcs.json lo protege');
         echoTerminal(' ');
@@ -1295,7 +1319,7 @@ HTML;
             $phpServed[$value] = PublicSite::servedPath((string) $value, ['documentos/']);
         }
         $checkJsQ = (string) file_get_contents(DesignerKit::KIT_DIRECTORY . '/pcs/check.js');
-        $jsServed = json_decode((string) shell_exec('node -e ' . escapeshellarg('const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",a.check)(m);const o={};a.values.forEach(v=>{o[v]=m.exports.servedPath(v,["documentos/"])});process.stdout.write(JSON.stringify(o))') . ' ' . escapeshellarg((string) json_encode(['check' => $checkJsQ, 'values' => array_map('strval', array_keys($servedCases))], JSON_UNESCAPED_UNICODE)) . ' 2>&1'), true);
+        $jsServed = json_decode((string) shell_exec('node -e ' . escapeshellarg('const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",require("fs").readFileSync(a.check,"utf8"))(m);const o={};a.values.forEach(v=>{o[v]=m.exports.servedPath(v,["documentos/"])});process.stdout.write(JSON.stringify(o))') . ' ' . escapeshellarg((string) json_encode(['check' => DesignerKit::KIT_DIRECTORY . '/pcs/check.js', 'values' => array_map('strval', array_keys($servedCases))], JSON_UNESCAPED_UNICODE)) . ' 2>&1'), true);
         $check($phpServed === $servedCases, 'q2 servedPath() compara decodificado: «%2e%2e», «%2f..%2f», «\\..\\», «./», las mayúsculas y el prefijo solo no casan; «/documentos/…» va sin la barra y con su consulta', (string) json_encode(array_diff_assoc(array_map('strval', $phpServed), array_map('strval', $servedCases)), JSON_UNESCAPED_SLASHES));
         $check(is_array($jsServed) && $jsServed === array_combine(array_map('strval', array_keys($phpServed)), $phpServed), 'q3 servedPath() de check.js dice lo mismo en cada caso', (string) json_encode($jsServed, JSON_UNESCAPED_SLASHES));
 

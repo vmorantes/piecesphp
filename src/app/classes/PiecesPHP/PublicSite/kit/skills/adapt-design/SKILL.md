@@ -144,7 +144,8 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
      del diseño animaba las tarjetas, que escuche el evento `pcs:items` de la lista. Si el diseño tenía un cargador
      propio para la espera, va en un elemento con `data-pcs-loading="<id de la lista>"` y `hidden` (el kit lo enseña
      y lo oculta; dentro, si el proyecto lo quiere, `<pcs-image brand="loader-animation">`); y lo que el JavaScript del
-     diseño hiciera al empezar o terminar la espera, con `pcs:loading` y `pcs:loaded`.
+     diseño hiciera al empezar o terminar la espera, con `pcs:loading` y `pcs:loaded`. Si tenía un mensaje de fallo, va en
+     un elemento con `data-pcs-error="<id de la lista>"`, `hidden` y `role="alert"`; si no lo tenía, ponle uno.
    - Para ver la lista vacía, abre la página con `?pcs-vacio=<recurso>` (varios, separados por coma; `?pcs-vacio` sin
      valor, todas) y comprueba que el diseño la resuelve.
    - Si un recurso aún no existe en el proyecto, el proyecto registra un contrato estimado (con sus campos y al menos
@@ -161,18 +162,17 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
    coincide con un archivo del paquete) y de los bloques copiados. En el proyecto, `files/design/adaptado/` no lleva
    `CHECK.html`: se exporta el paquete a una carpeta temporal fuera del proyecto y se abre el suyo. Un agente sin
    ventana no puede usar su selector de carpetas: en el proyecto, `bin/cli public-site-import folder=<carpeta>
-   site=<nombre> check=yes` hace las comprobaciones de la importación sin colocar nada (marcas, partes, recursos ajenos y
-   bloques copiados); lo que finge lo mira el motor de `CHECK.html`, `site/.pcs/check.js`, que también se puede llamar
-   desde node (exporta su API); si no, queda para el censo del paso 10.
+   site=<nombre> check=yes` da el mismo veredicto que `CHECK.html` sin colocar nada, salvo las imágenes de ejemplo que falten
+   en `site/data/`, que solo las mira `CHECK.html`.
    Abre `site/index.html` y compara página a página con el diseño original, en escritorio y en móvil.
 10. **El censo funcional, por un agente que NO hizo la adaptación**: cada elemento interactivo de cada página
     (enlace, botón, campo, formulario, lista, menú, vídeo) y cada recurso externo, con su estado (funciona / falso /
     pendiente) y su plan. En el proyecto va en «Censo funcional» de `files/design/PROJECT.md`, y lo que quede, en
     «Pendientes conocidos». Si te encargaron adaptar y censar a la vez, adapta y di en tu respuesta que el censo lo
     tiene que hacer otro agente: no firmes el tuyo.
-11. **Devuelve el adaptado al diseñador** (en el proyecto: `bin/cli public-site-export from=files/design/adaptado
-    destination=<carpeta fuera del proyecto> zip=yes`; si el sitio ya está importado con ese nombre, `from=` no vale:
-    importa antes el adaptado y exporta con `site=<nombre>`), con el aviso de que siga trabajando desde ahí.
+11. **Devuelve el adaptado al diseñador** (en el proyecto, con `files/design/` commiteado: `bin/public-site-package` o, si el
+    proyecto aún no lo tiene, `bin/cli public-site-export from=files/design/adaptado committed=yes zip=yes`; deja el zip en
+    `files/design/paquetes/`), con el aviso de que siga trabajando desde ahí.
 12. **Integrar, después y sin prisa**: los contratos reales, `bin/cli public-site-import folder=<carpeta> site=<nombre>`,
     activar el sitio, y el censo funcional repetido sobre el sitio servido, con cero «falso» sin decisión del responsable del proyecto, antes
     de darlo por listo para producción. «Todas las páginas responden» no es una verificación.

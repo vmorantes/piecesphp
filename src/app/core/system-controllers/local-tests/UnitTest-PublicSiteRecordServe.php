@@ -1,9 +1,10 @@
 <?php
 
 //La ficha de un registro con el diseño del sitio (data-pcs-record): la fila limpia, el HTML solo por {{!campo}}, el
-//servido desde el módulo con su SEO y la ficha sin ruta propia.
+//servido desde el módulo con su SEO, la ficha sin ruta propia y sus enlaces «#x», que no salen del registro.
 //@areas nucleo
 
+use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Core\Utilities\Helpers\MetaTags;
 use PiecesPHP\PublicSite\Compiler;
@@ -57,10 +58,14 @@ CliActions::make('unit-tests:public-site/record-serve', function ($args) {
             $metaClass->setStaticPropertyValue($name, $metaDefaults[$name] ?? null);
         }
     };
+    $config = (new \ReflectionProperty(Config::class, 'instance'))->getValue();
+    $appURL = new \ReflectionProperty(Config::class, 'appURL');
+    $appURLSaved = $appURL->getValue($config);
+    $serverSaved = $_SERVER;
     $previousResources = ResourceRegistry::swapForTesting(null);
     try {
         //─── 1 · El contrato: el tipo html y la fila de la ficha ─────────────────────────────────────────
-        echoTerminal('[1/4] El contrato: el tipo html y la fila limpia');
+        echoTerminal('[1/5] El contrato: el tipo html y la fila limpia');
         $contract = new ResourceContract($resource, $fields, fn (int $count): array => []);
         ResourceRegistry::register($contract);
         $check(in_array(ResourceContract::TYPE_HTML, ResourceContract::TYPES, true) && ResourceContract::TYPE_HTML === 'html' && ($contract->fields['body']['type'] ?? '') === 'html', 'a1 ResourceContract admite el tipo html en sus campos');
@@ -74,7 +79,7 @@ CliActions::make('unit-tests:public-site/record-serve', function ($args) {
         echoTerminal(' ');
 
         //─── 2 · El relleno de la ficha y el de la lista ──────────────────────────────────────────────────
-        echoTerminal('[2/4] El HTML sale crudo solo por {{!campo}} de tipo html, y solo en la ficha');
+        echoTerminal('[2/5] El HTML sale crudo solo por {{!campo}} de tipo html, y solo en la ficha');
         $rowA = $contract->cleanRow(['title' => '<b>T-A</b>', 'body' => '<em>CUERPO-A</em>', 'note' => '<i>NOTA-A</i>', 'url' => 'javascript:zz()']);
         $painted = MarkRegistry::renderRecord($resource, $template, new MarkContext($site, 'ficha', null, null, $record($rowA)));
         $check(str_contains($painted, '<div class="c"><em>CUERPO-A</em></div>'), 'b1 un campo html con {{!campo}} sale sin escapar', $painted);
@@ -93,7 +98,7 @@ CliActions::make('unit-tests:public-site/record-serve', function ($args) {
         echoTerminal(' ');
 
         //─── 3 · Servida desde el módulo, con el sitio activo ─────────────────────────────────────────────
-        echoTerminal('[3/4] Servida desde el módulo: PublicSite::renderRecord()');
+        echoTerminal('[3/5] Servida desde el módulo: PublicSite::renderRecord()');
         $head = '<meta charset="utf-8"><title>Diseño ZZ</title><meta name="description" content="Desc diseño ZZ"><script src=".pcs/pcs.js"></script>';
         $pageOf = fn (string $extraHead, string $body): string => "<!DOCTYPE html>\n<html lang=\"es\">\n<head>{$extraHead}{$head}</head>\n<body>\n{$body}\n</body>\n</html>\n";
         SiteImporter::write("{$view}/" . PublicSite::MANIFEST, '{"name":"' . $site . '","formatVersion":3,"files":{}}');
@@ -164,7 +169,7 @@ CliActions::make('unit-tests:public-site/record-serve', function ($args) {
         echoTerminal(' ');
 
         //─── 4 · Lo que no cambia para una página que no es ficha ─────────────────────────────────────────
-        echoTerminal('[4/4] Una página que no es ficha se sirve como antes');
+        echoTerminal('[4/5] Una página que no es ficha se sirve como antes');
         set_title('ZZ título previo');
         $index = PublicSite::servePage('index', new ResponseRoute());
         $indexHtml = $index !== null ? (string) $index->getBody() : '';
@@ -179,9 +184,66 @@ CliActions::make('unit-tests:public-site/record-serve', function ($args) {
         set_title('ZZ vista normal');
         $check($titleOf(MetaTags::getMetaTagsGeneric()) === '<title>ZZ vista normal - ZZ Sitio</title>', 'd3 una vista que no es del sitio por marcas sigue con su sufijo', $titleOf(MetaTags::getMetaTagsGeneric()));
         echoTerminal(' ');
+
+        //─── 5 · «#x» en la ficha ─────────────────────────────────────────────────────────────────────────
+        echoTerminal('[5/5] En la ficha, un enlace «#x» se queda en el registro');
+        SiteImporter::write("{$view}/parts/menu.html", '<nav><a class="zz-part" href="#menu">M</a></nav>');
+        $anchors = '<a class="zz-page" href="#content">S</a><pcs-part name="menu"></pcs-part>';
+        SiteImporter::write("{$view}/pages/index.html", $pageOf('', $anchors));
+        SiteImporter::write("{$view}/pages/anclas.html", $pageOf('<meta name="pcs-record" content="zz-anclas">', $anchors . '<article data-pcs-record="zz-anclas"><template><a class="zz-mold" href="#mold">{{title}}</a><div>{{body}}</div></template></article>'));
+        SiteImporter::write("{$view}/" . PublicSite::RECORDS_FILE, '{"zz-anclas":"anclas"}');
+        ResourceRegistry::register(new ResourceContract('zz-anclas', $fields, fn (int $count): array => []));
+        $hrefs = function (?string $html): array {
+            $found = preg_match_all('/<a class="zz-(page|part|mold)" href="([^"]*)">/', (string) $html, $matches) > 0 ? array_combine($matches[1], $matches[2]) : [];
+            ksort($found);
+            return $found;
+        };
+        $all = fn (string $url): array => ['mold' => "{$url}#mold", 'page' => "{$url}#content", 'part' => "{$url}#menu"];
+        $open = function (string $request, array $row): ?string {
+            $_SERVER['HTTP_HOST'] = 'zz.test';
+            $_SERVER['REQUEST_URI'] = $request;
+            $response = PublicSite::renderRecord('zz-anclas', ['title' => 'T'] + $row, new ResponseRoute());
+            return $response !== null ? (string) $response->getBody() : null;
+        };
+        $here = '/sub/noticias/abierta?zz=1&b=2';
+        $hereOut = 'http://zz.test/sub/noticias/abierta?zz=1&amp;b=2';
+        $appURL->setValue($config, 'http://zz.test/sub/');
+        $got = $hrefs($open($here, ['url' => 'http://zz.test/sub/noticias/una']));
+        $check($got === $all('http://zz.test/sub/noticias/una'), 'e1 en una subcarpeta, «#x» va a la dirección del registro: en la página, en una parte y en el molde', (string) json_encode($got));
+        $got = $hrefs($open($here, ['url' => '/sub/noticias/una?v=1#zz']));
+        $check($got === $all('http://zz.test/sub/noticias/una?v=1'), 'e2 también con la dirección desde la raíz; su propio «#» no se repite', (string) json_encode($got));
+        $got = $hrefs($open($here, []));
+        $check($got === $all($hereOut), 'e3 un registro sin url: la dirección de la petición, no la portada', (string) json_encode($got));
+        $foreign = ['otro sitio' => 'https://otro.test/sub/x', 'sin protocolo' => '//otro.test/sub/x', 'usuario delante' => 'http://zz.test@otro.test/sub/x', 'otro puerto' => 'http://zz.test:81/sub/x', 'otro esquema' => 'javascript:zz()', 'fuera de la carpeta' => '/otra/x', 'carpeta parecida' => '/subir/x', 'sube' => '/sub/../x', 'sube codificado' => '/sub/%2E%2e/x', 'sube con barra inversa' => '/sub/a\\..\\..\\x', 'solo «#»' => '#', 'relativa' => 'noticias/una', 'ilegible' => 'http:///x'];
+        foreach ($foreign as $case => $url) {
+            $got = $hrefs($open($here, ['url' => $url]));
+            $check($got === $all($hereOut), "e4 una url que no es de este sitio ({$case}) no se usa: la de la petición", (string) json_encode($got));
+        }
+        $html = (string) $open($here, ['url' => '/sub/"><b>zz</b>?q={{!body}}{{title}}\'<i>', 'body' => '<em>CUERPO</em>']);
+        $got = $hrefs($html);
+        $check($got === $all('http://zz.test/sub/&quot;&gt;&lt;b&gt;zz&lt;/b&gt;?q=%7B%7B!body%7D%7D%7B%7Btitle%7D%7D&#039;&lt;i&gt;') && !str_contains($html, '<b>zz') && substr_count($html, '<em>CUERPO</em>') === 1, 'e5 la dirección del registro sale escapada y un {{campo}} dentro de ella no se rellena', (string) json_encode($got));
+        $html = (string) $open('/sub/x"><b>zz</b>?q={{!body}}', ['body' => '<em>CUERPO</em>']);
+        $got = $hrefs($html);
+        $check($got === $all('http://zz.test/sub/x&quot;&gt;&lt;b&gt;zz&lt;/b&gt;?q=%7B%7B!body%7D%7D') && !str_contains($html, '<b>zz') && substr_count($html, '<em>CUERPO</em>') === 1, 'e6 y la de la petición, igual', (string) json_encode($got));
+        $appURL->setValue($config, 'http://zz.test/');
+        $got = $hrefs($open('/abierta', []));
+        $check($got === $all('http://zz.test/abierta'), 'e3b y con la aplicación en la raíz del servidor, tampoco la portada', (string) json_encode($got));
+        $got = $hrefs($open('//otro.test/x', []));
+        $check($got === $all('http://zz.test//otro.test/x'), 'e7 una petición que empieza por «//» conserva el servidor propio', (string) json_encode($got));
+        $got = $hrefs($open('/abierta', ['url' => 'https://ZZ.test/una']));
+        $check($got === $all('http://zz.test/una'), 'e8 en la raíz del servidor, la del registro con el origen de la aplicación', (string) json_encode($got));
+        $appURL->setValue($config, $appURLSaved);
+        $_SERVER = $serverSaved;
+        $index = PublicSite::servePage('index', new ResponseRoute());
+        $indexURL = escape_html(PublicSite::pageURL('index'));
+        $got = $hrefs($index !== null ? (string) $index->getBody() : '');
+        $check($indexURL !== '' && $got === ['page' => "{$indexURL}#content", 'part' => "{$indexURL}#menu"], 'e9 en una página que no es ficha, «#x» sigue yendo a la dirección de la página', (string) json_encode($got));
+        echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
     } finally {
+        $appURL->setValue($config, $appURLSaved);
+        $_SERVER = $serverSaved;
         foreach ($savedConfig as $name => $value) {
             set_config($name, $value);
         }

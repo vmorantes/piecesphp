@@ -3,9 +3,12 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="pcs-record" content="publications">
     <title>Noticia</title>
+    <meta name="description" content="Una noticia de Casa Puentelirio.">
+    <meta name="pcs-record" content="publications">
+    <meta name="pcs-parent" content="news">
     <pcs-meta></pcs-meta>
+    <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="assets/site.css">
     <script src=".pcs/pcs.js"></script>
 </head>
@@ -14,14 +17,36 @@
     <main class="wrap">
         <article class="record" data-pcs-record="publications">
             <template>
-                <p class="date">{{category}} · {{date}}</p>
-                <h1>{{title}}</h1>
-                <img src="{{image}}" alt="{{title}}">
-                <p class="author">{{author}}</p>
-                <div class="content">{{content}}</div>
+                <header class="page-head">
+                    <p class="meta">{{category}} · {{date}}</p>
+                    <h1 id="content" tabindex="-1">{{title}}</h1>
+                    <p class="lead">{{excerpt}}</p>
+                    <p class="byline">Por {{author}}</p>
+                </header>
+                <img class="record-image" src="{{mainImage}}" alt="{{title}}">
+                <div class="prose">{{content}}</div>
             </template>
         </article>
-        <p><pcs-link page="news" class="button"><pcs-text key="news-back">Volver a las noticias</pcs-text></pcs-link></p>
+        <section class="others" aria-labelledby="others-title">
+            <div class="section-head">
+                <h2 id="others-title"><pcs-text key="item-others">Otras noticias</pcs-text></h2>
+                <pcs-link page="news"><pcs-text key="item-back">Volver a todas las noticias</pcs-text></pcs-link>
+            </div>
+            <ul class="cards" data-pcs-list="publications" data-pcs-count="3" data-pcs-exclude-current>
+                <template>
+                    <li class="card">
+                        <img src="{{image}}" alt="" loading="lazy">
+                        <p class="meta">{{category}} · {{date}}</p>
+                        <h3><a href="{{url}}">{{title}}</a></h3>
+                    </li>
+                </template>
+                <template data-pcs-empty>
+                    <li class="empty">
+                        <p>Por ahora no hay más noticias.</p>
+                    </li>
+                </template>
+            </ul>
+        </section>
     </main>
     <pcs-part name="footer"></pcs-part>
 </body>

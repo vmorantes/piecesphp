@@ -630,6 +630,10 @@ panel implementado**, y el tema se compara contra él:
   - el kit no nombra la herramienta en prosa (`menciones_ia.py` lo cuenta como atribución);
   - las páginas del sitio llevan el `<base>` del framework (sin él, las interiores no cargan sus estáticos; JNB solo
     había medido presencia, no carga): toda medida de este motor comprueba CARGA en una página interior;
+  - **Tres órdenes y dos guiones generados** (ADR 0099, precisión a la §7): `public-site-update` recibe (abre el zip, importa y DESPUÉS
+    rehace `files/design/adaptado/`; ese orden no se invierte), `public-site-export` con `committed=yes` entrega y
+    `public-site-project-files` escribe `bin/public-site-compile`, `bin/public-site-package` y `files/design/LEEME.md`. El
+    framework NO trae esos dos guiones: chocarían con los de cada clon al actualizar;
   - `public-site-export` sale de una carpeta (`from=`), de un sitio importado o, si `site=` nombra uno no importado, del ejemplo del kit; hacia
     `files/design/` escribe solo el sitio, y fuera del proyecto falla sin `files/design/PROJECT.md` (o el de
     `project-file=`) con «## Pendientes conocidos» (JOB, `a5c26f08`, `ac03c74a`).

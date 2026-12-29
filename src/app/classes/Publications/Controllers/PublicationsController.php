@@ -1873,7 +1873,8 @@ class PublicationsController extends AdminPanelController
             $critery = '0 = 1';
             if (mb_check_encoding($title, 'UTF-8')) {
                 //Valor de la petición: va por marcador, con %, _ y | escapados con | y ESCAPE '|' (como Region): se leen como texto.
-                $critery = "UPPER({$titleField}) LIKE UPPER(:title) ESCAPE '|'";
+                //La columna y su JSON son utf8mb4_bin: el cotejo iguala mayúsculas y tildes. Sin CONVERT, una tabla utf8mb3 daría error.
+                $critery = "CONVERT({$titleField} USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE :title ESCAPE '|'";
                 $boundValues[':title'] = '%' . str_replace(['|', '%', '_'], ['||', '|%', '|_'], $title) . '%';
             }
             $where[] = "{$beforeOperator} ({$critery})";

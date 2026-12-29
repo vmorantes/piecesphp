@@ -68,8 +68,8 @@ Los pasos 1 a 4 son el paso **a)** (adaptar y devolver); el 5 es del diseñador;
 
 Antes de exportar, el proyecto necesita `files/design/PROJECT.md`: las reglas del proyecto que viajan con el paquete.
 Sin él, la orden de exportar el paquete falla sin escribir nada. Créalo una vez, desde la raíz del proyecto, con estas
-dos secciones (la orden exige la línea `## Pendientes conocidos` tal cual; «Censo funcional» es la convención del
-ADR 0087):
+dos secciones (la orden exige la línea `## Pendientes conocidos`, que puede ir numerada; «Censo funcional» lo lee una
+persona):
 
 ```bash
 mkdir -p files/design
@@ -98,6 +98,10 @@ El nombre del sitio, en minúsculas y sin espacios (por ejemplo `clinica`). Si e
 del sitio de ejemplo del kit con ese nombre, y se sustituye por el diseño. Dentro de `files/design/` la orden deja solo
 el sitio: `site/` (con `.pcs/`), `pcs.json` y `DESIGN.md` si el origen lo trae; sin comprobador, guía ni `PROJECT.md`.
 `files/design/adaptado` no puede existir antes (su carpeta padre, `files/design`, sí).
+
+**Con Publicaciones o Contacto apagados**, el sitio de ejemplo sigue trayendo sus listas y su formulario: la exportación lo avisa
+y sale igual. Al adaptar, quita esas piezas (o enciende el módulo): mientras estén, la importación falla y dice cuáles son. Sin Publicaciones
+también sobran `news.html`, `news-item.html` y «Noticias» en el menú.
 
 ### 2.2 Adaptar
 
@@ -166,14 +170,14 @@ Mientras esa lista tenga algo sin decisión del Product Owner, **no se publica**
 ### 2.4 Entregar al equipo de diseño
 
 ```bash
-bin/cli public-site-export from=files/design/adaptado destination=/ruta/para/diseño zip=yes
+bin/cli public-site-export from=files/design/adaptado committed=yes zip=yes
 ```
 
-`from=` es la carpeta de partida (con `site/` y `pcs.json`); el nombre del sitio sale de `site=` o, si falta, del `name`
-de su `pcs.json`, y **no puede ser el de un sitio ya importado** (con un sitio importado se usa `site=<nombre>` sin
-`from=`). El destino tiene que estar **fuera** del repositorio y no existir (su carpeta padre sí).
+Cuando el proyecto ya tiene sus guiones (2.6), es `bin/public-site-package`. Antes, commitea `files/design/`: `committed=yes`
+se para si algo de lo que viaja no está en la historia.
 
-Deja la carpeta y, junto a ella, `<nombre>-<fecha>.zip`: es lo que se envía. Lleva su sitio, el comprobador, la guía
+Deja `<nombre>-diseno-<fecha>-<commit>.zip` en `files/design/paquetes/`, que git ignora: es lo que se envía. Para dejarlo en
+otro sitio, `destination=<carpeta nueva, fuera del repositorio>`. Lleva su sitio, el comprobador, la guía
 (`GUIDE.html`), los datos de ejemplo de cada recurso del proyecto, `PROJECT.md` (las reglas del proyecto, con el censo y
 los pendientes; los permisos que trae el paquete para la herramienta de agentes que los admite le niegan editarlo), el
 `DESIGN.md` del sitio si lo tiene, y las instrucciones para su asistente, también para Cursor: un `AGENTS.md`, dos
@@ -186,7 +190,8 @@ trabajando desde esa versión**.
 ### 2.5 El equipo de diseño trabaja
 
 Cambian con libertad el diseño de `site/`: maquetación, CSS, JavaScript visual, imágenes, fuentes, páginas nuevas. Lo
-único que respetan son las marcas, `site/.pcs/` y `site/data/`. Antes de devolver la carpeta, `CHECK.html` sin avisos.
+único que respetan son las marcas, `site/.pcs/` y `site/data/`. Antes de devolverlo, `CHECK.html` sin errores. **Basta con
+devolver `site/`**, y su `DESIGN.md` si lo cambiaron; la carpeta entera también vale.
 
 ### 2.6 Importar y activar (paso b)
 
@@ -198,8 +203,7 @@ bin/cli public-site-import folder=/ruta/de/trabajo site=<nombre>             # c
 `folder=` es la carpeta con `site/` y `pcs.json`: la que el diseñador devolvió o `files/design/adaptado`, dada como ruta
 absoluta o relativa a la raíz del proyecto, como en la exportación.
 
-La importación usa las mismas reglas que `CHECK.html` para las marcas (lo que finge solo lo mira el comprobador). Si algo
-falla, **no toca nada** y dice qué y dónde. Si va bien, coloca las páginas y las partes en `app/view/<nombre>/` y los
+La importación da el mismo veredicto que `CHECK.html`. Si algo falla, **no toca nada** y dice qué y dónde. Si va bien, coloca las páginas y las partes en `app/view/<nombre>/` y los
 estáticos en `statics/<nombre>/`, y guarda lo anterior en `app/backups/public-site/`.
 
 Antes de importar, **los recursos de las listas tienen que estar registrados**: uno sin registrar hace fallar la
@@ -214,6 +218,16 @@ $config['public_site'] = '<nombre>';
 Desde ese momento, su `index.html` es la portada del proyecto y su `contact.html`, la página de contacto; las demás
 páginas se sirven en `/<página>/`. Una página que el sitio no trae sigue siendo la del framework.
 
+**Commitea el sitio colocado**: `src/app/view/<nombre>/`, `src/statics/<nombre>/` y la línea de `src/app/config/config.php`,
+junto con `files/design/`. Las órdenes de
+cada día comparan con lo commiteado, y sin eso no hay a qué volver.
+
+**Y deja listas las órdenes de cada día**, una sola vez: escribe los dos guiones y la guía de este proyecto, y commitéalos.
+
+```bash
+bin/cli public-site-project-files
+```
+
 ### 2.7 Revisar lo servido
 
 Recorre cada página servida por el proyecto contra la versión del diseñador: las listas con datos reales (o vacías, si
@@ -225,12 +239,16 @@ quien no lo construyó: «todas las páginas responden» no es una verificación
 ### 2.8 Recibir lo devuelto
 
 ```bash
-bin/cli public-site-import folder=/ruta/devuelta site=<nombre>
+bin/public-site-compile /ruta/a/lo-devuelto.zip
 ```
 
-Si algo está mal, no cambia nada y el sitio sigue sirviendo la versión anterior. **Para volver atrás** tras una
-importación buena que no gusta, mueve de vuelta las carpetas del respaldo (`app/backups/public-site/<nombre>-<fecha>-<código>/`)
-a `app/view/<nombre>/` y `statics/<nombre>/`. No hay orden para eso todavía.
+Admite el zip o la carpeta, enteros o solo con `site/`. Comprueba, coloca el sitio, pone al día `files/design/adaptado/` y dice
+qué páginas cambiaron. No commitea: revisa el cambio en tu editor, míralo en el sitio local y commitéalo tú.
+
+Si algo está mal, no cambia nada y el sitio sigue sirviendo la versión anterior. Si el paquete no trae una página que el sitio
+tenía, también se para: si de verdad sobra, repite con `remove-pages=yes`. Con `check=yes` solo dice qué cambiaría. **Para volver atrás** tras una
+importación buena que no gusta, sigue el apartado 5 de `files/design/LEEME.md`: devuelve a la vez el sitio y la copia de
+`files/design/adaptado/`. No muevas a mano las carpetas del respaldo: la copia quedaría distinta del sitio.
 
 ## 3. Cuando el diseño pide un dato que el sistema no tiene
 
@@ -247,10 +265,14 @@ esperarlo. Después, una exportación nueva lleva sus datos de ejemplo al equipo
 - **Una parte cambiada no se ve en la vista previa**: falta «Actualizar el paquete» en `CHECK.html`.
 - **La importación rechaza un archivo**: es un guion de servidor (`.php`, `.phtml`, `.sh`…), un `.htaccess` o un enlace
   simbólico. Se quita de la carpeta: nada de eso es diseño.
+- **Una página pasa de 2 MB**: lleva escritos dentro imágenes, estilos o scripts. Van en `site/assets/`.
 - **Una página choca con una dirección del sistema** (`admin`, `core`, `statics`…): renómbrala.
 - **Dentro de una lista no se resuelven otras marcas**: lo que va dentro de su `<template>` es HTML y `{{campo}}`.
-- **La exportación dice que el sitio ya es un sitio importado**: `from=` y un sitio importado con el mismo nombre no se
-  combinan. Usa `site=<nombre>` sin `from=`, o cambia el nombre (`site=`) de la carpeta que exportas.
-- **La exportación falla por `PROJECT.md`**: falta `files/design/PROJECT.md` o la línea exacta `## Pendientes conocidos`.
+- **La exportación avisa de que la carpeta y el sitio importado no son iguales**: alguien cambió `files/design/adaptado/` y no
+  lo importó. Pásalo primero: `bin/public-site-compile files/design/adaptado`.
+- **La exportación falla por `PROJECT.md`**: falta `files/design/PROJECT.md` o su línea `## Pendientes conocidos`; o la
+  integración cambió después de su último commit: revísalo, commitéalo y repite.
+- **La orden de recibir dice que hay cambios sin commitear**: `files/design/adaptado/` tiene trabajo que se perdería.
+  Commitéalo o descártalo antes.
 - **Una lista sale vacía en el sitio servido y avisa Avisos del sistema**: su recurso es estimado; falta registrar el
   lector real del módulo.

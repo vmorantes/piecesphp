@@ -104,6 +104,36 @@ final class DesignerKit
     }
 
     /**
+     * El lector que la exportación pondría hoy en site/.pcs/, como huellas: los archivos del kit, las reglas en sus dos formas
+     * y los scripts de vista previa del proyecto. El kit no lleva número de versión: su versión es esta huella.
+     *
+     * @param string|null $kitDirectory null, el kit del framework
+     * @return array<string,string> Ruta relativa a site/.pcs/ => sha256, con las claves ordenadas
+     */
+    public static function readerHashes(?string $kitDirectory = null): array
+    {
+        $kitDirectory = rtrim($kitDirectory ?? self::KIT_DIRECTORY, '/');
+        $hashes = [];
+        foreach (SiteExporter::READER_SOURCES as $candidate) {
+            if (is_file("{$kitDirectory}/{$candidate}/pcs.js")) {
+                foreach (PublicSite::filesIn("{$kitDirectory}/{$candidate}") as $relative) {
+                    $hashes[$relative] = (string) hash_file('sha256', "{$kitDirectory}/{$candidate}/{$relative}");
+                }
+                break;
+            }
+        }
+        $rules = MarkRules::rules();
+        $prefix = strlen(self::READER_DIRECTORY) + 1;
+        $hashes[substr(self::RULES_DATA, $prefix)] = hash('sha256', self::rulesJson($rules));
+        $hashes[substr(self::RULES_SCRIPT, $prefix)] = hash('sha256', self::rulesScript($rules));
+        foreach (self::previewScripts() as $relative => $script) {
+            $hashes[$relative] = (string) hash_file('sha256', $script);
+        }
+        ksort($hashes, \SORT_STRING);
+        return $hashes;
+    }
+
+    /**
      * parts/parts.js, desde el HTML de cada parte, los nombres de las páginas, los recursos registrados y sus fichas.
      *
      * @param array<string,string> $parts Nombre => HTML

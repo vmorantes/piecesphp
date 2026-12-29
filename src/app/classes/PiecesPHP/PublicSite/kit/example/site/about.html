@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Quiénes somos</title>
+    <meta name="description" content="La asociación vecinal que mantiene abierto el molino de Puentelirio: sus espacios, su historia y su equipo.">
+    <pcs-meta></pcs-meta>
+    <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="assets/site.css">
+    <script src=".pcs/pcs.js"></script>
+</head>
+<body>
+    <pcs-part name="menu"></pcs-part>
+    <main class="wrap">
+        <header class="page-head">
+            <h1 id="content" tabindex="-1"><pcs-text key="about-title">Quiénes somos</pcs-text></h1>
+            <p class="lead"><pcs-text key="about-intro">Una asociación de 312 vecinas y vecinos que mantiene abierto el molino de Puentelirio desde 2011.</pcs-text></p>
+        </header>
+        <img class="wide-image" src="assets/images/reading-room.svg" width="1120" height="420" alt="Dibujo de la sala: estanterías llenas de libros, un panel con herramientas colgadas y una mesa con una lámpara y una radio a medio arreglar.">
+        <section class="split" aria-labelledby="about-why">
+            <h2 id="about-why"><pcs-text key="about-why">Por qué un taller en una biblioteca</pcs-text></h2>
+            <div class="prose">
+                <p><pcs-text key="about-why-1">Empezamos prestando libros. El primer invierno alguien preguntó por un manual para arreglar una estufa, y otra lectora, electricista jubilada, se ofreció a acompañarlo. Desde entonces prestamos también las herramientas y a quien sabe usarlas.</pcs-text></p>
+                <p><pcs-text key="about-why-2">No cobramos por entrar ni por reparar. Nos sostienen las cuotas de la asociación, una ayuda municipal y lo que cada cual deja en el bote de los tornillos.</pcs-text></p>
+            </div>
+        </section>
+        <section id="spaces" aria-labelledby="spaces-title">
+            <h2 id="spaces-title"><pcs-text key="about-spaces">Los tres espacios</pcs-text></h2>
+            <ul class="columns">
+                <li>
+                    <h3><pcs-text key="about-reading">Sala de lectura</pcs-text></h3>
+                    <p><pcs-text key="about-reading-text">8.400 libros, prensa del día y doce puestos junto a las ventanas del río. Hay un rincón infantil con suelo de corcho.</pcs-text></p>
+                    <p class="meta"><pcs-text key="about-reading-when">Todo el horario de apertura</pcs-text></p>
+                </li>
+                <li>
+                    <h3><pcs-text key="about-workshop">Taller de reparación</pcs-text></h3>
+                    <p><pcs-text key="about-workshop-text">Cuatro bancos de trabajo y 130 herramientas. Reparamos contigo pequeños aparatos, muebles, ropa y bicicletas.</pcs-text></p>
+                    <p class="meta"><pcs-text key="about-workshop-when">Martes y jueves, de 16:00 a 19:00</pcs-text></p>
+                </li>
+                <li>
+                    <h3><pcs-text key="about-garden">Huerto de semillas</pcs-text></h3>
+                    <p><pcs-text key="about-garden-text">Un bancal de demostración y el armario de los sobres, ordenado por mes de siembra.</pcs-text></p>
+                    <p class="meta"><pcs-text key="about-garden-when">Sábados, de 10:00 a 13:00</pcs-text></p>
+                </li>
+            </ul>
+        </section>
+        <section class="split" aria-labelledby="about-history">
+            <h2 id="about-history"><pcs-text key="about-history">Cómo llegamos aquí</pcs-text></h2>
+            <ol class="timeline">
+                <li><strong>2009</strong> <span><pcs-text key="about-2009">El molino cierra y el pueblo reúne firmas para que no se venda.</pcs-text></span></li>
+                <li><strong>2011</strong> <span><pcs-text key="about-2011">Abrimos la sala de lectura con 900 libros donados y una estufa prestada.</pcs-text></span></li>
+                <li><strong>2015</strong> <span><pcs-text key="about-2015">La antigua sala de las muelas pasa a ser el taller de reparación.</pcs-text></span></li>
+                <li><strong>2020</strong> <span><pcs-text key="about-2020">Plantamos el huerto y empezamos a intercambiar semillas.</pcs-text></span></li>
+                <li><strong>2026</strong> <span><pcs-text key="about-2026">Renovamos la sala de lectura: más luz, mesas nuevas y acceso sin escalones.</pcs-text></span></li>
+            </ol>
+        </section>
+        <section class="split" aria-labelledby="about-team">
+            <h2 id="about-team"><pcs-text key="about-team">Quién te atiende</pcs-text></h2>
+            <dl class="team">
+                <div><dt>Ana Pérez</dt><dd><pcs-text key="about-role-1">Coordinación y talleres</pcs-text></dd></div>
+                <div><dt>Luis Gómez</dt><dd><pcs-text key="about-role-2">Taller de reparación y huerto</pcs-text></dd></div>
+                <div><dt>Marta Ruiz</dt><dd><pcs-text key="about-role-3">Sala de lectura y voluntariado</pcs-text></dd></div>
+                <div><dt><pcs-text key="about-volunteers">Y 26 personas voluntarias</pcs-text></dt><dd><pcs-text key="about-role-4">Se turnan en la recepción, el taller y el huerto</pcs-text></dd></div>
+            </dl>
+        </section>
+        <section aria-labelledby="about-latest">
+            <h2 id="about-latest"><pcs-text key="about-latest">En qué andamos ahora</pcs-text></h2>
+            <ul class="link-list">
+                <pcs-list resource="publications" count="3">
+                    <template>
+                        <li><a href="{{url}}">{{title}}</a> <span class="meta">{{date}}</span></li>
+                    </template>
+                </pcs-list>
+            </ul>
+        </section>
+    </main>
+    <pcs-part name="footer"></pcs-part>
+</body>
+</html>

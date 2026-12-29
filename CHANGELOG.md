@@ -1,3 +1,52 @@
+# 10.87.0 (28-12-2026)
+
+## Al actualizar a esta versión
+
+- **Al actualizar**: si tu `app/config/extensions/queues.php`, o la carpeta antigua `app/config/final-configurations-includes`, conserva el manejador que lleva el comentario «Manejador de prueba robusto», quítalo: ahora vive solo en el núcleo.
+- **Al actualizar**: pasa una vez el guion de permisos (ver «Permisos» en la documentación). Las carpetas del registro que creó una versión anterior conservan los suyos, y las nuevas heredan los de la que las contiene.
+- **Al actualizar**: recompila los estilos del proyecto (`cd src && gulp sass`). Los avisos del formulario de contacto de un sitio por marcas traen una hoja nueva, que no viaja compilada.
+
+## Datos
+
+- **La cola de prueba del framework solo funciona en local.** Las colas de tus módulos no cambian.
+
+## Registro de errores
+
+- **Los avisos leves se agrupan y se cuentan todo el día**, también los de la terminal, cuando el primero del día llegó por la web. Las carpetas nuevas del registro nacen con los permisos de la que las contiene.
+- **Un formulario mal montado deja un aviso leve en el registro**: si a un formulario de contacto del proyecto le falta un campo obligatorio, se lee cuál. Las peticiones mal formadas a un formulario se agrupan.
+
+## Sitio público por marcas
+
+- **Una página `.html` puede pesar hasta 2 MB**, y lo dicen igual `CHECK.html` y la importación. Comprobar un paquete grande gasta mucho menos tiempo y memoria.
+- **La importación rechaza todo lo que el servidor se niega a servir desde `statics/`**, también a mitad del nombre: una fuente llamada `Inter.var.woff2` no se veía; ahora se dice, con su arreglo.
+- **Un argumento mal escrito para las órdenes del sitio público**: `check=si` importaba de verdad.
+- **Recibir un diseño, en una orden**: `bin/cli public-site-update package=<zip o carpeta>` comprueba lo que devuelve el diseñador, lo coloca, pone al día la copia de `files/design/adaptado/` y dice qué páginas cambiaron. Si algo no vale, o falta una página que ya existía, no toca nada.
+- **Un archivo del proyecto que cambió mientras el diseñador trabajaba no para su entrega**: si llega en una versión anterior del tuyo, se pone la de ahora y se avisa.
+- **Si una importación se cortó a mitad**, la siguiente lo dice y da la orden para volver a lo que había.
+- **Entregarlo, en otra**: `public-site-export` admite `committed=yes`, que garantiza que lo que viaja está en la historia de git, y con `zip=yes` ya no hace falta decir el destino: deja el zip en `files/design/paquetes/`. Avisa, o se para, si `PROJECT.md` es más viejo que la integración del proyecto.
+- **Cada proyecto tiene sus dos guiones y su guía**: `bin/cli public-site-project-files` escribe `bin/public-site-compile`, `bin/public-site-package` y `files/design/LEEME.md`, con los datos de ese proyecto.
+- **El paquete de partida sale también con Publicaciones o Contacto apagados**: lo que el ejemplo usa y el proyecto no tiene es un aviso.
+- **`public-site-export from=` vale también con el sitio ya importado**, si es el mismo sitio.
+- **Una lista que salta resultados (`data-pcs-skip`) no los salta al buscar**, y al borrar la búsqueda vuelve a su primera página.
+- **`CHECK.html` avisa de las imágenes de ejemplo que faltan.**
+- **El kit trae un sitio de ejemplo completo**: portada, noticias con búsqueda y «Cargar más», ficha, documentos, quiénes somos y contacto, para escritorio y móvil, en claro y en oscuro. Un proyecto nuevo que se exporta sin diseño parte de él.
+- **Las publicaciones de ejemplo son ocho, distintas y con su imagen**, en la vista previa de cualquier paquete que se exporte desde ahora.
+- **Un formulario de contacto enseña sus avisos**: qué campo falta, si el mensaje salió o si algo falló, y el foco va al campo que hay que corregir. Su aspecto se cambia desde el diseño.
+- **Si «Cargar más» o la búsqueda fallan, se puede reintentar**, y las filas que había se quedan. El diseño puede poner un aviso con `data-pcs-error`.
+- **En la ficha, un enlace a una parte de la misma página** (`#contenido`) ya no lleva a la portada.
+- **La vista previa se parece más al sitio servido**: la búsqueda no repite resultados y «otras noticias» deja fuera la que se está leyendo.
+- **La búsqueda de publicaciones del sitio no distingue tildes**: «inscripcion» encuentra «Inscripción», y al revés.
+- **La vista previa envía el formulario de mentira**: enseña los mismos avisos que el sitio real, de éxito y de error, sin mandar nada a nadie.
+- **El menú puede marcar la sección de una página**, no solo la página: con `<meta name="pcs-parent" content="news">` en la ficha de una noticia, el enlace a Noticias del menú (el que lleva `current-class`) queda marcado.
+
+## Formularios
+
+- **La página de contacto ya no se queda tapada** si el servicio antirrobots no carga, por un bloqueador o por la red. Se puede leer y rellenar, y al enviar se dice qué pasa.
+- **La página de contacto comprueba el formato del correo** antes de enviarlo y al recibirlo, y dice que está mal, en vez de contestar con un error interno.
+- **Si el servicio antirrobots tarda en contestar, la petición no se queda esperando**: hay un tiempo máximo, y el visitante recibe una respuesta.
+- **Si el correo no sale, se puede reenviar enseguida**: la comprobación antirrobots se renueva sola tras un envío fallido.
+- **El formulario de contacto dice qué campo hay que rellenar** cuando se envía solo con espacios, y su aviso encuentra el nombre del campo aunque vaya dentro de la etiqueta.
+
 # 10.86.6 (26-12-2026)
 
 ## Al actualizar a esta versión
@@ -10413,8 +10462,7 @@ campo lleva sin validarse desde que se escribió. `bin/cli verify-integrity` los
 
 ## Corregido — las rutas de prueba de colas solo existen en local
 
-`/pcsphp-testing/queue-request/` y su `handle` se registraban **también en producción**, públicas
-y sin login, guardadas solo por `requestIsSameDomain()`. Ahora van dentro de `is_local()`.
+Las rutas de prueba de la cola solo se registran en local. Si tu versión es anterior, actualiza.
 
 Y con eso **dejan de necesitar la ocultación por `uniqid()`**: tenían el nombre de ruta generado
 al azar en cada arranque, lo que impedía usar `get_route()` y obligaba a la vista a escribir la

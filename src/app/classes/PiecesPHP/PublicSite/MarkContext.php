@@ -9,7 +9,8 @@ namespace PiecesPHP\PublicSite;
 /**
  * MarkContext - Lo que recibe cada marca al pintarse: el sitio, la página, quién pinta las partes y la dirección que se
  * está sirviendo (la usa una lista con data-pcs-exclude-current para no repetir la página abierta) y, en la ficha de un
- * registro, ese registro (MarkRegistry::renderRecord()): viaja aquí, nunca en un estático.
+ * registro, ese registro (MarkRegistry::renderRecord()): viaja aquí, nunca en un estático. La sección de la página la pone
+ * su propia vista compilada con withParent(), y así llega también a sus partes.
  *
  * @package     PiecesPHP\PublicSite
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -25,6 +26,7 @@ final class MarkContext
      * @param string|null $url La dirección que se sirve; null, la de la petición (get_current_url())
      * @param array{resource:string,row:array<string,string>}|null $record La ficha: el recurso y su fila, ya limpia por
      *                                                                     su contrato (ResourceContract::cleanRow())
+     * @param string $parent La página que es la sección de esta (<meta name="pcs-parent">); vacía si no la dice
      */
     public function __construct(
         public readonly string $site,
@@ -32,7 +34,19 @@ final class MarkContext
         public readonly ?SiteRenderer $renderer = null,
         private readonly ?string $url = null,
         public readonly ?array $record = null,
+        public readonly string $parent = '',
     ) {
+    }
+
+    /**
+     * El mismo contexto con la sección de la página.
+     *
+     * @param string $parent
+     * @return self
+     */
+    public function withParent(string $parent): self
+    {
+        return new self($this->site, $this->page, $this->renderer, $this->url, $this->record, $parent);
     }
 
     /**
@@ -43,8 +57,60 @@ final class MarkContext
      */
     public function currentPath(): string
     {
-        $url = $this->url ?? (function_exists('get_current_url') && isset($_SERVER['HTTP_HOST']) ? (string) get_current_url() : '');
-        return self::pathOf($url);
+        return self::pathOf($this->requestURL());
+    }
+
+    /**
+     * La dirección de la página que se pinta, para sus enlaces «#x»: la de su ruta y, en una ficha, la del registro; si el
+     * registro no trae una de este sitio, la de la petición. Vacía solo si no hay ninguna (la terminal).
+     *
+     * @return string
+     */
+    public function pageURL(): string
+    {
+        if ($this->record === null) {
+            return PublicSite::pageURL($this->page);
+        }
+        $url = self::ownURL($this->record['row']['url'] ?? '');
+        return $url !== '' ? $url : self::ownURL($this->requestURL());
+    }
+
+    /**
+     * La dirección que se sirve; vacía sin petición.
+     *
+     * @return string
+     */
+    private function requestURL(): string
+    {
+        return $this->url ?? (function_exists('get_current_url') && isset($_SERVER['HTTP_HOST']) ? (string) get_current_url() : '');
+    }
+
+    /**
+     * Una dirección absoluta o desde la raíz («/…»), sin su «#», si es de este sitio; vacía si es de otro, si se sale de la
+     * carpeta de la aplicación o si no tiene esa forma.
+     *
+     * @param string $url
+     * @return string
+     */
+    private static function ownURL(string $url): string
+    {
+        $base = parse_url(baseurl());
+        $parts = parse_url(trim($url));
+        if (!is_array($base) || !is_array($parts) || !isset($base['scheme'], $base['host'], $parts['path'])) {
+            return '';
+        }
+        $sameHost = isset($parts['host'], $parts['scheme'])
+            ? in_array(strtolower($parts['scheme']), ['http', 'https'], true) && strcasecmp($parts['host'], $base['host']) === 0 && ($parts['port'] ?? null) === ($base['port'] ?? null)
+            : !isset($parts['host']) && !isset($parts['scheme']);
+        $root = rtrim($base['path'] ?? '', '/') . '/';
+        //El navegador lee «\» como «/» y «%2e» como «.»: con ellos, «..» saldría de la carpeta.
+        $climbs = preg_match('#(?:^|[/\\\\])(?:\.|%2e){1,2}(?:[/\\\\]|$)#i', $parts['path']) !== 0;
+        if (!$sameHost || $climbs || !str_starts_with($parts['path'], $root)) {
+            return '';
+        }
+        //Se rehace con el origen propio. Las llaves, codificadas: dentro del molde, un «{{campo}}» de la dirección se rellenaría.
+        return $base['scheme'] . '://' . $base['host'] . (isset($base['port']) ? ":{$base['port']}" : '')
+            . str_replace(['{', '}'], ['%7B', '%7D'], $parts['path'] . (isset($parts['query']) ? "?{$parts['query']}" : ''));
     }
 
     /**

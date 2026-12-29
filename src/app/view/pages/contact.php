@@ -27,7 +27,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
                 <div class="field required">
 
                     <label><?= __(LANG_GROUP, 'Correo electrónico'); ?></label>
-                    <input type="text" name="email" placeholder="<?= __(LANG_GROUP, 'correo@correo.com'); ?>" required>
+                    <input type="email" name="email" placeholder="<?= __(LANG_GROUP, 'correo@correo.com'); ?>" required>
 
                 </div>
 

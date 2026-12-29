@@ -22,7 +22,7 @@ proyecto se cumple** (`CHECK.html` lo da como error).
 | Marca | Qué es |
 | :-- | :-- |
 | `<pcs-part name="menu">` | Aquí va la pieza `site/parts/menu.html`. Cámbiala una vez y cambia en todas las páginas. |
-| `<pcs-link page="contact">` | Un enlace a otra página del sitio. El proyecto pone la dirección correcta y el idioma. Con `anchor="seccion"` va a una sección; con `current-class="…"` marca la página actual en el menú. |
+| `<pcs-link page="contact">` | Un enlace a otra página del sitio. El proyecto pone la dirección correcta y el idioma. Con `anchor="seccion"` va a una sección; con `current-class="…"` marca la página actual en el menú, y también la sección de una página que lleve `<meta name="pcs-parent" content="news">`; sin `current-class`, la sección no se marca. |
 | `<pcs-meta>` | El título y la descripción para buscadores y redes. Va en el `<head>`. |
 | `<pcs-image brand="logo">` | El logo (u otra imagen de la marca). El proyecto pone el real, también en modo oscuro. Admite `width`, `height`, `loading`, `decoding` y `sizes`; en el sitio real, el resto de atributos (salvo `class` y `alt`) no llega. |
 | `<pcs-text key="…">` | Un texto que se traduce. Cambia el texto de dentro y el de `key` a la vez. |
@@ -61,6 +61,8 @@ rejilla); el sistema pone las filas dentro:
 - `data-pcs-loading="<id de la lista>"` en un elemento con `hidden`: tu indicador de espera. Se ve solo mientras la
   lista pide más filas o busca; dentro puede ir `<pcs-image brand="loader-animation">`. Mientras espera, la lista
   lleva `aria-busy="true"` y recibe `pcs:loading` al empezar y `pcs:loaded` al terminar (también sin resultados o con error).
+- `data-pcs-error="<id de la lista>"` en un elemento con `hidden` y `role="alert"`: tu aviso de fallo. Se ve si la lista no
+  pudo cargar, hasta que se vuelve a intentar; las filas que había se quedan.
 
 ### La ficha de un registro
 
@@ -120,8 +122,8 @@ ni una parte), con una meta en su `<head>` y el molde de sus datos donde quieras
    archivos sueltos.
 2. Abre `site/index.html` y repasa cada página en escritorio y en móvil.
 3. Si tu herramienta tiene subagentes, lanza `design-reviewer` antes de dar el trabajo por terminado.
-4. Entrega la carpeta entera, tal cual (comprimida, si hace falta). El programador la importa con una orden y, si algo
-   no estuviera bien, el proyecto no se rompe: sigue sirviendo la versión anterior.
+4. Entrega `site/` comprimida, con tu `DESIGN.md` si lo cambiaste (la carpeta entera también vale). No quites páginas sin
+   decirlo: el proyecto se para si falta una que ya tenía. El programador la recibe con una orden y, si algo no estuviera bien, el proyecto no se rompe: sigue sirviendo la versión anterior.
 
 ## 6. Si necesitas un dato que no existe
 

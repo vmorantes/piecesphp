@@ -69,6 +69,11 @@ CliActions::make('unit-tests:core/export-task-site-name', function ($args) {
         $esperado = "la carpeta {$sinManifiesto} no tiene pcs.json (o no dice su nombre): indica site=<nombre>";
         $check($codigo === 1 && str_contains($texto, $esperado) && !str_contains($texto, 'faltan parámetros'), 'm1 sale con 1 y nombra la carpeta sin pcs.json, no «faltan parámetros»', "rc {$codigo} · " . mb_substr($texto, -300));
         $check(!file_exists($destino), 'm2 y no crea el destino');
+        $salida = [];
+        //RETORNO-IGNORADO: la salida entera llega por $salida.
+        exec('cd ' . escapeshellarg($raiz) . ' && bin/cli public-site-export site=zz-sin-destino 2>&1', $salida, $codigo);
+        $texto = implode("\n", $salida);
+        $check($codigo === 1 && str_contains($texto, 'Falta decir dónde se deja la exportación') && str_contains($texto, 'zip=yes') && !str_contains($texto, 'faltan parámetros'), 'm3 sin destination= ni zip=yes sale con 1 y dice las dos salidas', "rc {$codigo} · " . mb_substr($texto, -300));
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
     } finally {

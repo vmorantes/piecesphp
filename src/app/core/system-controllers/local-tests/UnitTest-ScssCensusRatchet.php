@@ -132,8 +132,67 @@ CliActions::make('unit-tests:core/scss-census-ratchet', function ($args) {
 
     //Las copias propias de cada medida a la vez: el finally las borra aunque algo lance a mitad.
     $copias = [];
+    //Solo por nombre, y rmdir: lo que no puso esta prueba se queda, y la carpeta con ello.
+    $retirarSitio = function (string $vista, string $estaticos): bool {
+        $bien = true;
+        foreach (["{$estaticos}/_zz.scss", "{$vista}/pcs.json"] as $archivo) {
+            if (is_file($archivo) && !is_link($archivo)) {
+                $bien = @unlink($archivo) && $bien;
+            }
+        }
+        foreach ([$estaticos, $vista] as $directorio) {
+            if (is_dir($directorio) && !is_link($directorio)) {
+                $bien = @rmdir($directorio) && $bien;
+            }
+        }
+        return $bien;
+    };
+    //Lo que dejó una corrida que mataron: con el nombre exacto y de un proceso que ya no existe. Uno vivo es otra suite a la vez.
+    $retirarMuertos = function (string $src) use ($retirarSitio): array {
+        $retirados = [];
+        foreach (['app/view', 'statics'] as $carpeta) {
+            foreach (is_dir("{$src}/{$carpeta}") ? (scandir("{$src}/{$carpeta}") ?: []) : [] as $nombre) {
+                if (preg_match('/^zz-prueba-censo-scss-([1-9][0-9]*)-[0-9a-f]{6}$/D', $nombre, $partes) !== 1 || isset($retirados[$nombre])) {
+                    continue;
+                }
+                //Sin la extensión posix no se sabe si vive: no se toca. EPERM (1) es que existe y es de otro usuario.
+                $muerto = function_exists('posix_kill') && !posix_kill((int) $partes[1], 0) && posix_get_last_error() === 3;
+                if ($muerto) {
+                    $retirados[$nombre] = $retirarSitio("{$src}/app/view/{$nombre}", "{$src}/statics/{$nombre}");
+                }
+            }
+        }
+        return $retirados;
+    };
+    $limpiar = function () use ($temporal, $copia, &$copias, $retirarSitio, $vistaSitio, $estaticosSitio): bool {
+        clearstatcache();
+        //Primero lo que está en src/: si el temporal se resiste, eso ya no queda.
+        $limpio = $retirarSitio($vistaSitio, $estaticosSitio);
+        foreach ([$copia, "{$temporal}/prueba.scss", ...$copias, ...(glob("{$temporal}/salida-*.txt") ?: [])] as $archivo) {
+            if (is_file($archivo)) {
+                $limpio = unlink($archivo) && $limpio;
+            }
+        }
+        if (is_dir($temporal)) {
+            $limpio = @rmdir($temporal) && $limpio;
+        }
+        return $limpio;
+    };
+    //Cortada con Ctrl+C, un tope de tiempo o un error fatal, el finally no corre: la salida del proceso, sí.
+    register_shutdown_function($limpiar);
+    $senales = function_exists('pcntl_signal') ? [\SIGINT, \SIGTERM, \SIGHUP] : [];
+    $asincronas = $senales !== [] && pcntl_async_signals(true);
+    foreach ($senales as $senal) {
+        //RETORNO-IGNORADO: sin manejador, el corte lo recoge la corrida siguiente.
+        pcntl_signal($senal, function (int $recibida): void {
+            exit(128 + $recibida);
+        });
+    }
 
     try {
+        foreach ($retirarMuertos("{$raiz}/src") as $nombre => $bien) {
+            echoTerminal("   Resto de una corrida cortada: {$nombre}, " . ($bien ? 'retirado' : 'NO se pudo retirar entero: míralo a mano'));
+        }
         $check(mkdir($temporal, 0700), '00 el temporal propio se pudo crear', $temporal);
         //La primera compila (gulp sass-all): las demás miden el mismo CSS.
         [$codigo, $veredicto] = $correr('--trinquete');
@@ -284,25 +343,48 @@ CliActions::make('unit-tests:core/scss-census-ratchet', function ($args) {
             $check($escrito && $obtenido === $esperado, $nombre, json_encode($obtenido) ?: '');
         }
 
+        //Lo que deja una corrida muerta, en un árbol de mentira: el número de un proceso que ya acabó, y el de este, que vive.
+        $acabado = proc_open(['true'], [], $sinTuberias);
+        $pidMuerto = is_resource($acabado) ? (int) proc_get_status($acabado)['pid'] : 0;
+        if (is_resource($acabado)) {
+            //RETORNO-IGNORADO: solo se espera a que acabe.
+            proc_close($acabado);
+        }
+        $arbol = "{$temporal}/arbol";
+        [$muerto, $aMedias, $ajeno, $vivo, $parecido] = ["zz-prueba-censo-scss-{$pidMuerto}-aaaaaa", "zz-prueba-censo-scss-{$pidMuerto}-bbbbbb", "zz-prueba-censo-scss-{$pidMuerto}-cccccc", 'zz-prueba-censo-scss-' . getmypid() . '-dddddd', "zz-prueba-censo-scss-{$pidMuerto}-eeeeee-x"];
+        $puestas = ["app/view/{$muerto}", "statics/{$muerto}", "app/view/{$aMedias}", "statics/{$ajeno}", "app/view/{$vivo}", "statics/{$vivo}", "app/view/{$parecido}", 'app/view/zz-otra'];
+        $archivos = ["app/view/{$muerto}/pcs.json", "statics/{$muerto}/_zz.scss", "statics/{$ajeno}/_zz.scss", "statics/{$ajeno}/mio.txt", "app/view/{$vivo}/pcs.json", "statics/{$vivo}/_zz.scss", "app/view/{$parecido}/pcs.json"];
+        $puesto = $pidMuerto > 0;
+        foreach ($puestas as $carpeta) {
+            $puesto = mkdir("{$arbol}/{$carpeta}", 0700, true) && $puesto;
+        }
+        foreach ($archivos as $archivo) {
+            $puesto = file_put_contents("{$arbol}/{$archivo}", "zz\n") === 3 && $puesto;
+        }
+        $retirados = $retirarMuertos($arbol);
+        clearstatcache();
+        $quedan = array_values(array_filter([...$puestas, ...$archivos], fn (string $ruta): bool => file_exists("{$arbol}/{$ruta}")));
+        $esperados = ["statics/{$ajeno}", "app/view/{$vivo}", "statics/{$vivo}", "app/view/{$parecido}", 'app/view/zz-otra', "statics/{$ajeno}/mio.txt", "app/view/{$vivo}/pcs.json", "statics/{$vivo}/_zz.scss", "app/view/{$parecido}/pcs.json"];
+        $check($puesto && $retirados == [$muerto => true, $aMedias => true, $ajeno => false] && $quedan === $esperados, 'm1 retira lo de una corrida muerta, también a medias; no lo de una viva, ni otro nombre, ni un archivo que no puso', json_encode([$retirados, $quedan], \JSON_UNESCAPED_SLASHES) ?: '');
+        $recogido = true;
+        foreach (array_reverse([...$puestas, ...$archivos]) as $ruta) {
+            $entera = "{$arbol}/{$ruta}";
+            $recogido = (is_file($entera) ? unlink($entera) : (!is_dir($entera) || rmdir($entera))) && $recogido;
+        }
+        foreach (['app/view', 'app', 'statics', ''] as $carpeta) {
+            $recogido = rmdir(rtrim("{$arbol}/{$carpeta}", '/')) && $recogido;
+        }
+        $check($recogido, 'm2 el árbol de mentira se borró');
+
     } finally {
-        $limpio = true;
-        foreach ([$copia, "{$temporal}/prueba.scss", ...$copias] as $archivo) {
-            if (is_file($archivo)) {
-                $limpio = unlink($archivo) && $limpio;
-            }
+        $limpio = $limpiar();
+        foreach ($senales as $senal) {
+            //RETORNO-IGNORADO: la suite ya limpió.
+            pcntl_signal($senal, \SIG_DFL);
         }
-        if (is_dir($temporal)) {
-            $limpio = rmdir($temporal) && $limpio;
-        }
-        foreach ([$parcialSitio, "{$vistaSitio}/pcs.json"] as $archivo) {
-            if (is_file($archivo)) {
-                $limpio = unlink($archivo) && $limpio;
-            }
-        }
-        foreach ([$estaticosSitio, $vistaSitio] as $directorio) {
-            if (is_dir($directorio)) {
-                $limpio = rmdir($directorio) && $limpio;
-            }
+        if ($senales !== []) {
+            //RETORNO-IGNORADO: el valor de antes ya se guardó al ponerlo.
+            pcntl_async_signals($asincronas);
         }
     }
     $check($huellas() === $antes, 'z1 ni la línea base ni el censo versionados cambiaron (sha1 y fecha): --trinquete no escribe');

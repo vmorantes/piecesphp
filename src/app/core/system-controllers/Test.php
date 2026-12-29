@@ -260,7 +260,7 @@ class Test
         $generateImageGroup->register([
             new PiecesRoute('{w}/{h}[/]', Test::class . ':generateImage', 'img-gen'),
         ]);
-        //Solo en local: sin esto se registran también en producción, públicas y sin login.
+        //Solo en local.
         if (is_local()) {
             $testingGroup->register([
                 new PiecesRoute('queue-request[/]', TestQueueRequest::class . ':form', 'pcsphp-testing-queue-request', 'GET', false),

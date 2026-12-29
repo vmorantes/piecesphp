@@ -200,20 +200,53 @@
 		return openFile().replace(/\.html?$/i, '') || 'index'
 	}
 
+	//La primera meta con ese nombre, sin mayúsculas ni espacios alrededor: como Compiler::namedMetas() y check.js.
+	function namedMeta(name) {
+		return Array.prototype.filter.call(document.querySelectorAll('meta[name]'), function (one) {
+			return one.getAttribute('name').trim().toLowerCase() === name
+		})[0] || null
+	}
+
+	//La sección de la página abierta: la que nombra su <meta name="pcs-parent">, o ''. Como MarkContext::$parent.
+	function currentSection() {
+		var meta = namedMeta('pcs-parent')
+		return meta ? (meta.getAttribute('content') || '').trim() : ''
+	}
+
+	function markCurrent(link, currentClass, value) {
+		if (currentClass) {
+			currentClass.split(/ +/).forEach(function (name) {
+				link.classList.add(name)
+			})
+		}
+		link.setAttribute('aria-current', value)
+	}
+
+	//Los enlaces con current-class a otras páginas ya pintados: la meta puede ir en el <body>, y leerse después que el menú.
+	var otherLinks = []
+
+	function markSectionLinks() {
+		var section = currentSection()
+		otherLinks.splice(0).forEach(function (other) {
+			if (other.page === section) {
+				markCurrent(other.link, other.currentClass, 'true')
+			}
+		})
+	}
+
 	function renderLink(element) {
 		var link = document.createElement('a')
 		var page = element.getAttribute('page')
 		var anchor = element.getAttribute('anchor')
 		copyAttributes(element, link, ['page', 'href', 'anchor', 'current-class'])
 		link.setAttribute('href', siteUrl(page + '.html') + (anchor ? '#' + anchor : ''))
+		var currentClass = element.getAttribute('current-class')
 		if (page === currentPage()) {
-			var currentClass = element.getAttribute('current-class')
-			if (currentClass) {
-				currentClass.split(/ +/).forEach(function (name) {
-					link.classList.add(name)
-				})
-			}
-			link.setAttribute('aria-current', 'page')
+			markCurrent(link, currentClass, 'page')
+		} else if (currentClass && page === currentSection()) {
+			markCurrent(link, currentClass, 'true')
+		} else if (currentClass) {
+			otherLinks.push({ link: link, page: page, currentClass: currentClass })
 		}
 		moveChildren(element, link)
 		element.replaceWith(link)
@@ -624,7 +657,7 @@
 	//──── Listas por atributo (data-pcs-list): el contenedor del diseñador se queda; las filas van antes de su molde ────
 
 	//Las filas de ejemplo de una lista y de su «Cargar más»: los ejemplos repetidos hasta PREVIEW_LIST_ROWS, para que haya
-	//páginas que añadir; con búsqueda, las que tienen el texto en su campo de búsqueda (sin tildes ni mayúsculas).
+	//páginas que añadir; con búsqueda, sin repetir, las que tienen el texto en su campo (sin tildes ni mayúsculas).
 	var PREVIEW_LIST_ROWS = 20
 
 	//El campo en el que busca la vista previa: title, como el paginador de publications en el servidor; si el recurso no
@@ -675,18 +708,48 @@
 		})
 	}
 
-	function listRows(resource, offset, limit, query) {
+	//El registro que se ve en la ficha abierta, si esta página es la ficha de ese recurso; si no, null.
+	function openRecord(resource) {
+		var meta = namedMeta('pcs-record')
+		var data = (window.PCS_DATA || {})[resource]
+		if (!meta || (meta.getAttribute('content') || '').trim() !== resource || !data || !Array.isArray(data.items) || data.items.length === 0) {
+			return null
+		}
+		return data.items[recordIndex(window.location ? window.location.search : '', data.items.length)]
+	}
+
+	function listRows(resource, offset, limit, query, excludeCurrent) {
 		var data = (window.PCS_DATA || {})[resource]
 		if (!data) {
 			return { items: [], isFinal: true, fields: {} }
 		}
-		var source = exampleItems(resource, Math.max(PREVIEW_LIST_ROWS, Array.isArray(data.items) ? data.items.length : 0))
 		var wanted = normalized(query)
+		var own = Array.isArray(data.items) ? data.items.length : 1
+		var open = excludeCurrent ? openRecord(resource) : null
+		//Con búsqueda, sin repetir: el servidor no devuelve dos veces la misma fila.
+		var total = wanted ? own : Math.max(PREVIEW_LIST_ROWS, open ? own - 1 : own)
+		//Sin la abierta tiene que haber las mismas filas: con dos ejemplos o más, el doble alcanza y lo que sobra se corta.
+		var source = exampleItems(resource, open && !wanted ? total * 2 : total)
 		var field = searchField(source.fields)
 		var matching = source.items.filter(function (item) {
 			return !wanted || field === null || normalized(valueOf(item, source.fields, field)).indexOf(wanted) !== -1
 		})
-		return { items: withRecordUrls(resource, matching.slice(offset, offset + limit)), isFinal: offset + limit >= matching.length, fields: source.fields }
+		var isOther = function (item) {
+			return !open || item !== open
+		}
+		var kept = 0
+		matching = matching.filter(function (item) {
+			return kept < total && (!isOther(item) || ++kept > 0)
+		})
+		//Como el servidor: la abierta se salta al recorrer, y next la cuenta.
+		var items = []
+		var next = offset
+		for (; next < matching.length && items.length < limit; next++) {
+			if (isOther(matching[next])) {
+				items.push(matching[next])
+			}
+		}
+		return { items: withRecordUrls(resource, items), isFinal: !matching.slice(next).some(isOther), next: next, fields: source.fields }
 	}
 
 	function childTemplate(container, empty) {
@@ -748,22 +811,24 @@
 		var max = all ? all.lists.maxLimit : 50
 		var count = Math.min(max, Math.max(1, listNumber(container, 'data-pcs-count', all ? all.marks['pcs-list'].attributes.count.default : 10)))
 		var skip = Math.min(max, listNumber(container, 'data-pcs-skip', 0))
-		var page = listRows(resource, skip, count, '')
+		//Como MarkRegistry::renderAttributeList(): el salto cuenta sin la abierta.
+		var page = listRows(resource, 0, skip + count, '', container.hasAttribute('data-pcs-exclude-current'))
+		var shown = page.items.slice(skip)
 		var nodes = []
-		page.items.forEach(function (row) {
+		shown.forEach(function (row) {
 			var fragment = listRow(template, row, page.fields, resource)
 			nodes = nodes.concat(Array.prototype.slice.call(fragment.childNodes))
 			container.insertBefore(fragment, template)
 		})
 		var empty = childTemplate(container, true)
-		if (page.items.length === 0 && empty) {
+		if (shown.length === 0 && empty) {
 			var copy = document.importNode(empty.content, true)
 			Array.prototype.forEach.call(copy.children, function (child) {
 				child.setAttribute(all ? all.lists.item : 'data-pcs-item', '')
 			})
 			container.insertBefore(copy, template)
 		}
-		template.setAttribute('data-pcs-next', String(skip + page.items.length))
+		template.setAttribute('data-pcs-next', String(page.next))
 		template.setAttribute('data-pcs-final', page.isFinal ? '1' : '0')
 		renderSync(nodes, 1)
 	}
@@ -864,7 +929,7 @@
 		}
 		paintedRecords.add(container)
 		var resource = container.getAttribute('data-pcs-record') || ''
-		var meta = document.querySelector('meta[name="pcs-record"]')
+		var meta = namedMeta('pcs-record')
 		var place = function (text) {
 			var box = document.createElement('span')
 			container.insertBefore(box, container.firstChild)
@@ -908,15 +973,199 @@
 		}
 	}
 
+	//──── El envío simulado de <pcs-form>: valida y avisa como el sitio servido, sin ninguna petición ────
+
+	//Copia de la hoja que el sitio carga con la acción contact (UnitTest-PublicSiteFormPreview vigila que no se separen).
+	var NOTICE_SHEET = '.pcs/contact-notices.css'
+	var PREVIEW_LINE = 'Vista previa: no se envió a nadie.'
+	var SUBMIT_ERROR = 'Ha ocurrido un error desconocido, intente más tarde.'
+	var INVALID_EMAIL = 'El correo electrónico no es válido.'
+	//Los campos que ContactFormsController rechaza en blanco, aunque el navegador los dé por buenos, y cómo los nombra.
+	var CONTACT_REQUIRED = { name: 'Nombre', email: 'Correo electrónico', message: 'Mensaje' }
+
+	var noticeSheet = null
+	var noticeSheetFailed = false
+	var noticeCount = 0
+
+	//La primera del <head>, como en el sitio: a igual especificidad gana la última, y tiene que ser la del diseño.
+	function addNoticeSheet() {
+		if (noticeSheet) {
+			return
+		}
+		noticeSheet = document.createElement('link')
+		noticeSheet.rel = 'stylesheet'
+		noticeSheet.href = siteUrl(NOTICE_SHEET)
+		noticeSheet.addEventListener('error', function () {
+			noticeSheetFailed = true
+		})
+		document.head.insertBefore(noticeSheet, document.head.firstChild)
+	}
+
+	function noticePiece(tag, className, parent) {
+		var piece = document.createElement(tag)
+		piece.className = className
+		if (parent) {
+			parent.appendChild(piece)
+		}
+		return piece
+	}
+
+	//El mismo marcado que el aviso de Fomantic en el sitio servido: de él cuelga toda la hoja de los avisos.
+	function showFormNotice(type, title, lines) {
+		if (noticeSheetFailed) {
+			showToast([title].concat(lines).join(' '))
+			return
+		}
+		var container = document.querySelector('body > .top.right.ui.toast-container') || noticePiece('div', 'top right ui toast-container', document.body)
+		var id = 'pcs-notice-' + ++noticeCount
+		var box = noticePiece('div', 'floating toast-box compact transition visible animating scale in')
+		box.style.setProperty('display', 'block', 'important')
+		box.style.animationDuration = '500ms'
+		var toast = noticePiece('div', type + ' ui toast compact visible', box)
+		toast.setAttribute('role', 'alert')
+		toast.setAttribute('aria-labelledby', id + '-title')
+		toast.setAttribute('aria-describedby', id + '-text')
+		noticePiece('i', (type === 'success' ? 'checkmark' : 'times') + ' centered icon', toast)
+		var content = noticePiece('div', 'content', toast)
+		var header = noticePiece('div', 'ui header', content)
+		header.id = id + '-title'
+		header.textContent = title
+		var message = noticePiece('div', 'message', content)
+		message.id = id + '-text'
+		lines.forEach(function (line, index) {
+			if (index > 0) {
+				message.appendChild(document.createElement('br'))
+			}
+			message.appendChild(document.createTextNode(line))
+		})
+		var wait = noticePiece('span', 'wait progressing pausable', toast)
+		var closing = false
+		var close = function () {
+			if (closing) {
+				return
+			}
+			closing = true
+			toast.classList.remove('visible')
+			box.classList.remove('in')
+			box.classList.add('animating', 'scale', 'out')
+			//Si la animación de salida no llega a terminar, el aviso se quita igual.
+			setTimeout(function () {
+				box.remove()
+			}, 1000)
+		}
+		box.addEventListener('animationend', function (event) {
+			if (event.target === wait) {
+				close()
+			} else if (event.target === box && closing) {
+				box.remove()
+			} else if (event.target === box) {
+				box.classList.remove('animating', 'scale', 'in')
+			}
+		})
+		toast.addEventListener('click', close)
+		container.appendChild(box)
+		//Lo que dura lo pone la animación de la espera (--contact-notice-duration); sin ella, el aviso no se iría nunca.
+		if (window.getComputedStyle(wait).animationName === 'none') {
+			setTimeout(close, 6000)
+		}
+	}
+
+	//Como labelName() de contact-form.js: el campo puede ir dentro de su etiqueta, y se quita de la copia. Sin etiqueta, vacío.
+	function fieldLabel(field) {
+		var label = (field.labels && field.labels[0]) || field.parentElement.querySelector('label')
+		if (!label) {
+			return ''
+		}
+		var copy = label.cloneNode(true)
+		Array.prototype.forEach.call(copy.querySelectorAll('input, select, textarea, button'), function (control) {
+			control.remove()
+		})
+		return copy.textContent.trim()
+	}
+
+	//Un aviso por campo inválido y el foco al primero que lo acepte; el navegador manda un `invalid` por campo, en orden.
+	function warnInvalidFields(form) {
+		var focused = false
+		form.addEventListener('invalid', function (event) {
+			var field = event.target
+			if (['input', 'select', 'textarea'].indexOf(field.localName) === -1) {
+				return
+			}
+			event.preventDefault()
+			showFormNotice('error', [fieldLabel(field), field.validationMessage].filter(Boolean).join(': '), [])
+			if (focused) {
+				return
+			}
+			field.focus()
+			focused = document.activeElement === field
+			if (focused) {
+				setTimeout(function () {
+					focused = false
+				}, 0)
+			}
+		}, true)
+	}
+
+	//La misma isEmail() de contact-form.js: con un campo propio, porque el del diseño puede ser de texto, y con lo que pide el
+	//servidor y el navegador no. Un dominio con eñe o tildes vale: puesto desde aquí, el navegador lo daría por malo.
+	function isEmail(value) {
+		var probe = document.createElement('input')
+		probe.type = 'email'
+		probe.pattern = '[^.@]+([.][^.@]+)*@.+[.].+'
+		probe.value = value.trim().replace(/[^\x00-\x7F](?!.*@)/g, 'x')
+		return probe.validity.valid
+	}
+
+	//Lo que contestaría el servidor. De una acción que no es contact no se conocen sus campos ni sus textos.
+	function answerSubmit(form, action) {
+		var isContact = action === 'contact'
+		var title = isContact ? 'Mensaje' : 'Formulario'
+		var values = new FormData(form)
+		var focusFirst = function (names) {
+			var first = Array.prototype.filter.call(form.elements, function (field) {
+				return names.indexOf(field.name) !== -1
+			})[0]
+			if (first) {
+				first.focus()
+			}
+		}
+		var blank = Object.keys(isContact ? CONTACT_REQUIRED : {}).filter(function (name) {
+			return String(values.get(name) || '').trim() === ''
+		})
+		if (blank.length > 0) {
+			var names = blank.map(function (name) {
+				return CONTACT_REQUIRED[name]
+			}).join(', ')
+			showFormNotice('error', title, [(blank.length === 1 ? 'Falta un campo obligatorio: ' : 'Faltan campos obligatorios: ') + names + '.', PREVIEW_LINE])
+			focusFirst(blank)
+			return
+		}
+		if (isContact && !isEmail(String(values.get('email')))) {
+			showFormNotice('error', title, [INVALID_EMAIL, PREVIEW_LINE])
+			focusFirst(['email'])
+			return
+		}
+		//?pcs-form=error en la dirección enseña el aviso de error; lo escrito se queda.
+		if (new URLSearchParams(window.location.search).get('pcs-form') === 'error') {
+			showFormNotice('error', title, [SUBMIT_ERROR, PREVIEW_LINE])
+			return
+		}
+		showFormNotice('success', title, [isContact ? 'El mensaje ha sido enviado.' : 'El formulario ha sido enviado.', PREVIEW_LINE])
+		form.reset()
+	}
+
 	function renderForm(element) {
+		var action = element.getAttribute('action')
 		var form = document.createElement('form')
 		copyAttributes(element, form, ['action'])
-		form.setAttribute('data-pcs-action', element.getAttribute('action'))
+		form.setAttribute('data-pcs-action', action)
 		form.setAttribute('action', '#')
 		moveChildren(element, form)
+		addNoticeSheet()
+		warnInvalidFields(form)
 		form.addEventListener('submit', function (event) {
 			event.preventDefault()
-			showToast('Vista previa: el formulario «' + element.getAttribute('action') + '» no se envía. En el sitio real, sí.')
+			answerSubmit(form, action)
 		})
 		element.replaceWith(form)
 		return { nodes: [form] }
@@ -1092,8 +1341,10 @@
 		}
 	}
 
+	//Solo si falta la hoja de los avisos: sin ella, el marcado de showFormNotice() saldría suelto al final de la página.
 	function showToast(text) {
 		var toast = document.createElement('div')
+		toast.setAttribute('role', 'alert')
 		toast.setAttribute(
 			'style',
 			'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:2147483647;padding:10px 16px;' +
@@ -1231,6 +1482,7 @@
 			loadScript('.pcs/pcs-lists.js')
 		}
 		settle().then(function () {
+			markSectionLinks()
 			document.documentElement.setAttribute('data-pcs-preview', 'ready')
 			showNotices()
 		})

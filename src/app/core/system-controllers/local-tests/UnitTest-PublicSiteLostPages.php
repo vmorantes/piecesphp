@@ -78,13 +78,13 @@ CliActions::make('unit-tests:public-site/lost-pages', function ($args) {
     $previousResources = ResourceRegistry::swapForTesting(null);
     $previousContract = [SiteContract::swapForTesting(null), SiteContract::swapFilesForTesting(null), SiteContract::swapHandledForTesting(null)];
     try {
-        echoTerminal('[1/4] El sitio instalado, con dos páginas');
+        echoTerminal('[1/5] El sitio instalado, con dos páginas');
         $full = $makePackage('entero', ['index', 'zz-sola']);
         $first = $importer($full)->import();
         $check($first['ok'] && is_file("{$viewRoot}/{$site}/pages/zz-sola.html") && is_file("{$viewRoot}/{$site}/pages/index.html") && $lostWarnings($first['problems']) === [], 'a1 la primera importación (sin sitio instalado) coloca las dos páginas y no avisa de nada perdido', $dump($first['problems']));
         echoTerminal(' ');
 
-        echoTerminal('[2/4] Un paquete sin una de ellas: aviso en check() y parada en import()');
+        echoTerminal('[2/5] Un paquete sin una de ellas: aviso en check() y parada en import()');
         $missing = $makePackage('sin-una', ['index']);
         $checked = $importer($missing)->check();
         $warnings = $lostWarnings($checked);
@@ -96,7 +96,7 @@ CliActions::make('unit-tests:public-site/lost-pages', function ($args) {
         $check($footprint() === $before && is_file("{$viewRoot}/{$site}/pages/zz-sola.html"), 'b3 y no mueve nada: misma huella de la vista, los estáticos y los respaldos (sin respaldo nuevo)');
         echoTerminal(' ');
 
-        echoTerminal('[3/4] Solo site/ (sin pcs.json): toma el contrato del instalado y también avisa y para');
+        echoTerminal('[3/5] Solo site/ (sin pcs.json): toma el contrato del instalado y también avisa y para');
         $onlySite = $makePackage('solo-site', ['index'], false);
         $onlyChecked = $importer($onlySite)->check();
         $check(count($lostWarnings($onlyChecked)) === 1 && str_contains($dump($onlyChecked), 'El paquete no trae pcs.json') && $errors($onlyChecked) === [], 'c1 sin pcs.json, check() también avisa de site/zz-sola.html', $dump($onlyChecked));
@@ -105,7 +105,7 @@ CliActions::make('unit-tests:public-site/lost-pages', function ($args) {
         $check(!$onlyStopped['ok'] && str_contains($dump($onlyStopped['problems']), 'La importación se ha parado') && $footprint() === $before, 'c2 y la importación se para sin tocar nada', $dump($onlyStopped['problems']));
         echoTerminal(' ');
 
-        echoTerminal('[4/4] Con remove-pages=yes procede; con todas las páginas no hay aviso ni parada');
+        echoTerminal('[4/5] Con remove-pages=yes procede; con todas las páginas no hay aviso ni parada');
         $same = $importer($full)->check();
         $check($lostWarnings($same) === [] && $errors($same) === [], 'd1 DISCRIMINANTE: el mismo paquete con todas las páginas no da el aviso', $dump($same));
         $sameImport = $importer($full)->import();
@@ -116,6 +116,86 @@ CliActions::make('unit-tests:public-site/lost-pages', function ($args) {
         $check(is_string($removed['backup']) && is_file("{$removed['backup']}/view/pages/zz-sola.html") && count($removedNotes) === 1 && str_contains($removedNotes[0]['message'], (string) $removed['backup']) && $lostWarnings($removed['problems']) === [], 'd4 la página queda en el respaldo y el aviso dice dónde (ya no «se perdería»)', $dump($removed['problems']));
         $after = $importer($missing)->check();
         $check($lostWarnings($after) === [], 'd5 tras quitarla, el mismo paquete ya no avisa', $dump($after));
+        echoTerminal(' ');
+
+        echoTerminal('[5/5] El sitio falta de su sitio y un respaldo suyo lo tiene');
+        $must = fn (bool $did): bool => $did ?: throw new \RuntimeException('no se pudo preparar la prueba');
+        $empty = function () use ($viewRoot, $staticsRoot, $backupRoot): void {
+            foreach ([$viewRoot, $staticsRoot, $backupRoot] as $directory) {
+                SiteImporter::removeTree($directory); //RETORNO-IGNORADO: si queda algo, lo dicen los casos
+            }
+        };
+        //El sitio instalado una vez y, en el respaldo de esa fecha, lo que una importación cortada habría apartado.
+        $cut = function (int $time, bool $withStatics) use ($importer, $full, $empty, $must, $viewRoot, $staticsRoot, $backupRoot, $site): string {
+            $empty();
+            $must($importer($full)->import()['ok']);
+            $backup = "{$backupRoot}/{$site}-" . date('YmdHis', $time) . '-abcdef';
+            SiteImporter::ensurePrivateDirectory($backup);
+            $must(rename("{$viewRoot}/{$site}", "{$backup}/view") && (!$withStatics || rename("{$staticsRoot}/{$site}", "{$backup}/statics")));
+            return $backup;
+        };
+        $missingOf = fn (array $problems): array => array_values(array_filter($problems, fn (array $p): bool => $p['level'] === 'error' && str_contains($p['message'], 'Falta el sitio instalado')));
+        $follow = function (array $problems) use ($missingOf): int {
+            $output = [];
+            $status = -1;
+            $lines = explode("\n", $missingOf($problems)[0]['fix'] ?? 'false');
+            exec("cd / && {$lines[count($lines) - 1]} 2>&1", $output, $status); //RETORNO-IGNORADO: decide el código de salida
+            return $status;
+        };
+
+        $empty();
+        $must($importer($full)->import()['ok']);
+        $whole = $footprint();
+        $backup = $cut(time() - 60, false);
+        $before = $footprint();
+        $half = $importer($full)->import();
+        $check(!$half['ok'] && count($errors($half['problems'])) === 1 && str_contains($dump($missingOf($half['problems'])), $backup) && !str_contains($dump($half['problems']), 'Elige otro nombre') && $footprint() === $before, 'e1 la vista falta y los estáticos están: nombra el respaldo en vez de pedir otro nombre, y no toca nada', $dump($half['problems']));
+        $check(str_contains($dump($missingOf($half['problems'])), 'están sus estáticos, pero no sus páginas') && str_contains($dump($missingOf($half['problems'])), 'El sitio no está en git. El respaldo es lo que había ANTES de la última importación'), 'e1b fuera de git no propone git, y dice qué es el respaldo', $dump($half['problems']));
+        $first = $follow($half['problems']);
+        $restored = $footprint();
+        $check($first === 0 && $follow($half['problems']) !== 0 && $footprint() === $restored, 'e2 la orden que da, pegada otra vez, no hace nada: no mete una carpeta dentro de otra');
+        $check(SiteImporter::removeTree($backup) === 0 && $footprint() === $whole, 'e2b y devuelve el sitio');
+
+        $aside = fn (array $problems): array => array_values(array_filter($problems, fn (array $p): bool => $p['level'] === 'aviso' && str_contains($p['message'], "El sitio «{$site}» no estaba instalado: se coloca como si fuera la primera vez.")));
+        $backup = $cut(time() - 60, true);
+        $gone = $importer($full)->check();
+        $check($errors($gone) === [] && count($aside($gone)) === 1 && str_contains($aside($gone)[0]['message'], $backup) && str_contains($aside($gone)[0]['message'], date('Y-m-d')) && !str_contains($aside($gone)[0]['fix'], 'cp -a'), 'e3 faltan los dos, sin montaje a medias: un aviso con su respaldo, sin orden, y no para', $dump($gone));
+        $placed = $importer($full)->import();
+        $check($placed['ok'] && count($aside($placed['problems'])) === 1 && is_file("{$viewRoot}/{$site}/pages/zz-sola.html") && is_file("{$backup}/view/pcs.json"), 'e4 y se coloca, con el respaldo en su sitio', $dump($placed['problems']));
+
+        $backup = $cut(time() - 60, true);
+        SiteImporter::write("{$staticsRoot}/{$site}/otra.css", "a{}\n");
+        $both = $importer($full)->check();
+        $check($follow($both) === 0 && is_file("{$staticsRoot}/{$site}/css/zz.css") && !is_file("{$staticsRoot}/{$site}/otra.css") && is_file("{$backup}/statics-apartada/otra.css"), 'e5 si hay estáticos en los dos lados, los de ahora se apartan y no se pierden', $dump($both));
+
+        $backup = $cut(time() - SiteImporter::RECENT_BACKUP - 60, true);
+        $old = $importer($full)->check();
+        $check($missingOf($old) === [] && $aside($old) === [], 'e6 un respaldo viejo de un sitio que ya no está ni se nombra', $dump($old));
+        SiteImporter::ensureDirectory("{$viewRoot}/.pcs-staging-" . basename($backup));
+        $check(count($missingOf($importer($full)->check())) === 1, 'e7 salvo si el montaje de esa importación sigue ahí: se cortó, sea de cuando sea');
+        $must(rename("{$backup}/view/pcs.json", "{$backup}/view/otro.json"));
+        $check($missingOf($importer($full)->check()) === [], 'e8 un respaldo sin la vista de un sitio no cuenta');
+
+        $odd = [];
+        foreach (['control' => "{$root}/ra\x07ro", 'no es UTF-8' => "{$root}/ra\xFFro", 'espacio y comilla' => "{$root}/mi 'casa"] as $name => $place) {
+            $there = fn (): SiteImporter => new SiteImporter($full, $site, "{$place}/view", "{$place}/statics", "{$place}/backups");
+            $must($there()->import()['ok']);
+            SiteImporter::ensurePrivateDirectory("{$place}/backups/{$site}-" . date('YmdHis') . '-abcdef');
+            $must(rename("{$place}/view/{$site}", "{$place}/backups/" . (scandir("{$place}/backups") ?: [])[2] . '/view'));
+            $stopped = $there()->check();
+            $fix = $missingOf($stopped)[0]['fix'] ?? '';
+            $odd[$name] = [str_contains($fix, 'cp -a'), str_contains($fix, "Copia a mano la carpeta view/ de ese respaldo como app/view/{$site}/"), str_contains($fix, 'cp -a') && $follow($stopped) === 0 && is_file("{$place}/view/{$site}/pcs.json")];
+        }
+        $check($odd === ['control' => [false, true, false], 'no es UTF-8' => [false, true, false], 'espacio y comilla' => [true, false, true]], 'e8b con una ruta que no se enseña entera no hay orden, sino qué copiar y dónde; con espacios y comillas, la orden vale', $dump($odd));
+
+        $empty();
+        SiteImporter::write("{$viewRoot}/{$site}/ajeno.php", 'zz');
+        SiteImporter::write("{$backupRoot}/{$site}-" . date('YmdHis') . '-abcdef/view/pcs.json', '{}');
+        $foreign = $importer($full)->check();
+        $empty();
+        SiteImporter::write("{$staticsRoot}/{$site}/ajeno.css", 'zz');
+        $foreignStatics = $importer($full)->check();
+        $check($missingOf($foreign) === [] && str_contains($dump($foreign), 'Esa carpeta ya existe y no es de un sitio importado') && $missingOf($foreignStatics) === [] && str_contains($dump($foreignStatics), 'Esa carpeta de estáticos ya existe'), 'e9 DISCRIMINANTE: una carpeta que no es de un sitio importado sigue con su mensaje', $dump([$foreign, $foreignStatics]));
         echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'x9 la suite terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');

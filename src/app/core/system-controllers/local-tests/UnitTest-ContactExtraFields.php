@@ -7,6 +7,8 @@
 use App\Controller\ContactFormsController;
 use Newsletter\Mappers\NewsletterSuscriberMapper;
 use Newsletter\NewsletterRoutes;
+use PiecesPHP\Core\CustomErrorsHandlers\ErrorSeverity;
+use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\GoogleReCaptchaV3\Controllers\GoogleReCaptchaV3Controller;
@@ -48,7 +50,7 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
         'tokenCaptcha' => 'zz-token',
     ];
 
-    echoTerminal('[1/5] Qué campos entran');
+    echoTerminal('[1/6] Qué campos entran');
     $fields = ContactFormsController::extraFields($base + [
         'phone' => ' 300 123 4567 ',
         'companyName' => 'ZZ S.A.',
@@ -62,7 +64,7 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
     $check(ContactFormsController::extraFields(['NAME' => 'x', 'Message' => 'y'], $expected) === [], 'a5 un esperado con otras mayúsculas tampoco entra');
     echoTerminal(' ');
 
-    echoTerminal('[2/5] Qué campos se excluyen siempre');
+    echoTerminal('[2/6] Qué campos se excluyen siempre');
     $excluded = [
         'g-recaptcha-response' => 'x', 'h-captcha-response' => 'x', 'cf-turnstile-response' => 'x', 'csrf_token' => 'x',
         'XSRF-TOKEN' => 'x', 'nonce' => 'x', 'password' => 'x', 'Passwd2' => 'x', 'apiToken' => 'x',
@@ -86,7 +88,7 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
     $check($labels($fields) === ['Opinion', 'Spinner', 'Shipping', 'Footprint', 'Pinterest', 'Passenger'], 'b6 las palabras que solo contienen pin, otp o pass sí entran', $json($fields));
     echoTerminal(' ');
 
-    echoTerminal('[3/5] Los topes');
+    echoTerminal('[3/6] Los topes');
     $many = [];
     for ($i = 1; $i <= ContactFormsController::EXTRA_FIELDS_LIMIT + 5; $i++) {
         $many["zzField{$i}"] = "v{$i}";
@@ -105,7 +107,7 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
     $check(isset($fields[1]['value']) && mb_check_encoding($fields[1]['value'], 'UTF-8'), 'c7 un UTF-8 roto sale como UTF-8 válido', $json($fields[1] ?? null));
     echoTerminal(' ');
 
-    echoTerminal('[4/5] El cuerpo del correo los escapa');
+    echoTerminal('[4/6] El cuerpo del correo los escapa');
     $mailData = [
         'name' => 'zz-agente-nombre',
         'email' => 'zz-prueba-a@mailinator.com',
@@ -143,7 +145,7 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
     $check(in_array($title, ['Otros campos del formulario', 'Other form fields'], true) && str_contains($body, "<strong>{$title}</strong>"), 'd10 el título de la sección es «Otros campos del formulario» (o su inglés)', $title);
     echoTerminal(' ');
 
-    echoTerminal('[5/5] El asunto es opcional');
+    echoTerminal('[5/6] El asunto es opcional');
     $default = (string) __(LANG_GROUP, 'Mensaje desde el sitio web');
     $prefix = (string) __(LANG_GROUP, 'Contacto');
     $definition = new ContactFormMail();
@@ -164,12 +166,13 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
         return is_array($decoded) ? $decoded : [];
     };
     try {
-        //Sin claves, verifyTokenCaptcha() rechaza sin leer la base; sin destinatarios y con un correo no válido, nada
-        //se enviaría ni suscribiría aunque el CAPTCHA pasara.
+        //Sin claves, verifyTokenCaptcha() rechaza sin leer la base; y sin destinatarios nada se enviaría ni suscribiría
+        //aunque el CAPTCHA pasara.
         set_config('GoogleReCaptchaV3SecretKey', '');
         set_config('GoogleReCaptchaV3TestSecretKey', '');
         set_config('contact_form_recipients', []);
-        $form = ['from' => 'https://zz-prueba.test/', 'name' => 'zz-agente', 'email' => 'zz-no-es-correo', 'message' => 'zz mensaje', 'tokenCaptcha' => 'zz-token'];
+        $visitor = 'zz-prueba-contacto-' . bin2hex(random_bytes(3)) . '@example.com';
+        $form = ['from' => 'https://zz-prueba.test/', 'name' => 'zz-agente', 'email' => $visitor, 'message' => 'zz mensaje', 'tokenCaptcha' => 'zz-token'];
         $response = $post($form);
         $check(($response['message'] ?? null) === $captchaFail, 'e5 un cuerpo con from, name, email y message, sin subject, pasa la validación (llega al CAPTCHA)', $json($response['message'] ?? $response));
         $response = $post(['subject' => ''] + $form);
@@ -190,14 +193,12 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
             $captchaSettings->update();
         }
         try {
-            //Con el correo no válido de $form nadie entra en el boletín: el caso no escribe suscriptores.
             $response = $post(['tokenCaptcha' => 'zz-token-valido'] + $form);
             $sent = (string) __(LANG_GROUP, 'El mensaje ha sido enviado.');
             $unknown = (string) __(LANG_GROUP, 'Ha ocurrido un error desconocido, intente más tarde.');
             $check(($response['success'] ?? null) === false && ($response['message'] ?? null) === $unknown && ($response['message'] ?? null) !== $sent, 'e8 DISCRIMINANTE: sin destinatarios, la respuesta es un error (success false, «error desconocido») y nunca «enviado»', $json($response));
             if (NewsletterRoutes::ENABLE) {
                 //El boletín: solo un mensaje enviado suscribe, y un correo ya suscrito no se toca (antes, error interno).
-                $visitor = 'zz-prueba-contacto-' . bin2hex(random_bytes(3)) . '@example.com';
                 $nlTable = NewsletterSuscriberMapper::TABLE;
                 $nlDatabase = NewsletterSuscriberMapper::model()->getDatabase();
                 $subscribed = function () use ($nlDatabase, $nlTable, $visitor): int {
@@ -224,16 +225,17 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
                 };
                 try {
                     $withToken('zz-token-sin-destinatarios');
-                    $post(['email' => $visitor, 'tokenCaptcha' => 'zz-token-sin-destinatarios'] + $form);
+                    $post(['tokenCaptcha' => 'zz-token-sin-destinatarios'] + $form);
                     $check($subscribed() === 0, 'h2 DISCRIMINANTE: sin destinatarios el mensaje no se envía y el correo no se suscribe', (string) $subscribed());
                     set_config('contact_form_recipients', [$mailLogRecipient]);
                     $answers = [];
-                    foreach (['zz-token-uno', 'zz-token-dos'] as $token) {
+                    //El segundo llega con un espacio ancho delante, que PHPMailer no quita: el mensaje lleva el correo ya limpio.
+                    foreach (['zz-token-uno' => $visitor, 'zz-token-dos' => "\u{2003}{$visitor}"] as $token => $email) {
                         $withToken($token);
-                        $answer = $post(['email' => $visitor, 'tokenCaptcha' => $token] + $form);
+                        $answer = $post(['email' => $email, 'tokenCaptcha' => $token] + $form);
                         $answers[] = [$answer['success'] ?? null, $answer['message'] ?? null];
                     }
-                    $check($answers === [[true, $sent], [true, $sent]], 'h1 DISCRIMINANTE: el mismo correo dos veces responde «enviado» las dos veces (antes, la segunda daba error interno)', $json($answers));
+                    $check($answers === [[true, $sent], [true, $sent]], 'h1 DISCRIMINANTE: el mismo correo dos veces responde «enviado» las dos veces, también con un espacio ancho pegado (antes, la segunda daba error interno)', $json($answers));
                     $check($subscribed() === 1, 'h1b y queda suscrito una sola vez', (string) $subscribed());
                 } finally {
                     $nlDatabase->prepare("DELETE FROM `{$nlTable}` WHERE email = ?")->execute([$visitor]);
@@ -260,6 +262,91 @@ CliActions::make('unit-tests:core/contact-extra-fields', function ($args) {
             set_config($configName, $original === false ? null : $original);
         }
     }
+    echoTerminal(' ');
+
+    echoTerminal('[6/6] Qué queda en el registro de errores: un campo que falta y una petición mal formada, no lo que escribe mal una persona');
+    $logDirectory = rtrim((string) constant('LOG_ERRORS_PATH'), '/\\');
+    $testRun = GenericHandler::testRun();
+    //Las líneas de esta corrida, por tipo, con su texto y su cuenta; también en los rotados, por si otro proceso rota a la vez.
+    $notices = function (string $needle = 'Formulario de contacto sin enviar: no trae') use ($logDirectory, $testRun): array {
+        $found = [];
+        foreach (array_merge([$logDirectory . '/' . GenericHandler::FILE_ENTRIES], glob($logDirectory . '/olds/error.log.*.jsonl') ?: []) as $file) {
+            foreach (explode("\n", (string) @file_get_contents($file)) as $line) {
+                $entry = str_contains($line, $needle) ? json_decode($line, true) : null;
+                if (!is_array($entry) || !is_string($entry['type'] ?? null) || ($entry['context']['test'] ?? null) !== $testRun) {
+                    continue;
+                }
+                $type = $entry['type'];
+                $found[$type] ??= ['lines' => 0, 'count' => GenericHandler::softCounter($logDirectory, (string) ($entry['softKey'] ?? ''))['count'] ?? 0, 'text' => '', 'level' => $entry['level'] ?? null];
+                $found[$type]['lines']++;
+                $found[$type]['text'] .= $line;
+            }
+        }
+        ksort($found);
+        return $found;
+    };
+    $mark = 'zz-visita-' . bin2hex(random_bytes(4));
+    $filled = ['from' => "https://zz-prueba.test/{$mark}", 'name' => $mark, 'email' => $mark, 'message' => $mark];
+
+    $before = $notices();
+    $blankResponses = [];
+    foreach (['name', 'email', 'message'] as $fieldName) {
+        foreach (['', '  ', "\u{00A0}", null] as $blank) {
+            $blankResponses[$fieldName] = $post([$fieldName => $blank] + $filled);
+        }
+    }
+    $check($testRun !== null && $notices() === $before && count(array_filter($blankResponses, fn(array $response): bool => ($response['success'] ?? null) === false)) === 3, 'g1 un campo presente y en blanco se rechaza y no deja línea: es una persona', $json(array_keys($notices())));
+
+    foreach (['name', 'email', 'message', 'from'] as $fieldName) {
+        $type = "contact-form:{$fieldName}";
+        $countBefore = $notices()[$type]['count'] ?? 0;
+        $response = $post(array_diff_key($filled, [$fieldName => true]));
+        $notice = $notices()[$type] ?? null;
+        $sameResponse = $fieldName === 'from' ? ($response['success'] ?? null) === false : $response === $blankResponses[$fieldName];
+        $check($notice !== null && $notice['lines'] === 1 && $notice['count'] === $countBefore + 1 && str_contains($notice['text'], ": {$fieldName}.") && $sameResponse, "g2 sin {$fieldName}: una línea que lo nombra, y la respuesta de siempre", $json([$notice, $response]));
+    }
+    $countBefore = $notices()['contact-form:from']['count'] ?? 0;
+    $post(['from' => ' '] + $filled);
+    $check(($notices()['contact-form:from']['count'] ?? 0) === $countBefore + 1, 'g3 from en blanco cuenta como que falta: lo rellena la página, no quien escribe');
+
+    $known = array_sum(array_column($notices(), 'lines'));
+    for ($i = 0; $i < 5; $i++) {
+        $post(array_diff_key($filled, ['email' => true, 'message' => true]) + ['zzPhone' => $mark, "zz{$i}" => 'x']);
+    }
+    $notice = $notices()['contact-form:email+message'] ?? null;
+    $check($notice !== null && $notice['lines'] === 1 && $notice['count'] >= 5 && array_sum(array_column($notices(), 'lines')) <= $known + 1, 'g4 repetir la misma petición no añade líneas, solo suma; y otra combinación de campos tiene la suya', $json($notice));
+    $check($notice !== null && str_contains($notice['text'], ': email, message.') && !str_contains($notice['text'], $mark) && !str_contains($notice['text'], 'zzPhone'), 'g5 la línea dice los campos que faltan y nada de lo que llegó en la petición', $json($notice['text'] ?? null));
+    $known = array_sum(array_column($notices(), 'lines'));
+    $post(['zzOther' => $mark]);
+    $post([]);
+    $after = $notices();
+    $check(($after['contact-form:from+name+email+message']['lines'] ?? 0) === 1 && array_sum(array_column($after, 'lines')) <= $known + 1, 'g6 un cuerpo vacío o con nombres desconocidos deja una sola línea, con los cuatro', $json(array_keys($after)));
+
+    //Con '' entran todas las líneas de esta corrida: un error grave con otro texto también se vería.
+    $all = $notices('');
+    $response = $post($filled);
+    $check(($response['message'] ?? null) === __(LANG_GROUP, 'El correo electrónico no es válido.') && $notices('') === $all, 'g7 un correo mal escrito se rechaza y no deja línea: es una persona', $json([$response, array_diff_key($notices(''), $all)]));
+    $filled['email'] = 'zz-agente@example.com';
+    $known = array_sum(array_column($all, 'lines'));
+    $messages = [];
+    //`on` es lo que envía una casilla sin value.
+    foreach ([['name', [$mark]], ['name', ['x' => $mark]], ['updates', 'on'], ['updates', $mark], ['updates', [$mark]], ['email', [$mark]]] as [$fieldName, $value]) {
+        $messages[] = $post([$fieldName => $value] + $filled)['message'] ?? null;
+    }
+    $all = $notices('');
+    $malformed = array_filter($all, fn(string $type): bool => str_starts_with($type, 'contact-form:malformed'), ARRAY_FILTER_USE_KEY);
+    $summary = array_map(fn(array $notice): array => [$notice['lines'], $notice['count'], $notice['level']], $malformed);
+    $wanted = ['contact-form:malformed:email' => [1, 1, ErrorSeverity::LEVEL_SOFT], 'contact-form:malformed:name' => [1, 2, ErrorSeverity::LEVEL_SOFT], 'contact-form:malformed:updates' => [1, 3, ErrorSeverity::LEVEL_SOFT]];
+    $check($summary === $wanted && array_sum(array_column($all, 'lines')) === $known + 3, 'g8 un valor con otra forma se anota como leve, un aviso por parámetro con su cuenta: el de uno no tapa el de otro', $json([$summary, array_keys($all)]));
+    $texts = array_column($malformed, 'text', null);
+    $check(count($texts) === 3 && str_contains($malformed['contact-form:malformed:updates']['text'] ?? '', ' updates ') && !str_contains(implode('', $texts), $mark), 'g9 cada aviso dice qué parámetro y no el valor recibido', $json($texts));
+    //Un nombre que la acción no declara no entra en el tipo.
+    $log = (new \ReflectionClass(ContactFormsController::class))->getMethod('logMalformedRequest');
+    foreach (['zzOther', 'name2', 'zz-email'] as $fieldName) {
+        $log->invoke(null, new \Exception("El parámetro {$fieldName} ha recibido un tipo no permitido (array)"), ['name', 'email']);
+    }
+    $check(($notices('')['contact-form:malformed']['count'] ?? null) === 3 && array_sum(array_column($notices(''), 'lines')) === $known + 4, 'g9b y si nombra otro que no es de la acción, el tipo es fijo', $json(array_keys($notices(''))));
+    $check(array_unique($messages) === [__(LANG_GROUP, 'Ha ocurrido un error desconocido al procesar los valores ingresados.')], 'g10 y quien la mandó recibe la respuesta de siempre', $json($messages));
     echoTerminal(' ');
 
     $total = $passed + $failed;

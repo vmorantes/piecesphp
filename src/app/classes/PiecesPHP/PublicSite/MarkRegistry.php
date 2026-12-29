@@ -486,12 +486,15 @@ final class MarkRegistry
             }
             $consumed = ['page', 'href', 'anchor', 'current-class'];
             $current = '';
-            //La página que se pinta, también desde una parte: el contexto es el de la página que la pide.
-            if ($page === $context->page) {
-                $currentClass = $attributes['current-class'] ?? null;
-                $classes = (string) ($attributes['class'] ?? '') . ' ' . (MarkRules::acceptsValue('pcs-link', 'current-class', $currentClass) ? $currentClass : '');
+            $currentClass = $attributes['current-class'] ?? null;
+            $currentClass = MarkRules::acceptsValue('pcs-link', 'current-class', $currentClass) ? (string) $currentClass : '';
+            //También desde una parte: el contexto es el de la página que la pide. La sección, solo en los enlaces que se marcan (con
+            //current-class): el «Volver a las noticias» de una ficha no es el menú.
+            $isPage = $page === $context->page;
+            if ($isPage || ($currentClass !== '' && $page !== '' && $page === $context->parent)) {
+                $classes = (string) ($attributes['class'] ?? '') . ' ' . $currentClass;
                 $classes = array_values(array_unique(preg_split('/\s+/', trim($classes), -1, \PREG_SPLIT_NO_EMPTY) ?: []));
-                $current = ($classes !== [] ? ' class="' . escape_html(implode(' ', $classes)) . '"' : '') . ' aria-current="page"';
+                $current = ($classes !== [] ? ' class="' . escape_html(implode(' ', $classes)) . '"' : '') . ' aria-current="' . ($isPage ? 'page' : 'true') . '"';
                 $consumed = array_merge($consumed, ['class', 'aria-current']);
             }
             return '<a href="' . escape_html($url) . '"' . $current . self::passThroughAttributes($attributes, $consumed) . '>' . $content . '</a>';

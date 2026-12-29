@@ -599,6 +599,11 @@ legítima, porque una guarda que lo bloquea todo también «pasa» la mitad de l
   `files/dev/internal-names-baseline.json` y solo baja; un archivo nuevo empieza en cero. Listarlo:
   `bin/cli verify-integrity list-internal-names=yes`; rehacer la línea base al bajar: `update-internal-names=yes`. No mira cadenas,
   tampoco los nombres de los casos de las suites, ni el tema, que se genera en su repositorio. En un clon no aplica.
+- **Comprobaciones 89 y 90 de `verify-integrity`** (JWD, `6cc315499`): solo AVISAN, nunca suman un fallo. La 89, que
+  `files/design/PROJECT.md` es más viejo que la integración (lo que el proyecto entrega al diseñador o el código que declara su
+  contrato); la 90, que los dos guiones y la guía de `public-site-project-files` faltan, quedaron viejos o se cambiaron a mano.
+  Miran solo un proyecto con `files/design/` y repositorio; en el del framework dicen que no hay nada que mirar. Suite:
+  `core/verify-integrity-public-site`.
 - **Comprobación 80 de `verify-integrity`** (`9c1e45388`): todo `<html>` de las plantillas de `src/app/view/` (sin
   `mailing/`) y de los `Views/` lleva `loaderHtmlAttributes(`, `htmlPreferenceAttributes(` o
   `SiteRenderer::htmlAttributes`. Por tokens (solo `T_INLINE_HTML` fuera de `<!-- -->`); exención `@sin-cargador

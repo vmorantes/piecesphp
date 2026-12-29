@@ -23,6 +23,9 @@ final class TraceScanner
     /** La sección de exenciones de PROJECT.md, tal cual o numerada («## 6. Exenciones de rastro»); nada más laxo. */
     const EXEMPTIONS_HEADING_PATTERN = '/^## (?:[0-9]+\.? )?Exenciones de rastro\r*$/m';
 
+    /** El resumen de scan(), que es el del guion byte a byte: archivos mirados, rastros y coincidencias permitidas. */
+    const SUMMARY_PATTERN = '/^rastro ejecutado: ([0-9]+) archivo\(s\) mirados, .*?, ([0-9]+) rastro\(s\), [0-9]+ de [0-9]+ archivo\(s\) de agente permitidos(?:, ([0-9]+) coincidencia\(s\) eximida\(s\) por PROJECT\.md)?\z/m';
+
     /** Lo que no vale en un término ni en una página: no hay comodines, la exención nombra lo exacto. */
     const WILDCARD_PATTERN = '/[*?\[\]{}]/';
 
@@ -126,6 +129,26 @@ final class TraceScanner
             $lines[count($lines) - 1] .= ", {$exemptedMatches} coincidencia(s) eximida(s) por PROJECT.md";
         }
         return ['clean' => $findings === [], 'findings' => $findings, 'files' => array_keys($files), 'output' => implode("\n", $lines)];
+    }
+
+    /**
+     * La salida de scan() para enseñarla en pantalla: lo encontrado, igual, y el resumen, en palabras de quien no programa.
+     *
+     * @param string $output
+     * @return string
+     */
+    public static function readable(string $output): string
+    {
+        if (preg_match(self::SUMMARY_PATTERN, $output, $match) !== 1) {
+            return $output;
+        }
+        $summary = $match[2] === '0'
+            ? "Comprobado: el paquete no lleva nada interno del equipo de desarrollo ({$match[1]} archivos mirados)."
+            : "Comprobado si el paquete lleva algo interno del equipo de desarrollo: {$match[1]} archivos mirados y {$match[2]} sitio(s) con algo que quitar, los de arriba.";
+        if (($match[3] ?? '0') !== '0') {
+            $summary .= " Aparte, PROJECT.md permite {$match[3]} coincidencia(s).";
+        }
+        return substr($output, 0, -strlen($match[0])) . $summary;
     }
 
     /**

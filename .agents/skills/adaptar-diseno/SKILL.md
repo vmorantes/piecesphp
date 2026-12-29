@@ -34,22 +34,23 @@ toca solo lo imprescindible: las marcas y lo que finge.
 4. **Adaptar**: un agente sigue `adapt-design` sobre `files/design/base/` hacia `files/design/adaptado/`. Si un recurso
    del sitio todavía no existe en el proyecto, el coder registra su contrato estimado
    (`ResourceContract::estimated()`, con sus campos y al menos tantos ejemplos distintos como el `count` de la lista).
-5. **Comprobar**: `bin/cli public-site-import folder=files/design/adaptado site=<nombre> check=yes` comprueba las marcas
-   sin colocar nada; lo que finge lo mira el `CHECK.html` del paquete (exportado a una carpeta temporal fuera del
-   proyecto), que necesita a una persona o un navegador con ventana, y si no, queda para el censo del paso 6. Sin avisos,
+5. **Comprobar**: `bin/cli public-site-import folder=files/design/adaptado site=<nombre> check=yes` da el mismo veredicto que
+   el `CHECK.html` del diseñador, sin colocar nada. Sin avisos,
    salvo los anotados en «Pendientes conocidos» (un servicio externo legítimo, un destino o una acción que no se saben). Y capturas a 1440 y a 390 de cada página frente a
    `base/` en lo estático.
 6. **El censo funcional, por OTRO agente** (no el que adaptó): cada elemento interactivo y cada recurso externo de cada
    página, con su estado y su plan, en `## Censo funcional`; lo que quede, en `## Pendientes conocidos`. Con un «falso»
    sin decisión del PO, no se entrega.
-7. **Devolver**: `bin/cli public-site-export from=files/design/adaptado destination=<carpeta fuera del proyecto> zip=yes`,
-   y avisar al diseñador de que siga desde ese paquete. Si el sitio ya está importado con ese nombre, `from=` no vale:
-   importa antes el adaptado y exporta con `site=<nombre>`.
+7. **Devolver**: con `files/design/` commiteado, `bin/public-site-package` (o, si el proyecto aún no lo tiene,
+   `bin/cli public-site-export from=files/design/adaptado committed=yes zip=yes`). Deja el zip en `files/design/paquetes/`.
+   Avisa al diseñador de que siga desde ese paquete y de que basta con que devuelva `site/`.
 
 ## 2. Paso (b): integrar, después
 
 1. Los contratos reales (el módulo registra su lector y sustituye al estimado).
 2. `bin/cli public-site-import folder=files/design/adaptado site=<nombre>` y activar el sitio (`$config['public_site']`).
+   Después, una sola vez, `bin/cli public-site-project-files`: escribe `bin/public-site-compile`, `bin/public-site-package` y
+   `files/design/LEEME.md`, que se commitean. Si `verify-integrity` avisa de que quedaron viejos, se repite.
 3. **Las fichas de detalle**: una página del diseño por recurso con `<meta name="pcs-record">` y `data-pcs-record`
    (`sitio-publico.md`, «La ficha de un recurso»); el módulo llama a `PublicSite::renderRecord()` en su vista de
    detalle. La dirección es la del módulo, no la elige el diseño.
@@ -60,8 +61,11 @@ toca solo lo imprescindible: las marcas y lo que finge.
 
 ## 3. Cuando el diseñador devuelve una entrega
 
-- Va a `files/design/base/` en su propio commit; el diff contra la entrega anterior dice qué cambió.
-- Si trabajó sobre el paquete adaptado, su carpeta se compara con `files/design/adaptado/` y lo que cambió se lleva ahí.
+- **Si trabajó sobre el paquete adaptado** (lo normal): `bin/public-site-compile <zip o carpeta>`. Comprueba, coloca, pone al
+  día `files/design/adaptado/` y dice qué páginas cambiaron. Se para sin tocar nada si hay un error, si falta una página que
+  existía o si `adaptado/` tiene cambios sin commitear. El PO puede lanzarla solo; no necesita al arquitecto ni al coder.
+- **`base/` guarda lo original, no las devoluciones del adaptado**: ahí solo entra un export nuevo de su herramienta, en su
+  propio commit.
 - Si trabajó sobre su versión vieja, se avisa al PO: el adaptado se rehace sobre la entrega nueva, y se le recuerda al
   diseñador que parta siempre del último paquete. Llevar los cambios de un export nuevo al adaptado sin rehacerlo está por
   estudiar.

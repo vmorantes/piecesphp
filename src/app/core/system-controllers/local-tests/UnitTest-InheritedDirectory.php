@@ -4,6 +4,7 @@
 //uno en el temporal del sistema y otro en app/cache (por su grupo), y los retira.
 //@areas nucleo
 
+use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Forms\FileUpload;
 use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Statics\ProtectedUploads;
@@ -187,6 +188,107 @@ CliActions::make('unit-tests:core/inherited-directory', function ($args) {
         if (\Terminal\Distribution::applies('f8', [VerifyIntegrityTask::MKDIR_REVIEWED_RELATIVE_PATH])) {
             $check($looseMkdir->invoke(null) === [], 'f8 el árbol, con su lista, pasa');
         }
+        echoTerminal(' ');
+        echoTerminal('[g] El registro de errores: sus carpetas, creadas dentro de un error y sin autoload');
+        $core = basepath('app/core/psr4/PiecesPHP/Core');
+        $handlerFiles = ['Logs/LogFile.php', 'CustomErrorsHandlers/ErrorSeverity.php', 'CustomErrorsHandlers/GenericHandler.php', 'CustomErrorsHandlers/PhpErrorHandler.php'];
+        //Un proceso aparte que carga el manejador a mano, como el arranque. Devuelve su código de salida y lo que dijo.
+        /** @return array{0:int,1:string} */
+        $process = function (string $code, string $umask = '0022', ?string $from = null, string $openBasedir = '', string $memoryCeiling = '-1') use ($bench, $core, $handlerFiles, $must): array {
+            $script = "{$bench}/zz-proceso-" . bin2hex(random_bytes(4)) . '.php';
+            $source = "<?php\nuse PiecesPHP\\Core\\CustomErrorsHandlers\\GenericHandler;\nuse PiecesPHP\\Core\\CustomErrorsHandlers\\PhpErrorHandler;\n";
+            foreach ($handlerFiles as $file) {
+                $source .= 'require ' . var_export(($from ?? $core) . '/' . $file, true) . ";\n";
+            }
+            $source .= "umask({$umask});\n\$listen = function (bool \$isLocal): void { set_error_handler(fn(\$t, \$m, \$f, \$l) => PhpErrorHandler::handle(\$t, \$m, \$f, \$l, \$isLocal)); };\n{$code}\n";
+            $must(file_put_contents($script, $source) !== false, "escribir {$script}");
+            $opened = proc_open(['timeout', '20', PHP_BINARY, '-d', $memoryCeiling === '-1' ? 'memory_limit=128M' : 'memory_limit=8M', '-d', 'display_errors=1', '-d', 'log_errors=0', '-d', 'date.timezone=' . date_default_timezone_get(), '-d', "open_basedir={$openBasedir}", '-d', "max_memory_limit={$memoryCeiling}", $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            if (!is_resource($opened)) {
+                throw new \RuntimeException('no se pudo abrir el proceso');
+            }
+            $said = (string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]);
+            return [proc_close($opened), $said];
+        };
+        $day = date('Ymd');
+        $folders = ['', '/olds', '/error-traces', '/error-soft', "/error-soft/{$day}"];
+        $modesOf = fn(string $logs): string => implode(' ', array_map(fn(string $folder): string => $mode($logs . $folder), $folders));
+        $entries = fn(string $logs): int => substr_count((string) @file_get_contents($logs . '/' . GenericHandler::FILE_ENTRIES), "\n");
+        $soft = fn(string $logs): string => "GenericHandler::logSoft(new ErrorException('zz', 0, E_WARNING, 'zz', 1), 'E_WARNING', [], '{$logs}');";
+        foreach (['0022', '0002'] as $i => $umask) {
+            foreach ([[02770, '2770'], [02775, '2775'], [0755, '755'], [0750, '750']] as [$permissions, $expected]) {
+                $base = $container("g1-{$umask}-{$expected}", $permissions);
+                [$code, $said] = $process($soft("{$base}/logs"), $umask);
+                $check($code === 0 && $said === '' && $entries("{$base}/logs") === 1 && $modesOf("{$base}/logs") === implode(' ', array_fill(0, 5, $expected)), 'g1.' . ($i + 1) . " umask {$umask}, en una carpeta {$expected}, las cinco en {$expected}", $modesOf("{$base}/logs") . " {$said}");
+            }
+        }
+        $must(mkdir("{$cacheBench}/registro", 0700) && chmod("{$cacheBench}/registro", 02770), 'preparar el registro');
+        [$code, $said] = $process($soft("{$cacheBench}/registro") . ' ' . $soft("{$cacheBench}/registro"));
+        $softDay = "{$cacheBench}/registro/error-soft/{$day}";
+        $counters = glob("{$softDay}/*") ?: [];
+        $check($code === 0 && $said === '' && $mode($softDay) === '2770' && filegroup($softDay) === filegroup($cacheBench), 'g2 la carpeta del día, en 2770 y con el grupo de la que la contiene', $mode($softDay) . " {$said}");
+        $check($entries("{$cacheBench}/registro") === 1 && count($counters) === 1 && $mode($counters[0]) === '664' && filesize($counters[0]) === GenericHandler::SOFT_COUNTER_HEADER + 2, 'g3 y dos avisos iguales: una entrada que cuenta dos, con su contador en 664', $entries("{$cacheBench}/registro") . ' entradas, ' . count($counters) . ' contadores');
+
+        //La clase que crea las carpetas, ausente o estropeada, en una copia del manejador.
+        $broken = [
+            'no está' => null,
+            'no compila' => '<?php class {',
+            'lanza' => "<?php\nnamespace PiecesPHP\\Core\\Helpers\\Directories;\nclass InheritedDirectory { static function create(\$p): bool { throw new \\RuntimeException('zz lanza'); } }",
+            'avisa y no puede' => "<?php\nnamespace PiecesPHP\\Core\\Helpers\\Directories;\nclass InheritedDirectory { static function create(\$p): bool { trigger_error('zz avisa', E_USER_WARNING); return false; } }",
+        ];
+        foreach (array_keys($broken) as $i => $case) {
+            $copy = $container("g4-{$i}", 02770);
+            foreach ([...array_map(dirname(...), $handlerFiles), 'Helpers/Directories'] as $folder) {
+                $must(is_dir("{$copy}/Core/{$folder}") || mkdir("{$copy}/Core/{$folder}", 0700, true), 'preparar la copia');
+            }
+            foreach ($handlerFiles as $file) {
+                $must(copy("{$core}/{$file}", "{$copy}/Core/{$file}"), "copiar {$file}");
+            }
+            $must($broken[$case] === null || file_put_contents("{$copy}/Core/Helpers/Directories/InheritedDirectory.php", $broken[$case]) !== false, 'estropear la clase');
+            //Con el manejador puesto, en local (un aviso aborta) y fuera (se anota): solo queda el error, y nada más.
+            foreach (['true', 'false'] as $isLocal) {
+                $logs = "{$copy}/logs-{$isLocal}";
+                [$code, $said] = $process("define('LOG_ERRORS_PATH', '{$logs}'); define('LOG_ERRORS_BACKUP_PATH', '{$logs}/olds'); \$listen({$isLocal}); (new GenericHandler(new RuntimeException('zz grave')))->logging(); echo 'sigue';", '0022', "{$copy}/Core");
+                $check($code === 0 && $said === 'sigue' && $entries($logs) === 1 && $mode($logs) === '2755', 'g4.' . ($i + 1) . " la clase {$case} (local: {$isLocal}): el error se anota solo, con la carpeta de siempre", "{$entries($logs)} entradas, {$mode($logs)}, {$said}");
+            }
+        }
+
+        //Errores de verdad: un aviso con el manejador puesto, y dos muertes que solo se ven al cerrar PHP.
+        $base = $container('g5', 02770);
+        $constants = fn(string $logs): string => "define('LOG_ERRORS_PATH', '{$logs}'); define('LOG_ERRORS_BACKUP_PATH', '{$logs}/olds');";
+        [$code, $said] = $process($constants("{$base}/aviso") . " \$listen(false); echo file_get_contents('/zz/no-esta') === false ? 'sigue' : '';");
+        $check($code === 0 && $said === 'sigue' && $entries("{$base}/aviso") === 1 && $modesOf("{$base}/aviso") === '2770 2770 2770 2770 2770', 'g5 un aviso de PHP de verdad', $modesOf("{$base}/aviso") . " {$said}");
+        $atEnd = "register_shutdown_function(function () { \$e = error_get_last(); \$m = (string) (\$e['message'] ?? ''); (new GenericHandler(new ErrorException(\$m, 0, 1, 'zz', 1)))->logging(); " . "GenericHandler::logSoft(new ErrorException(\$m, 0, 2, 'zz', 1), 'E_WARNING'); });";
+        $deaths = [
+            'por memoria, de una vez' => ["ini_set('memory_limit', '8M'); \$x = str_repeat('x', 64 * 1024 * 1024);", 'Allowed memory size'],
+            //Poco a poco no queda sitio ni para cargar una clase. Con varios tamaños: cada uno deja otro hueco.
+            'por memoria, de 100 en 100' => ["ini_set('memory_limit', '8M'); \$x = []; while (true) { \$x[] = str_repeat('x', 100); }", 'Allowed memory size'],
+            'por memoria, de 370 en 370' => ["ini_set('memory_limit', '8M'); \$x = []; while (true) { \$x[] = str_repeat('x', 370); }", 'Allowed memory size'],
+            'por memoria, de 900 en 900' => ["ini_set('memory_limit', '8M'); \$x = []; while (true) { \$x[] = str_repeat('x', 900); }", 'Allowed memory size'],
+            'por un error fatal' => ["eval('class ZzUno {} class ZzUno {}');", 'Cannot redeclare class'],
+        ];
+        foreach (array_keys($deaths) as $i => $death) {
+            $logs = "{$base}/muerte-{$i}";
+            [$code, $said] = $process($constants($logs) . " \$listen(false); {$atEnd} {$deaths[$death][0]}");
+            $written = (string) @file_get_contents($logs . '/' . GenericHandler::FILE_ENTRIES);
+            $check($code === 255 && substr_count($written, $deaths[$death][1]) === 2 && $entries($logs) === 2 && $modesOf($logs) === '2770 2770 2770 2770 2770', "g6 al morir {$death}, el error se anota y las cinco nacen en 2770", $modesOf($logs) . " {$said}");
+        }
+        //open_basedir deja fuera el registro: hasta mirar si la carpeta está da un aviso.
+        $outside = $container('g7', 02770);
+        [$code, $said] = $process($constants("{$outside}/logs") . " \$listen(true); \$h = new GenericHandler(new RuntimeException('zz')); echo 'sigue';", '0022', null, "{$core}:{$base}:{$bench}/zz-proceso");
+        $check($code === 0 && $said === 'sigue', 'g7 un registro fuera de open_basedir: su aviso no sale del manejador', "{$code} {$said}");
+        //max_memory_limit no deja subir la memoria: con 16 KB libres se anota con la carpeta de siempre, pero no cabe la clase.
+        $logs = "{$base}/sin-sitio";
+        [$code, $said] = $process($constants($logs) . " \$gap = str_repeat('h', 16384); register_shutdown_function(function () { \$GLOBALS['gap'] = null; }); {$atEnd} \$x = []; while (true) { \$x[] = str_repeat('x', 100); }", '0022', null, '', '8M');
+        $check($code === 255 && $entries($logs) === 2 && $mode($logs) === '2755', 'g8 al morir sin memoria que subir, no se carga la clase: el error se anota con la carpeta de siempre', "{$entries($logs)} entradas, {$mode($logs)}, {$said}");
+        //Se sube lo que max_memory_limit deja, y de verdad: 3 MB más no caben en los 8 de antes.
+        $logs = "{$base}/hasta-el-tope";
+        [$code, $said] = $process($constants($logs) . " \$x = str_repeat('x', 4 * 1024 * 1024); (new GenericHandler(new RuntimeException('zz')))->logging(); \$y = str_repeat('y', 3 * 1024 * 1024); echo ini_get('memory_limit');", '0022', null, '', '10M');
+        $check($code === 0 && $said === '10485760' && $entries($logs) === 1, 'g9 con un máximo de 10 MB, el límite sube hasta ahí y se aplica', "{$code} {$said}");
+        //Una carpeta que no se puede crear se intenta en cada error: la memoria sube una vez, no una por intento.
+        $logs = "{$base}/bucle";
+        $must(mkdir($logs, 0700) && file_put_contents("{$logs}/error-soft", 'zz') !== false, 'preparar el bucle');
+        [$code, $said] = $process($constants($logs) . " ini_set('memory_limit', '8M'); \$x = []; for (\$i = 0; \$i < 200; \$i++) { \$x[] = str_repeat('x', 102400); {$soft($logs)} } echo 'sin tope';");
+        $check($code === 255 && str_contains($said, 'Allowed memory size') && $entries($logs) > 0, 'g10 un bucle de errores que retiene memoria sigue teniendo tope', "{$code} " . mb_substr($said, 0, 200));
         echoTerminal(' ');
     } catch (\Throwable $e) {
         $check(false, 'x la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @ ' . basename($e->getFile()) . ':' . $e->getLine());

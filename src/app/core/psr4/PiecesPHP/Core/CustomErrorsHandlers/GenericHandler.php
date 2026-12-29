@@ -5,6 +5,7 @@
  */
 namespace PiecesPHP\Core\CustomErrorsHandlers;
 
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 use PiecesPHP\Core\Logs\LogFile;
 use Throwable;
 
@@ -61,6 +62,11 @@ class GenericHandler
      */
     const SOFT_RETENTION_DAYS = 30;
     const TRACE_RETENTION_DAYS = 90;
+
+    /**
+     * Memoria libre que se asegura al crear una carpeta del registro: PHP la pide de 2 en 2 MB.
+     */
+    const DIRECTORY_MEMORY = 4194304;
 
     /**
      * El id de la corrida de pruebas en curso (ADR 0063): `t<pid>-<12 hex>`. Por entorno en la terminal (lo pone gates o la
@@ -134,6 +140,10 @@ class GenericHandler
      * @var array<string,true> Los registros de los que este proceso ya dijo que no se pueden usar: una línea, no una por error
      */
     private static $unusableReported = [];
+    /**
+     * @var bool Este proceso ya subió su límite de memoria para crear una carpeta
+     */
+    private static $memoryRaised = false;
     /**
      * @var string|null El nombre de la ruta de la petición en curso, para el contexto
      */
@@ -1094,14 +1104,74 @@ class GenericHandler
     }
 
     /**
+     * Crea la carpeta con los permisos de la que la contiene (ADR 0104): la web y la terminal escriben las dos en el registro.
+     * Corre dentro de un error, a veces antes de los autoloads o al cerrar PHP: de aquí no sale nada.
+     *
      * @param string $directory
      * @return void
      */
     private static function ensureDirectory(string $directory): void
     {
-        if (!is_dir($directory)) {
-            //RETORNO-IGNORADO: otro proceso puede crearlo a la vez; lo que importa es que exista después.
-            @mkdir($directory, 0775, true);
+        //Con el manejador de la aplicación puesto, un aviso de aquí dentro se anotaría y volvería a entrar.
+        set_error_handler(static fn(): bool => true);
+        try {
+            if (!is_dir($directory) && !self::createInherited($directory)) {
+                //RETORNO-IGNORADO: otro proceso puede crearlo a la vez; lo que importa es que exista después.
+                @mkdir($directory, 0775, true);
+            }
+        } finally {
+            restore_error_handler();
         }
+    }
+
+    /**
+     * @param string $directory
+     * @return bool false si no la pudo crear, si la clase que lo hace no carga o si no hay memoria para cargarla
+     */
+    private static function createInherited(string $directory): bool
+    {
+        try {
+            $hasRoom = self::ensureMemory();
+            if (!class_exists(InheritedDirectory::class, false)) {
+                if (!$hasRoom) {
+                    return false;
+                }
+                //A mano: el manejador se registra antes que los autoloads.
+                include_once __DIR__ . '/../Helpers/Directories/InheritedDirectory.php';
+            }
+            return InheritedDirectory::create($directory);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Tras morir por memoria no queda ni para cargar una clase, y otra muerte perdería el error: sube el límite, y no lo repone,
+     * que lo que falta por anotar también necesita sitio. Una vez por proceso: un bucle de errores no puede quedarse sin tope.
+     *
+     * @return bool Si hay DIRECTORY_MEMORY libre
+     */
+    private static function ensureMemory(): bool
+    {
+        $needed = memory_get_usage(true) + self::DIRECTORY_MEMORY;
+        if (self::$memoryRaised || self::fitsMemoryLimit($needed)) {
+            return self::fitsMemoryLimit($needed);
+        }
+        self::$memoryRaised = true;
+        //Nunca más de max_memory_limit: PHP lo recortaría sin devolver false, y ini_get() daría un límite que no se aplica.
+        $ceiling = ini_parse_quantity((string) ini_get('max_memory_limit'));
+        //RETORNO-IGNORADO: puede no subir, o subir menos de lo pedido; se mira cómo quedó.
+        ini_set('memory_limit', (string) ($ceiling > 0 ? min($needed, $ceiling) : $needed));
+        return self::fitsMemoryLimit($needed);
+    }
+
+    /**
+     * @param int $bytes
+     * @return bool
+     */
+    private static function fitsMemoryLimit(int $bytes): bool
+    {
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+        return $limit <= 0 || $limit >= $bytes;
     }
 }

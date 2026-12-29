@@ -290,6 +290,38 @@ $config['support_form_recipients'] = ['soporte@tu-dominio.example'];
 producción pon las reales en `secure-keys/` (ver arriba); tienen prioridad. Con las dos vacías, el formulario no crea el
 adaptador de reCAPTCHA.
 
+**Usar el adaptador en un formulario propio.** `GoogleCaptchaV3Adapter` carga reCAPTCHA, pide el token y lo verifica en el
+servidor. Tiene dos formas de pedirlo y dos eventos:
+
+```js
+const captcha = new GoogleCaptchaV3Adapter({ key: siteKey })
+let token = ''
+const keep = (response, success, message, newToken) => { token = success ? newToken : '' }
+
+captcha.on('prepare', () => captcha.execute(keep))   // con pantalla de carga
+captcha.on('failed', (event, data) => {              // data.reason: load, ready, execute o verify
+    token = ''
+})
+// Tras un envío, el token ya no vale: pide otro sin tapar la página.
+// captcha.renew(keep)
+```
+
+- `prepare` sale una vez, cuando el servicio ha cargado. `failed` sale cada vez que no puede: porque no carga (`load`,
+  `ready`), porque no da el token (`execute`) o porque la verificación no contesta como debe (`verify`). **Atiéndelo
+  siempre**: si no, a quien tenga un bloqueador el formulario le falla sin decir por qué.
+- No pasar la prueba no es un fallo: llega a tu función con `success` en `false` y su `message`.
+- Cada espera tiene un tope de 10 segundos, y la pantalla de carga se retira siempre.
+- El token es de un solo uso y el servidor lo guarda una hora.
+
+**Lo del navegador no protege nada por sí solo.** La acción que recibe tu formulario tiene que comprobar el token antes de
+hacer nada, y esa llamada es también la que lo gasta:
+
+```php
+if (!GoogleReCaptchaV3Controller::verifyTokenCaptcha($token)) {
+    //Responde que no ha pasado la comprobación, y no sigas.
+}
+```
+
 !!! note "Piezas para tu proyecto"
     `LabsMobileAPIKey` y `LabsMobileSendInLocal` son para tu proyecto: el adaptador de SMS `APILabsMobileSMS`
     existe, pero el framework no lo llama. `GEO_IP` sirve a la extensión `geoip` de PHP, que solo se usa si está
@@ -993,7 +1025,7 @@ No hace falta tocarlas salvo que añadas un código nuevo.
 
 ### `queues.php`
 
-Registra el manejador de **prueba** de la cola (`TestQueueRequest::QUEUE_NAME`). Construye el manejador con
+Registra, solo en local (en la terminal, con `--local`, que `bin/cli` pone siempre), el manejador de **prueba** de la cola (`TestQueueRequest::QUEUE_NAME`), que además no hace nada si la instalación no es local. Construye el manejador con
 `QueueTask::make($nombre, $callable)` y lo registra con `QueueTask::addQueueHandlers($lista)`. Los manejadores se guardan
 **por nombre**: registrar otro con el mismo nombre sustituye al anterior.
 

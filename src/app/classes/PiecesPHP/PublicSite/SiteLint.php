@@ -30,7 +30,13 @@ final class SiteLint
     const BLANKS = "\t\n\f\r ";
     const TEXT_URL = '/[`\'"(][\t\n\f\r ]*((?:https?:)?\/\/(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,})(?::\d+)?[^\t\n\f\r \'"`()<>]*)/';
     const STYLE_URL = '/url\([\t\n\f\r ]*[\'"]?((?:https?:)?\/\/[^\'")\t\n\f\r ]+)/i';
-    const TAG_PATTERN = '/<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:\s+[^\s"\'>\/=]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*)\s*(\/?)>/A';
+    const TAG_PATTERN = '/<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:\s+[^\s"\'>\/=]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*+)\s*(\/?)>/A';
+    /** El comienzo de una etiqueta y un atributo suyo, uno a uno: para tagAt(). */
+    const TAG_NAME_PATTERN = '/<\/?[a-zA-Z][a-zA-Z0-9:-]*/A';
+    const TAG_ATTRIBUTE_PATTERN = '/\s+[^\s"\'>\/=]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?/A';
+
+    /** Un url() entre comillas (grupo 2) o sin ellas (grupo 3); sin ninguno, uno sin cerrar: se consume para no releerlo, hasta el siguiente que abre comillas. */
+    const CSS_URL_PATTERN = '/url\([\t\n\f\r ]*(?:([\'"])([^\'")]*)\1[\t\n\f\r ]*\)|([^\'")]*+)\)|(?:(?!url\([\t\n\f\r ]*[\'"])[^\'")])*+)/i';
     const ATTR_PATTERN = '/([^\s"\'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+)))?/';
     const BLOCK_MINIMUM = 300;
     const BLOCK_PAGES = 3;
@@ -66,6 +72,13 @@ final class SiteLint
     private static $served = [];
 
     /**
+     * Las rutas del sitio en minúsculas, cada una con la primera que se escribe así.
+     *
+     * @var array<string,string>
+     */
+    private static $lowerPaths = [];
+
+    /**
      * @param string $level
      * @param string $file
      * @param int $line
@@ -98,12 +111,18 @@ final class SiteLint
             }
         }
         ksort($visible, \SORT_STRING);
+        self::$lowerPaths = [];
+        foreach (array_keys($visible) as $path) {
+            //mb_strtolower, como toLowerCase() de check.js: también las mayúsculas que no son ASCII.
+            self::$lowerPaths[mb_strtolower((string) $path)] ??= (string) $path;
+        }
         $site = DesignerKit::SITE_DIRECTORY;
         $rules = MarkRules::rules();
         $limit = (int) ($rules['imageWarningBytes'] ?? 0);
         foreach ($visible as $path => $file) {
-            if (MarkRules::isForbiddenPath($path, $rules)) {
-                self::report('error', "{$site}/{$path}", 0, 'Este tipo de archivo no se admite en un sitio: el servidor podría ejecutarlo.', 'Quítalo; el sitio solo lleva HTML, CSS, JavaScript, imágenes, fuentes y documentos.');
+            $forbidden = MarkRules::forbiddenFileProblem((string) $path, $rules);
+            if ($forbidden !== null) {
+                self::report('error', "{$site}/{$path}", 0, $forbidden['message'], $forbidden['fix']);
             }
             if ($limit > 0 && preg_match(self::IMAGE_PATTERN, $path) === 1 && $file['size'] > $limit) {
                 self::report('aviso', "{$site}/{$path}", 0, 'Esta imagen pesa ' . (int) round($file['size'] / 1024) . ' KB (más de ' . (int) round($limit / 1024) . ' KB): tarda en cargar.', 'Guárdala más ligera (WebP, a la medida en que se ve) antes de devolver el paquete.');
@@ -112,8 +131,10 @@ final class SiteLint
         $htmlPaths = array_values(array_filter(array_keys($visible), fn (string $path): bool => preg_match('#^([^/]+|parts/[^/]+)\.html$#i', $path) === 1));
         foreach ($htmlPaths as $path) {
             $tree = self::tree((string) ($visible[$path]['text'] ?? ''));
-            self::references("{$site}/{$path}", $tree, $visible, str_starts_with($path, 'parts/'));
-            self::fakes("{$site}/{$path}", $tree, $handled);
+            $nodes = self::elementsOf($tree);
+            self::references("{$site}/{$path}", $nodes, $visible, str_starts_with($path, 'parts/'));
+            self::fakes("{$site}/{$path}", $nodes, $handled);
+            self::dismantle($tree, $nodes);
         }
         foreach (array_keys($visible) as $path) {
             if (preg_match('#^assets/.+\.css$#i', $path) === 1) {
@@ -150,6 +171,7 @@ final class SiteLint
         }
         $problems = self::$found;
         self::$found = [];
+        self::$lowerPaths = [];
         return $problems;
     }
 
@@ -175,12 +197,13 @@ final class SiteLint
      * @param string $text
      * @param int $from
      * @param int $to
+     * @param array{int,int} $cursor El de lineAt()
      * @return void
      */
-    private static function addText(\stdClass $current, string $text, int $from, int $to): void
+    private static function addText(\stdClass $current, string $text, int $from, int $to, array &$cursor): void
     {
         if ($to > $from) {
-            $current->children[] = self::node(['tag' => '#text', 'text' => substr($text, $from, $to - $from), 'line' => self::lineOf($text, $from), 'parent' => $current, 'raw' => false]);
+            $current->children[] = self::node(['tag' => '#text', 'text' => substr($text, $from, $to - $from), 'line' => self::lineAt($text, $from, $cursor), 'parent' => $current, 'raw' => false]);
         }
     }
 
@@ -197,38 +220,44 @@ final class SiteLint
         $current = $root;
         $length = strlen($text);
         $position = 0;
+        $cursor = [0, 1];
+        $dead = [];
+        //Cuántas hay abiertas de cada etiqueta: un cierre sin pareja no sube hasta la raíz.
+        $open = [];
         while ($position < $length) {
             $lt = strpos($text, '<', $position);
             if ($lt === false) {
-                self::addText($current, $text, $position, $length);
+                self::addText($current, $text, $position, $length, $cursor);
                 break;
             }
             if (substr($text, $lt, 4) === '<!--') {
-                self::addText($current, $text, $position, $lt);
+                self::addText($current, $text, $position, $lt, $cursor);
                 $end = strpos($text, '-->', $lt + 4);
                 $position = $end === false ? $length : $end + 3;
                 continue;
             }
             if (substr($text, $lt, 2) === '<!' || substr($text, $lt, 2) === '<?') {
-                self::addText($current, $text, $position, $lt);
+                self::addText($current, $text, $position, $lt, $cursor);
                 $end = strpos($text, '>', $lt);
                 $position = $end === false ? $length : $end + 1;
                 continue;
             }
-            if (preg_match(self::TAG_PATTERN, $text, $match, 0, $lt) !== 1) {
-                self::addText($current, $text, $position, $lt + 1);
+            $match = self::tagAt($text, $lt, $dead);
+            if ($match === null) {
+                self::addText($current, $text, $position, $lt + 1, $cursor);
                 $position = $lt + 1;
                 continue;
             }
-            self::addText($current, $text, $position, $lt);
+            self::addText($current, $text, $position, $lt, $cursor);
             $tag = strtolower($match[2]);
             $position = $lt + strlen($match[0]);
             if ($match[1] === '/') {
-                for ($up = $current; $up !== null && $up !== $root; $up = $up->parent) {
-                    if ($up->tag === $tag) {
-                        $current = $up->parent;
-                        break;
-                    }
+                if (($open[$tag] ?? 0) > 0) {
+                    do {
+                        $closed = $current->tag;
+                        $open[$closed]--;
+                        $current = $current->parent;
+                    } while ($closed !== $tag);
                 }
                 continue;
             }
@@ -241,20 +270,21 @@ final class SiteLint
                     }
                 }
             }
-            $element = self::node(['tag' => $tag, 'attrs' => $attrs, 'children' => [], 'parent' => $current, 'line' => self::lineOf($text, $lt)]);
+            $element = self::node(['tag' => $tag, 'attrs' => $attrs, 'children' => [], 'parent' => $current, 'line' => self::lineAt($text, $lt, $cursor)]);
             $current->children[] = $element;
             if (in_array($tag, self::VOID, true) || (($match[4] ?? '') === '/' && !str_contains($tag, '-'))) {
                 continue;
             }
             if (in_array($tag, self::RAW, true)) {
-                $endRaw = stripos($text, '</' . $tag, $position);
+                $endRaw = self::closingAt($text, $tag, $position);
                 $stop = $endRaw === false ? $length : $endRaw;
-                $element->children[] = self::node(['tag' => '#text', 'text' => substr($text, $position, $stop - $position), 'line' => self::lineOf($text, $position), 'parent' => $element, 'raw' => true]);
+                $element->children[] = self::node(['tag' => '#text', 'text' => substr($text, $position, $stop - $position), 'line' => self::lineAt($text, $position, $cursor), 'parent' => $element, 'raw' => true]);
                 $closeEnd = $endRaw === false ? false : strpos($text, '>', $endRaw);
                 $position = $closeEnd === false ? $length : $closeEnd + 1;
                 continue;
             }
             $current = $element;
+            $open[$tag] = ($open[$tag] ?? 0) + 1;
         }
         return $root;
     }
@@ -268,14 +298,37 @@ final class SiteLint
     private static function elementsOf(\stdClass $node): array
     {
         $found = [];
-        foreach ($node->children as $child) {
-            if ($child->tag === '#text') {
-                continue;
+        //Con una pila y no con llamadas: el diseñador decide lo hondo que es el árbol.
+        $pending = [$node];
+        while ($pending !== []) {
+            $current = array_pop($pending);
+            if ($current !== $node) {
+                $found[] = $current;
             }
-            $found[] = $child;
-            array_push($found, ...self::elementsOf($child));
+            for ($index = count($current->children) - 1; $index >= 0; $index--) {
+                if ($current->children[$index]->tag !== '#text') {
+                    $pending[] = $current->children[$index];
+                }
+            }
         }
         return $found;
+    }
+
+    /**
+     * Suelta un árbol que ya no se usa. Sus nodos se apuntan entre sí (parent): sin esto, la memoria de cada página seguiría
+     * ocupada con la siguiente, y soltar la raíz destruiría en cadena un anidado tan hondo como se quiera.
+     *
+     * @param \stdClass $tree
+     * @param \stdClass[] $nodes elementsOf() de ese árbol
+     * @return void
+     */
+    private static function dismantle(\stdClass $tree, array $nodes): void
+    {
+        $tree->children = [];
+        foreach ($nodes as $node) {
+            $node->children = [];
+            $node->parent = null;
+        }
     }
 
     /**
@@ -300,24 +353,47 @@ final class SiteLint
     /**
      * Lo que finge funcionar (lintFakes de check.js): enlaces sin destino, imágenes sin alt, formularios que no envían,
      * botones y campos que solo son un dibujo, y un elemento interactivo dentro de un enlace. Lo que lleva un atributo que
-     * maneja el JS del kit o del proyecto no finge.
+     * maneja el JS del kit o del proyecto no finge. Cada elemento dentro de un enlace se avisa una vez, por el más cercano.
      *
      * @param string $file
-     * @param \stdClass $tree
+     * @param \stdClass[] $nodes elementsOf() de la página
      * @param string[] $handled
      * @return void
      */
-    private static function fakes(string $file, \stdClass $tree, array $handled): void
+    private static function fakes(string $file, array $nodes, array $handled): void
     {
-        foreach (self::elementsOf($tree) as $node) {
+        //De cada elemento, por su identificador: el enlace más cercano que lo contiene, si está dentro de un <pcs-form> y si
+        //contiene un campo de verdad. Una pasada: buscarlo desde cada uno crecería con el cuadrado de la página.
+        $linkOf = [];
+        $inForm = [];
+        $insideLink = [];
+        foreach ($nodes as $node) {
+            $id = spl_object_id($node);
+            $parent = $node->parent;
+            $parentId = spl_object_id($parent);
+            $link = $parent->tag === 'a' || $parent->tag === 'pcs-link' ? $parentId : ($linkOf[$parentId] ?? null);
+            if ($link !== null) {
+                $linkOf[$id] = $link;
+                if (in_array($node->tag, self::INTERACTIVE, true)) {
+                    $insideLink[$link][] = $node;
+                }
+            }
+            if ($parent->tag === 'pcs-form' || isset($inForm[$parentId])) {
+                $inForm[$id] = true;
+            }
+        }
+        $hasField = [];
+        for ($index = count($nodes) - 1; $index >= 0; $index--) {
+            if (isset($hasField[spl_object_id($nodes[$index])]) || in_array($nodes[$index]->tag, ['input', 'select', 'textarea'], true)) {
+                $hasField[spl_object_id($nodes[$index]->parent)] = true;
+            }
+        }
+        foreach ($nodes as $node) {
+            $id = spl_object_id($node);
             $classes = preg_split('/\s+/', strtolower((string) ($node->attrs['class'] ?? '')), -1, \PREG_SPLIT_NO_EMPTY) ?: [];
             $handledHere = self::isHandled($node, $handled);
-            if ($node->tag === 'a' || $node->tag === 'pcs-link') {
-                foreach (self::elementsOf($node) as $inner) {
-                    if (in_array($inner->tag, self::INTERACTIVE, true)) {
-                        self::report('aviso', $file, $inner->line, "Hay un <{$inner->tag}> dentro de un enlace: un enlace no puede llevar dentro otro elemento que se pulse.", 'Sácalo del enlace, o quita uno de los dos.');
-                    }
-                }
+            foreach ($insideLink[$id] ?? [] as $inner) {
+                self::report('aviso', $file, $inner->line, "Hay un <{$inner->tag}> dentro de un enlace: un enlace no puede llevar dentro otro elemento que se pulse.", 'Sácalo del enlace, o quita uno de los dos.');
             }
             if ($node->tag === 'a') {
                 $href = $node->attrs['href'] ?? null;
@@ -332,11 +408,7 @@ final class SiteLint
                 self::report('aviso', $file, $node->line, 'Una imagen sin alt.', 'Ponle un alt que diga qué muestra, o alt="" si es solo adorno.');
             } elseif ($node->tag === 'form') {
                 $action = $node->attrs['action'] ?? null;
-                $inPcsForm = false;
-                for ($up = $node->parent; $up !== null; $up = $up->parent) {
-                    $inPcsForm = $inPcsForm || $up->tag === 'pcs-form';
-                }
-                if (!$inPcsForm && !$handledHere && ($action === null || trim($action) === '' || trim($action) === '#')) {
+                if (!isset($inForm[$id]) && !$handledHere && ($action === null || trim($action) === '' || trim($action) === '#')) {
                     self::report('aviso', $file, $node->line, 'Un formulario que no envía a ninguna parte.', 'Envuélvelo en <pcs-form action="…"> con la acción que te dé el equipo del proyecto.');
                 }
             } elseif (($node->tag === 'div' || $node->tag === 'span') && !$handledHere) {
@@ -345,8 +417,7 @@ final class SiteLint
                 if ($fakeButton) {
                     self::report('aviso', $file, $node->line, "Un <{$node->tag}> finge ser un botón.", 'Usa <button> para una acción o <a> con su destino para ir a otra página.');
                 } elseif (array_filter($classes, fn (string $name): bool => preg_match(self::FIELD_CLASS, $name) === 1) !== []) {
-                    $real = array_filter(self::elementsOf($node), fn (\stdClass $child): bool => in_array($child->tag, ['input', 'select', 'textarea'], true)) !== [];
-                    if (!$real) {
+                    if (!isset($hasField[$id])) {
                         self::report('aviso', $file, $node->line, "Un <{$node->tag}> parece un campo y no lo es.", 'Pon dentro un <input>, <select> o <textarea> de verdad (y su <label>).');
                     }
                 }
@@ -359,14 +430,14 @@ final class SiteLint
      * desde site/: las que no existen, y las que existen con otras mayúsculas (error: el servidor distingue).
      *
      * @param string $file
-     * @param \stdClass $tree
+     * @param \stdClass[] $nodes elementsOf() de la página
      * @param array<string,mixed> $visible
      * @param bool $isPart
      * @return void
      */
-    private static function references(string $file, \stdClass $tree, array $visible, bool $isPart): void
+    private static function references(string $file, array $nodes, array $visible, bool $isPart): void
     {
-        foreach (self::elementsOf($tree) as $node) {
+        foreach ($nodes as $node) {
             $attribute = self::REFERENCE_ATTRIBUTES[$node->tag] ?? null;
             if ($attribute === null) {
                 continue;
@@ -396,19 +467,25 @@ final class SiteLint
     private static function cssReferences(string $path, string $text, array $visible): void
     {
         $clean = self::withoutComments($text, 'css');
-        if (preg_match_all('/url\([\t\n\f\r ]*([\'"]?)([^\'")]*)\1[\t\n\f\r ]*\)/i', $clean, $all, \PREG_SET_ORDER | \PREG_OFFSET_CAPTURE) === false) {
+        if (preg_match_all(self::CSS_URL_PATTERN, $clean, $all, \PREG_SET_ORDER | \PREG_OFFSET_CAPTURE) === false) {
             return;
         }
+        $cursor = [0, 1];
         $directory = str_contains($path, '/') ? substr($path, 0, (int) strrpos($path, '/') + 1) : '';
         foreach ($all as $match) {
-            $value = trim((string) $match[2][0], self::BLANKS);
+            $written = ($match[1][0] ?? '') !== '' ? ($match[2] ?? null) : ($match[3] ?? null);
+            if ($written === null) {
+                continue;
+            }
+            $value = trim((string) $written[0], self::BLANKS);
             $target = self::localTarget($directory, $value);
+            $line = self::lineAt($clean, (int) $match[0][1], $cursor);
             //Una hoja de assets/ se copia sin reescribir y su url() relativa sale de statics/<sitio>/: no llega a lo servido.
             $served = $target !== null ? PublicSite::servedPath($target, self::$served) : null;
             if ($served !== null) {
-                self::report('error', DesignerKit::SITE_DIRECTORY . "/{$path}", self::lineOf($clean, (int) $match[0][1]), "«{$value}» es un archivo que sirve el proyecto, y una hoja de estilos de assets/ se copia tal cual: desde ahí no llega.", 'Pon esa url() en un style= o en un <style> de la página, que el sitio sí reescribe.');
+                self::report('error', DesignerKit::SITE_DIRECTORY . "/{$path}", $line, "«{$value}» es un archivo que sirve el proyecto, y una hoja de estilos de assets/ se copia tal cual: desde ahí no llega.", 'Pon esa url() en un style= o en un <style> de la página, que el sitio sí reescribe.');
             } elseif ($target !== null) {
-                self::reportReference(DesignerKit::SITE_DIRECTORY . "/{$path}", self::lineOf($clean, (int) $match[0][1]), $value, $target, $visible, '', '');
+                self::reportReference(DesignerKit::SITE_DIRECTORY . "/{$path}", $line, $value, $target, $visible, '', '');
             }
         }
     }
@@ -470,12 +547,10 @@ final class SiteLint
         if (array_key_exists($target, $visible)) {
             return;
         }
-        foreach (array_keys($visible) as $candidate) {
-            //mb_strtolower, como toLowerCase() de check.js: también las mayúsculas que no son ASCII.
-            if (mb_strtolower((string) $candidate) === mb_strtolower($target)) {
-                self::report('error', $file, $line, "El archivo «{$value}» no existe con esas mayúsculas: se llama «{$candidate}».", 'Escribe el nombre tal cual: en el servidor una mayúscula cambia el archivo.');
-                return;
-            }
+        $candidate = self::$lowerPaths[mb_strtolower($target)] ?? null;
+        if ($candidate !== null) {
+            self::report('error', $file, $line, "El archivo «{$value}» no existe con esas mayúsculas: se llama «{$candidate}».", 'Escribe el nombre tal cual: en el servidor una mayúscula cambia el archivo.');
+            return;
         }
         self::report('error', $file, $line, "El archivo «{$value}» no existe{$note}.", 'Corrige la ruta o copia el archivo a site/assets/.');
     }
@@ -493,7 +568,12 @@ final class SiteLint
     public static function externalUrls(array $inputs, array $knownHosts, array $packagePaths): array
     {
         $found = [];
-        $consider = function (string $file, int $line, string $value, bool $navigation) use (&$found, $knownHosts, $packagePaths): void {
+        //Un archivo solo puede ser el de una dirección si se llama como su último tramo.
+        $byName = [];
+        foreach ($packagePaths as $candidate) {
+            $byName[substr((string) strrchr("/{$candidate}", '/'), 1)][] = $candidate;
+        }
+        $consider = function (string $file, int $line, string $value, bool $navigation) use (&$found, $knownHosts, $byName): void {
             $url = trim($value, self::BLANKS);
             if (preg_match('/^(?:https?:)?\/\/([^\/?#]*)([^?#]*)/i', $url, $match) !== 1) {
                 return;
@@ -508,7 +588,7 @@ final class SiteLint
             $path = '';
             $exact = false;
             if ($last !== '') {
-                foreach ($packagePaths as $candidate) {
+                foreach ($byName[$last] ?? [] as $candidate) {
                     $tails = str_starts_with($candidate, 'assets/') ? [$candidate, substr($candidate, 7)] : [$candidate];
                     $isExact = false;
                     //Exacta solo si coincide al menos una carpeta: «…/style.css» de otro dominio es solo el nombre.
@@ -518,7 +598,7 @@ final class SiteLint
                     if ($isExact && !$exact) {
                         $path = $candidate;
                         $exact = true;
-                    } elseif (!$exact && $path === '' && basename($candidate) === $last) {
+                    } elseif (!$exact && $path === '') {
                         $path = $candidate;
                     }
                 }
@@ -531,16 +611,18 @@ final class SiteLint
             $text = $input['text'];
             if ($input['kind'] !== 'html') {
                 $clean = self::withoutComments($text, $input['kind']);
+                $cursor = [0, 1];
                 foreach (self::matches(self::TEXT_URL, $clean) as [$offset, $url]) {
-                    $consider($input['file'], self::lineOf($clean, $offset), $url, false);
+                    $consider($input['file'], self::lineAt($clean, $offset, $cursor), $url, false);
                 }
                 continue;
             }
             foreach (self::elements($text) as $node) {
                 if ($node['tag'] === '#raw') {
                     $clean = self::withoutComments($node['text'], $node['attrs']['kind'] ?? 'js');
+                    $cursor = [0, 1];
                     foreach (self::matches(self::TEXT_URL, $clean) as [$offset, $url]) {
-                        $consider($input['file'], $node['line'] + self::lineOf($clean, $offset) - 1, $url, false);
+                        $consider($input['file'], $node['line'] + self::lineAt($clean, $offset, $cursor) - 1, $url, false);
                     }
                     continue;
                 }
@@ -577,126 +659,63 @@ final class SiteLint
     public static function repeatedBlocks(array $pages): array
     {
         ksort($pages, \SORT_STRING);
-        //Por página, arrays paralelos por elemento: etiqueta, padre, línea y su marcado sin espacios (o null).
+        //El contenido de un elemento es su texto sin blancos con cada hijo cambiado por « número »: el número de ese contenido.
+        //Dos elementos con el mismo número dicen lo mismo, y cada carácter se guarda una vez aunque lo contengan mil elementos.
+        $numbers = [];
         $perPage = [];
         $pagesOf = [];
         foreach ($pages as $file => $text) {
-            $file = (string) $file;
-            /** @var string[] $tags */
-            $tags = [];
-            /** @var int[] $starts */
-            $starts = [];
-            /** @var int[] $ends */
-            $ends = [];
-            /** @var array<int,int|null> $parents */
-            $parents = [];
-            /** @var int[] $stack */
-            $stack = [];
-            $position = 0;
-            $length = strlen($text);
-            while ($position < $length) {
-                $lt = strpos($text, '<', $position);
-                if ($lt === false) {
-                    break;
-                }
-                if (substr($text, $lt, 4) === '<!--') {
-                    $end = strpos($text, '-->', $lt + 4);
-                    $position = $end === false ? $length : $end + 3;
-                    continue;
-                }
-                if (substr($text, $lt, 2) === '<!' || substr($text, $lt, 2) === '<?') {
-                    $end = strpos($text, '>', $lt);
-                    $position = $end === false ? $length : $end + 1;
-                    continue;
-                }
-                if (preg_match(self::TAG_PATTERN, $text, $match, 0, $lt) !== 1) {
-                    $position = $lt + 1;
-                    continue;
-                }
-                $tag = strtolower($match[2]);
-                $position = $lt + strlen($match[0]);
-                if ($match[1] === '/') {
-                    for ($index = count($stack) - 1; $index >= 0; $index--) {
-                        if ($tags[$stack[$index]] === $tag) {
-                            $ends[$stack[$index]] = $position;
-                            array_splice($stack, $index);
-                            break;
-                        }
-                    }
-                    continue;
-                }
-                if (in_array($tag, self::VOID, true) || (($match[4] ?? '') === '/' && !str_contains($tag, '-'))) {
-                    continue;
-                }
-                $id = count($tags);
-                $tags[$id] = $tag;
-                $starts[$id] = $lt;
-                $ends[$id] = -1;
-                $parents[$id] = $stack === [] ? null : $stack[count($stack) - 1];
-                if (in_array($tag, self::RAW, true)) {
-                    $endRaw = stripos($text, '</' . $tag, $position);
-                    $closeEnd = $endRaw === false ? false : strpos($text, '>', $endRaw);
-                    $ends[$id] = $closeEnd === false ? -1 : $closeEnd + 1;
-                    $position = $closeEnd === false ? $length : $closeEnd + 1;
-                    continue;
-                }
-                $stack[] = $id;
+            $perPage[(string) $file] = self::blocksOf($text, $numbers);
+            foreach (array_unique(array_filter($perPage[(string) $file]['blocks'], is_int(...))) as $number) {
+                $pagesOf[$number][] = (string) $file;
             }
-            /** @var array<int,string|null> $norms */
-            $norms = [];
-            /** @var int[] $lines */
-            $lines = [];
-            foreach ($tags as $id => $tag) {
-                $inPart = false;
-                for ($up = $id; $up !== null; $up = $parents[$up]) {
-                    $inPart = $inPart || $tags[$up] === 'pcs-part';
-                }
-                $norm = $ends[$id] === -1 || $inPart || in_array($tag, ['html', 'head', 'body'], true)
-                    ? null : (string) preg_replace('/[\t\n\f\r ]+/', '', substr($text, $starts[$id], $ends[$id] - $starts[$id]));
-                if ($norm !== null && mb_strlen($norm) >= self::BLOCK_MINIMUM) {
-                    $pagesOf[$norm] ??= [];
-                    if (!in_array($file, $pagesOf[$norm], true)) {
-                        $pagesOf[$norm][] = $file;
-                    }
-                } else {
-                    $norm = null;
-                }
-                $norms[$id] = $norm;
-                $lines[$id] = self::lineOf($text, $starts[$id]);
-            }
-            $perPage[$file] = ['parents' => $parents, 'norms' => $norms, 'lines' => $lines];
         }
         $found = [];
         $reported = [];
-        $qualifies = fn (?string $norm): bool => $norm !== null && count($pagesOf[$norm] ?? []) >= self::BLOCK_PAGES;
         foreach ($perPage as $file => $page) {
-            foreach ($page['norms'] as $id => $norm) {
-                if ($norm === null || !$qualifies($norm) || isset($reported[$norm])) {
+            //Si algún elemento que lo contiene ya cuenta: se hereda del padre, que va antes.
+            $covered = [];
+            foreach ($page['blocks'] as $id => $number) {
+                $parent = $page['parents'][$id];
+                $parentNumber = $parent === null ? null : $page['blocks'][$parent];
+                $covered[$id] = $parent !== null && ($covered[$parent] || ($parentNumber !== null && count($pagesOf[$parentNumber]) >= self::BLOCK_PAGES));
+                if ($number === null || $covered[$id] || isset($reported[$number]) || count($pagesOf[$number]) < self::BLOCK_PAGES) {
                     continue;
                 }
-                for ($up = $page['parents'][$id]; $up !== null; $up = $page['parents'][$up]) {
-                    if ($qualifies($page['norms'][$up])) {
-                        continue 2;
-                    }
-                }
-                $reported[$norm] = true;
-                $found[] = ['file' => (string) $file, 'line' => $page['lines'][$id], 'pages' => $pagesOf[$norm] ?? []];
+                $reported[$number] = true;
+                $found[] = ['file' => (string) $file, 'line' => $page['lines'][$id], 'pages' => $pagesOf[$number]];
             }
         }
         return $found;
     }
 
     /**
-     * Los elementos de un HTML con sus atributos y su línea, y el texto de cada <script> sin src: el recorrido de
-     * parseHtml() de check.js, aplanado (el texto de <style> y de un <script> de JavaScript, como «#raw»).
+     * Los elementos de una página para repeatedBlocks(), en orden y en arrays paralelos: el número de su contenido (null si
+     * no cuenta: corto, sin cerrar, dentro de <pcs-part>, o <html>, <head> y <body>), su padre y su línea.
      *
      * @param string $text
-     * @return array<int,array{tag:string,attrs:array<string,string>,line:int,text:string}>
+     * @param array<string,int> $numbers Contenido => su número, común a todas las páginas
+     * @return array{blocks:array<int,int|null>,parents:array<int,int|null>,lines:array<int,int>}
      */
-    private static function elements(string $text): array
+    private static function blocksOf(string $text, array &$numbers): array
     {
-        $nodes = [];
+        $blocks = [];
+        $parents = [];
+        $lines = [];
+        $inPart = [];
+        /** @var string[] $tags */
+        $tags = [];
+        //Los abiertos, por su número de orden, y de cada uno lo que lleva dentro, sin blancos, y cuánto mide.
+        /** @var int[] $stack */
+        $stack = [];
+        $contents = [];
+        $lengths = [];
+        $open = [];
+        $cursor = [0, 1];
+        $dead = [];
         $position = 0;
+        //Hasta dónde se ha guardado ya el texto.
+        $kept = 0;
         $length = strlen($text);
         while ($position < $length) {
             $lt = strpos($text, '<', $position);
@@ -713,7 +732,113 @@ final class SiteLint
                 $position = $end === false ? $length : $end + 1;
                 continue;
             }
-            if (preg_match(self::TAG_PATTERN, $text, $match, 0, $lt) !== 1) {
+            $match = self::tagAt($text, $lt, $dead);
+            if ($match === null) {
+                $position = $lt + 1;
+                continue;
+            }
+            $tag = strtolower($match[2]);
+            $position = $lt + strlen($match[0]);
+            $isClosing = $match[1] === '/';
+            if ($isClosing ? ($open[$tag] ?? 0) === 0 : in_array($tag, self::VOID, true) || (($match[4] ?? '') === '/' && !str_contains($tag, '-'))) {
+                continue;
+            }
+            $top = $stack === [] ? null : $stack[count($stack) - 1];
+            $reached = $isClosing ? $position : $lt;
+            if ($top !== null) {
+                $piece = self::withoutBlanks(substr($text, $kept, $reached - $kept));
+                $contents[$top] .= $piece;
+                $lengths[$top] += mb_strlen($piece);
+            }
+            $kept = $reached;
+            if (!$isClosing) {
+                $id = count($blocks);
+                $blocks[$id] = null;
+                $parents[$id] = $top;
+                $tags[$id] = $tag;
+                $lines[$id] = self::lineAt($text, $lt, $cursor);
+                $inPart[$id] = $tag === 'pcs-part' || ($top !== null && $inPart[$top]);
+                $stack[] = $id;
+                $contents[$id] = '';
+                $lengths[$id] = 0;
+                $open[$tag] = ($open[$tag] ?? 0) + 1;
+                if (!in_array($tag, self::RAW, true)) {
+                    continue;
+                }
+                $endRaw = self::closingAt($text, $tag, $position);
+                $closeEnd = $endRaw === false ? false : strpos($text, '>', $endRaw);
+                if ($closeEnd === false) {
+                    break;
+                }
+                $position = $closeEnd + 1;
+                $contents[$id] = self::withoutBlanks(substr($text, $kept, $position - $kept));
+                $lengths[$id] = mb_strlen($contents[$id]);
+                $kept = $position;
+            }
+            //Lo que quedó abierto dentro es texto de quien se cierra.
+            $inner = [];
+            $size = 0;
+            do {
+                $closed = (int) array_pop($stack);
+                $open[$tags[$closed]]--;
+                $inner[] = $contents[$closed];
+                $size += $lengths[$closed];
+                unset($contents[$closed], $lengths[$closed]);
+            } while ($tags[$closed] !== $tag);
+            $content = implode('', array_reverse($inner));
+            $number = $numbers[$content] ??= count($numbers);
+            if ($size >= self::BLOCK_MINIMUM && !$inPart[$closed] && !in_array($tag, ['html', 'head', 'body'], true)) {
+                $blocks[$closed] = $number;
+            }
+            if ($stack !== []) {
+                $top = $stack[count($stack) - 1];
+                $contents[$top] .= " {$number} ";
+                $lengths[$top] += $size;
+            }
+        }
+        return ['blocks' => $blocks, 'parents' => $parents, 'lines' => $lines];
+    }
+
+    /**
+     * @param string $text
+     * @return string
+     */
+    private static function withoutBlanks(string $text): string
+    {
+        return (string) preg_replace('/[\t\n\f\r ]+/', '', $text);
+    }
+
+    /**
+     * Los elementos de un HTML con sus atributos y su línea, y el texto de cada <script> sin src: el recorrido de
+     * parseHtml() de check.js, aplanado (el texto de <style> y de un <script> de JavaScript, como «#raw»).
+     *
+     * @param string $text
+     * @return array<int,array{tag:string,attrs:array<string,string>,line:int,text:string}>
+     */
+    private static function elements(string $text): array
+    {
+        $nodes = [];
+        $position = 0;
+        $cursor = [0, 1];
+        $dead = [];
+        $length = strlen($text);
+        while ($position < $length) {
+            $lt = strpos($text, '<', $position);
+            if ($lt === false) {
+                break;
+            }
+            if (substr($text, $lt, 4) === '<!--') {
+                $end = strpos($text, '-->', $lt + 4);
+                $position = $end === false ? $length : $end + 3;
+                continue;
+            }
+            if (substr($text, $lt, 2) === '<!' || substr($text, $lt, 2) === '<?') {
+                $end = strpos($text, '>', $lt);
+                $position = $end === false ? $length : $end + 1;
+                continue;
+            }
+            $match = self::tagAt($text, $lt, $dead);
+            if ($match === null) {
                 $position = $lt + 1;
                 continue;
             }
@@ -734,17 +859,17 @@ final class SiteLint
                     $attrs[$name] = self::decodeEntities($value);
                 }
             }
-            $line = self::lineOf($text, $lt);
+            $line = self::lineAt($text, $lt, $cursor);
             $nodes[] = ['tag' => $tag, 'attrs' => $attrs, 'line' => $line, 'text' => ''];
             if (in_array($tag, self::VOID, true) || (($match[4] ?? '') === '/' && !str_contains($tag, '-'))) {
                 continue;
             }
             if (in_array($tag, self::RAW, true)) {
-                $endRaw = stripos($text, '</' . $tag, $position);
+                $endRaw = self::closingAt($text, $tag, $position);
                 $stop = $endRaw === false ? $length : $endRaw;
                 //El texto de un <style> y el de un <script> de JavaScript sin src (no el de un JSON-LD, con URL del propio sitio).
                 if ($tag === 'style' || ($tag === 'script' && !array_key_exists('src', $attrs) && in_array(strtolower(trim($attrs['type'] ?? '')), self::SCRIPT_TYPES, true))) {
-                    $nodes[] = ['tag' => '#raw', 'attrs' => ['kind' => $tag === 'style' ? 'css' : 'js'], 'line' => self::lineOf($text, $position), 'text' => substr($text, $position, $stop - $position)];
+                    $nodes[] = ['tag' => '#raw', 'attrs' => ['kind' => $tag === 'style' ? 'css' : 'js'], 'line' => self::lineAt($text, $position, $cursor), 'text' => substr($text, $position, $stop - $position)];
                 }
                 $closeEnd = $endRaw === false ? false : strpos($text, '>', $endRaw);
                 $position = $closeEnd === false ? $length : $closeEnd + 1;
@@ -827,15 +952,68 @@ final class SiteLint
     }
 
     /**
-     * La línea (desde 1) de un desplazamiento en bytes.
+     * La línea (desde 1) de un desplazamiento en bytes. Sigue desde la última que dio: contar siempre desde el principio
+     * crece con el cuadrado del texto. Los desplazamientos de un mismo $cursor no pueden ir hacia atrás.
      *
      * @param string $text
      * @param int $offset
+     * @param array{int,int} $cursor El último desplazamiento y su línea; se empieza con [0, 1]
      * @return int
      */
-    private static function lineOf(string $text, int $offset): int
+    private static function lineAt(string $text, int $offset, array &$cursor): int
     {
-        return substr_count(substr($text, 0, $offset), "\n") + 1;
+        $cursor = [$offset, $cursor[1] + substr_count($text, "\n", $cursor[0], $offset - $cursor[0])];
+        return $cursor[1];
+    }
+
+    /**
+     * La etiqueta que empieza en $lt (los grupos de TAG_PATTERN), o null si lo de ahí no es una etiqueta entera.
+     *
+     * Una etiqueta sin cerrar se lee hasta donde llega, y dentro puede haber miles de «<» que llegan al mismo sitio: $dead
+     * guarda desde dónde ya se sabe que no se cierra. Cada atributo se lee de una sola forma, así que vale para todas.
+     *
+     * @param string $text
+     * @param int $lt
+     * @param array<int,bool> $dead
+     * @return array<int,string>|null
+     */
+    private static function tagAt(string $text, int $lt, array &$dead): ?array
+    {
+        //Un «<» suelto, antes que las expresiones: cada una busca su «>» unos miles de caracteres más allá.
+        if (!ctype_alpha($text[$lt + (($text[$lt + 1] ?? '') === '/' ? 2 : 1)] ?? '')) {
+            return null;
+        }
+        if ($dead !== [] && preg_match(self::TAG_NAME_PATTERN, $text, $name, 0, $lt) === 1 && isset($dead[$lt + strlen($name[0])])) {
+            return null;
+        }
+        if (preg_match(self::TAG_PATTERN, $text, $match, 0, $lt) === 1) {
+            return $match;
+        }
+        if (preg_match(self::TAG_NAME_PATTERN, $text, $name, 0, $lt) === 1) {
+            $position = $lt + strlen($name[0]);
+            while (!isset($dead[$position])) {
+                $dead[$position] = true;
+                if (preg_match(self::TAG_ATTRIBUTE_PATTERN, $text, $attribute, 0, $position) !== 1) {
+                    break;
+                }
+                $position += strlen($attribute[0]);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Dónde empieza el cierre de un <script>, <style>, <textarea> o <title>, o false. No con stripos(): en cada llamada pasa
+     * a minúsculas el texto entero.
+     *
+     * @param string $text
+     * @param string $tag
+     * @param int $from
+     * @return int|false
+     */
+    private static function closingAt(string $text, string $tag, int $from): int|false
+    {
+        return preg_match("~</{$tag}~i", $text, $match, \PREG_OFFSET_CAPTURE, $from) === 1 ? (int) $match[0][1] : false;
     }
 
     /**

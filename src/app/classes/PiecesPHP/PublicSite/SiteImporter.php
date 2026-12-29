@@ -39,6 +39,9 @@ final class SiteImporter
     /** Nombres de sitio que no se pueden usar: chocan con carpetas propias del motor. */
     const RESERVED_SITES = ['backups'];
 
+    /** El aviso de un paquete con el lector (site/.pcs/) de un kit anterior. */
+    const OLD_KIT_MESSAGE = 'El paquete es de una versión anterior del kit.';
+
     /** Los respaldos que quedan de cada sitio tras una importación buena: los más recientes (H550). */
     const BACKUPS_KEPT = 3;
 
@@ -47,6 +50,12 @@ final class SiteImporter
 
     /** Dónde van los respaldos, relativo a src/: fuera de writable-dirs.txt (ADR 0094). */
     const BACKUP_DIRECTORY = 'app/backups/public-site';
+
+    /** Lo que puede pesar pcs.json: uno de verdad no llega a 1 MB, y leer uno enorme gasta muchas veces su tamaño. */
+    const MANIFEST_MAX_BYTES = 5242880;
+
+    /** De un sitio que falta entero, sin rastro de una importación cortada, solo se avisa si su respaldo es de estos días. */
+    const RECENT_BACKUP = 604800;
 
     /** Cuánto por delante del reloj puede ir la fecha de un respaldo antes de no contar para el orden. */
     const BACKUP_FUTURE_TOLERANCE = 86400;
@@ -65,6 +74,13 @@ final class SiteImporter
      * @var bool|null
      */
     private static $commandDeletionForTesting = null;
+
+    /**
+     * Se llama con lo anterior ya apartado y lo nuevo sin poner. Solo para las suites, que cortan la importación ahí.
+     *
+     * @var (callable(): void)|null
+     */
+    private static $midwayForTesting = null;
 
     /**
      * @var array<int,array{level:string,file:string,line:int,message:string,fix:string}>
@@ -137,12 +153,24 @@ final class SiteImporter
     }
 
     /**
+     * @param (callable(): void)|null $midway
+     * @return void
+     */
+    public static function midwayForTesting(?callable $midway): void
+    {
+        self::$midwayForTesting = $midway;
+    }
+
+    /**
      * @param string $folder La carpeta del diseñador
      * @param string $site
      * @param string|null $viewRoot null, app/view
      * @param string|null $staticsRoot null, statics
      * @param string|null $backupRoot null, BACKUP_DIRECTORY
      * @param string|null $legacyBackupRoot null, app/cache/public-site/backups (la de antes: solo se avisa)
+     * @param string|null $cacheRoot null, app/cache/public-site
+     * @param array<string,string> $currentFiles Archivos del proyecto que se miran y se colocan como están ahora en él, y no como
+     *                                           llegaron: ruta relativa a site/ => su origen. Lo decide quien recibe (SiteUpdater)
      */
     public function __construct(
         private readonly string $folder,
@@ -151,6 +179,8 @@ final class SiteImporter
         ?string $staticsRoot = null,
         ?string $backupRoot = null,
         ?string $legacyBackupRoot = null,
+        private readonly ?string $cacheRoot = null,
+        private readonly array $currentFiles = [],
     ) {
         $this->viewRoot = rtrim($viewRoot ?? basepath('app/view'), '/');
         $this->staticsRoot = rtrim($staticsRoot ?? basepath('statics'), '/');
@@ -161,9 +191,10 @@ final class SiteImporter
     /**
      * Comprueba sin tocar nada. Solo mira site/ del paquete (y pcs.json); lo demás es del kit o del agente del diseñador.
      *
+     * @param bool $isPlacing false: no se va a colocar (la exportación), y da igual que falte el sitio instalado
      * @return array<int,array{level:string,file:string,line:int,message:string,fix:string}> Con level «error» o «aviso»
      */
-    public function check(): array
+    public function check(bool $isPlacing = true): array
     {
         $this->problems = [];
         $this->manifestFromInstalled = false;
@@ -180,8 +211,17 @@ final class SiteImporter
             $this->error(is_link($siteRoot) ? DesignerKit::SITE_DIRECTORY . '/' : PublicSite::MANIFEST, 0, 'Es un enlace simbólico.', 'Copia la carpeta del paquete con archivos y carpetas normales.');
             return $this->problems;
         }
+        $oversized = self::manifestProblem($folder);
+        if ($oversized !== null) {
+            $this->problems[] = $oversized;
+            return $this->problems;
+        }
         if (!is_dir($siteRoot)) {
             $this->error($folder, 0, 'No encuentro la carpeta site/ del paquete.', 'Indica con folder= la carpeta que contiene site/: la del paquete, o donde dejaste lo que devolvió el diseñador.');
+            return $this->problems;
+        }
+        //Sin el sitio instalado, lo que se compara con él (contrato, páginas perdidas) daría errores que no son.
+        if ($isPlacing && $this->checkMissingSite()) {
             return $this->problems;
         }
         $this->checkDestination();
@@ -190,6 +230,16 @@ final class SiteImporter
             $this->error(SiteExporter::DESIGN_FILE, 0, 'Es un enlace simbólico.', 'Cópialo como archivo normal.');
         }
 
+        //Antes de leer ninguna página: analizar una enorme es lo que hay que evitar.
+        $sizes = [];
+        foreach (PublicSite::filesIn($siteRoot) as $relative) {
+            $sizes[$relative] = (int) filesize($this->sourceOf($relative));
+        }
+        $oversized = MarkRules::oversizedPages($sizes);
+        if ($oversized !== []) {
+            array_push($this->problems, ...$oversized);
+            return $this->problems;
+        }
         foreach ($this->filesWithLinks($siteRoot) as $relative => $isLink) {
             $path = DesignerKit::SITE_DIRECTORY . "/{$relative}";
             $top = explode('/', $relative)[0];
@@ -224,16 +274,16 @@ final class SiteImporter
         $this->checkLostPages($pages);
         $declared = [];
         foreach ($pages as $name) {
-            $declared[$name] = Compiler::declaredRecords((string) file_get_contents("{$siteRoot}/{$name}.html"));
+            $declared[$name] = Compiler::declaredRecords((string) file_get_contents($this->sourceOf("{$name}.html")));
         }
         $this->checkRecordPages($declared);
-        $this->checkListsWithoutRecord($siteRoot, $pages, $parts, self::recordMap($declared));
+        $this->checkListsWithoutRecord($pages, $parts, self::recordMap($declared));
         $compiler = new Compiler($this->site, $pages, $parts, self::recordMap($declared), $this->served);
         $includes = ['' => [], 'parts/' => []];
         foreach (['' => $pages, 'parts/' => $parts] as $directory => $names) {
             foreach ($names as $name) {
                 $file = "{$directory}{$name}.html";
-                $result = $compiler->compile((string) file_get_contents("{$siteRoot}/{$file}"), $directory === '' ? Compiler::KIND_PAGE : Compiler::KIND_PART, $name);
+                $result = $compiler->compile((string) file_get_contents($this->sourceOf($file)), $directory === '' ? Compiler::KIND_PAGE : Compiler::KIND_PART, $name);
                 $includes[$directory][$name] = $result['parts'];
                 foreach ($result['problems'] as $problem) {
                     //Con su «qué hacer», el texto ya es el del diseñador (el mismo que en CHECK.html): va tal cual.
@@ -252,7 +302,7 @@ final class SiteImporter
         //Lo que el proyecto exige a las páginas (SiteContract): lo mismo que comprueba CHECK.html, con los mismos textos.
         $texts = [];
         foreach (PublicSite::filesIn($siteRoot) as $relative) {
-            $texts[$relative] = preg_match(self::TEXT_FILES_PATTERN, $relative) === 1 ? (string) file_get_contents("{$siteRoot}/{$relative}") : null;
+            $texts[$relative] = preg_match(self::TEXT_FILES_PATTERN, $relative) === 1 ? (string) file_get_contents($this->sourceOf($relative)) : null;
         }
         foreach (SiteContract::problems($texts) as $problem) {
             if ($problem['level'] === 'aviso') {
@@ -262,14 +312,14 @@ final class SiteImporter
             }
         }
         //Los archivos del proyecto (requireFile con origen): idénticos a los suyos, o no se importa.
-        foreach (SiteContract::projectFileProblems($siteRoot) as $problem) {
+        foreach (SiteContract::projectFileProblems($siteRoot, $this->currentFiles) as $problem) {
             $this->error($problem['file'], $problem['line'], $problem['message'], $problem['fix']);
         }
         //Lo demás que mira CHECK.html (SiteLint): lo que no es de un sitio, el peso de las imágenes, las referencias, lo que
         //finge, las URL ajenas y los bloques repetidos. Lo oculto (.DS_Store, Thumbs.db, __MACOSX/) no cuenta.
         $lint = [];
         foreach (PublicSite::filesIn($siteRoot) as $relative) {
-            $lint[$relative] = ['text' => $texts[$relative] ?? null, 'size' => (int) filesize("{$siteRoot}/{$relative}")];
+            $lint[$relative] = ['text' => $texts[$relative] ?? null, 'size' => (int) filesize($this->sourceOf($relative))];
         }
         foreach (SiteLint::problems($lint, SiteContract::handledAttributes(), $this->served) as $problem) {
             if ($problem['level'] === 'error') {
@@ -351,6 +401,64 @@ final class SiteImporter
     }
 
     /**
+     * Las páginas del sitio instalado que el paquete no trae, de la última check().
+     *
+     * @return string[]
+     */
+    public function lostPages(): array
+    {
+        return $this->lostPages;
+    }
+
+    /**
+     * Quita los avisos de checkLostPages(): con remove-pages=yes, aconsejar ese argumento sobra.
+     *
+     * @param array<int,array{level:string,file:string,line:int,message:string,fix:string}> $problems
+     * @return array<int,array{level:string,file:string,line:int,message:string,fix:string}>
+     */
+    public static function withoutLostPageWarnings(array $problems): array
+    {
+        return array_values(array_filter($problems, fn (array $p): bool => !($p['level'] === 'aviso' && str_starts_with($p['message'], 'Si se importa, se perdería '))));
+    }
+
+    /**
+     * El error que para una importación sin remove-pages=yes cuando lostPages() no está vacía.
+     *
+     * @return array{level:string,file:string,line:int,message:string,fix:string}
+     */
+    public function lostPagesProblem(): array
+    {
+        $lostFiles = implode(', ', array_map(fn (string $name): string => DesignerKit::SITE_DIRECTORY . "/{$name}.html", $this->lostPages));
+        return ['level' => 'error', 'file' => '', 'line' => 0, 'message' => MarkRules::printable('La importación se ha parado: el paquete no trae ' . count($this->lostPages) . " página(s) del sitio instalado «{$this->site}», que se perderían: {$lostFiles}."), 'fix' => 'No se ha tocado nada. Si esas páginas sobran, repite la orden con remove-pages=yes; si no, que vuelvan al paquete en site/.'];
+    }
+
+    /**
+     * El aviso de que el lector del paquete (site/.pcs/) no es el que el kit exporta hoy. Va aparte de check(), que también usa
+     * la exportación: allí el lector viejo se reemplaza por el vigente y no hay nada que avisar. Sin site/.pcs/ no se avisa.
+     *
+     * @param string $siteRoot
+     * @return array<int,array{level:string,file:string,line:int,message:string,fix:string}> Vacío o un aviso
+     */
+    public static function oldKitProblems(string $siteRoot): array
+    {
+        $reader = "{$siteRoot}/" . DesignerKit::READER_DIRECTORY;
+        if (!is_dir($reader) || is_link($siteRoot) || is_link($reader)) {
+            return [];
+        }
+        $incoming = [];
+        foreach (PublicSite::filesIn($reader) as $relative) {
+            if (preg_match(DesignerKit::HIDDEN_PATTERN, $relative) !== 1) {
+                $incoming[$relative] = (string) hash_file('sha256', "{$reader}/{$relative}");
+            }
+        }
+        ksort($incoming, \SORT_STRING);
+        if ($incoming === DesignerKit::readerHashes()) {
+            return [];
+        }
+        return [['level' => 'aviso', 'file' => DesignerKit::SITE_DIRECTORY . '/' . DesignerKit::READER_DIRECTORY . '/', 'line' => 0, 'message' => self::OLD_KIT_MESSAGE, 'fix' => 'El sitio se comprueba con las reglas de ahora, así que vale. Envíale al diseñador un paquete nuevo para que siga trabajando sobre él.']];
+    }
+
+    /**
      * Comprueba y, si no hay errores, coloca el sitio: las páginas de site/ van a app/view/<sitio>/pages/, sus partes a
      * parts/ y site/assets/ a statics/<sitio>/. site/data/ no se guarda: la exportación la genera de los recursos.
      * Si el sitio instalado tiene páginas que el paquete no trae, se para sin tocar nada, salvo con $removePages.
@@ -360,46 +468,46 @@ final class SiteImporter
      */
     public function import(bool $removePages = false): array
     {
-        $problems = $this->check();
+        $this->check(); //RETORNO-IGNORADO: son los de $this->problems, que se completan abajo
+        $siteRoot = rtrim($this->folder, '/') . '/' . DesignerKit::SITE_DIRECTORY;
+        array_push($this->problems, ...self::oldKitProblems($siteRoot));
+        $problems = $this->problems;
         if (array_filter($problems, fn (array $p): bool => $p['level'] === 'error') !== []) {
             return ['ok' => false, 'problems' => $problems, 'backup' => null, 'pruned' => []];
         }
         $lostPages = $this->lostPages;
         if ($lostPages !== []) {
-            $lostFiles = implode(', ', array_map(fn (string $name): string => DesignerKit::SITE_DIRECTORY . "/{$name}.html", $lostPages));
             if (!$removePages) {
-                $problems[] = ['level' => 'error', 'file' => '', 'line' => 0, 'message' => MarkRules::printable('La importación se ha parado: el paquete no trae ' . count($lostPages) . " página(s) del sitio instalado «{$this->site}», que se perderían: {$lostFiles}."), 'fix' => 'No se ha tocado nada. Si esas páginas sobran, repite la orden con remove-pages=yes; si no, que vuelvan al paquete en site/.'];
+                $problems[] = $this->lostPagesProblem();
                 return ['ok' => false, 'problems' => $problems, 'backup' => null, 'pruned' => []];
             }
-            //Con remove-pages=yes, el aviso de «se perdería» lo sustituye, tras colocar, el de dónde quedó cada una.
-            $problems = array_values(array_filter($problems, fn (array $p): bool => !($p['level'] === 'aviso' && str_starts_with($p['message'], 'Si se importa, se perdería '))));
+            //Lo sustituye, tras colocar, el de dónde quedó cada una.
+            $problems = self::withoutLostPageWarnings($problems);
         }
-        $siteRoot = rtrim($this->folder, '/') . '/' . DesignerKit::SITE_DIRECTORY;
         $suffix = date('YmdHis') . '-' . bin2hex(random_bytes(3));
         $viewTarget = "{$this->viewRoot}/{$this->site}";
         $staticsTarget = "{$this->staticsRoot}/{$this->site}";
         $viewStaging = "{$this->viewRoot}/.pcs-staging-{$this->site}-{$suffix}";
         $staticsStaging = "{$this->staticsRoot}/.pcs-staging-{$this->site}-{$suffix}";
         $backup = "{$this->backupRoot}/{$this->site}-{$suffix}";
-        $done = [];
         $previousUmask = umask(0002);
         try {
             $hashes = [];
             foreach (PublicSite::namesIn($siteRoot) as $name) {
-                self::copyFile("{$siteRoot}/{$name}.html", "{$viewStaging}/pages/{$name}.html");
-                $hashes["{$name}.html"] = (string) hash_file('sha256', "{$siteRoot}/{$name}.html");
+                self::copyFile($this->sourceOf("{$name}.html"), "{$viewStaging}/pages/{$name}.html");
+                $hashes["{$name}.html"] = (string) hash_file('sha256', "{$viewStaging}/pages/{$name}.html");
             }
             foreach (PublicSite::namesIn("{$siteRoot}/parts") as $name) {
-                self::copyFile("{$siteRoot}/parts/{$name}.html", "{$viewStaging}/parts/{$name}.html");
-                $hashes["parts/{$name}.html"] = (string) hash_file('sha256', "{$siteRoot}/parts/{$name}.html");
+                self::copyFile($this->sourceOf("parts/{$name}.html"), "{$viewStaging}/parts/{$name}.html");
+                $hashes["parts/{$name}.html"] = (string) hash_file('sha256', "{$viewStaging}/parts/{$name}.html");
             }
             self::ensureDirectory("{$viewStaging}/parts");
             foreach (PublicSite::filesIn("{$siteRoot}/assets") as $relative) {
                 if (preg_match(DesignerKit::HIDDEN_PATTERN, $relative) === 1) {
                     continue;
                 }
-                self::copyFile("{$siteRoot}/assets/{$relative}", "{$staticsStaging}/{$relative}");
-                $hashes["assets/{$relative}"] = (string) hash_file('sha256', "{$siteRoot}/assets/{$relative}");
+                self::copyFile($this->sourceOf("assets/{$relative}"), "{$staticsStaging}/{$relative}");
+                $hashes["assets/{$relative}"] = (string) hash_file('sha256', "{$staticsStaging}/{$relative}");
             }
             self::ensureDirectory($staticsStaging);
             //Las notas del diseño viajan con el sitio, dentro de la misma escritura atómica; PROJECT.md no.
@@ -433,27 +541,8 @@ final class SiteImporter
             //Solo el dueño entra: el grupo de la web no puede cambiar nada dentro de un respaldo.
             self::ensurePrivateDirectory($this->backupRoot);
             self::ensurePrivateDirectory($backup);
-            if (is_dir($viewTarget)) {
-                self::move($viewTarget, "{$backup}/view");
-                $done[] = ["{$backup}/view", $viewTarget];
-            }
-            if (is_dir($staticsTarget)) {
-                self::move($staticsTarget, "{$backup}/statics");
-                $done[] = ["{$backup}/statics", $staticsTarget];
-            }
-            self::move($viewStaging, $viewTarget);
-            $done[] = [$viewTarget, null];
-            self::move($staticsStaging, $staticsTarget);
-            $done[] = [$staticsTarget, null];
+            self::uninterrupted(fn () => self::place($viewStaging, $viewTarget, $staticsStaging, $staticsTarget, $backup));
         } catch (\Throwable $e) {
-            //Se deshace en orden inverso: lo nuevo sale y lo anterior vuelve a su sitio.
-            foreach (array_reverse($done) as [$from, $to]) {
-                if ($to === null) {
-                    self::removeTree($from);
-                } else {
-                    @rename($from, $to); //RETORNO-IGNORADO: si no vuelve, el respaldo sigue en $backup y el reporte lo dice
-                }
-            }
             self::removeTree($viewStaging);
             self::removeTree($staticsStaging);
             if (is_dir($backup) && (scandir($backup) ?: []) === ['.', '..']) {
@@ -464,7 +553,16 @@ final class SiteImporter
         } finally {
             umask($previousUmask);
         }
-        (new SiteRenderer($this->site))->clearCache();
+        //En local un aviso de unlink es una excepción, y el sitio ya está colocado: se avisa y se sigue.
+        try {
+            $cached = (new SiteRenderer($this->site, null, $this->cacheRoot))->clearCache();
+        } catch (\Throwable) {
+            $cached = 1;
+        }
+        if ($cached > 0) {
+            $cache = ($this->cacheRoot ?? PublicSite::cacheDirectory()) . "/{$this->site}";
+            $problems[] = ['level' => 'aviso', 'file' => '', 'line' => 0, 'message' => MarkRules::printable("No se pudo vaciar la caché de páginas del sitio: {$cache}."), 'fix' => MarkRules::printable("El sitio ya está colocado. Corrige los permisos de esa carpeta y borra a mano lo que tiene dentro.")];
+        }
         $hasBackup = is_dir("{$backup}/view") || is_dir("{$backup}/statics");
         if (!$hasBackup) {
             @rmdir($backup); //RETORNO-IGNORADO: era la primera importación: no había nada que respaldar
@@ -491,6 +589,66 @@ final class SiteImporter
             $problems[] = ['level' => 'aviso', 'file' => '', 'line' => 0, 'message' => MarkRules::printable($message), 'fix' => MarkRules::printable($fix)];
         }
         return ['ok' => true, 'problems' => $problems, 'backup' => $hasBackup ? $backup : null, 'pruned' => $pruning['pruned']];
+    }
+
+    /**
+     * Aparta lo anterior al respaldo y pone lo nuevo. Si algo falla, lo nuevo sale y lo anterior vuelve a su sitio.
+     *
+     * @param string $viewStaging
+     * @param string $viewTarget
+     * @param string $staticsStaging
+     * @param string $staticsTarget
+     * @param string $backup
+     * @return void
+     * @throws \Throwable
+     */
+    private static function place(string $viewStaging, string $viewTarget, string $staticsStaging, string $staticsTarget, string $backup): void
+    {
+        $done = [];
+        try {
+            if (is_dir($viewTarget)) {
+                self::move($viewTarget, "{$backup}/view");
+                $done[] = ["{$backup}/view", $viewTarget];
+            }
+            if (is_dir($staticsTarget)) {
+                self::move($staticsTarget, "{$backup}/statics");
+                $done[] = ["{$backup}/statics", $staticsTarget];
+            }
+            if (self::$midwayForTesting !== null) {
+                (self::$midwayForTesting)();
+            }
+            self::move($viewStaging, $viewTarget);
+            $done[] = [$viewTarget, null];
+            self::move($staticsStaging, $staticsTarget);
+        } catch (\Throwable $e) {
+            foreach (array_reverse($done) as [$from, $to]) {
+                if ($to === null) {
+                    self::removeTree($from);
+                } else {
+                    @rename($from, $to); //RETORNO-IGNORADO: si no vuelve, el respaldo sigue en $backup y el reporte lo dice
+                }
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Hace algo que un Ctrl+C no puede dejar a medias: la señal espera a que termine. Sin pcntl, se hace sin esa protección.
+     *
+     * @param callable(): void $do
+     * @return void
+     */
+    public static function uninterrupted(callable $do): void
+    {
+        $previous = [];
+        $blocked = function_exists('pcntl_sigprocmask') && pcntl_sigprocmask(\SIG_BLOCK, [\SIGINT, \SIGTERM, \SIGHUP], $previous);
+        try {
+            $do();
+        } finally {
+            if ($blocked) {
+                pcntl_sigprocmask(\SIG_SETMASK, is_array($previous) ? $previous : []); //RETORNO-IGNORADO: solo repone lo que había
+            }
+        }
     }
 
     /**
@@ -707,22 +865,21 @@ final class SiteImporter
      * Una lista cuyo molde enlaza a la ficha de cada elemento ({{url}}) sin que el paquete traiga la ficha de ese recurso:
      * aviso, no error; el enlace abre la vista del módulo (H763). Una lista sin {{url}} no avisa.
      *
-     * @param string $siteRoot
      * @param string[] $pages
      * @param string[] $parts
      * @param array<string,string> $records Recurso => su ficha (recordMap)
      * @return void
      */
-    private function checkListsWithoutRecord(string $siteRoot, array $pages, array $parts, array $records): void
+    private function checkListsWithoutRecord(array $pages, array $parts, array $records): void
     {
         foreach (['' => $pages, PublicSite::PARTS_DIRECTORY . '/' => $parts] as $directory => $names) {
             foreach ($names as $name) {
                 $file = "{$directory}{$name}.html";
-                $html = (string) file_get_contents("{$siteRoot}/{$file}");
+                $html = (string) file_get_contents($this->sourceOf($file));
                 if (!str_contains($html, 'pcs-list')) {
                     continue;
                 }
-                $document = \Dom\HTMLDocument::createFromString(Compiler::voidMarks($html) ?? $html, \LIBXML_NOERROR);
+                $document = Compiler::parse(Compiler::voidMarks($html) ?? $html);
                 foreach ($document->querySelectorAll('pcs-list[resource], [' . MarkRules::LIST_ATTRIBUTE . ']') as $list) {
                     /** @var \Dom\Element $list */
                     $isMark = $list->localName === 'pcs-list';
@@ -736,6 +893,202 @@ final class SiteImporter
                 }
             }
         }
+    }
+
+    /**
+     * El error de un pcs.json demasiado grande para leerlo; null si cabe o no está.
+     *
+     * @param string $folder
+     * @return array{level:string,file:string,line:int,message:string,fix:string}|null
+     */
+    public static function manifestProblem(string $folder): ?array
+    {
+        $file = "{$folder}/" . PublicSite::MANIFEST;
+        if (!is_file($file) || (int) filesize($file) <= self::MANIFEST_MAX_BYTES) {
+            return null;
+        }
+        return ['level' => 'error', 'file' => PublicSite::MANIFEST, 'line' => 0, 'message' => 'pcs.json pasa de ' . intdiv(self::MANIFEST_MAX_BYTES, 1048576) . ' MB: no es el que hace el kit.', 'fix' => 'Que el diseñador lo rehaga con «Actualizar el paquete» en CHECK.html, o que devuelva solo site/.'];
+    }
+
+    /**
+     * De dónde sale un archivo de site/: del paquete, o del proyecto si se coloca el suyo.
+     *
+     * @param string $relative Relativa a site/
+     * @return string
+     */
+    private function sourceOf(string $relative): string
+    {
+        return $this->currentFiles[$relative] ?? rtrim($this->folder, '/') . '/' . DesignerKit::SITE_DIRECTORY . "/{$relative}";
+    }
+
+    /**
+     * Si falta la vista del sitio y un respaldo suyo la tiene: con el montaje de una importación al lado, o con los estáticos
+     * en su sitio, para; colocar el paquete como si fuera el primero no diría qué páginas se pierden. Sin nada de eso, el
+     * sitio se quitó entero (deshacer una primera entrega lo deja así): avisa y se sigue. Nunca restaura nada.
+     *
+     * @return bool Si paró
+     */
+    private function checkMissingSite(): bool
+    {
+        $view = "{$this->viewRoot}/{$this->site}";
+        $statics = "{$this->staticsRoot}/{$this->site}";
+        if (file_exists($view) || is_link($view)) {
+            return false;
+        }
+        $backup = $this->latestSiteBackup();
+        if ($backup === null) {
+            return false;
+        }
+        //El montaje de la importación que hizo ese respaldo lleva su misma fecha y código: si sigue ahí, no terminó.
+        $suffix = substr(basename($backup['path']), strlen($this->site) + 1);
+        $staging = array_values(array_filter(["{$this->viewRoot}/.pcs-staging-{$this->site}-{$suffix}", "{$this->staticsRoot}/.pcs-staging-{$this->site}-{$suffix}"], fn (string $directory): bool => is_dir($directory) && !is_link($directory)));
+        $pages = count(PublicSite::namesIn("{$backup['path']}/view/" . PublicSite::PAGES_DIRECTORY));
+        $described = 'Hay un respaldo suyo del ' . date('Y-m-d H:i:s', $backup['time']) . ", con {$pages} página(s): {$backup['path']}.";
+        if ($staging === [] && !is_dir($statics)) {
+            if ($backup['time'] >= time() - self::RECENT_BACKUP) {
+                $this->warning("app/view/{$this->site}/", 0, "El sitio «{$this->site}» no estaba instalado: se coloca como si fuera la primera vez. {$described}", 'Si lo quitaste tú, no tienes que hacer nada. Si no, lo que había está en esa carpeta.');
+            }
+            return false;
+        }
+        $fromBackup = $this->restoreFromBackup($backup['path'], $staging);
+        if ($staging !== []) {
+            $this->missingSiteError("una importación se cortó a mitad. {$described}", ['No se ha tocado nada. Mira si ese respaldo es el que quieres. Si lo es, devuélvelo a su sitio y repite tu orden. Si el sitio se quitó a propósito, saca esa carpeta de los respaldos y repite.', ...$fromBackup]);
+            return true;
+        }
+        $fromGit = $this->restoreFromGit();
+        $lines = $fromGit !== null
+            ? ['No se ha tocado nada. Lo primero, git: esta orden, desde la raíz del proyecto, devuelve el sitio como estaba en git. Después, repite la tuya:', $fromGit, 'Si no es eso lo que quieres, el respaldo es lo que había ANTES de la última importación.', ...$fromBackup]
+            : ['No se ha tocado nada. El sitio no está en git. El respaldo es lo que había ANTES de la última importación: si te vale, devuélvelo a su sitio y repite tu orden.', ...$fromBackup];
+        $this->missingSiteError("están sus estáticos, pero no sus páginas. {$described}", $lines);
+        return true;
+    }
+
+    /**
+     * El error del sitio que falta. Cada orden va en su propia línea, y por eso no pasa por error(), que las juntaría.
+     *
+     * @param string $cause
+     * @param string[] $lines
+     * @return void
+     */
+    private function missingSiteError(string $cause, array $lines): void
+    {
+        $this->problems[] = ['level' => 'error', 'file' => MarkRules::printable("app/view/{$this->site}/"), 'line' => 0, 'message' => MarkRules::printable("Falta el sitio instalado «{$this->site}»: {$cause}"), 'fix' => implode("\n", array_map(MarkRules::printable(...), $lines))];
+    }
+
+    /**
+     * La orden que devuelve el sitio desde el índice de git o, si alguien lo quitó también de ahí, desde el último commit; null
+     * si no está en ninguno o no hay git. Unos estáticos con cambios sin
+     * commitear no entran: git restore los borraría.
+     *
+     * @return string|null
+     */
+    private function restoreFromGit(): ?string
+    {
+        $root = is_dir($this->viewRoot) ? Repository::run($this->viewRoot, ['rev-parse', '--show-toplevel']) : null;
+        $root = $root !== null ? realpath(rtrim($root, "\n")) : false;
+        $viewRoot = realpath($this->viewRoot);
+        $staticsRoot = realpath($this->staticsRoot);
+        if ($root === false || $viewRoot === false || !str_starts_with($viewRoot, "{$root}/")) {
+            return null;
+        }
+        $view = substr($viewRoot, strlen($root) + 1) . "/{$this->site}";
+        //Sin --staged: una página preparada y sin commitear tiene ahí su única copia.
+        $manifest = "{$view}/" . PublicSite::MANIFEST;
+        $isPrepared = (Repository::run($root, ['ls-files', '-z', '--', $manifest]) ?? '') !== '';
+        if ((!$isPrepared && (Repository::run($root, ['ls-tree', '-z', '--name-only', '--full-tree', 'HEAD', '--', $manifest]) ?? '') === '') || !self::isPasteable($view)) {
+            return null;
+        }
+        $order = 'git restore ' . ($isPrepared ? '' : '--source=HEAD --worktree ') . '-- ' . self::shellPath($view);
+        if ($staticsRoot !== false && str_starts_with($staticsRoot, "{$root}/")) {
+            $statics = substr($staticsRoot, strlen($root) + 1) . "/{$this->site}";
+            if (self::isPasteable($statics) && (Repository::run($root, ['ls-files', '-z', '--', $statics]) ?? '') !== '' && Repository::uncommitted($root, [$statics]) === []) {
+                $order .= ' ' . self::shellPath($statics);
+            }
+        }
+        return $order;
+    }
+
+    /**
+     * La orden que devuelve el sitio desde un respaldo, sin borrar nada ni gastarlo. Pegada dos veces, la segunda no hace nada:
+     * una copia sobre una carpeta que ya está la metería dentro.
+     *
+     * @param string $backup
+     * @param string[] $staging El montaje de una importación cortada: se guarda con el respaldo
+     * @return string[] Las líneas para enseñar
+     */
+    private function restoreFromBackup(string $backup, array $staging): array
+    {
+        $view = "{$this->viewRoot}/{$this->site}";
+        $statics = "{$this->staticsRoot}/{$this->site}";
+        $withStatics = is_dir("{$backup}/statics");
+        //Una ruta con un carácter que no se enseña saldría recortada, y la orden sería otra.
+        if (!self::isPasteable("{$backup}{$view}{$statics}")) {
+            return ['La ruta lleva caracteres que la terminal no enseña, así que no hay una orden para pegar. Copia a mano la carpeta view/ de ese respaldo como ' . "app/view/{$this->site}/" . ($withStatics ? ', y su carpeta statics/ como ' . "statics/{$this->site}/; si esa ya existe, apártala antes" : '') . '.'];
+        }
+        $aside = "{$backup}/statics-apartada";
+        $steps = ['test ! -e ' . self::shellPath($view)];
+        if ($withStatics) {
+            if (is_dir($statics)) {
+                $steps[] = 'test ! -e ' . self::shellPath($aside);
+                $steps[] = 'mv ' . self::shellPath($statics) . ' ' . self::shellPath($aside);
+            } else {
+                $steps[] = 'test ! -e ' . self::shellPath($statics);
+            }
+            $steps[] = 'cp -a ' . self::shellPath("{$backup}/statics") . ' ' . self::shellPath($statics);
+        }
+        //La vista, al final: con ella puesta el sitio vuelve a contar como instalado.
+        $steps[] = 'cp -a ' . self::shellPath("{$backup}/view") . ' ' . self::shellPath($view);
+        //Nada de borrar en una orden que se pega: el montaje se guarda con el respaldo.
+        foreach ($staging as $directory) {
+            $steps[] = 'mv ' . self::shellPath($directory) . ' ' . self::shellPath("{$backup}/montaje-" . basename(dirname($directory)));
+        }
+        return ['La orden para devolver el respaldo, entera:', implode(' && ', $steps)];
+    }
+
+    /**
+     * Si una ruta se enseña en la terminal tal cual es (MarkRules::printable() le quitaría lo que no).
+     *
+     * @param string $path
+     * @return bool
+     */
+    private static function isPasteable(string $path): bool
+    {
+        return mb_check_encoding($path, 'UTF-8') && MarkRules::printable($path) === $path;
+    }
+
+    /**
+     * El respaldo más reciente de este sitio que tiene su vista, con las mismas exigencias que la poda: carpeta real, con el
+     * nombre exacto, de este usuario y sin fecha futura.
+     *
+     * @return array{path:string,time:int}|null
+     */
+    private function latestSiteBackup(): ?array
+    {
+        $owner = self::$ownerForTesting ?? (function_exists('posix_geteuid') ? posix_geteuid() : null);
+        $names = is_dir($this->backupRoot) && is_readable($this->backupRoot) ? (scandir($this->backupRoot, \SCANDIR_SORT_DESCENDING) ?: []) : [];
+        foreach ($names as $name) {
+            $path = "{$this->backupRoot}/{$name}";
+            if (preg_match('/^' . preg_quote($this->site, '/') . '-(\d{14})-[0-9a-f]{6}$/D', $name, $match) !== 1 || is_link($path) || !is_dir($path) || is_link("{$path}/view") || !is_file("{$path}/view/" . PublicSite::MANIFEST)) {
+                continue;
+            }
+            $date = \DateTimeImmutable::createFromFormat('YmdHis', $match[1]);
+            if ($date === false || $date->getTimestamp() > time() + self::BACKUP_FUTURE_TOLERANCE || ($owner !== null && @fileowner($path) !== $owner)) {
+                continue;
+            }
+            return ['path' => $path, 'time' => $date->getTimestamp()];
+        }
+        return null;
+    }
+
+    /**
+     * Una ruta para pegarla en una terminal: entre comillas solo si le hacen falta.
+     *
+     * @param string $path
+     * @return string
+     */
+    private static function shellPath(string $path): string
+    {
+        return preg_match('#^[\w./-]+$#D', $path) === 1 ? $path : escapeshellarg($path);
     }
 
     /**
@@ -930,7 +1283,7 @@ final class SiteImporter
             str_contains($message, 'necesita una <template> hija directa') => 'Pon dentro del contenedor, como hija directa, <template> con el HTML de UN elemento de la lista.',
             str_contains($message, 'le falta el atributo'), str_contains($message, 'no admite el atributo'), str_contains($message, 'vale «') => 'Corrige el atributo como indica GUIDE.html.',
             str_contains($message, 'no es un campo') => 'Usa solo los campos que trae data/ para ese recurso.',
-            str_contains($message, 'página que no existe'), str_contains($message, 'que no existe') => 'Crea el archivo que falta o corrige el nombre.',
+            str_contains($message, 'página que no existe'), str_contains($message, 'que no existe') => 'Crea el archivo que falta, corrige el nombre o, si lo que sobra es el enlace o la marca que lo pide, quítalo.',
             default => 'Corrígelo y vuelve a abrir CHECK.html antes de importar.',
         };
     }

@@ -42,14 +42,30 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
         return $balance();
     }
     $runCheck = function (array $files) use ($checkJs, $rules): array {
-        $script = 'const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",a.check)(m);process.stdout.write(JSON.stringify(m.exports.run(a.files,a.rules).problems))';
-        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['check' => $checkJs, 'files' => $files, 'rules' => $rules], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
-        return is_array($decoded) ? $decoded : [];
+        //Por la entrada y no como argumento: con un sitio entero pasa del tope del sistema (128 KB por argumento).
+        $script = 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s),m={exports:{}};new Function("module",a.check)(m);process.stdout.write(JSON.stringify(m.exports.run(a.files,a.rules).problems))})';
+        $process = proc_open(['node', '-e', $script], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        $output = '';
+        if (is_resource($process)) {
+            //RETORNO-IGNORADO: si node falla, la salida no es JSON y se lanza abajo.
+            fwrite($pipes[0], (string) json_encode(['check' => $checkJs, 'files' => $files, 'rules' => $rules], JSON_UNESCAPED_UNICODE));
+            //RETORNO-IGNORADO: si node falla, la salida no es JSON y se lanza abajo.
+            fclose($pipes[0]);
+            $output = (string) stream_get_contents($pipes[1]);
+            //RETORNO-IGNORADO: si node falla, la salida no es JSON y se lanza abajo.
+            proc_close($process);
+        }
+        $decoded = json_decode($output, true);
+        if (!is_array($decoded)) {
+            throw new \RuntimeException('check.js no devolvió nada con node');
+        }
+        return $decoded;
     };
-    $jsLint = function (array $inputs, array $paths, array $pages) use ($checkJs, $rules): ?array {
-        $script = 'const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",a.check)(m);'
+    $jsLint = function (array $inputs, array $paths, array $pages) use ($kit, $rules): ?array {
+        //check.js, por su ruta: entero no cabe en un argumento de la orden (128 KB).
+        $script = 'const a=JSON.parse(process.argv[1]),m={exports:{}};new Function("module",require("fs").readFileSync(a.check,"utf8"))(m);'
             . 'process.stdout.write(JSON.stringify({urls:m.exports.externalUrls(a.inputs,m.exports.knownHostList(a.rules),a.paths),blocks:m.exports.repeatedBlocks(a.pages)}))';
-        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['check' => $checkJs, 'inputs' => $inputs, 'rules' => $rules, 'paths' => $paths, 'pages' => $pages], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+        $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['check' => "{$kit}/pcs/check.js", 'inputs' => $inputs, 'rules' => $rules, 'paths' => $paths, 'pages' => $pages], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
         return is_array($decoded) ? $decoded : null;
     };
     $has = function (array $problems, string $level, string $file, int $line, string $text): bool {
@@ -135,6 +151,31 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
     $bodyBlocks = SiteLint::repeatedBlocks($sameBody);
     $bodyJs = $jsLint([], [], $sameBody);
     $check(count($bodyBlocks) === 1 && $bodyBlocks[0]['line'] === 3 && is_array($bodyJs) && $bodyJs['blocks'] === $bodyBlocks, 'b2 con <html>, <head> y <body> idénticos, el bloque es el <div> (línea 3), no el <html> ni el <body>', (string) json_encode([$bodyBlocks, $bodyJs['blocks'] ?? null]));
+
+    //─── Las imágenes de los datos de ejemplo ───────────────────────────────────────────────────────────────────
+    echoTerminal('[4b] Las imágenes que nombra site/data/');
+    $imageData = fn (array $images, string $example = '.pcs/example.svg'): array => ['text' => 'window.PCS_DATA = window.PCS_DATA || {}; window.PCS_DATA["zz"] = ' . json_encode(['fields' => ['title' => ['type' => 'text', 'example' => 'assets/no-es-imagen.svg'], 'photo' => ['type' => 'image', 'example' => $example]], 'items' => array_map(fn (?string $image): array => ['title' => 'assets/tampoco.svg'] + ($image === null ? [] : ['photo' => $image]), $images)])];
+    $imageProblems = function (array $data, array $more = []) use ($runCheck, $head): array {
+        $files = ['site/.pcs/pcs.js' => ['text' => ''], 'site/index.html' => ['text' => $head . '</body></html>'], 'site/assets/img/Foto uno.svg' => ['text' => '<svg/>'], 'site/data/zz.js' => $data];
+        return array_values(array_map(fn (array $p): string => "{$p['level']} {$p['file']}: {$p['message']} | {$p['fix']}", array_filter($runCheck($more + $files), fn (array $p): bool => $p['file'] === 'site/data/zz.js')));
+    };
+    $brokenImage = fn (string $value, string $fix = 'Copia el archivo en esa ruta o pídeselo al equipo del proyecto, que es quien genera esos datos. En el sitio real la imagen la pone el sistema.'): string => "aviso site/data/zz.js: La imagen de ejemplo «{$value}» no existe (recurso «zz», campo «photo»): en la vista previa se verá rota. | {$fix}";
+    $imagesGot = $imageProblems($imageData(['assets/img/falta.svg', 'assets/img/falta.svg', './assets/img/otra.svg?v=1', 'assets/img/foto uno.svg']));
+    $check($imagesGot === [$brokenImage('assets/img/falta.svg'), $brokenImage('./assets/img/otra.svg?v=1'), $brokenImage('assets/img/foto uno.svg', 'Escribe el nombre tal cual: el archivo se llama «site/assets/img/Foto uno.svg».')], 'd1 un campo imagen que nombra un archivo que no está da un aviso por ruta, con el recurso, el campo y la ruta; un campo de texto, no', (string) json_encode($imagesGot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    $imagesFine = $imageProblems($imageData(['assets/img/Foto uno.svg', 'assets/img/Foto%20uno.svg#a', 'https://zz.invalid/a.png', '//zz.invalid/a.png', 'data:image/png;base64,AAAA', '.pcs/example-desk.svg', './.pcs/example.svg', '', ' '], 'assets/sin-usar.svg'));
+    $check($imagesFine === [], 'd2 lo que existe, las direcciones absolutas, las data:, lo del lector (.pcs/) y un ejemplo del campo que no se usa, sin aviso', (string) json_encode($imagesFine, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    $check($imageProblems($imageData([null], 'assets/ejemplo.svg')) === [$brokenImage('assets/ejemplo.svg')] && $imageProblems($imageData([], 'assets/ejemplo.svg')) === [$brokenImage('assets/ejemplo.svg')], 'd3 a un registro sin la imagen se le pone el ejemplo del campo, y entonces sí se mira');
+    $servedManifest = ['pcs.json' => ['text' => (string) json_encode(['name' => 'zz', 'formatVersion' => 1, 'files' => new stdClass(), 'served' => ['statics/uploads/']])]];
+    $servedImage = $imageData(['statics/uploads/a.png']);
+    $check($imageProblems($servedImage, $servedManifest) === [] && $imageProblems($servedImage) === [$brokenImage('statics/uploads/a.png')], 'd4 lo que sirve el proyecto (served) no viaja: sin aviso, como en el HTML', (string) json_encode($imageProblems($servedImage, $servedManifest), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    $kitFiles = ['pcs.json' => ['text' => (string) file_get_contents("{$kit}/example/pcs.json")]];
+    foreach (\PiecesPHP\PublicSite\PublicSite::filesIn("{$kit}/example/site") as $relative) {
+        $kitFiles["site/{$relative}"] = ['text' => str_ends_with($relative, '.pdf') ? '' : (string) file_get_contents("{$kit}/example/site/{$relative}")];
+    }
+    $kitImages = fn (array $files): array => array_values(array_filter($runCheck($files), fn (array $p): bool => str_contains($p['message'], 'imagen de ejemplo')));
+    $kitBroken = $kitFiles;
+    $kitBroken['site/data/publications.js']['text'] = str_replace('.pcs/example-desk.svg', 'assets/falta.svg', $kitBroken['site/data/publications.js']['text']);
+    $check($kitImages($kitFiles) === [] && count($kitImages($kitBroken)) === 2, 'd5 el ejemplo del kit, sin la carpeta .pcs/ al lado, no gana avisos; con una ruta rota, uno por campo', (string) json_encode([$kitImages($kitFiles), $kitImages($kitBroken)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
     //─── Los datos de ejemplo del kit, atados al registro (por contenido, no por formato) ──────────────────────────
     echoTerminal('[5] El ejemplo del kit y el registro; el aviso de datos estimados, cableado');
@@ -258,6 +299,11 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
             'sh' => ['<p>ZZ</p>', ['assets/js/zz.sh' => "echo zz\n"], 'Este tipo de archivo no se admite', 'error'],
             'bat' => ['<p>ZZ</p>', ['assets/zz.bat' => "echo zz\n"], 'Este tipo de archivo no se admite', 'error'],
             'ps1' => ['<p>ZZ</p>', ['assets/zz.PS1' => "echo zz\n"], 'Este tipo de archivo no se admite', 'error'],
+            'fcgi-en-medio' => ['<p>ZZ</p>', ['assets/zz.fcgi.txt' => "zz\n"], 'el servidor podría ejecutarlo', 'error'],
+            'fuente-var' => ['<p>ZZ</p>', ['assets/Inter.var.woff2' => 'zz'], 'el servidor no lo serviría y no se vería', 'error'],
+            'mapa-de-otra-cosa' => ['<p>ZZ</p>', ['assets/zz.map' => 'zz'], 'el servidor no lo serviría y no se vería', 'error'],
+            'mapa-de-css' => ['<p>ZZ</p>', ['assets/zz.css.map' => '{}', 'assets/zz.js.map' => '{}'], 'no se admite', ''],
+            'enlaces-anidados' => ["<a href=\"assets/img/logo.png\"><b>\n<a href=\"assets/img/logo.png\"><button type=\"button\">ZZ</button>\n<label>ZZ</label></a></b></a>", [], 'dentro de un enlace', 'aviso'],
             'imagen-grande' => ['<img src="assets/img/grande.png" alt="">', ['assets/img/grande.png' => str_repeat('z', $limit + 1024)], 'Esta imagen pesa', 'aviso'],
             'imagen-ligera' => ['<img src="assets/img/ligera.png" alt="">', ['assets/img/ligera.png' => str_repeat('z', 1024)], 'Esta imagen pesa', ''],
             'enlace-finge' => ['<a href="#">ZZ</a>', [], 'Un enlace finge', 'aviso'],
@@ -301,6 +347,10 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
         }
         $check($cerrada === ['sin-cerrar' => true, 'verbo' => true, 'catastrofica' => true], 'l8b isForbiddenPath() falla cerrada: con una regla sin cerrar, con un verbo de PCRE o catastrófica, .php y .phtml siguen prohibidos', (string) json_encode($cerrada));
         $check(!in_array(false, $floors, true) && $prohibe(MarkRules::forbiddenFilesPattern(), 'assets/zz.bat'), 'l8 el suelo de lo prohibido no falla abierto: con el patrón de las reglas roto, vacío, ausente o permisivo, .php, .PS1, .php.txt y .htaccess siguen prohibidos (y un .css no)', (string) json_encode($floors));
+        //Cada elemento dentro de un enlace, una vez aunque lo contengan dos: el <a> de dentro, el <button> y el <label>.
+        $linkLines = fn (?array $problems): array => array_map(fn (array $p): string => $p['line'] . ' ' . explode(' ', $p['message'])[2], array_values(array_filter($problems ?? [], fn (array $p): bool => str_contains($p['message'], 'dentro de un enlace'))));
+        $nestedLinks = [$linkLines($php6($first('enlaces-anidados'))), $linkLines($js6($first('enlaces-anidados'), $checkJs6))];
+        $check($nestedLinks === [['6 <a>', '6 <button>', '7 <label>'], ['6 <a>', '6 <button>', '7 <label>']], 'l-enlace-una-vez con un enlace dentro de otro, cada elemento avisa UNA vez, en las dos y en el mismo orden', (string) json_encode($nestedLinks));
         //Canarios: quitar una regla de check.js la hace desaparecer de ese lado (el caso correspondiente caería).
         $withoutLint = str_replace("\t\tlintSite()\n", '', $checkJs6);
         $check($withoutLint !== $checkJs6 && $lintOf($js6($first('mayusculas'), $withoutLint), 'mayúsculas') === [], 'l9a CANARIO: check.js sin lintSite() no ve la mayúscula distinta, y l-mayusculas caería');
@@ -451,6 +501,115 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
         $left8 = is_dir($root8) ? SiteImporter::removeTree($root8) : 0;
         $check($left8 === 0 && !is_dir($root8), 'z4 el temporal de [8] se borró', "{$left8} sin borrar");
     }
+
+    //─── [9] Lo que statics/.htaccess niega no se importa ────────────────────────────────────────────────────────────
+    echoTerminal('[9] Todo lo que niega statics/.htaccess, MarkRules lo rechaza');
+    //Los nombres de archivo que niega un .htaccess, sacados de sus propias expresiones: cada palabra, al final, a mitad y sola.
+    $deniedNames = function (string $htaccess): array {
+        $names = [];
+        $silent = [];
+        //RETORNO-IGNORADO: sin coincidencias, la prueba cae abajo.
+        preg_match_all('~<FilesMatch "([^"]+)">(.*?)</FilesMatch>~s', $htaccess, $blocks, PREG_SET_ORDER);
+        foreach ($blocks as [, $pattern, $body]) {
+            if (!str_contains($body, 'Require all denied')) {
+                continue;
+            }
+            //RETORNO-IGNORADO: sin coincidencias, la prueba cae abajo.
+            preg_match_all('/[a-z0-9_~-]+/i', (string) preg_replace('/\(\?i\)|\[[^\]]*\]|\\\\/', ' ', $pattern), $words);
+            $found = [];
+            foreach (array_unique($words[0]) as $word) {
+                foreach ([$word, ...array_map(fn (int $digit): string => $word . $digit, range(0, 9)), strtoupper($word)] as $form) {
+                    foreach (["zz.{$form}", "zz.{$form}.txt", "zz.css.{$form}", "zz.js.{$form}", "zz.js.{$form}.txt", $form, ".{$form}", "{$form}.ini", ".{$form}.ini"] as $name) {
+                        if (preg_match('~' . str_replace('~', '\~', $pattern) . '~', $name) === 1) {
+                            $found[$name] = true;
+                        }
+                    }
+                }
+            }
+            if ($found === []) {
+                $silent[] = $pattern;
+            }
+            $names += $found;
+        }
+        return ['names' => array_map(strval(...), array_keys($names)), 'silent' => $silent, 'blocks' => count($blocks)];
+    };
+    $admitted = fn (string $htaccess): array => array_values(array_filter($deniedNames($htaccess)['names'], fn (string $name): bool => !MarkRules::isForbiddenPath("assets/{$name}") || MarkRules::forbiddenFileProblem("assets/{$name}") === null));
+    $htaccess = (string) file_get_contents(basepath('statics/.htaccess'));
+    $denied = $deniedNames($htaccess);
+    $check($denied['silent'] === [] && count($denied['names']) > 60 && array_diff(['zz.php', 'zz.php7.txt', 'zz.var', 'zz.var.txt', 'zz.map', 'zz.js.map.txt', 'zz.inc', 'zz.php~', 'php.ini', '.user.ini'], $denied['names']) === [], 'h2 los nombres salen de todos los bloques que niegan algo', (string) json_encode($denied, JSON_UNESCAPED_SLASHES));
+    $check($admitted($htaccess) === [], 'h3 MarkRules rechaza todo lo que niega statics/.htaccess', (string) json_encode($admitted($htaccess)));
+    $check($admitted(str_replace('|asis|', '|asis|zzz|', $htaccess)) === ['zz.zzz', 'zz.zzz.txt', 'zz.css.zzz', 'zz.js.zzz', 'zz.js.zzz.txt', '.zzz', '.zzz.ini', 'zz.ZZZ', 'zz.ZZZ.txt', 'zz.css.ZZZ', 'zz.js.ZZZ', 'zz.js.ZZZ.txt', '.ZZZ', '.ZZZ.ini'], 'h4 DISCRIMINANTE: con una extensión más en el .htaccess, h3 cae', (string) json_encode($admitted(str_replace('|asis|', '|asis|zzz|', $htaccess))));
+    $more = ['zz.php12', 'zz.php56.txt', 'zz.phtm', 'zz.fcgi.txt', 'Inter.var.woff2', 'zz.asis.txt', 'zz.php_', 'zz.php~', 'zz.php-dist', 'zz.INC', 'php.ini'];
+    $fine = ['zz.css.map', 'zz.js.map', 'zz.min.js.map', 'Inter-var.woff2', 'zz.include', 'zz.inc.txt', 'variable.css', 'zz.mapa.css', 'zz-php.css', 'phpinfo.css'];
+    $check(array_filter($more, fn (string $name): bool => !MarkRules::isForbiddenPath("assets/{$name}")) === [] && array_filter($fine, fn (string $name): bool => MarkRules::isForbiddenPath("assets/{$name}")) === [], 'h5 y los nombres de más que se piden; los mapas de CSS y JS y los que solo se parecen, no');
+    //Sin las reglas, el suelo solo; y los textos: ejecutable si se ejecutaría, y si solo se niega, que no se vería.
+    $floorOnly = array_filter([...$denied['names'], ...$more], fn (string $name): bool => !MarkRules::isForbiddenPath("assets/{$name}", []));
+    $textOf = fn (string $name): string => (string) (MarkRules::forbiddenFileProblem("assets/{$name}")['message'] ?? '');
+    $check($floorOnly === [] && str_contains($textOf('zz.php'), 'podría ejecutarlo') && str_contains($textOf('zz.map.php'), 'podría ejecutarlo') && str_contains($textOf('Inter.var.woff2'), 'no se vería') && str_contains((string) (MarkRules::forbiddenFileProblem('assets/Inter.var.woff2')['fix'] ?? ''), '«Inter-var.woff2»') && $textOf('zz.css') === '', 'h6 el suelo lo cubre todo sin las reglas, y cada uno con su texto', (string) json_encode(array_values($floorOnly)));
+    $forbiddenPhp = [];
+    $forbiddenFiles = ['site/index.html' => ['text' => $head . '</body></html>']];
+    foreach (array_unique([...$denied['names'], ...$more, ...$fine]) as $name) {
+        $problem = $name[0] === '.' ? null : MarkRules::forbiddenFileProblem("assets/{$name}");
+        if ($problem !== null) {
+            $forbiddenPhp["site/assets/{$name}"] = "{$problem['message']} {$problem['fix']}";
+        }
+        $forbiddenFiles["site/assets/{$name}"] = ['text' => ''];
+    }
+    $forbiddenJs = array_column(array_map(fn (array $p): array => [$p['file'], "{$p['message']} {$p['fix']}"], array_filter($runCheck($forbiddenFiles), fn (array $p): bool => str_contains($p['message'], 'no se admite'))), 1, 0);
+    ksort($forbiddenPhp);
+    ksort($forbiddenJs);
+    $check(count($forbiddenPhp) > 60 && $forbiddenPhp === $forbiddenJs, 'h7 PARIDAD: los mismos nombres y los mismos textos en CHECK', (string) json_encode([array_diff_assoc($forbiddenPhp, $forbiddenJs), array_diff_assoc($forbiddenJs, $forbiddenPhp)], JSON_UNESCAPED_UNICODE));
+
+    //─── [10] El tope de una página y lo que gasta la comprobación ───────────────────────────────────────────────────
+    echoTerminal('[10] Una página de más de 2 MB no se mira, y el gasto crece con la página, no con su cuadrado');
+    $limitBytes = (int) MarkRules::rules()['pageMaxBytes'];
+    $sizes = ['index.html' => $limitBytes, 'parts/menu.html' => $limitBytes + 1, 'otra/ZZ.HTM' => $limitBytes + 1, 'assets/doc.Html' => $limitBytes + 1, 'assets/video.mp4' => $limitBytes * 9, '.pcs/x.html' => $limitBytes * 9];
+    $bigPhp = MarkRules::oversizedPages($sizes);
+    $bigText = 'Esta página pasa de 2 MB.';
+    $check($limitBytes === 2097152 && array_column($bigPhp, 'file') === ['site/assets/doc.Html', 'site/otra/ZZ.HTM', 'site/parts/menu.html'] && array_unique(array_column($bigPhp, 'message')) === [$bigText] && array_unique(array_column($bigPhp, 'level')) === ['error'], 't1 .html y .htm en cualquier carpeta y sin distinguir mayúsculas; justo 2 MB, un vídeo y lo oculto, no', (string) json_encode($bigPhp, JSON_UNESCAPED_UNICODE));
+    $bigFiles = [];
+    foreach ($sizes as $path => $size) {
+        $bigFiles["site/{$path}"] = ['text' => '<img src="no-esta.png">', 'size' => $size];
+    }
+    $bigJs = $runCheck($bigFiles);
+    $check($bigJs === $bigPhp, 't2 PARIDAD: lo mismo en CHECK, que tampoco mira nada más', (string) json_encode($bigJs, JSON_UNESCAPED_UNICODE));
+    $bigFiles = array_map(fn (array $file): array => ['size' => min($file['size'], $limitBytes)] + $file, $bigFiles);
+    $check(!str_contains((string) json_encode($runCheck($bigFiles), JSON_UNESCAPED_UNICODE), $bigText) && $has($runCheck($bigFiles), 'error', 'site/index.html', 1, 'no-esta.png'), 't3 y con 2 MB justos se comprueba como siempre');
+
+    $spending = [
+        'página normal de 1 MB' => str_repeat("<p>texto <b>x</b>\n</p>\n", 45000),
+        'enlaces sin cerrar' => str_repeat('<a href="#x">x ', 4000),
+        'campos anidados' => str_repeat('<div class="field">', 4000) . 'x' . str_repeat('</div>', 4000),
+        'anidado hondo' => str_repeat("<b>\n", 40000) . 'x' . str_repeat('</b>', 40000),
+        'cierres sin pareja' => str_repeat('<b>', 20000) . str_repeat('</i>', 20000),
+        'formularios sin cerrar' => str_repeat('<form action="/x">', 20000),
+        'estilos' => str_repeat('<style></style>', 20000),
+        'etiquetas sin cerrar' => str_repeat('<a ', 300000),
+        'comillas sin cerrar' => str_repeat('<a x=" ', 200000),
+        'plantillas' => str_repeat('<template>', 20000),
+        'noscript' => str_repeat('<noscript>', 20000),
+        'dibujos con título' => str_repeat('<svg>', 20000) . str_repeat('<title>x</title>', 20000),
+    ];
+    $slow = [];
+    foreach ($spending as $name => $body) {
+        $started = hrtime(true);
+        $spentProblems = count(SiteLint::problems(['index.html' => ['text' => $head . $body, 'size' => strlen($head . $body)]]));
+        $php = (hrtime(true) - $started) / 1e9;
+        $started = hrtime(true);
+        try {
+            $runCheck(['site/index.html' => ['text' => $head . $body]]);
+            $js = (hrtime(true) - $started) / 1e9;
+        } catch (\RuntimeException) {
+            //check.js agotó la pila o la memoria.
+            $js = INF;
+        }
+        if ($php > 4 || $js > 6 || $spentProblems > 20001) {
+            $slow[$name] = [round($php, 1), (string) round($js, 1), $spentProblems];
+        }
+    }
+    $cssStarted = hrtime(true);
+    $cssProblems = SiteLint::problems(['assets/a.css' => ['text' => str_repeat('url(', 100000) . "url('b.png')", 'size' => 1]]);
+    $check($slow === [] && count($cssProblems) === 1 && (hrtime(true) - $cssStarted) / 1e9 < 4, 't4 ' . count($spending) . ' páginas hechas para gastar y una hoja de url() sin cerrar: cada una, en segundos, en las dos puertas (antes, minutos o la pila agotada)', (string) json_encode([$slow, count($cssProblems)], JSON_UNESCAPED_UNICODE));
 
     return $balance();
 

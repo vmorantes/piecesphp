@@ -126,7 +126,7 @@ final class SiteRenderer
 
     /**
      * Lo que el controlador necesita antes de pintar: título y descripción del diseñador, y los estáticos de la página y
-     * de todas sus partes, en orden. Null si la página no existe.
+     * de todas sus partes, en orden; las hojas de sus acciones de formulario, delante. Null si la página no existe.
      *
      * @param string $page
      * @return array{title:string,description:string,css:string[],js:string[],usesForm:bool}|null
@@ -160,9 +160,14 @@ final class SiteRenderer
             $usesListControls = $usesListControls || $partCompiled['meta']['usesListControls'];
             $pending = array_merge($pending, $partCompiled['meta']['parts']);
         }
+        $actionsCss = [];
         foreach (array_unique($formActions) as $action) {
-            $js = array_merge($js, FormActionRegistry::resolve($action)['js'] ?? []);
+            $definition = FormActionRegistry::resolve($action);
+            $js = array_merge($js, $definition['js'] ?? []);
+            $actionsCss = array_merge($actionsCss, $definition['css'] ?? []);
         }
+        //Antes que las del diseño: a igual especificidad gana la última, y tiene que ser la suya.
+        $css = array_merge($actionsCss, $css);
         //Con «Cargar más» o búsqueda, en la página o en una de sus partes, el JavaScript de las listas del kit; después de
         //los del diseñador.
         if ($usesListControls) {
