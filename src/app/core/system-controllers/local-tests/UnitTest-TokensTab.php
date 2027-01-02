@@ -6,6 +6,7 @@
 //@areas src/app/classes/Organizations/
 //@areas src/app/classes/PiecesPHP/SystemStatus/
 //@areas src/app/classes/SystemApprovals/
+//@lane alone aprobaciones pendientes en el arranque
 
 use EventsLog\LogsRoutes;
 use EventsLog\Mappers\LogsMapper;

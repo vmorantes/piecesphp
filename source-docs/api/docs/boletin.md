@@ -2,7 +2,7 @@
 
 # Boletín
 
-Alta de suscriptores desde la zona pública. Solo con el módulo de boletín activo.
+Suscripción a las comunicaciones desde la zona pública. Quien se suscribe queda en «Contactos». Solo con el módulo de boletín activo.
 
 ## Suscribirse al boletín
 
@@ -12,7 +12,7 @@ Ruta interna: `newsletter-admin-add`.
 
 Autenticación: sin sesión.
 
-Añade un correo a los suscriptores del boletín, con aceptación de novedades. No usa sesión (aunque el nombre de la ruta diga admin). Solo un correo válido; el correo se recorta antes de guardarlo. Solo con el módulo de boletín activo. La respuesta es HTTP 200 también cuando falla; el motivo va en message.
+Deja un correo en los contactos, con las comunicaciones aceptadas. No usa sesión (aunque el nombre de la ruta diga admin). Solo un correo válido; el correo se recorta antes de guardarlo. Si el correo ya estaba sin aceptar comunicaciones, pasa a aceptarlas y responde success true, como un alta, salvo que solo lo pueda cambiar el equipo en el panel (lo dio de baja, o no hay registro de quién lo decidió). En ese caso, y si ya las aceptaba, responde success false con el mismo mensaje de error genérico. El mismo correo con otras mayúsculas, o con su dominio en la forma «xn--», es el mismo contacto. Cada visitante puede intentar 20 suscripciones por hora; pasadas, responde success false con el mismo tipo de mensaje genérico. Solo con el módulo de boletín activo. La respuesta es HTTP 200 también cuando falla; el motivo va en message.
 
 ### Cuerpo
 

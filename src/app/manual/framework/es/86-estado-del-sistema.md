@@ -28,6 +28,16 @@ entorno, base de datos, tareas y carpetas. Cada grupo es una tabla con las colum
 
 ![Salud de la instalación](img/system-status-health.webp)
 
+En **«Seguridad»**, la fila **«Archivos privados desde la web»** dice si el servidor entrega a cualquiera los archivos que solo debe leer la
+aplicación: los registros, los respaldos y los temporales. Pulsa **«Comprobar ahora»**: tarda unos segundos y no toca tus archivos, usa unos de prueba que borra al
+terminar. Repítelo cuando cambies de servidor o de dominio.
+
+- **«Protegido»**, con la fecha: no se entregan.
+- **«Se descargan»**, en rojo: se entregan los de esas extensiones, en esas carpetas. La fila dice cómo se arregla; pásaselo a quien
+  administra el servidor. Un aviso lo recuerda hasta que otra comprobación salga bien entera.
+- **«No se pudo comprobar del todo»**: nada se descargó, pero de alguno no se sabe. La fila dice de cuáles. Inténtalo otra vez.
+- **«No se pudo comprobar»**: no llegó ni un archivo público, así que no se sabe nada. Inténtalo otra vez.
+
 ## Estado y cachés
 <!-- ve: system-status-maintenance -->
 

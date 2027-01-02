@@ -86,55 +86,5 @@ one. It has the columns **Name**, **Route**, **Controller** and **Roles with acc
 ## API keys
 <!-- ve: api-keys-admin-list -->
 
-Go to **“API keys”**. An API key lets an external program use, on behalf of a person, the platform tools that person
-has granted it; it can never do more than that person can do in the panel. Here you see the keys that exist and who
-can create them and with which tools, which root decides. The screen has two tabs: **“Keys”** and **“What each type can do”**.
-
-![API keys](img/api-keys-admin-list.webp)
-
-### Keys
-
-This is the table of keys. Root sees all of them; everyone else sees their own (marked **“Yours”**) and those of users
-ranked below them. The search box (**“Name, owner or tool”**) finds tools by their internal name (for example,
-`publications_search`), not by the title shown in the table. The columns are **No. and name**, **Owner**, **Tools**,
-**Status**, **Expiry**, **Last used**, **Created** and **Actions**.
-
-The **status** of a key is **“Live”**, **“Expired”** or **“Revoked”**. A key that does not expire shows
-**“No expiry”**, and one that was never used shows **“Never”** under **“Last used”**.
-
-Under **“Actions”**:
-
-- **“Activity”** opens the **“Key activity”** window: at the top, how many calls the key has made this minute and
-  today against its limit, and below it the list of what happened with the key, with its **Date** and **What
-  happened**. If nothing is recorded, it says **“This key has no recorded activity.”**. **“Close”** goes back to the
-  table.
-- **“Revoke”** (only on live keys) asks for confirmation: the program using the key loses access and this cannot be
-  undone.
-
-!!! note "A key is only seen whole when it is created"
-    The secret of a key is never shown here, only its name and its owner. Whoever created it saw it once, at the moment
-    of creation.
-
-### What each type can do
-
-This is the policy: for each user type, a **“Can create keys”** switch and one checkbox for each tool that type can
-grant to a key. A tool the type cannot use because of its permissions appears switched off, with the note
-**“this type has no permission for this tool”**.
-
-Root decides the policy. The general administrator sees it as read-only, with a notice that says so, and can still see the
-activity of the keys and revoke them.
-
-- While nothing is saved, the screen warns **“Not saved: the factory defaults apply.”**: only root creates
-  keys, and each type can carry the tools its permissions grant. What is checked is what the
-  factory defaults grant today.
-- **“Save”** leaves the policy as you see it. Before saving, if the change makes some live key lose tools, the screen
-  shows it (**“Keys that lose tools”**) and you have to confirm with **“Save anyway”**. Tightening the policy switches
-  off what was already issued without revoking it: the key is still there, but it can no longer use what was removed.
-- **“Back to factory defaults”** deletes the saved policy, with confirmation, and each type can again do what its
-  permissions grant. It only appears when a policy is saved, and only to root.
-
-If the policy is set by the server configuration of this installation, the tab can only be viewed and says so in a
-notice.
-
-Each person creates their own keys from **“Security”** in their account; it is explained in the **Your profile**
-chapter.
+Go to **“API keys”**: which keys exist for external programs, and which user types can create them and with which tools. It is explained in
+[External programs and API keys](14-programas-externos.md).

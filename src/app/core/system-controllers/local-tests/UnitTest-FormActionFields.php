@@ -6,6 +6,7 @@
 
 use PiecesPHP\Terminal\CliActions;
 use Terminal\FormActionFields;
+use Terminal\Tasks\VerifyIntegrityTask;
 
 CliActions::make('unit-tests:core/form-action-fields', function ($args) {
 
@@ -28,6 +29,9 @@ CliActions::make('unit-tests:core/form-action-fields', function ($args) {
     $root = dirname(rtrim(str_replace('\\', '/', basepath('')), '/'));
     $routes = is_array(get_routes()) ? get_routes() : [];
     $declared = FormActionFields::loadDeclared($root);
+    //Como la comprobación 70: el formulario de un módulo apagado no se cruza, porque su acción no está registrada.
+    $offModule = new \ReflectionMethod(VerifyIntegrityTask::class, 'offModuleOfRoute');
+    $isOff = static fn (string $route): bool => $offModule->invoke(null, $route) !== null;
     $editView = 'src/app/classes/Publications/Views/publications/forms/edit.php';
     $editPair = $editView . '#1 → publications-admin-actions-edit';
     $temporary = null;
@@ -36,7 +40,7 @@ CliActions::make('unit-tests:core/form-action-fields', function ($args) {
         echoTerminal('[1] El canario sintético y el árbol de hoy');
         $check(FormActionFields::canary() === null, '1a el canario sintético ve las dos mitades', (string) FormActionFields::canary());
         $check($declared !== null, '1b el archivo de excepciones se lee y trae sus cuatro secciones');
-        $census = FormActionFields::census($root);
+        $census = FormActionFields::census($root, [], $isOff);
         $today = FormActionFields::compare($census['forms'], $declared ?? [], $routes);
         $check($today['failures'] === [], '1c el árbol de hoy no tiene nada sin declarar', implode(' | ', array_slice($today['failures'], 0, 3)));
         $check($today['stats']['forms'] > 50 && $today['stats']['pairs'] > 30, '1d el universo no está vacío', json_encode($today['stats']) ?: '');
@@ -47,7 +51,7 @@ CliActions::make('unit-tests:core/form-action-fields', function ($args) {
         if (!is_string($before) || !str_contains($before, '<form')) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m 2a-2c: sin .git o sin el commit d11f4dce2 no hay vista de antes que leer.");
         } else {
-            $old = FormActionFields::compare(FormActionFields::census($root, [$editView => $before])['forms'], $declared ?? [], $routes);
+            $old = FormActionFields::compare(FormActionFields::census($root, [$editView => $before], $isOff)['forms'], $declared ?? [], $routes);
             $check($has($old['failures'], 'envía `status` y la acción de `publications-admin-actions-edit` no lo lee'), '2a cae por «status» enviado que nadie lee', implode(' | ', $old['failures']));
             $check($has($old['failures'], 'lee `draft` y el formulario no lo envía'), '2b cae por «draft» leído que nadie envía', implode(' | ', $old['failures']));
             $check(count($old['failures']) === 2, '2c y solo por esas dos', implode(' | ', $old['failures']));
@@ -61,7 +65,7 @@ CliActions::make('unit-tests:core/form-action-fields', function ($args) {
         $written = is_string($temporary) && $copied !== $original && file_put_contents($temporary, $copied) !== false;
         $check($written, '3a la copia lleva el campo nuevo');
         if ($written) {
-            $copy = FormActionFields::compare(FormActionFields::census($root, [$editView => (string) file_get_contents((string) $temporary)])['forms'], $declared ?? [], $routes);
+            $copy = FormActionFields::compare(FormActionFields::census($root, [$editView => (string) file_get_contents((string) $temporary)], $isOff)['forms'], $declared ?? [], $routes);
             $check($has($copy['failures'], 'envía `zz_campo_sin_lector`'), '3b cae por el campo sin lector', implode(' | ', $copy['failures']));
             $check(count($copy['failures']) === 1, '3c y solo por él', implode(' | ', $copy['failures']));
         }

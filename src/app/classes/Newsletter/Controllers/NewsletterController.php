@@ -6,6 +6,7 @@
 
 namespace Newsletter\Controllers;
 
+use App\Controller\ContactFormsController;
 use Newsletter\Mappers\NewsletterSuscriberMapper;
 use Newsletter\NewsletterLang;
 use Newsletter\NewsletterRoutes;
@@ -30,6 +31,7 @@ use PiecesPHP\Core\Validation\Parameters\Exceptions\ParsedValueException;
 use PiecesPHP\Core\Validation\Parameters\Parameter;
 use PiecesPHP\Core\Validation\Parameters\Parameters;
 use PiecesPHP\Core\Validation\Validator;
+use PiecesPHP\UserSystem\Authentication\OTPRateLimiter;
 use PiecesPHP\UserSystem\Exceptions\SafeException;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 
@@ -45,6 +47,9 @@ class NewsletterController extends AdminPanelController
 
     use ControllerRoutingTrait;
 
+    /** Las suscripciones que puede intentar un visitante en una hora: más que un formulario de soporte, porque en un acto muchas personas comparten conexión. */
+    const SUBSCRIPTIONS_MAX_PER_HOUR = 20;
+
     /**
      * @var string
      */
@@ -56,11 +61,11 @@ class NewsletterController extends AdminPanelController
     /**
      * @var string
      */
-    protected static $title = 'Suscriptor';
+    protected static $title = 'Contacto';
     /**
      * @var string
      */
-    protected static $pluralTitle = 'Suscriptores';
+    protected static $pluralTitle = 'Contactos';
 
     /**
      * @var HelperController
@@ -105,7 +110,7 @@ class NewsletterController extends AdminPanelController
         $action = self::routeName('actions-add');
         $backLink = self::routeName('list');
 
-        $title = __(self::LANG_GROUP, 'Agregar suscriptor');
+        $title = __(self::LANG_GROUP, 'Agregar contacto');
         $description = '';
 
         set_title($title . (mb_strlen($description) > 0 ? " - {$description}" : ''));
@@ -119,7 +124,7 @@ class NewsletterController extends AdminPanelController
             __(self::LANG_GROUP, 'Inicio') => [
                 'url' => \PiecesPHP\AdminPanel\Controllers\AdminPanelController::routeName(''),
             ],
-            __(self::LANG_GROUP, 'Suscriptores') => [
+            __(self::LANG_GROUP, 'Contactos') => [
                 'url' => $backLink,
             ],
             $title,
@@ -156,7 +161,7 @@ class NewsletterController extends AdminPanelController
             $action = self::routeName('actions-edit');
             $backLink = self::routeName('list');
 
-            $title = __(self::LANG_GROUP, 'Editar suscriptor');
+            $title = __(self::LANG_GROUP, 'Editar contacto');
             $description = '';
 
             set_title($title . (mb_strlen($description) > 0 ? " - {$description}" : ''));
@@ -173,7 +178,7 @@ class NewsletterController extends AdminPanelController
                 __(self::LANG_GROUP, 'Inicio') => [
                     'url' => \PiecesPHP\AdminPanel\Controllers\AdminPanelController::routeName(''),
                 ],
-                __(self::LANG_GROUP, 'Suscriptores') => [
+                __(self::LANG_GROUP, 'Contactos') => [
                     'url' => $backLink,
                 ],
                 $title,
@@ -200,7 +205,7 @@ class NewsletterController extends AdminPanelController
         $addLink = self::routeName('forms-add');
         $processTableLink = self::routeName('datatables');
 
-        $title = __(self::LANG_GROUP, 'Suscriptores');
+        $title = __(self::LANG_GROUP, 'Contactos');
         $description = __(self::LANG_GROUP, 'Listado');
 
         set_title($title . (mb_strlen($description) > 0 ? " - {$description}" : ''));
@@ -274,7 +279,7 @@ class NewsletterController extends AdminPanelController
                 },
                 false,
                 function ($value) {
-                    return clean_string($value);
+                    return NewsletterSuscriberMapper::normalizeEmail($value);
                 }
             ),
             new Parameter(
@@ -300,7 +305,7 @@ class NewsletterController extends AdminPanelController
 
         //──── Estructura de respuesta ───────────────────────────────────────────────────────────
 
-        $resultOperation = new ResultOperations([], __(self::LANG_GROUP, 'Suscriptor'));
+        $resultOperation = new ResultOperations([], __(self::LANG_GROUP, 'Contacto'));
         $resultOperation->setSingleOperation(true); //Se define que es de una única operación
 
         //Valores iniciales de la respuesta
@@ -310,8 +315,8 @@ class NewsletterController extends AdminPanelController
         $resultOperation->setValue('reload', false);
 
         //Mensajes de respuesta
-        $notExistsMessage = __(self::LANG_GROUP, 'El suscriptor que intenta modificar no existe.');
-        $successCreateMessage = __(self::LANG_GROUP, 'Suscriptor creado.');
+        $notExistsMessage = __(self::LANG_GROUP, 'El contacto que intenta modificar no existe.');
+        $successCreateMessage = __(self::LANG_GROUP, 'Contacto creado.');
         $successEditMessage = __(self::LANG_GROUP, 'Datos guardados.');
         $unknowErrorMessage = __(self::LANG_GROUP, 'Ha ocurrido un error desconocido.');
         $unknowErrorWithValuesMessage = __(self::LANG_GROUP, 'Ha ocurrido un error desconocido al procesar los valores ingresados.');
@@ -344,6 +349,14 @@ class NewsletterController extends AdminPanelController
                 return $response->withJson($resultOperation->setMessage($notExistsMessage), 404);
             }
 
+            //Un correo, un contacto. Al editar, solo si cambia: los repetidos de antes tienen que poder editarse.
+            $current = $isEdit ? NewsletterSuscriberMapper::getBy($id) : null;
+            if (($current === null || !NewsletterSuscriberMapper::isSameEmail((string) $current->email, $email)) && NewsletterSuscriberMapper::isEmailOfAnother($email, max(0, $id))) {
+                return $response->withJson($resultOperation->setMessage(strReplaceTemplate(__(self::LANG_GROUP, 'El email "{EMAIL}" ya existe'), [
+                    '{EMAIL}' => escape_html($email),
+                ])));
+            }
+
             try {
 
                 if (!$isEdit) {
@@ -353,7 +366,7 @@ class NewsletterController extends AdminPanelController
 
                     $mapper->name = $name;
                     $mapper->email = $email;
-                    $mapper->acceptUpdates = $acceptUpdates ? NewsletterSuscriberMapper::ACCEPT_UPDATES_YES : NewsletterSuscriberMapper::ACCEPT_UPDATES_NO;
+                    $mapper->setConsent($acceptUpdates, NewsletterSuscriberMapper::CONSENT_ORIGIN_PANEL);
 
                     $saved = $mapper->save();
                     $resultOperation->setSuccessOnSingleOperation($saved);
@@ -381,7 +394,7 @@ class NewsletterController extends AdminPanelController
 
                         $mapper->name = $name;
                         $mapper->email = $email;
-                        $mapper->acceptUpdates = $acceptUpdates ? NewsletterSuscriberMapper::ACCEPT_UPDATES_YES : NewsletterSuscriberMapper::ACCEPT_UPDATES_NO;
+                        $mapper->setConsent($acceptUpdates, NewsletterSuscriberMapper::CONSENT_ORIGIN_PANEL);
 
                         $updated = $mapper->update();
                         $resultOperation->setSuccessOnSingleOperation($updated);
@@ -454,13 +467,13 @@ class NewsletterController extends AdminPanelController
                 'email',
                 null,
                 function ($value) {
-                    //Ruta pública sin sesión: solo un correo válido. Antes guardaba cualquier texto, y el listado lo pintaba.
-                    return is_string($value) && filter_var(trim($value), \FILTER_VALIDATE_EMAIL) !== false;
+                    //Ruta pública sin sesión: solo un correo válido, con la regla del formulario de contacto.
+                    return is_string($value) && ContactFormsController::isValidEmail(ContactFormsController::cleanEmail($value));
                 },
                 false,
                 function ($value) {
                     //Recortado como se validó: si no, el mismo correo con un espacio entra dos veces.
-                    return trim(clean_string($value));
+                    return ContactFormsController::cleanEmail($value);
                 }
             ),
         ]);
@@ -484,7 +497,6 @@ class NewsletterController extends AdminPanelController
 
         //Mensajes de respuesta
         $successCreateMessage = __(self::LANG_GROUP, 'Ha sido añadido satisfactoriamente.');
-        $unknowErrorMessage = __(self::LANG_GROUP, 'Ha ocurrido un error desconocido.');
         $unknowErrorWithValuesMessage = __(self::LANG_GROUP, 'Ha ocurrido un error desconocido al procesar los valores ingresados.');
 
         //──── Acciones ──────────────────────────────────────────────────────────────────────────
@@ -501,23 +513,23 @@ class NewsletterController extends AdminPanelController
 
             try {
 
-                $mapper = new NewsletterSuscriberMapper();
-                $mapper->email = $email;
-                $mapper->acceptUpdates = NewsletterSuscriberMapper::ACCEPT_UPDATES_YES;
-
-                $saved = $mapper->save();
-                $resultOperation->setSuccessOnSingleOperation($saved);
-
-                if ($saved) {
-
-                    $mapper->id = $mapper->getInsertIDOnSave();
-
-                    $resultOperation
-                        ->setMessage($successCreateMessage)
-                        ->setValue('redirect', false);
-
+                if (OTPRateLimiter::ipSendLimitReached(OTPRateLimiter::VIA_PUBLIC_SUBSCRIPTION, OTPRateLimiter::clientIP(), self::SUBSCRIPTIONS_MAX_PER_HOUR)) {
+                    //La misma forma y el mismo código que un correo que ya acepta. El aviso leve se agrupa: frenar no llena el registro.
+                    $reference = log_soft_error('Un visitante pasó del tope de suscripciones por hora desde el sitio.');
+                    $resultOperation->setMessage(CustomSlimErrorHandler::genericMessage($reference));
                 } else {
-                    $resultOperation->setMessage($unknowErrorMessage);
+                    //Cuenta el INTENTO, antes de registrar y como fallo: no es un acceso, y los informes cuentan los éxitos como ingresos.
+                    OTPRateLimiter::record(OTPRateLimiter::VIA_PUBLIC_SUBSCRIPTION, null, '', false, (string) __(self::LANG_GROUP, 'Intento de suscripción desde el sitio.'));
+                    if (NewsletterSuscriberMapper::register(NewsletterSuscriberMapper::UNSPECIFIED_VALUE, $email, true, NewsletterSuscriberMapper::CONSENT_ORIGIN_SUBSCRIPTION)) {
+                        $resultOperation->setSuccessOnSingleOperation(true);
+                        $resultOperation
+                            ->setMessage($successCreateMessage)
+                            ->setValue('redirect', false);
+                    } else {
+                        //Quien ya estaba en «Sí», o en un «No» que solo cambia el equipo, sin distinguirlos, recibe el error de siempre: esa respuesta es contrato publicado de la API.
+                        $reference = log_soft_error('Se pidió una suscripción que no cambia nada: el correo ya acepta comunicaciones, o solo lo puede cambiar el equipo.');
+                        $resultOperation->setMessage(CustomSlimErrorHandler::genericMessage($reference));
+                    }
                 }
 
             } catch (\Exception $e) {
@@ -530,7 +542,8 @@ class NewsletterController extends AdminPanelController
         } catch (MissingRequiredParameterException $e) {
 
             $resultOperation->setMessage($e->getMessage());
-            log_exception($e);
+            //Lo que escribe un visitante no es un error del sistema: un aviso leve, que se agrupa, y sin el correo.
+            log_soft_error('Se pidió una suscripción desde el sitio sin un correo.'); //RETORNO-IGNORADO: el mensaje al visitante no lleva referencia
 
         } catch (ParsedValueException $e) {
 
@@ -540,7 +553,7 @@ class NewsletterController extends AdminPanelController
         } catch (InvalidParameterValueException $e) {
 
             $resultOperation->setMessage($e->getMessage());
-            log_exception($e);
+            log_soft_error('Se pidió una suscripción desde el sitio con un correo que no vale.'); //RETORNO-IGNORADO: el mensaje al visitante no lleva referencia
 
         } catch (\Exception $e) {
             $reference = log_exception($e);
@@ -586,7 +599,7 @@ class NewsletterController extends AdminPanelController
 
         //──── Estructura de respuesta ───────────────────────────────────────────────────────────
 
-        $resultOperation = new ResultOperations([], __(self::LANG_GROUP, 'Eliminar suscriptor'));
+        $resultOperation = new ResultOperations([], __(self::LANG_GROUP, 'Eliminar contacto'));
         $resultOperation->setSingleOperation(true); //Se define que es de una única operación
 
         //Valores iniciales de la respuesta
@@ -597,8 +610,8 @@ class NewsletterController extends AdminPanelController
         $resultOperation->setValue('received', $inputData);
 
         //Mensajes de respuesta
-        $notExistsMessage = __(self::LANG_GROUP, 'El suscriptor que intenta eliminar no existe.');
-        $successMessage = __(self::LANG_GROUP, 'Suscriptor eliminado.');
+        $notExistsMessage = __(self::LANG_GROUP, 'El contacto que intenta eliminar no existe.');
+        $successMessage = __(self::LANG_GROUP, 'Contacto eliminado.');
         $unknowErrorMessage = __(self::LANG_GROUP, 'Ha ocurrido un error desconocido.');
         $unknowErrorWithValuesMessage = __(self::LANG_GROUP, 'Ha ocurrido un error desconocido al procesar los valores ingresados.');
 
@@ -909,7 +922,7 @@ class NewsletterController extends AdminPanelController
     }
 
     /**
-     * @param RouteGroup $groupAdministration Las rutas con sesión: la gestión de suscriptores.
+     * @param RouteGroup $groupAdministration Las rutas con sesión: la gestión de contactos.
      * @param RouteGroup|null $groupPublic Las rutas sin sesión: el alta desde el formulario público (P51).
      * @param bool $withPublic Si se registran las rutas sin sesión (con public_area = false, no: P399).
      * @return RouteGroup[] Con los índices groupAdministration y groupPublic
@@ -1030,7 +1043,7 @@ class NewsletterController extends AdminPanelController
 
         ];
 
-        //Cada ruta va al grupo que dice su `require_login`: el alta de suscriptor es pública aunque su nombre diga «admin».
+        //Cada ruta va al grupo que dice su `require_login`: la suscripción es pública aunque su nombre diga «admin».
         foreach ($routes as $route) {
             if ($route->requireLogin() === true) {
                 $groupAdministration->register([$route]);

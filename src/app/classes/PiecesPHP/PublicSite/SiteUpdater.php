@@ -576,7 +576,7 @@ final class SiteUpdater
     {
         $site = DesignerKit::SITE_DIRECTORY;
         $names = [PublicSite::MANIFEST];
-        foreach (array_keys(SiteImporter::generated("{$adapted}/{$site}/" . PublicSite::PARTS_DIRECTORY, "{$adapted}/{$site}")) as $name) {
+        foreach (array_keys(SiteImporter::generated("{$adapted}/{$site}/" . PublicSite::PARTS_DIRECTORY, "{$adapted}/{$site}", true)) as $name) {
             $names[] = "{$site}/{$name}";
         }
         foreach (array_keys(DesignerKit::readerHashes()) as $name) {
@@ -599,6 +599,9 @@ final class SiteUpdater
         }
         if (preg_match('#^site/(?:parts/)?([^/]+)\.html$#D', $relative, $match) === 1) {
             return PublicSite::isValidName($match[1]);
+        }
+        if (preg_match('#^site/pages/(.+/.+)\.html$#D', $relative, $match) === 1) {
+            return PublicSite::isValidPageName($match[1]) && !str_ends_with($match[1], '/index');
         }
         return str_starts_with($relative, 'site/assets/') && preg_match(DesignerKit::HIDDEN_PATTERN, $relative) !== 1;
     }
@@ -743,13 +746,13 @@ final class SiteUpdater
                 SiteImporter::copyFile($file, "{$copy}/{$relative}");
             }
             $site = "{$copy}/" . DesignerKit::SITE_DIRECTORY;
-            foreach (SiteImporter::generated("{$site}/" . PublicSite::PARTS_DIRECTORY, $site) as $relative => $content) {
+            foreach (SiteImporter::generated("{$site}/" . PublicSite::PARTS_DIRECTORY, $site, true) as $relative => $content) {
                 SiteImporter::write("{$site}/{$relative}", $content);
             }
             //Las mismas excepciones que la exportación: las notas del diseño y los archivos del proyecto.
             $exempt = array_map(fn (string $path): string => DesignerKit::SITE_DIRECTORY . "/{$path}", array_keys(SiteContract::projectFiles()));
             $exempt[] = SiteExporter::DESIGN_FILE;
-            $scan = TraceScanner::scan($copy, $exempt, $exemptions);
+            $scan = TraceScanner::scan($copy, $exempt, SiteExporter::withSearchData($exemptions));
             foreach ($scan['findings'] as $finding) {
                 $this->error('', "El sitio lleva rastro de la metodología del proyecto, y no se podría sacar de él el paquete del diseñador: {$finding}.", 'No se ha tocado nada. Quítalo del diseño o, si es un texto legítimo, exímelo en la tabla «## Exenciones de rastro» de ' . SiteExporter::DESIGN_DIRECTORY . '/' . SiteExporter::PROJECT_FILE . '.');
             }
@@ -912,9 +915,9 @@ final class SiteUpdater
                 $changed[] = $path;
             }
         }
-        $pages = PublicSite::namesIn("{$folder}/" . DesignerKit::SITE_DIRECTORY);
+        $pages = PublicSite::pageNames("{$folder}/" . DesignerKit::SITE_DIRECTORY, true);
         $affected = self::reachedFrom(array_merge($added, $changed, $removed), $all, $old);
-        $affectedPages = array_values(array_filter($pages, fn (string $page): bool => isset($affected["{$prefix}{$page}.html"])));
+        $affectedPages = array_values(array_filter($pages, fn (string $page): bool => isset($affected[$prefix . PublicSite::pagePath($page)])));
         return ['first' => $first, 'added' => $added, 'changed' => $changed, 'removed' => $removed, 'pages' => $affectedPages, 'allPages' => $pages !== [] && count($affectedPages) === count($pages), 'total' => count($pages)];
     }
 
@@ -928,7 +931,7 @@ final class SiteUpdater
     private static function siteFiles(string $folder, array $currentFiles = []): array
     {
         $site = "{$folder}/" . DesignerKit::SITE_DIRECTORY;
-        $files = self::filesOf($site, "{$site}/" . PublicSite::PARTS_DIRECTORY, "{$site}/" . PublicSite::ASSETS_DIRECTORY, "{$folder}/" . SiteExporter::DESIGN_FILE);
+        $files = self::filesOf($site, true, "{$site}/" . PublicSite::PARTS_DIRECTORY, "{$site}/" . PublicSite::ASSETS_DIRECTORY, "{$folder}/" . SiteExporter::DESIGN_FILE);
         foreach ($currentFiles as $path => $source) {
             if (isset($files[DesignerKit::SITE_DIRECTORY . "/{$path}"])) {
                 $files[DesignerKit::SITE_DIRECTORY . "/{$path}"] = $source;
@@ -946,22 +949,23 @@ final class SiteUpdater
      */
     private static function installedFiles(string $viewDirectory, string $staticsDirectory): array
     {
-        return self::filesOf("{$viewDirectory}/" . PublicSite::PAGES_DIRECTORY, "{$viewDirectory}/" . PublicSite::PARTS_DIRECTORY, $staticsDirectory, "{$viewDirectory}/" . SiteExporter::DESIGN_FILE);
+        return self::filesOf("{$viewDirectory}/" . PublicSite::PAGES_DIRECTORY, false, "{$viewDirectory}/" . PublicSite::PARTS_DIRECTORY, $staticsDirectory, "{$viewDirectory}/" . SiteExporter::DESIGN_FILE);
     }
 
     /**
      * @param string $pages
+     * @param bool $packaged Si $pages es site/ de un paquete (PublicSite::pageFiles())
      * @param string $parts
      * @param string $assets
      * @param string $designFile
      * @return array<string,string>
      */
-    private static function filesOf(string $pages, string $parts, string $assets, string $designFile): array
+    private static function filesOf(string $pages, bool $packaged, string $parts, string $assets, string $designFile): array
     {
         $files = [];
         $prefix = DesignerKit::SITE_DIRECTORY . '/';
-        foreach (PublicSite::namesIn($pages) as $name) {
-            $files["{$prefix}{$name}.html"] = "{$pages}/{$name}.html";
+        foreach (PublicSite::pageFiles($pages, $packaged) as $page) {
+            $files[$prefix . PublicSite::pagePath($page['name'])] = "{$pages}/{$page['file']}";
         }
         foreach (PublicSite::namesIn($parts) as $name) {
             $files[$prefix . PublicSite::PARTS_DIRECTORY . "/{$name}.html"] = "{$parts}/{$name}.html";
@@ -1048,7 +1052,8 @@ final class SiteUpdater
             $base = substr(dirname($path), strlen(DesignerKit::SITE_DIRECTORY) + 1) . '/';
             $values = $extension === 'css' ? self::styleReferences(SiteLint::withoutComments($text, 'css')) : self::matchesOf('/\b(?:from|import)\s*+\(?+\s*+["\']([^"\'\n]++)["\']/', $text);
         } else {
-            //Una parte escribe sus rutas como desde site/, igual que una página.
+            //Una parte escribe sus rutas como desde site/, igual que una página. Las de una anidada suben hasta site/ con sus «../»,
+            //que resolve() deja en site/.
             $base = '';
             $pending = SiteLint::tree($text)->children;
             while ($pending !== []) {

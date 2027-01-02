@@ -3,6 +3,7 @@
 //El mapa del código, R6b (ADR 0091): eventos, cola y tareas sobre un corpus y sobre el árbol, la 74 de eventos y la
 //marca de escucha en la 78. Escribe solo en su temporal, que borra.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\AtlasMarks;
 use PiecesPHP\Core\Atlas\AtlasStore;

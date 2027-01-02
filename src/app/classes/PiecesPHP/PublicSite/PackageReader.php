@@ -36,6 +36,23 @@ final class PackageReader
     /** Lo que el sistema del diseñador añade al comprimir: ni se escribe ni se mira. */
     const SYSTEM_FILES_PATTERN = '#(^|/)(__MACOSX(/|$)|\.DS_Store$|\._[^/]*$|Thumbs\.db$|desktop\.ini$|Icon\r$)#i';
 
+    /** Las señales que paran la orden y dejan borrar antes el temporal. Con SIGKILL no se puede: su nombre no lo usa ninguna otra apertura. */
+    const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+    /**
+     * Los temporales que este proceso tiene sin borrar, y el proceso que los creó: un hijo no borra los de su padre.
+     *
+     * @var array<string,int>
+     */
+    private static $alive = [];
+
+    /**
+     * Las señales con el manejador puesto, y si antes se atendían de forma asíncrona; null, sin poner.
+     *
+     * @var array{signals:int[],async:bool,handler:\Closure}|null
+     */
+    private static $watch = null;
+
     /**
      * @var string|null
      */
@@ -126,6 +143,8 @@ final class PackageReader
         if (@lstat($directory) !== false) {
             throw new \RuntimeException('la carpeta temporal ya existía');
         }
+        self::$alive[$directory] = (int) getmypid();
+        self::watchSignals();
         SiteImporter::ensurePrivateDirectory($directory);
         //Un exit() o un error fatal no destruyen los objetos: sin esto, el temporal se quedaría.
         register_shutdown_function(static function () use ($directory): void {
@@ -145,11 +164,78 @@ final class PackageReader
         if (preg_match('#/pcs-package-[0-9a-f]{24}$#D', $directory) !== 1) {
             return false;
         }
+        //El hijo hereda los objetos y las funciones de cierre de su padre, que lo sigue usando.
+        if ((self::$alive[$directory] ?? getmypid()) !== getmypid()) {
+            return false;
+        }
         try {
             return SiteImporter::removeTree($directory) === 0;
         } catch (\Throwable) {
             return false;
+        } finally {
+            unset(self::$alive[$directory]);
+            if (self::$alive === []) {
+                self::unwatchSignals();
+            }
         }
+    }
+
+    /**
+     * Mientras haya un temporal, una señal lo borra antes de parar el proceso. Solo en la terminal, y solo las señales que nadie
+     * atiende ya. SIGHUP, solo con una terminal delante: nohup la deja ignorada, PHP no lo distingue, y atenderla cortaría la orden.
+     *
+     * @return void
+     */
+    private static function watchSignals(): void
+    {
+        if (self::$watch !== null || \PHP_SAPI !== 'cli' || !function_exists('pcntl_signal') || !function_exists('posix_kill')) {
+            return;
+        }
+        $signals = [];
+        $handler = self::stop(...);
+        $hasTerminal = array_filter([0, 1, 2], fn (int $descriptor): bool => @posix_isatty($descriptor)) !== [];
+        foreach (self::STOP_SIGNALS as $name) {
+            $signal = (int) constant($name);
+            if (($hasTerminal || $name !== 'SIGHUP') && pcntl_signal_get_handler($signal) === \SIG_DFL && pcntl_signal($signal, $handler)) {
+                $signals[] = $signal;
+            }
+        }
+        self::$watch = ['signals' => $signals, 'async' => pcntl_async_signals(), 'handler' => $handler];
+        pcntl_async_signals(true); //RETORNO-IGNORADO: devuelve cómo estaba, ya guardado
+    }
+
+    /**
+     * @return void
+     */
+    private static function unwatchSignals(): void
+    {
+        if (self::$watch === null) {
+            return;
+        }
+        foreach (self::$watch['signals'] as $signal) {
+            //Si otro puso el suyo entre medias, se queda.
+            if (pcntl_signal_get_handler($signal) === self::$watch['handler']) {
+                pcntl_signal($signal, \SIG_DFL); //RETORNO-IGNORADO: si no vuelve, stop() sin temporales para el proceso igual
+            }
+        }
+        pcntl_async_signals(self::$watch['async']); //RETORNO-IGNORADO: devuelve cómo estaba
+        self::$watch = null;
+    }
+
+    /**
+     * Borra los temporales y deja que la señal haga lo suyo: quien lanzó la orden ve que la paró una señal.
+     *
+     * @param int $signal
+     * @return void
+     */
+    private static function stop(int $signal): void
+    {
+        foreach (array_keys(self::$alive) as $directory) {
+            self::removeTemporary($directory); //RETORNO-IGNORADO: el proceso termina; no queda a quién decírselo
+        }
+        pcntl_signal($signal, \SIG_DFL); //RETORNO-IGNORADO: si falla, el exit() de abajo termina igual
+        posix_kill((int) getmypid(), $signal); //RETORNO-IGNORADO: ídem
+        exit(128 + $signal);
     }
 
     /**

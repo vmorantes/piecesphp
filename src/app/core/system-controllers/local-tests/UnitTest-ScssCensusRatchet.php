@@ -3,6 +3,7 @@
 //bin/censo-scss --trinquete (H163): falla si una cifra del censo SUBE sobre la línea base, o BAJA sin rehacerla, y no escribe nada.
 //Compara contra COPIAS de la línea base en un temporal propio (--base=): nunca altera la versionada.
 //@areas nucleo
+//@lane alone cuenta todas las .scss del árbol y compila el CSS
 
 use PiecesPHP\Terminal\CliActions;
 

@@ -12,6 +12,9 @@
 	var pcsBase = script && script.src ? new URL('./', script.src) : new URL('.pcs/', document.baseURI)
 	var siteRoot = new URL('../', pcsBase)
 	var MAX_DEPTH = 10
+	//Dónde está la página abierta dentro de site/ y cómo se vuelve a site/ desde ella: '' en la raíz, «../../» en una anidada.
+	var folders = openFolders()
+	var toSite = new Array(folders.length + 1).join('../')
 
 	var notices = []
 	var loadedScripts = {}
@@ -81,18 +84,77 @@
 		return window.PCS_RULES && window.PCS_RULES.marks ? window.PCS_RULES : null
 	}
 
-	//El archivo abierto, decodificado; con un «%» mal formado, decodeURIComponent lanza y tumbaría la vista previa.
+	//El archivo abierto, decodificado y, si es de una carpeta de pages/, con ella delante: como nombra la página page=.
 	function openFile() {
-		var file = location.pathname.split('/').pop() || ''
+		var file = decoded(location.pathname.split('/').pop() || '')
+		return file && folders.length > 1 && folders[0] === 'pages' ? folders.slice(1).concat(file).join('/') : file
+	}
+
+	//Con un «%» mal formado, decodeURIComponent lanza y tumbaría la vista previa.
+	function decoded(text) {
 		try {
-			return decodeURIComponent(file)
+			return decodeURIComponent(text)
 		} catch (error) {
-			return file
+			return text
 		}
 	}
 
 	function pageName() {
 		return openFile().replace(/\.html?$/i, '') || 'inicio'
+	}
+
+	//Las carpetas entre site/ y la página abierta: ['pages', 'servicios'] en una anidada, ninguna en la raíz.
+	function openFolders() {
+		var opened = location.href.split(/[?#]/)[0]
+		return opened.indexOf(siteRoot.href) === 0 ? opened.slice(siteRoot.href.length).split('/').slice(0, -1).map(decoded) : []
+	}
+
+	//Una ruta escrita como desde site/ (la de una parte o la de un dato), desde la página abierta. Relativa y no absoluta: así
+	//vale igual con doble clic, por http y con un {{campo}} dentro.
+	function siteRelative(value) {
+		var text = String(value)
+		var clean = text.replace(/^[\x00-\x20]+/, '')
+		return clean !== '' && !/^(?:[a-z][a-z0-9+.-]*:|[/\\#?]|\{\{)/i.test(clean) ? toSite + clean : text
+	}
+
+	//Las candidatas de un srcset, con los espacios de por medio: una «data:» lleva comas y no se parte por ellas.
+	function siteRelativeSet(value) {
+		return value.replace(/([\s,]*)([^\s,](?:\S*[^\s,])?)([^,]*)/g, function (all, before, url, rest) {
+			return before + siteRelative(url) + rest
+		})
+	}
+
+	function siteRelativeCss(css) {
+		return css.replace(/(url\(\s*['"]?)([^'")]+)/gi, function (all, open, url) {
+			return open + siteRelative(url)
+		})
+	}
+
+	//Las rutas de una parte se escriben como desde site/: en una página anidada se les pone delante lo que falta, también
+	//dentro de sus <template>. Los atributos de una marca <pcs-…> no son rutas.
+	function rebasePart(content) {
+		if (!content || toSite === '') {
+			return
+		}
+		Array.prototype.forEach.call(content.querySelectorAll('*'), function (element) {
+			if (element.localName === 'template') {
+				rebasePart(element.content)
+			}
+			if (element.localName.indexOf('pcs-') === 0) {
+				return
+			}
+			URL_ATTRIBUTES.forEach(function (name) {
+				if (element.hasAttribute(name)) {
+					element.setAttribute(name, (name.indexOf('srcset') !== -1 ? siteRelativeSet : siteRelative)(element.getAttribute(name)))
+				}
+			})
+			if (element.hasAttribute('style')) {
+				element.setAttribute('style', siteRelativeCss(element.getAttribute('style')))
+			}
+			if (element.localName === 'style') {
+				element.textContent = siteRelativeCss(element.textContent)
+			}
+		})
 	}
 
 	//Un recuadro visible en lugar de una marca que no se puede pintar: el diseñador lo ve sin abrir la consola.
@@ -139,7 +201,7 @@
 		for (var name in attributes) {
 			var spec = attributes[name]
 			var value = element.getAttribute(name)
-			if (value === null || value === '') {
+			if (value === null || value === '' || element.pcsIsAttribute && isBlank(value)) {
 				if (spec.required) {
 					return 'A <' + tag + '> le falta el atributo ' + name + '.'
 				}
@@ -148,7 +210,7 @@
 			if (spec.pattern) {
 				var source = all[spec.pattern + 'Pattern'] || spec.pattern
 				if (!new RegExp(source).test(value)) {
-					return 'El atributo ' + name + '="' + value + '" de <' + tag + '> no vale: ' + (spec.pattern === 'name' ? 'solo minúsculas, números y guiones.' : 'abre CHECK.html para ver qué hacer.')
+					return 'El atributo ' + name + '="' + value + '" de <' + tag + '> no vale: ' + (spec.pattern === 'name' || spec.pattern === 'page' ? 'solo minúsculas, números y guiones.' : 'abre CHECK.html para ver qué hacer.')
 				}
 			}
 			if (spec.integer) {
@@ -162,6 +224,149 @@
 			}
 		}
 		return ''
+	}
+
+	//──── Las marcas por atributo (data-pcs-link, data-pcs-text…): el elemento pasa a la marca de siempre, y se pinta esa ────
+
+	//Lo que no lleva contenido está entero en cuanto aparece; lo demás, cuando el navegador ya leyó lo que sigue.
+	var VOID = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']
+	var knownMarks = null
+
+	//Como MarkRules::attributeMarks(), en el orden de las reglas. Con unas reglas viejas, ninguna.
+	function attributeMarks() {
+		var all = rules()
+		if (!all) {
+			return []
+		}
+		//Los de las listas y el motor no son de ninguna marca: data-pcs-loading es la espera de una lista.
+		var lists = all.lists || {}
+		var reserved = Object.keys(lists.attributes || {}).concat([lists.item, lists.empty, lists.initial || 'data-pcs-initial', lists.more, lists.loading, lists.error, lists.search, lists.filter, lists.options, lists.url, 'data-pcs-record'], (all.attributeMarks || {}).engine || [])
+		knownMarks = knownMarks || Object.keys(all.marks).filter(function (mark) {
+			return all.attributeMarks && all.marks[mark].attribute
+		}).map(function (mark) {
+			var form = all.marks[mark].attribute
+			var others = {}
+			Object.keys(all.marks[mark].attributes || {}).forEach(function (name) {
+				if (name !== form.value && reserved.indexOf('data-pcs-' + name) === -1) {
+					others['data-pcs-' + name] = name
+				}
+			})
+			return { attribute: 'data-' + mark, mark: mark, on: Array.isArray(form.on) ? form.on : null, value: form.value, keep: form.keep === true, others: others }
+		})
+		return knownMarks
+	}
+
+	//MarkRules::attributeMarkProblem(), con su mismo texto; '' si la marca puede ir en esa etiqueta.
+	function attributeMarkProblem(mark, tag) {
+		if (mark.on ? mark.on.indexOf(tag) !== -1 : tag.indexOf('pcs-') !== 0 && (rules().attributeMarks.notOn || []).indexOf(tag) === -1) {
+			return ''
+		}
+		return mark.attribute + ' no puede ir en <' + tag + '>. ' + (mark.on ? 'Va en ' + mark.on.map(function (on) { return '<' + on + '>' }).join(' o ') : 'Va en un elemento con contenido propio') + '; donde no lo hay, usa <' + mark.mark + '>.'
+	}
+
+	//Los blancos que quita trim() en PHP: un espacio duro no es un blanco.
+	function isBlank(value) {
+		return /^[ \t\n\r\0\x0B]*$/.test(value)
+	}
+
+	//El elemento de la marca, con esos atributos y los hijos de from. En el espacio de nombres de from: también en un <svg>.
+	function markFrom(from, name, attributes) {
+		var mark = document.createElementNS(from.namespaceURI, name)
+		Object.keys(attributes).forEach(function (attribute) {
+			mark.setAttribute(attribute, attributes[attribute])
+		})
+		mark.pcsIsAttribute = true
+		moveChildren(from, mark)
+		return mark
+	}
+
+	//Lo mismo que Compiler::translateAttributeMarks(). Devuelve la marca que lo sustituye o, si solo lleva la que lo deja
+	//(data-pcs-text), la que ahora envuelve su contenido; null si ninguna vale ahí.
+	function translateElement(element) {
+		var tag = element.localName.toLowerCase()
+		var replacing = null
+		var found = []
+		attributeMarks().forEach(function (mark) {
+			if (!element.hasAttribute(mark.attribute)) {
+				return
+			}
+			var problem = attributeMarkProblem(mark, tag)
+			if (problem || !mark.keep && replacing) {
+				notice(problem || 'Un elemento no puede llevar ' + replacing.mark.attribute + ' y ' + mark.attribute + ' a la vez. Deja uno de los dos: cada uno pone su propio elemento.')
+				return
+			}
+			var one = { mark: mark, attributes: {} }
+			one.attributes[mark.value] = element.getAttribute(mark.attribute)
+			Object.keys(mark.others).forEach(function (written) {
+				if (element.hasAttribute(written) && !isBlank(element.getAttribute(written))) {
+					one.attributes[mark.others[written]] = element.getAttribute(written)
+				}
+			})
+			found.push(one)
+			replacing = mark.keep ? replacing : one
+		})
+		var clash = ['data-pcs-list', 'data-pcs-record'].filter(function (name) { return element.hasAttribute(name) })[0]
+		if (replacing && clash) {
+			//Como el compilador: se queda en lista o ficha.
+			notice('Un elemento no puede llevar ' + replacing.mark.attribute + ' y ' + clash + ' a la vez. Pon ' + (clash === 'data-pcs-list' ? 'la lista' : 'la ficha') + ' en un elemento de dentro o de fuera.')
+			found.splice(found.indexOf(replacing), 1)
+			element.removeAttribute(replacing.mark.attribute)
+			replacing = null
+		}
+		var written = []
+		var inner = null
+		found.forEach(function (one) {
+			written = written.concat([one.mark.attribute], Object.keys(one.mark.others))
+			if (one.mark.keep) {
+				inner = markFrom(element, one.mark.mark, one.attributes)
+				element.appendChild(inner)
+			}
+		})
+		if (!replacing) {
+			written.forEach(function (name) {
+				element.removeAttribute(name)
+			})
+			return inner
+		}
+		var own = Object.keys(replacing.mark.others).map(function (name) { return replacing.mark.others[name] })
+		var skip = written.concat(((rules().attributeMarks.replaces || {})[tag] || []).filter(function (name) { return own.indexOf(name) === -1 }))
+		var attributes = {}
+		Array.prototype.forEach.call(element.attributes, function (attribute) {
+			if (skip.indexOf(attribute.name) === -1) {
+				attributes[attribute.name] = attribute.value
+			}
+		})
+		Object.keys(replacing.attributes).forEach(function (name) {
+			attributes[name] = replacing.attributes[name]
+		})
+		var mark = markFrom(element, replacing.mark.mark, attributes)
+		element.replaceWith(mark)
+		return mark
+	}
+
+	//Las marcas por atributo de root que el navegador ya leyó enteras, traducidas y en orden: una a medias perdería lo que
+	//falta por leer. painting, para que un elemento propio que se conecta aquí no se pinte antes de tiempo.
+	function translateMarks(root) {
+		var selector = attributeMarks().map(function (mark) { return '[' + mark.attribute + ']' }).join(', ')
+		if (!selector) {
+			return []
+		}
+		var translated = []
+		painting++
+		try {
+			Array.prototype.forEach.call(root.querySelectorAll(selector), function (element) {
+				if (root === document && document.readyState === 'loading' && VOID.indexOf(element.localName) === -1 && element.contains(lastNode())) {
+					return
+				}
+				var mark = translateElement(element)
+				if (mark) {
+					translated.push(mark)
+				}
+			})
+		} finally {
+			painting--
+		}
+		return translated
 	}
 
 	function renderPart(element, depth) {
@@ -178,6 +383,7 @@
 		var holder = document.createElement('template')
 		holder.innerHTML = parts[name]
 		var fragment = holder.content
+		rebasePart(fragment)
 		//Los <script> de una parte no corren al insertarse con innerHTML: se recrean para que corran como en el servidor.
 		var scripts = fragment.querySelectorAll('script')
 		for (var i = 0; i < scripts.length; i++) {
@@ -188,6 +394,7 @@
 		}
 		//Con pcs.js async, defer o tarde, la parte llega después de marksInTemplates(document): sus <template>, aquí.
 		marksInTemplates(fragment)
+		translateMarks(fragment)
 		//Se pinta antes de insertarla: sus propios <script> ya ven sus marcas resueltas.
 		var waiting = renderSync(Array.prototype.slice.call(fragment.childNodes), depth + 1)
 		element.replaceWith(fragment)
@@ -195,7 +402,8 @@
 		return { waiting: waiting }
 	}
 
-	//La página abierta, como la nombra page=: el archivo sin .html; la carpeta sola es index, como en el servidor.
+	//La página abierta, como la nombra page=: el archivo sin .html, con su carpeta de pages/; la carpeta sola es index, como en
+	//el servidor.
 	function currentPage() {
 		return openFile().replace(/\.html?$/i, '') || 'index'
 	}
@@ -207,10 +415,21 @@
 		})[0] || null
 	}
 
-	//La sección de la página abierta: la que nombra su <meta name="pcs-parent">, o ''. Como MarkContext::$parent.
+	//La sección de la página abierta: la que nombra su <meta name="pcs-parent">; sin ella, la más cercana de sus carpetas que
+	//exista como página; o ''. Como MarkContext::$parent.
 	function currentSection() {
 		var meta = namedMeta('pcs-parent')
-		return meta ? (meta.getAttribute('content') || '').trim() : ''
+		if (meta) {
+			return (meta.getAttribute('content') || '').trim()
+		}
+		var parent = currentPage()
+		while (parent.indexOf('/') !== -1) {
+			parent = parent.slice(0, parent.lastIndexOf('/'))
+			if ((window.PCS_PAGES || []).indexOf(parent) !== -1) {
+				return parent
+			}
+		}
+		return ''
 	}
 
 	function markCurrent(link, currentClass, value) {
@@ -235,11 +454,12 @@
 	}
 
 	function renderLink(element) {
-		var link = document.createElement('a')
+		//En su espacio de nombres: un <a> de HTML dentro de un <svg> no se ve.
+		var link = document.createElementNS(element.namespaceURI, 'a')
 		var page = element.getAttribute('page')
 		var anchor = element.getAttribute('anchor')
 		copyAttributes(element, link, ['page', 'href', 'anchor', 'current-class'])
-		link.setAttribute('href', siteUrl(page + '.html') + (anchor ? '#' + anchor : ''))
+		link.setAttribute('href', siteUrl((page.indexOf('/') !== -1 ? 'pages/' : '') + page + '.html') + (anchor ? '#' + anchor : ''))
 		var currentClass = element.getAttribute('current-class')
 		if (page === currentPage()) {
 			markCurrent(link, currentClass, 'page')
@@ -601,6 +821,14 @@
 				markInTemplate(inner[i].content)
 			} else if (inner[i].localName.indexOf('pcs-') === 0) {
 				problemBox(inner[i], 'Dentro de una <template> no van marcas: <' + inner[i].localName + '> no se resolvería en el sitio real.')
+			} else {
+				attributeMarks().some(function (mark) {
+					var isHere = inner[i].hasAttribute(mark.attribute)
+					if (isHere) {
+						problemBox(inner[i], 'Dentro de una <template> no van marcas: ' + mark.attribute + ' no se resolvería en el sitio real.')
+					}
+					return isHere
+				})
 			}
 		}
 	}
@@ -641,7 +869,7 @@
 			problemBox(element, 'No hay datos de ejemplo para «' + resource + '»: falta data/' + resource + '.js.')
 			return
 		}
-		var rows = withRecordUrls(resource, data.items)
+		var rows = needsText(resource) ? [] : withRecordUrls(resource, data.items)
 		var fragment = document.createDocumentFragment()
 		for (var k = 0; k < rows.length; k++) {
 			var copy = document.importNode(template.content, true)
@@ -660,7 +888,37 @@
 	//páginas que añadir; con búsqueda, sin repetir, las que tienen el texto en su campo (sin tildes ni mayúsculas).
 	var PREVIEW_LIST_ROWS = 20
 
-	//El campo en el que busca la vista previa: title, como el paginador de publications en el servidor; si el recurso no
+	//Si el recurso no da filas sin un texto (search.required de su data/): ResourceContract::requiresText().
+	function needsText(resource) {
+		var search = ((window.PCS_DATA || {})[resource] || {}).search
+		return !!search && search.required === true
+	}
+
+	//Las palabras de una búsqueda: SiteSearchIndex::words(), con los blancos de \s en PCRE.
+	function searchWords(text) {
+		return normalized(text).split(/[\t-\r \x85\xa0\u1680\u180e\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/).filter(function (word, index, all) {
+			return word !== '' && all.indexOf(word) === index
+		}).slice(0, 8)
+	}
+
+	//Si una fila casa con el texto: con search.fields en su data/, si todas las palabras están en esos campos; sin él, como siempre,
+	//el texto entero en searchField().
+	function searchTest(search, fields, query) {
+		if (search && Array.isArray(search.fields)) {
+			var words = searchWords(query)
+			return function (item) {
+				var text = normalized(search.fields.map(function (field) { return valueOf(item, fields, field) }).join('\n'))
+				return words.length > 0 && words.every(function (word) { return text.indexOf(word) !== -1 })
+			}
+		}
+		var wanted = normalized(query)
+		var field = searchField(fields)
+		return function (item) {
+			return field === null || normalized(valueOf(item, fields, field)).indexOf(wanted) !== -1
+		}
+	}
+
+	//El campo en el que busca la vista previa sin search.fields: title, como el paginador de publications en el servidor; si el recurso no
 	//lo tiene, su primer campo de texto; sin ninguno, null (no filtra). El de un recurso del proyecto lo decide su paginador.
 	function searchField(fields) {
 		var names = Object.keys(fields || {})
@@ -676,8 +934,9 @@
 		return null
 	}
 
+	//Sin mayúsculas, tildes ni caracteres invisibles, como SiteSearchIndex::fold().
 	function normalized(text) {
-		return String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+		return String(text || '').replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 	}
 
 	//La página de la ficha de un recurso (PCS_RECORDS de parts.js), o ''.
@@ -692,10 +951,12 @@
 	function withRecordUrls(resource, rows) {
 		var page = recordPageOf(resource)
 		var data = (window.PCS_DATA || {})[resource]
-		if (!page || !data) {
+		var isNested = !!(window.PCSPreview && window.PCSPreview.toSite)
+		if (!data || !page && !isNested) {
 			return rows
 		}
 		var items = Array.isArray(data.items) ? data.items : []
+		var fields = data.fields || {}
 		return rows.map(function (row) {
 			var copy = {}
 			for (var key in row) {
@@ -703,7 +964,15 @@
 					copy[key] = row[key]
 				}
 			}
-			copy.url = page + '.html?pcs-item=' + Math.max(0, items.indexOf(row))
+			if (page) {
+				copy.url = (isNested ? window.PCSPreview.toSite : '') + page + '.html?pcs-item=' + Math.max(0, items.indexOf(row))
+			}
+			//Las direcciones y las imágenes de los datos se escriben como desde site/: a una anidada le falta lo de delante.
+			Object.keys(isNested ? fields : {}).forEach(function (name) {
+				if (!(page && name === 'url') && fields[name] && (fields[name].type === 'url' || fields[name].type === 'image')) {
+					copy[name] = siteRelative(valueOf(row, fields, name))
+				}
+			})
 			return copy
 		})
 	}
@@ -718,21 +987,47 @@
 		return data.items[recordIndex(window.location ? window.location.search : '', data.items.length)]
 	}
 
-	function listRows(resource, offset, limit, query, excludeCurrent) {
+	//Los filtros que el recurso declara y traen valor, como funciones que dicen si una fila vale. Lo no declarado no filtra.
+	function activeFilters(data, filters) {
+		var declared = data.filters && typeof data.filters === 'object' ? data.filters : {}
+		var tests = []
+		Object.keys(filters || {}).forEach(function (name) {
+			var value = String(filters[name]).trim()
+			if (value === '' || !Object.prototype.hasOwnProperty.call(declared, name)) {
+				return
+			}
+			var filter = declared[name]
+			tests.push(function (item) {
+				var own = valueOf(item, data.fields || {}, filter.field)
+				return filter.match === 'contains' ? normalized(own).indexOf(normalized(value)) !== -1 : own.trim() === value
+			})
+		})
+		return tests
+	}
+
+	function listRows(resource, offset, limit, query, excludeCurrent, filters) {
 		var data = (window.PCS_DATA || {})[resource]
 		if (!data) {
 			return { items: [], isFinal: true, fields: {} }
 		}
-		var wanted = normalized(query)
+		//?pcs-vacio enseña el estado vacío también aquí.
+		var searching = String(query || '').trim() !== ''
+		if (needsText(resource) && !searching && !emptyRequested(resource, window.location ? window.location.search : '')) {
+			return { items: [], isFinal: true, initial: true, next: offset, fields: data.fields || {} }
+		}
+		var tests = activeFilters(data, filters)
+		var narrowed = searching || tests.length > 0
 		var own = Array.isArray(data.items) ? data.items.length : 1
 		var open = excludeCurrent ? openRecord(resource) : null
-		//Con búsqueda, sin repetir: el servidor no devuelve dos veces la misma fila.
-		var total = wanted ? own : Math.max(PREVIEW_LIST_ROWS, open ? own - 1 : own)
+		//Con búsqueda o filtros, sin repetir: el servidor no devuelve dos veces la misma fila.
+		var total = narrowed ? own : Math.max(PREVIEW_LIST_ROWS, open ? own - 1 : own)
 		//Sin la abierta tiene que haber las mismas filas: con dos ejemplos o más, el doble alcanza y lo que sobra se corta.
-		var source = exampleItems(resource, open && !wanted ? total * 2 : total)
-		var field = searchField(source.fields)
+		var source = exampleItems(resource, open && !narrowed ? total * 2 : total)
+		if (searching) {
+			tests.push(searchTest(data.search, source.fields, query))
+		}
 		var matching = source.items.filter(function (item) {
-			return !wanted || field === null || normalized(valueOf(item, source.fields, field)).indexOf(wanted) !== -1
+			return tests.every(function (test) { return test(item) })
 		})
 		var isOther = function (item) {
 			return !open || item !== open
@@ -752,11 +1047,14 @@
 		return { items: withRecordUrls(resource, items), isFinal: !matching.slice(next).some(isOther), next: next, fields: source.fields }
 	}
 
-	function childTemplate(container, empty) {
-		var marker = rules() ? rules().lists.empty : 'data-pcs-empty'
+	//La <template> de una lista: su molde (sin state), la del vacío ('empty') o la de antes de buscar ('initial').
+	function childTemplate(container, state) {
+		var lists = rules() ? rules().lists : {}
+		var names = { empty: lists.empty || 'data-pcs-empty', initial: lists.initial || 'data-pcs-initial' }
 		for (var i = 0; i < container.children.length; i++) {
 			var child = container.children[i]
-			if (child.localName === 'template' && child.hasAttribute(marker) === empty) {
+			var own = child.localName !== 'template' ? null : child.hasAttribute(names.empty) ? 'empty' : child.hasAttribute(names.initial) ? 'initial' : ''
+			if (own === (state || '')) {
 				return child
 			}
 		}
@@ -780,6 +1078,28 @@
 		return row
 	}
 
+	//Lo que pide la dirección de la página a una lista con data-pcs-url, como SiteLists::criteria(): q y los filtros del recurso;
+	//null si no se puede paginar. De un parámetro repetido vale el último, como en el servidor.
+	function addressCriteria(resource) {
+		var data = (window.PCS_DATA || {})[resource]
+		if (!data || data.paginated !== true) {
+			return null
+		}
+		var search = new URLSearchParams(window.location ? window.location.search : '')
+		var read = function (name) {
+			var value = search.getAll(name).pop() || ''
+			return Array.from(value.replace(/[\x00-\x1F\x7F]/g, '').trim()).slice(0, 100).join('')
+		}
+		var criteria = { params: ['q'], query: read('q'), filters: {} }
+		Object.keys(data.filters && typeof data.filters === 'object' ? data.filters : {}).forEach(function (name) {
+			criteria.params.push(name)
+			if (read(name) !== '') {
+				criteria.filters[name] = read(name)
+			}
+		})
+		return criteria
+	}
+
 	var paintedLists = typeof WeakSet === 'function' ? new WeakSet() : null
 
 	function paintList(container) {
@@ -789,7 +1109,7 @@
 		paintedLists.add(container)
 		var all = rules()
 		var resource = container.getAttribute('data-pcs-list') || ''
-		var template = childTemplate(container, false)
+		var template = childTemplate(container)
 		var place = function (text) {
 			var box = document.createElement('span')
 			container.insertBefore(box, container.firstChild)
@@ -811,8 +1131,17 @@
 		var max = all ? all.lists.maxLimit : 50
 		var count = Math.min(max, Math.max(1, listNumber(container, 'data-pcs-count', all ? all.marks['pcs-list'].attributes.count.default : 10)))
 		var skip = Math.min(max, listNumber(container, 'data-pcs-skip', 0))
-		//Como MarkRegistry::renderAttributeList(): el salto cuenta sin la abierta.
-		var page = listRows(resource, 0, skip + count, '', container.hasAttribute('data-pcs-exclude-current'))
+		var address = container.hasAttribute('data-pcs-url') ? addressCriteria(resource) : null
+		var query = address ? address.query : ''
+		var filters = address ? address.filters : {}
+		if (address) {
+			template.setAttribute('data-pcs-params', address.params.join(' '))
+		}
+		//Como MarkRegistry::renderAttributeList(): el salto cuenta sin la abierta, y con texto o filtros no se salta.
+		if (query || Object.keys(filters).length > 0) {
+			skip = 0
+		}
+		var page = listRows(resource, 0, skip + count, query, container.hasAttribute('data-pcs-exclude-current'), filters)
 		var shown = page.items.slice(skip)
 		var nodes = []
 		shown.forEach(function (row) {
@@ -820,9 +1149,9 @@
 			nodes = nodes.concat(Array.prototype.slice.call(fragment.childNodes))
 			container.insertBefore(fragment, template)
 		})
-		var empty = childTemplate(container, true)
-		if (shown.length === 0 && empty) {
-			var copy = document.importNode(empty.content, true)
+		var state = shown.length === 0 ? childTemplate(container, page.initial ? 'initial' : 'empty') : null
+		if (state) {
+			var copy = document.importNode(state.content, true)
 			Array.prototype.forEach.call(copy.children, function (child) {
 				child.setAttribute(all ? all.lists.item : 'data-pcs-item', '')
 			})
@@ -833,13 +1162,52 @@
 		renderSync(nodes, 1)
 	}
 
+	//Si «Cargar más» nace oculto: no, si es un enlace con destino o si el diseño ya lo ocultó. Como Compiler::isHiddenMore().
+	function hidesMore(control) {
+		if (control.hasAttribute('hidden') || control.localName === 'pcs-link' || control.hasAttribute('data-pcs-link')) {
+			return false
+		}
+		return control.localName !== 'a' || /^(?:$|#|javascript:)/i.test((control.getAttribute('href') || '').replace(/[\x00-\x20]+/g, ''))
+	}
+
 	//Las listas ya leídas enteras (la última etiqueta leída no está dentro), o todas cuando la página terminó de leerse.
 	function paintLists() {
+		//Como los sirve el sitio: «Cargar más» nace oculto y lo enseña pcs-lists.js si hay más.
+		if (!window.PCS_LISTS_LOADED) {
+			Array.prototype.filter.call(document.querySelectorAll('[data-pcs-more]'), hidesMore).forEach(function (control) {
+				control.setAttribute('hidden', '')
+				control.setAttribute('data-pcs-hidden', '')
+				control.setAttribute('style', (control.getAttribute('style') || '') + ';display:none!important')
+			})
+		}
 		var containers = document.querySelectorAll('[data-pcs-list]')
 		for (var i = 0; i < containers.length; i++) {
 			if (document.readyState !== 'loading' || !containers[i].contains(lastNode())) {
 				paintList(containers[i])
 			}
+		}
+	}
+
+	var paintedOptions = typeof WeakSet === 'function' ? new WeakSet() : null
+
+	//Las opciones de cada <select data-pcs-options>, detrás de las del diseñador. Si su lista va después, espera a que se lea.
+	function paintOptions() {
+		var selects = document.querySelectorAll('select[data-pcs-options][data-pcs-filter]')
+		for (var i = 0; i < selects.length; i++) {
+			var select = selects[i]
+			var list = document.getElementById((select.getAttribute('data-pcs-filter') || '').trim())
+			var data = list ? (window.PCS_DATA || {})[list.getAttribute('data-pcs-list') || ''] : null
+			var name = (select.getAttribute('name') || '').trim()
+			if (!paintedOptions || paintedOptions.has(select) || !data || !data.filters || !Object.prototype.hasOwnProperty.call(data.filters, name) || (document.readyState === 'loading' && select.contains(lastNode()))) {
+				continue
+			}
+			paintedOptions.add(select)
+				; (Array.isArray(data.filters[name].options) ? data.filters[name].options : []).forEach(function (one) {
+					var option = document.createElement('option')
+					option.value = String(one.value)
+					option.textContent = String(one.label)
+					select.appendChild(option)
+				})
 		}
 	}
 
@@ -939,7 +1307,7 @@
 			place('data-pcs-record="' + resource + '" solo puede ir en la página que es la ficha de «' + resource + '».')
 			return
 		}
-		var template = childTemplate(container, false)
+		var template = childTemplate(container)
 		if (!template) {
 			place('El elemento data-pcs-record="' + resource + '" no tiene una <template> dentro: es el molde con el que se pinta la ficha. Pon dentro una <template> con los {{campos}}.')
 			return
@@ -1010,12 +1378,27 @@
 		return piece
 	}
 
+	//Los de error del intento en curso de un formulario: al empezar otro se quitan, como en contact-form.js.
+	function formNotices(form) {
+		if (!form.pcsNotices) {
+			form.pcsNotices = []
+		}
+		return form.pcsNotices
+	}
+
+	function removeFormNotices(form) {
+		formNotices(form).splice(0).forEach(function (remove) {
+			remove()
+		})
+	}
+
 	//El mismo marcado que el aviso de Fomantic en el sitio servido: de él cuelga toda la hoja de los avisos.
-	function showFormNotice(type, title, lines) {
+	function showFormNotice(form, type, title, lines) {
 		if (noticeSheetFailed) {
 			showToast([title].concat(lines).join(' '))
 			return
 		}
+		var notices = formNotices(form)
 		var container = document.querySelector('body > .top.right.ui.toast-container') || noticePiece('div', 'top right ui toast-container', document.body)
 		var id = 'pcs-notice-' + ++noticeCount
 		var box = noticePiece('div', 'floating toast-box compact transition visible animating scale in')
@@ -1063,6 +1446,9 @@
 			}
 		})
 		toast.addEventListener('click', close)
+		notices.push(function () {
+			box.remove()
+		})
 		container.appendChild(box)
 		//Lo que dura lo pone la animación de la espera (--contact-notice-duration); sin ella, el aviso no se iría nunca.
 		if (window.getComputedStyle(wait).animationName === 'none') {
@@ -1086,13 +1472,21 @@
 	//Un aviso por campo inválido y el foco al primero que lo acepte; el navegador manda un `invalid` por campo, en orden.
 	function warnInvalidFields(form) {
 		var focused = false
+		var sameAttempt = false
 		form.addEventListener('invalid', function (event) {
 			var field = event.target
 			if (['input', 'select', 'textarea'].indexOf(field.localName) === -1) {
 				return
 			}
 			event.preventDefault()
-			showFormNotice('error', [fieldLabel(field), field.validationMessage].filter(Boolean).join(': '), [])
+			if (!sameAttempt) {
+				removeFormNotices(form)
+				sameAttempt = true
+				setTimeout(function () {
+					sameAttempt = false
+				}, 0)
+			}
+			showFormNotice(form, 'error', [fieldLabel(field), field.validationMessage].filter(Boolean).join(': '), [])
 			if (focused) {
 				return
 			}
@@ -1136,21 +1530,21 @@
 			var names = blank.map(function (name) {
 				return CONTACT_REQUIRED[name]
 			}).join(', ')
-			showFormNotice('error', title, [(blank.length === 1 ? 'Falta un campo obligatorio: ' : 'Faltan campos obligatorios: ') + names + '.', PREVIEW_LINE])
+			showFormNotice(form, 'error', title, [(blank.length === 1 ? 'Falta un campo obligatorio: ' : 'Faltan campos obligatorios: ') + names + '.', PREVIEW_LINE])
 			focusFirst(blank)
 			return
 		}
 		if (isContact && !isEmail(String(values.get('email')))) {
-			showFormNotice('error', title, [INVALID_EMAIL, PREVIEW_LINE])
+			showFormNotice(form, 'error', title, [INVALID_EMAIL, PREVIEW_LINE])
 			focusFirst(['email'])
 			return
 		}
 		//?pcs-form=error en la dirección enseña el aviso de error; lo escrito se queda.
 		if (new URLSearchParams(window.location.search).get('pcs-form') === 'error') {
-			showFormNotice('error', title, [SUBMIT_ERROR, PREVIEW_LINE])
+			showFormNotice(form, 'error', title, [SUBMIT_ERROR, PREVIEW_LINE])
 			return
 		}
-		showFormNotice('success', title, [isContact ? 'El mensaje ha sido enviado.' : 'El formulario ha sido enviado.', PREVIEW_LINE])
+		showFormNotice(form, 'success', title, [isContact ? 'El mensaje ha sido enviado.' : 'El formulario ha sido enviado.', PREVIEW_LINE])
 		form.reset()
 	}
 
@@ -1165,6 +1559,7 @@
 		warnInvalidFields(form)
 		form.addEventListener('submit', function (event) {
 			event.preventDefault()
+			removeFormNotices(form)
 			answerSubmit(form, action)
 		})
 		element.replaceWith(form)
@@ -1291,6 +1686,7 @@
 			return
 		}
 		var open = []
+		pending = pending.concat(translateMarks(document))
 		pending.splice(0).forEach(function (mark) {
 			if (!mark.parentNode) {
 				return
@@ -1303,6 +1699,7 @@
 		})
 		pending = open.concat(pending)
 		paintLists()
+		paintOptions()
 		paintRecords()
 	}
 
@@ -1475,10 +1872,11 @@
 		brokenNoscripts(document)
 		flush()
 		paintLists()
+		paintOptions()
 		paintRecords()
 		renderNodes([document.documentElement], 0)
-		//«Cargar más» y la búsqueda de las listas: el mismo JavaScript que en el sitio, con los ejemplos (listRows).
-		if (document.querySelector('[data-pcs-more], [data-pcs-search]')) {
+		//«Cargar más», la búsqueda y los filtros de las listas: el mismo JavaScript que en el sitio, con los ejemplos (listRows).
+		if (document.querySelector('[data-pcs-more], [data-pcs-search], [data-pcs-filter]')) {
 			loadScript('.pcs/pcs-lists.js')
 		}
 		settle().then(function () {
@@ -1533,7 +1931,8 @@
 		var go = function () {
 			loadScript('.pcs/rules.js').then(function () {
 				afterRules()
-				return loadPreviews()
+				//La lista de páginas dice cuál es la sección de una anidada, aunque no lleve ninguna parte.
+				return Promise.all([loadPreviews(), toSite !== '' && !window.PCS_PAGES ? loadScript('parts/parts.js') : true])
 			}).then(function () {
 				booted = true
 				finish()
@@ -1552,6 +1951,7 @@
 		listRows: listRows,
 		notices: notices,
 		resume: resume,
+		toSite: toSite,
 	}
 
 	start()

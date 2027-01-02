@@ -1148,6 +1148,7 @@ class GenericHandler
     /**
      * Tras morir por memoria no queda ni para cargar una clase, y otra muerte perdería el error: sube el límite, y no lo repone,
      * que lo que falta por anotar también necesita sitio. Una vez por proceso: un bucle de errores no puede quedarse sin tope.
+     * Quien lo llama desde un cierre tiene que soltar antes una reserva suya: sin ella puede no quedar ni para llegar aquí.
      *
      * @return bool Si hay DIRECTORY_MEMORY libre
      */

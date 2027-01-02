@@ -3,6 +3,7 @@
 //El mapa del código, R1 (ADR 0091): route_explain y symbol_uses del ejemplo del ADR, una unión falsa que no cuenta como
 //localizada, la coherencia con Roles::hasPermissions() y el tiempo de una llamada. Escribe solo files/atlas/.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\RouteDeclarations;

@@ -13,6 +13,7 @@
 //@requires-module Documents\DocumentsRoutes
 //@requires-module Forms\DocumentTypes\DocumentTypesRoutes
 //@requires-module SystemApprovals\SystemApprovalsRoutes
+//@lane alone aprobaciones pendientes en el arranque
 
 use Documents\Controllers\DocumentsController;
 use Documents\Mappers\DocumentsMapper;

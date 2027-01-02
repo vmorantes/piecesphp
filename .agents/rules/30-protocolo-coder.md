@@ -429,6 +429,8 @@ distintos de los que construyen. El reporte da el tiempo de cada lote y el de la
     guarda de borrado o de reescritura, la instrucción dicta copia y `sha1sum` de esos DATOS antes y después, y apaga
     lo que corre solo (ganchos de arranque, tareas) durante la orden. Nace de `#1603`: una provocación de la poda de
     errores vació el registro real de la instalación local; `#1602` la dictó sin esa copia.
+  - **Si lo provocado es un tope (memoria, tamaño, tiempo), la entrada es pequeña y la orden va acotada por fuera** (regla 40 §3). Nace del 2026-12-30:
+    una provocación colgó el equipo del PO.
   - **La instrucción que pide ejecutar código que borra dice qué borra**: el arquitecto lee antes esa función, y la prueba corre con el
     repositorio en solo lectura (regla 40 §3). Nace de `#4172`, que pidió ejecutar una función sin haberla leído.
   - **Una provocación o una medida que pueda escribir un error y no sea una suite va con `bin/con-marca -- <orden>`**

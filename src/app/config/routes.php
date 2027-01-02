@@ -38,6 +38,7 @@ use PiecesPHP\Logs\LogsRoutes as LogsViewerRoutes;
 use PiecesPHP\MailCatalog\MailCatalogRoutes;
 use PiecesPHP\Mcp\McpRoutes;
 use PiecesPHP\Notifications\NotificationsRoutes;
+use PiecesPHP\PublicSite\Panel\SiteDesignRoutes;
 use PiecesPHP\Settings\Controllers\SiteFilesController;
 use PiecesPHP\Settings\SettingsRoutes;
 use PiecesPHP\SystemStatus\SystemStatusRoutes;
@@ -163,6 +164,9 @@ LocalizationSystemFeaturesRoutes::routes($adminGroup, $coreGroup);
 
 //Avisos del sistema y mantenimiento
 SystemStatusRoutes::routes($adminGroup);
+
+//Publicar el diseño del sitio público (ADR 0110)
+SiteDesignRoutes::routes($adminGroup);
 
 //Catálogo de correos: el banco de pruebas de correo
 MailCatalogRoutes::routes($adminGroup);

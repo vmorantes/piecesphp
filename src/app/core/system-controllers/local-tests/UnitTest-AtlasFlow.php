@@ -4,6 +4,7 @@
 //publicación y los rechazos). Escribe solo en su temporal, que borra.
 //@areas nucleo
 //@requires-module Publications\PublicationsRoutes
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\AssetIndex;
 use PiecesPHP\Core\Atlas\Atlas;

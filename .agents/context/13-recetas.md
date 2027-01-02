@@ -537,6 +537,8 @@ mismo recorrido de `scheme-create`. `bin/cli seed module=all` simula; `escribir=
   éxito, `genericFormHandler.js:563`/`:571` recarga o redirige a los 1,5 s, y una navegación de Puppeteer con
   `setRequestInterception` que cae encima no termina nunca (ni la siguiente). Sin interceptar, termina. Remedio: esperar
   más de 1,5 s tras el éxito, o marcar con `setExtraHTTPHeaders` en vez de interceptar (JLT, `#3029` §7.6).
+- **Las capturas del manual** se hacen con `bin/capturas-manual <nombre>…`, nunca sueltas con `bin/navegador`: la receta está en
+  `src/app/manual/framework/captures.json` y, al salir bien, su pantalla queda apuntada al día. Una pantalla con dos capturas pide las dos en la misma orden.
 - **Las capturas para el PO** (ADR 0058) viven en `<carpeta del equipo>/PiecesPHP/`. **Lo que él mira es PLANO: una carpeta por
   resolución con todas las imágenes**, `todas-1920x1080/` y `todas-390x844/` (el PO, 2026-10-17: «con todo es todo, no
   jerarquías»; la `panel/` por secciones se borró por su orden, P183). **Es la ÚNICA captura** (P184, GM): `bin/navegador

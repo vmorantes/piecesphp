@@ -80,6 +80,26 @@ CliActions::make('unit-tests:core/sitemap', function ($args) {
     $recorte->setLangData($recorte->baseLang, 'content', '<p>' . str_repeat('á', 10) . '</p>');
     $check($recorte->excerptTitle(6) === 'ñññ...' && mb_check_encoding($recorte->excerptTitle(6), 'UTF-8'), '0f excerptTitle() corta por caracteres: una ñ no se parte', bin2hex($recorte->excerptTitle(6)));
     $check($recorte->excerpt(6) === 'ááá...', '0g y excerpt() también', bin2hex($recorte->excerpt(6)));
+    $recortar = function (string $texto, int $tope) use ($recorte): array {
+        $recorte->setLangData($recorte->baseLang, 'title', $texto);
+        $recorte->setLangData($recorte->baseLang, 'content', "<p>{$texto}</p>");
+        return [$recorte->excerpt($tope), $recorte->excerptTitle($tope)];
+    };
+    $recortes = [
+        'a mitad de palabra' => ['uno dos tres cuatro', 14, 'uno dos...'],
+        'justo al acabar una' => ['uno dos tres cuatro', 15, 'uno dos tres...'],
+        'cabe entero' => ['uno dos tres cuatro', 19, 'uno dos tres cuatro'],
+        'una palabra más larga que el tope' => ['electroencefalografista titular', 10, 'electro...'],
+        'con el blanco del editor' => ['uno&nbsp;dos&nbsp;tres cuatro', 24, 'uno&nbsp;dos...'],
+        'dentro de la entidad del editor' => ['uno&nbsp;dos', 9, 'uno...'],
+        'dentro de otra entidad' => ['uno dos&amp;tres cuatro', 13, 'uno...'],
+        'un & que no es una entidad' => ['AT&amp;T AT&T largo y más', 16, 'AT&amp;T AT&T...'],
+        'con tildes' => ['áéí óúü ñandú y más', 14, 'áéí óúü...'],
+    ];
+    foreach ($recortes as $caso => [$texto, $tope, $esperado]) {
+        $obtenido = $recortar($texto, $tope);
+        $check($obtenido === [$esperado, $esperado] && mb_strlen($obtenido[0]) <= $tope, "0h el recorte no parte una palabra ni pasa del tope: {$caso}", (string) json_encode($obtenido, \JSON_UNESCAPED_UNICODE));
+    }
     echoTerminal(' ');
 
     //`base_url` en el terminal es `http://localhost`: no sirve. Igual que access-without-session.

@@ -113,8 +113,8 @@ class NewsletterRoutes
             $sidebar = get_sidebar_menu();
 
             $sidebar->addItem(new MenuGroup([
-                'name' => __(NewsletterLang::LANG_GROUP, 'Suscriptores'),
-                'icon' => 'envelope open outline',
+                'name' => __(NewsletterLang::LANG_GROUP, 'Contactos'),
+                'icon' => 'address book outline',
                 'asLink' => true,
                 'href' => NewsletterController::routeName('list'),
                 'visible' => NewsletterController::allowedRoute('list'),

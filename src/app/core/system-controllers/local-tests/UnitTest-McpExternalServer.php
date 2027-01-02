@@ -9,6 +9,7 @@
 //@requires-module PiecesPHP\Mcp\McpRoutes
 //@requires-module Publications\PublicationsRoutes
 //@requires-config type:2
+//@lane alone aprobaciones pendientes en el arranque
 
 use Documents\DocumentsMcp;
 use EventsLog\LogsRoutes;

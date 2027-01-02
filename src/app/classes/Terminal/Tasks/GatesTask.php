@@ -20,7 +20,9 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
 use Terminal\ConfigConditions;
 use Terminal\Distribution;
 use Terminal\FormActionFields;
+use Terminal\GatesRun;
 use Terminal\JsRequestFields;
+use Terminal\LaneObserver;
 use Terminal\Shell;
 use Terminal\TestLeftovers;
 
@@ -163,6 +165,24 @@ class GatesTask extends TerminalTaskAbstract
     /** La documentación no elige ninguna suite (ADR 0062 §2), y tampoco un `.md` de la raíz. */
     const AREA_DOCUMENTATION = ['.agents/', '.claude/', 'source-docs/'];
 
+    /** Los carriles de lanes=yes: uno en serie para la base, LANES_FREE a la vez para lo que no la toca, y las que van solas. */
+    const LANE_BASE = 'base';
+    const LANE_FREE = 'libre';
+    const LANE_ALONE = 'sola';
+    const LANES_FREE = 2;
+
+    /** Lo que se puede escribir en //@lane, y el carril al que lleva. */
+    const LANE_MARKS = ['alone' => self::LANE_ALONE, 'base' => self::LANE_BASE];
+
+    /** Tras la primera señal, lo que se espera a que las suites vivas acaben: cortarlas deja sus filas en la base. */
+    const LANES_GRACE_SECONDS = 90.0;
+
+    /** @var array<string,int> El proceso vivo de cada carril, para pararlo si gates muere a mitad */
+    private static array $laneLeaders = [];
+
+    /** Con menos memoria disponible que esta, lanes=yes corre en serie. */
+    const LANES_MIN_MEMORY_KIB = 4 * 1024 * 1024;
+
     const PERMISSIONS_MATRIX = 'files/dev/permissions-matrix.json';
     const BASE_URL_VARIABLE = 'PCSPHP_WALK_BASE';
 
@@ -170,7 +190,7 @@ class GatesTask extends TerminalTaskAbstract
      * Todos los argumentos que lee esta tarea. Uno que no esté aquí no corre nada (H846): sin su entrada, un
      * argumento nuevo se rechaza. core/gates-arguments la compara con los que lee el código.
      */
-    const ARGUMENTS = ['only', 'with', 'changed-since', 'areas', 'unchanged', 'leftovers', 'motivo', 'help'];
+    const ARGUMENTS = ['only', 'with', 'changed-since', 'areas', 'unchanged', 'leftovers', 'motivo', 'lanes', 'help'];
 
     /** Las otras formas de pedir la ayuda: la terminal entrega el argumento tal cual se escribió, con sus guiones. */
     const HELP_ALIASES = ['help', '--help', '-h'];
@@ -187,6 +207,8 @@ class GatesTask extends TerminalTaskAbstract
         "\t  areas changed-since=<commit>  no corre nada: imprime un JSON con el núcleo tocado, los módulos tocados y el módulo de cada ruta\r\n",
         "\t    unchanged=<json>  (con areas) {archivo: hash de git hash-object o null}: lo que sigue igual no cuenta como cambio\r\n",
         "\t  leftovers=rebase motivo=\"...\"  reescribe la línea base de los restos de prueba\r\n",
+        "\t  lanes=yes  corre a la vez las suites que no se estorban: un carril para las que tocan la base, dos para las demás y, al\r\n",
+        "\t    final y de una en una, las que van solas (//@lane alone). Por defecto, todas en serie\r\n",
         "\t  help, --help, -h  imprime esta ayuda y no corre nada\r\n",
         "\t  Con un argumento que no sea uno de estos, o con un valor que no le valga, no corre nada y sale con 2\r\n",
     ];
@@ -297,6 +319,7 @@ class GatesTask extends TerminalTaskAbstract
         $suiteModules = [];
         $suiteConfig = [];
         $suiteFiles = [];
+        $suiteLanes = [];
         $repoRoot = rtrim(str_replace('\\', '/', basepath('..')), '/');
         foreach (CliActions::listActionNames() as $name) {
             $action = CliActions::get($name);
@@ -310,6 +333,7 @@ class GatesTask extends TerminalTaskAbstract
             $suiteAreas[$name] = self::areasOf($action->definedIn());
             $suiteModules[$name] = self::requiredModulesOf($action->definedIn());
             $suiteConfig[$name] = ConfigConditions::declaredBy($action->definedIn());
+            $suiteLanes[$name] = self::laneMarksOf((string) @file_get_contents($action->definedIn()));
             $suiteFiles[$name] = ltrim(str_replace($repoRoot, '', str_replace('\\', '/', $action->definedIn())), '/');
         }
         sort($suites);
@@ -372,23 +396,30 @@ class GatesTask extends TerminalTaskAbstract
         }
 
         $root = rtrim(str_replace('\\', '/', basepath('..')), '/');
-        $failed = [];
-
         //Cada suite corre en su proceso y hereda la corrida por el entorno: lo que escriban en el registro de errores
         //lleva su marca y se poda al terminar (ADR 0063).
         $testRun = GenericHandler::startTestRun();
 
-        $skipped = [];
-        $notApplicable = [];
-        $withoutShell = [];
-        $moduleOff = [];
-        $configOff = [];
-        $omittedTotal = 0;
+        $restosPrevios = [];
+        $culpables = [];
+        $medirRestos = function (GatesRun $run) use (&$restosPrevios, &$culpables): void {
+            if ($run->lastRun === null) {
+                return;
+            }
+            $ahora = TestLeftovers::sweep();
+            $crecio = TestLeftovers::growth($restosPrevios, $ahora['pares']);
+            if (count($crecio) > 0) {
+                $culpables[$run->lastRun] = $crecio;
+            }
+            $restosPrevios = $ahora['pares'];
+            $run->lastRun = null;
+        };
+        $run = new GatesRun($root, $withExternal, $suiteModules, $suiteConfig, $suiteLanes, $medirRestos);
 
         //UNA SUITE QUE NO CARGÓ NO REGISTRÓ SU ACCIÓN: la enumeración de arriba no la ve. Sin esto
         //desaparecería en silencio y el total saldría verde. Cuenta como fallo, nunca como omitida.
         foreach (LoadFailures::all(LoadFailures::TYPE_SUITE) as $loadFailure) {
-            $failed[] = $loadFailure['file'];
+            $run->failed[] = $loadFailure['file'];
             echoTerminal("   \e[31m[NO CARGÓ]\e[39m     " . LoadFailures::describe($loadFailure));
         }
 
@@ -432,130 +463,63 @@ class GatesTask extends TerminalTaskAbstract
         echoTerminal('');
 
         $restosPrevios = $partida['pares'];
-        $culpables = [];
 
-        $ultimaCorrida = null;
-        $medirRestos = function () use (&$restosPrevios, &$culpables, &$ultimaCorrida): void {
-            if ($ultimaCorrida === null) {
-                return;
-            }
-            $ahora = TestLeftovers::sweep();
-            $crecio = TestLeftovers::growth($restosPrevios, $ahora['pares']);
-            if (count($crecio) > 0) {
-                $culpables[$ultimaCorrida] = $crecio;
-            }
-            $restosPrevios = $ahora['pares'];
-            $ultimaCorrida = null;
-        };
+        $lanes = \PiecesPHP\TerminalData::instance()->getArgument('lanes', '') === 'yes';
+        $serialReason = $lanes ? self::lanesUnavailable() : null;
+        if ($serialReason !== null) {
+            echoTerminal("   \e[33mCARRILES: NO\e[39m — {$serialReason}: todas las suites en serie.");
+            $lanes = false;
+        }
+        $interrupted = null;
 
-        foreach ($suites as $suite) {
-            //Se mide lo que dejó la vuelta ANTERIOR, cualquiera que fuese su rama: así ninguna
-            //suite se queda sin medir por haber salido por un `continue`.
-            $medirRestos();
-            $short = str_replace('unit-tests:', '', $suite);
-            $label = str_pad($short, 24);
-            $action = CliActions::get($suite);
-            $effects = $action !== null ? $action->getEffects() : null;
-
-            //SIN DECLARACIÓN NO SE CORRE. El estado por defecto es «no sé qué hace esto».
-            if ($effects === null) {
-                $failed[] = $suite;
-                echoTerminal("   \e[31m[SIN DECLARAR]\e[39m  {$label} no dice qué hace fuera de sí misma: setEffects() en su registro");
-                continue;
-            }
-
-            $external = array_values(array_intersect($effects, CliActions::EFFECTS_EXTERNAL));
-            if (count($external) > 0 && !$withExternal) {
-                $skipped[] = $suite;
-                echoTerminal("   \e[33m[NO SE CORRE]\e[39m   {$label} declara «" . implode(', ', $external)
-                    . "». Para incluirla: bin/cli gates with=external");
-                continue;
-            }
-            if (count($external) > 0) {
-                echoTerminal("   \e[33mAVISO:\e[39m {$short} va a SALIR AL EXTERIOR: " . implode(', ', $external));
-            }
-
-            //Una suite que prueba un módulo no tiene nada que probar si esta instalación lo apagó (H404).
-            $modules = self::moduleStates($suiteModules[$suite] ?? []);
-            if ($modules['invalid'] !== []) {
-                $failed[] = $suite;
-                echoTerminal("   \e[31m[SIN DECLARAR]\e[39m  {$label} //@requires-module nombra lo que no es una clase *Routes con ENABLE: " . implode(', ', $modules['invalid']));
-                continue;
-            }
-            if ($modules['off'] !== []) {
-                $moduleOff[] = $suite;
-                echoTerminal("   \e[33m[OMITIDA]\e[39m      {$label} pide " . implode(', ', $modules['off']) . ', apagado(s) en esta instalación (//@requires-module)');
-                continue;
-            }
-
-            //Lo que la suite necesita de la configuración, medido ahora (H563): sin eso no tiene nada que probar, y no cuenta como pasada.
-            $config = ConfigConditions::evaluate($suiteConfig[$suite] ?? []);
-            if ($config['invalid'] !== []) {
-                $failed[] = $suite;
-                echoTerminal("   \e[31m[SIN DECLARAR]\e[39m  {$label} //@requires-config nombra lo que no es una condición de ConfigConditions: " . implode(', ', $config['invalid']));
-                continue;
-            }
-            if ($config['reason'] !== null) {
-                $configOff[] = $suite;
-                echoTerminal("   \e[33m" . ConfigConditions::NOT_APPLICABLE . "\e[39m {$label} {$config['reason']}");
-                continue;
-            }
-
-            //Cada suite corre en su proceso: sin exec() no aplica, y gates llega igual a su resumen (H508).
-            if (!Shell::processes()) {
-                $withoutShell[] = $suite;
-                echoTerminal("   \e[33m" . Shell::NOT_APPLICABLE . " {$short}: " . Shell::processesReason() . "\e[39m");
-                continue;
-            }
-
-            if (Distribution::isDistribution()) {
-                $faltan = Distribution::missing(self::SUITE_DISTRIBUTION_REQUIREMENTS[$suite] ?? []);
-                //La matriz solo les da la base HTTP: con PCSPHP_WALK_BASE no la necesitan.
-                if ((string) getenv(self::BASE_URL_VARIABLE) !== '') {
-                    $faltan = array_values(array_diff($faltan, [self::PERMISSIONS_MATRIX]));
+        if ($lanes) {
+            $jobs = [];
+            foreach ($suites as $suite) {
+                if ($run->decide($suite)) {
+                    $jobs[] = ['suite' => $suite, 'lane' => self::laneFor(CliActions::get($suite)?->getEffects() ?? [], $suiteLanes[$suite]), 'shares' => $suiteLanes[$suite]['shares']];
                 }
-                if (count($faltan) > 0) {
-                    $notApplicable[] = $suite;
-                    echoTerminal("   \e[33m" . Distribution::notApplicableLine($short, $faltan) . "\e[39m");
+            }
+            $perLane = array_count_values(array_column($jobs, 'lane'));
+            [$inBase, $inFree, $inAlone] = [$perLane[self::LANE_BASE] ?? 0, $perLane[self::LANE_FREE] ?? 0, $perLane[self::LANE_ALONE] ?? 0];
+            echoTerminal('   CARRILES: base ' . $inBase . ', libre ' . $inFree . ' (' . self::LANES_FREE . ' a la vez), sola ' . $inAlone . '; suman '
+                . ($inBase + $inFree + $inAlone) . ' de ' . count($jobs) . ' suite(s) que corren.');
+            if ($inBase + $inFree + $inAlone !== count($jobs)) {
+                $run->failed[] = 'carriles';
+                echoTerminal("   \e[31m[FALLÓ]\e[39m        el reparto en carriles no suma: hay suites sin carril");
+            }
+            $startedLanes = hrtime(true);
+            $run->catchSignals();
+            $outcome = self::runInLanes($jobs, $run);
+            //Nadie puede faltar en silencio: lo que no dio veredicto es un fallo (LEY 13).
+            foreach ($outcome['notRun'] as $suite) {
+                $run->failed[] = $suite;
+                echoTerminal("   \e[31m[SIN VEREDICTO]\e[39m " . str_pad(str_replace('unit-tests:', '', $suite), 24) . (in_array($suite, $outcome['cut'], true) ? ' se cortó a mitad: puede haber dejado restos' : ' no llegó a correr' . ($outcome['interrupted'] ? ': la corrida se interrumpió' : '')));
+            }
+            if ($outcome['cut'] !== []) {
+                echoTerminal("   \e[31mCORTADAS A MITAD:\e[39m " . implode(', ', $run->shortNames($outcome['cut'])) . '. No llegaron a limpiar: revisa sus restos antes de otra corrida.');
+            }
+            //Si solo corrieron libres nadie apuntó una última: sin esto no se mediría nada y saldría verde.
+            $run->lastRun ??= $jobs !== [] ? 'carril libre' : null;
+            ksort($run->laneSeconds);
+            echoTerminal('');
+            foreach ($run->laneSeconds as $slot => $lane) {
+                echoTerminal("   carril {$slot}: {$lane['suites']} suite(s), " . number_format($lane['seconds'], 1, ',', '') . ' s');
+            }
+            echoTerminal('   carriles, de principio a fin: ' . number_format((hrtime(true) - $startedLanes) / 1e9, 1, ',', '') . ' s');
+        } else {
+            foreach ($suites as $suite) {
+                if (!$run->decide($suite)) {
                     continue;
                 }
-                $motivo = self::cloneNotApplicable($suite, $root);
-                if ($motivo !== null) {
-                    $notApplicable[] = $suite;
-                    echoTerminal("   \e[33m" . Distribution::NOT_APPLICABLE . " {$short}: {$motivo}\e[39m");
-                    continue;
-                }
+                $run->beforeSerial($suite);
+                $startedAt = hrtime(true);
+                $result = self::runSuite($root, $suite);
+                $run->report($suite, $result, (hrtime(true) - $startedAt) / 1e9);
             }
-
-            $ultimaCorrida = $short;
-            $startedAt = hrtime(true);
-            $result = self::runSuite($root, $suite);
-            $seconds = ' (' . number_format((hrtime(true) - $startedAt) / 1e9, 1, ',', '') . ' s)';
-
-            if ($result['ran'] === false) {
-                //Omitida y acabada-sin-decir-nada son indistinguibles desde fuera. Ver T74.
-                $failed[] = $suite;
-                echoTerminal("   \e[31m[SIN VEREDICTO]\e[39m {$label} {$result['reason']}{$seconds}");
-                continue;
-            }
-
-            if ($result['failures'] > 0 || $result['exit'] !== 0) {
-                $failed[] = $suite;
-                echoTerminal("   \e[31m[FALLÓ]\e[39m        {$label} {$result['balance']}{$seconds}");
-                //QUÉ CASO CAE: sin él, una intermitente no se puede atribuir (G18).
-                foreach ($result['failedCases'] !== [] ? $result['failedCases'] : ["sin caso marcado: código de salida {$result['exit']}"] as $case) {
-                    echoTerminal("                    {$case}");
-                }
-                continue;
-            }
-
-            $omittedNote = ($result['omitted'] ?? 0) > 0 ? " · {$result['omitted']} omisión(es) dentro de la suite" : '';
-            $omittedTotal += (int) ($result['omitted'] ?? 0);
-            echoTerminal("   \e[32m[PASÓ]\e[39m         {$label} {$result['balance']}{$omittedNote}{$seconds}");
         }
 
         //La última suite también se mide: su vuelta no tiene siguiente que lo haga.
-        $medirRestos();
+        $medirRestos($run);
 
         //Se imprime SIEMPRE, también con cero (LEY 18). Una corrida abierta por otro (una gates dentro de otra) no se poda aquí.
         if ($testRun['created']) {
@@ -567,13 +531,13 @@ class GatesTask extends TerminalTaskAbstract
         }
 
         echoTerminal('');
-        echoTerminal('   ' . (count($suites) + count(LoadFailures::all(LoadFailures::TYPE_SUITE))) . ' suite(s), ' . count($failed) . ' sin veredicto o con fallos, '
-            . count($skipped) . ' no corridas por declarar efectos externos'
-            . (count($moduleOff) > 0 ? ', ' . count($moduleOff) . ' omitidas por un módulo apagado' : '')
-            . (count($configOff) > 0 ? ', ' . count($configOff) . ' que no aplican a la configuración de esta instalación' : '')
-            . ($omittedTotal > 0 ? ", {$omittedTotal} omisión(es) dentro de suites que pasaron" : '')
-            . (count($notApplicable) > 0 ? ', ' . count($notApplicable) . ' que no aplican en la distribución' : '')
-            . (count($withoutShell) > 0 ? ', ' . count($withoutShell) . ' sin correr porque este PHP no deja lanzar procesos (exec())' : '') . '.');
+        echoTerminal('   ' . (count($suites) + count(LoadFailures::all(LoadFailures::TYPE_SUITE))) . ' suite(s), ' . count($run->failed) . ' sin veredicto o con fallos, '
+            . count($run->skipped) . ' no corridas por declarar efectos externos'
+            . (count($run->moduleOff) > 0 ? ', ' . count($run->moduleOff) . ' omitidas por un módulo apagado' : '')
+            . (count($run->configOff) > 0 ? ', ' . count($run->configOff) . ' que no aplican a la configuración de esta instalación' : '')
+            . ($run->omittedTotal > 0 ? ", {$run->omittedTotal} omisión(es) dentro de suites que pasaron" : '')
+            . (count($run->notApplicable) > 0 ? ', ' . count($run->notApplicable) . ' que no aplican en la distribución' : '')
+            . (count($run->withoutShell) > 0 ? ', ' . count($run->withoutShell) . ' sin correr porque este PHP no deja lanzar procesos (exec())' : '') . '.');
 
         //─── QUIÉN DEJÓ ALGO (ADR 0047 §4) ──────────────────────────────────────────────────────
         if (count($culpables) > 0) {
@@ -581,16 +545,30 @@ class GatesTask extends TerminalTaskAbstract
             echoTerminal("   \e[31mRESTOS NUEVOS: " . count($culpables) . " suite(s) dejaron algo suyo en la base.\e[39m");
             foreach ($culpables as $suiteCulpable => $crecio) {
                 echoTerminal("      \e[31m{$suiteCulpable}\e[39m — " . TestLeftovers::describe($crecio));
-                $failed[] = $suiteCulpable;
+                $run->failed[] = $suiteCulpable;
             }
             //Aproximada mientras las 30 suites que no declaran sus restos no lo hagan, y se dice.
             echoTerminal('      La atribución es por ORDEN DE EJECUCIÓN, aproximada: se nombra a la suite que corrió'
                 . ' justo antes de que la cuenta subiera. Será exacta cuando todas declaren sus restos al terminar.');
+            if ($lanes) {
+                echoTerminal('      Con lanes=yes también pudo dejarlo una suite del carril libre, que corría a la vez: se confirma corriendo en serie (sin lanes=yes).');
+            }
+        }
+
+        if ($lanes) {
+            //También la que llegó tras la última suite, mientras se medía o se podaba.
+            $interrupted = $run->interruptions() > 0 ? $run->signal : null;
+            $run->releaseSignals();
+        }
+        if ($interrupted !== null) {
+            echoTerminal('');
+            echoTerminal("\e[31m*** {$titleTask}, INTERRUMPIDA por la señal {$interrupted}: no vale para avalar nada ***\e[39m");
+            exit(128 + $interrupted);
         }
 
         //Repetida aquí, pegada al veredicto: es la línea que `bin/verify` lee para calificar la suya.
         echoTerminal('');
-        if ($withoutShell !== []) {
+        if ($run->withoutShell !== []) {
             //Una suite que no corre no avala nada (LEY 13): sin exec(), la corrida no vale para una etiqueta.
             echoTerminal("   \e[33mPUNTO DE PARTIDA: NO APLICA\e[39m — sin exec() no corrió ninguna suite: esta corrida NO vale para avalar una etiqueta.");
         } elseif ($partidaNoAplica) {
@@ -601,12 +579,12 @@ class GatesTask extends TerminalTaskAbstract
                 : "   \e[32mPUNTO DE PARTIDA: LIMPIO\e[39m — esta corrida SÍ vale para avalar una etiqueta.");
         }
 
-        if (count($failed) > 0) {
+        if (count($run->failed) > 0) {
             echoTerminal("\e[31m*** {$titleTask}, tarea finalizada CON FALLOS ***\e[39m");
             exit(1);
         }
-        if ($withoutShell !== []) {
-            echoTerminal("\e[33m*** {$titleTask}, tarea finalizada SIN CORRER " . count($withoutShell) . " SUITE(S): " . Shell::processesReason() . " ***\e[39m");
+        if ($run->withoutShell !== []) {
+            echoTerminal("\e[33m*** {$titleTask}, tarea finalizada SIN CORRER " . count($run->withoutShell) . " SUITE(S): " . Shell::processesReason() . " ***\e[39m");
             exit(1);
         }
 
@@ -640,7 +618,7 @@ class GatesTask extends TerminalTaskAbstract
                 $problems[] = "«{$name}» pide un valor: {$usage}";
             }
         }
-        foreach (['with' => 'external', 'leftovers' => 'rebase'] as $name => $accepted) {
+        foreach (['with' => 'external', 'leftovers' => 'rebase', 'lanes' => 'yes'] as $name => $accepted) {
             if (array_key_exists($name, $arguments) && $arguments[$name] !== $accepted) {
                 $problems[] = "«{$name}» solo admite un valor: {$name}={$accepted}";
             }
@@ -1120,7 +1098,19 @@ class GatesTask extends TerminalTaskAbstract
         $status = 0;
         exec($command, $output, $status);
 
-        $plain = preg_replace('/\e\[[0-9;]*m/', '', implode("\n", $output));
+        return self::verdictOf(implode("\n", $output), $status);
+    }
+
+    /**
+     * El veredicto de una suite por lo que imprimió y su código de salida: el mismo en serie y en carriles.
+     *
+     * @param string $output La salida entera, con sus colores
+     * @param int $status
+     * @return array{ran: bool, reason: string, balance: string, failures: int, exit: int, failedCases: string[], omitted?: int|false}
+     */
+    public static function verdictOf(string $output, int $status): array
+    {
+        $plain = preg_replace('/\e\[[0-9;]*m/', '', $output);
         $plain = is_string($plain) ? $plain : '';
 
         //LA PRUEBA DE QUE CORRIÓ ES SU BALANCE. Sin él no llegó al final, y el motivo da igual.
@@ -1151,6 +1141,320 @@ class GatesTask extends TerminalTaskAbstract
             //Los casos que la suite se saltó dentro: su balance no los cuenta, y una suite verde no puede callarlos (H563).
             'omitted' => preg_match_all('/\[OMITID[AO]\]/i', $plain),
         ];
+    }
+
+    /**
+     * Las marcas de carril de una suite: las líneas `//@lane <alone|base> <motivo>` y `//@shares <nombre>` de su cabecera,
+     * antes de CliActions::make, como @areas. `invalid` dice qué está mal escrito.
+     *
+     * @param string $source El archivo de la suite
+     * @return array{lane:string|null,shares:string[],invalid:string[]}
+     */
+    public static function laneMarksOf(string $source): array
+    {
+        $head = strstr($source, 'CliActions::make', true);
+        $head = $head !== false ? $head : $source;
+        $marks = ['lane' => null, 'shares' => [], 'invalid' => []];
+        //RETORNO-IGNORADO: lo que cuenta son las coincidencias; sin ninguna, la suite no lleva marcas.
+        preg_match_all('/^[ \t]*\/\/[ \t]*@(lanes?|shares?)\b[ \t]*(.*?)[ \t]*\r?$/mi', $head, $matches, \PREG_SET_ORDER);
+        foreach ($matches as [$line, $name, $rest]) {
+            $words = preg_split('/\s+/', $rest, 2, \PREG_SPLIT_NO_EMPTY);
+            $words = is_array($words) ? $words : [];
+            if ($name === 'shares' && count($words) === 1) {
+                $marks['shares'][] = $words[0];
+            } elseif ($name === 'lane' && count($words) === 2 && isset(self::LANE_MARKS[$words[0]]) && $marks['lane'] === null) {
+                $marks['lane'] = self::LANE_MARKS[$words[0]];
+            } else {
+                $marks['invalid'][] = '«' . trim($line) . '» no vale: es //@lane alone <motivo> o //@lane base <motivo>, una sola vez, y //@shares <nombre>';
+            }
+        }
+        $marks['shares'] = array_values(array_unique($marks['shares']));
+        return $marks;
+    }
+
+    /**
+     * El carril de una suite: el de su marca o, sin ella, el de sus efectos. Solo «ninguno» o «archivos» va libre: un
+     * efecto que esta función no conozca va con la base.
+     *
+     * @param string[] $effects
+     * @param array{lane:string|null,shares:string[],invalid:string[]} $marks
+     * @return string
+     */
+    public static function laneFor(array $effects, array $marks): string
+    {
+        if ($marks['lane'] !== null) {
+            return $marks['lane'];
+        }
+        return $effects !== [] && array_diff($effects, [CliActions::EFFECT_NONE, CliActions::EFFECT_FILES]) === [] ? self::LANE_FREE : self::LANE_BASE;
+    }
+
+    /**
+     * Por qué lanes=yes no se puede usar aquí, o null.
+     *
+     * @return string|null
+     */
+    public static function lanesUnavailable(): ?string
+    {
+        if (!Shell::processes()) {
+            return Shell::processesReason();
+        }
+        if (Distribution::isDistribution()) {
+            return 'en la distribución no se usan carriles';
+        }
+        if (!function_exists('pcntl_signal') || !function_exists('posix_kill') || self::setsid() === null) {
+            return 'faltan pcntl, posix o la orden setsid, y sin ellas una interrupción dejaría suites huérfanas';
+        }
+        $available = preg_match('/^MemAvailable:\s+(\d+) kB/m', (string) @file_get_contents('/proc/meminfo'), $matched) === 1 ? (int) $matched[1] : null;
+        if ($available === null) {
+            return 'no se pudo leer la memoria disponible (/proc/meminfo)';
+        }
+        return $available < self::LANES_MIN_MEMORY_KIB ? 'hay ' . intdiv($available, 1024) . ' MiB disponibles, menos de ' . intdiv(self::LANES_MIN_MEMORY_KIB, 1024) : null;
+    }
+
+    /**
+     * La ruta de setsid: cada orden en su grupo, para poder parar también lo que ella lance (bin/cli no hace exec de PHP).
+     */
+    protected static function setsid(): ?string
+    {
+        foreach (['/usr/bin/setsid', '/bin/setsid'] as $path) {
+            if (is_executable($path)) {
+                return $path;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Corre los trabajos en carriles: «base» de uno en uno y en orden, a la vez que LANES_FREE «libre» (nunca dos con un
+     * mismo `shares`), y al final los «sola», de uno en uno y sin nadie más vivo.
+     *
+     * La salida de cada uno va a un archivo, no a una tubería: una que se llenara lo dejaría parado.
+     *
+     * @param array<int,array{suite:string,lane:string,shares:string[]}> $jobs
+     * Al pedir parar no empieza nadie más y se espera a los vivos hasta $grace segundos; si no acaban, o se pide otra vez, se
+     * cortan (`cut`).
+     *
+     * @param LaneObserver $observer
+     * @param float $grace
+     * @return array{notRun:string[],cut:string[],interrupted:bool}
+     */
+    public static function runInLanes(array $jobs, LaneObserver $observer, float $grace = self::LANES_GRACE_SECONDS): array
+    {
+        $queues = [self::LANE_BASE => [], self::LANE_FREE => [], self::LANE_ALONE => []];
+        $pending = [];
+        foreach ($jobs as $job) {
+            $queues[$job['lane']][] = $job;
+            $pending[$job['suite']] = true;
+        }
+        $setsid = self::setsid();
+        $folder = sys_get_temp_dir() . '/gates-carriles-' . getmypid() . '-' . bin2hex(random_bytes(4));
+        if ($setsid === null || !@mkdir($folder, 0700)) {
+            return ['notRun' => array_map('strval', array_keys($pending)), 'cut' => [], 'interrupted' => false];
+        }
+        $alive = [];
+        $next = [];
+        //Un error fatal no pasa por el finally de abajo.
+        register_shutdown_function(static function (): void {
+            self::stopGroups(self::$laneLeaders);
+        });
+        $cut = [];
+        $deadline = null;
+        try {
+            while (true) {
+                foreach ($alive as $slot => $running) {
+                    $state = proc_get_status($running['process']);
+                    if ($state['running']) {
+                        continue;
+                    }
+                    unset($alive[$slot], self::$laneLeaders[$slot]);
+                    //RETORNO-IGNORADO: el código ya salió de proc_get_status(); aquí solo se libera el proceso.
+                    proc_close($running['process']);
+                    $output = (string) @file_get_contents($running['file']);
+                    //RETORNO-IGNORADO: el temporal se borra entero al terminar.
+                    @unlink($running['file']);
+                    unset($pending[$running['job']['suite']]);
+                    $observer->finished($running['job'], $output, $state['signaled'] ? 128 + $state['termsig'] : $state['exitcode'], (hrtime(true) - $running['startedAt']) / 1e9, $slot);
+                }
+                $interruptions = $observer->interruptions();
+                if ($interruptions > 0) {
+                    $living = array_column(array_column($alive, 'job'), 'suite');
+                    if ($deadline === null) {
+                        $deadline = hrtime(true) + (int) ($grace * 1e9);
+                        if ($living !== [] && $interruptions === 1) {
+                            $observer->waiting($living, $grace);
+                        }
+                    }
+                    if ($living === [] || $interruptions > 1 || hrtime(true) > $deadline) {
+                        $cut = $living;
+                        break;
+                    }
+                    usleep(100000);
+                    continue;
+                }
+                if ($queues[self::LANE_BASE] !== [] && !isset($alive[self::LANE_BASE])) {
+                    $next[self::LANE_BASE] = array_shift($queues[self::LANE_BASE]);
+                }
+                for ($i = 1; $i <= self::LANES_FREE; $i++) {
+                    $slot = self::LANE_FREE . " {$i}";
+                    if (isset($alive[$slot])) {
+                        continue;
+                    }
+                    $busy = [];
+                    foreach ([...array_column($alive, 'job'), ...array_values($next)] as $other) {
+                        $busy = $other['lane'] === self::LANE_FREE ? [...$busy, ...$other['shares']] : $busy;
+                    }
+                    foreach ($queues[self::LANE_FREE] as $index => $job) {
+                        if (array_intersect($job['shares'], $busy) === []) {
+                            unset($queues[self::LANE_FREE][$index]);
+                            $next[$slot] = $job;
+                            break;
+                        }
+                    }
+                }
+                if ($alive === [] && $next === []) {
+                    if ($queues[self::LANE_ALONE] === []) {
+                        break;
+                    }
+                    $next[self::LANE_ALONE] = array_shift($queues[self::LANE_ALONE]);
+                }
+                foreach ($next as $slot => $job) {
+                    if ($job['lane'] !== self::LANE_FREE) {
+                        $observer->beforeSerial($job['suite']);
+                    }
+                    $launched = self::launch([$setsid, ...array_values($observer->commandOf($job['suite']))], $folder . '/' . str_replace(' ', '-', $slot) . '.txt');
+                    if ($launched === null) {
+                        unset($pending[$job['suite']]);
+                        $observer->finished($job, 'no se pudo lanzar el proceso', 127, 0.0, $slot);
+                    } else {
+                        $alive[$slot] = $launched + ['job' => $job];
+                        self::$laneLeaders[$slot] = $launched['pid'];
+                    }
+                }
+                $next = [];
+                usleep(100000);
+            }
+        } finally {
+            //También si algo lanza a mitad: ninguna suite queda viva sin quien la espere.
+            self::stopGroups(array_column($alive, 'pid'));
+            self::$laneLeaders = [];
+            foreach ($alive as $running) {
+                //RETORNO-IGNORADO: el proceso ya está parado; solo se libera.
+                proc_close($running['process']);
+            }
+            foreach (glob($folder . '/*.txt') ?: [] as $file) {
+                //RETORNO-IGNORADO: el temporal es propio; si algo quedara, rmdir() no lo borra.
+                @unlink($file);
+            }
+            //RETORNO-IGNORADO: como la anterior.
+            @rmdir($folder);
+        }
+        return ['notRun' => array_map('strval', array_keys($pending)), 'cut' => $cut, 'interrupted' => $deadline !== null];
+    }
+
+    /**
+     * Lanza una orden con su salida a un archivo; null si no se pudo.
+     *
+     * @param list<string> $command
+     * @param string $file
+     * @return array{process:resource,pid:int,file:string,startedAt:int}|null
+     */
+    protected static function launch(array $command, string $file): ?array
+    {
+        $pipes = [];
+        $process = @proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['file', $file, 'a'], 2 => ['file', $file, 'a']], $pipes);
+        return is_resource($process) ? ['process' => $process, 'pid' => proc_get_status($process)['pid'], 'file' => $file, 'startedAt' => (int) hrtime(true)] : null;
+    }
+
+    /**
+     * Para esos grupos de procesos y lo que cuelgue de ellos: SIGTERM, hasta $grace segundos de espera, y SIGKILL a lo que
+     * quede. Un descendiente que se fue a otro grupo se busca por su padre antes de matar a nadie: después no tendría rastro.
+     *
+     * @param array<int|string,int> $leaders Los que encabezan su grupo (setsid)
+     * @param float $grace
+     */
+    protected static function stopGroups(array $leaders, float $grace = 10.0): void
+    {
+        if ($leaders === []) {
+            return;
+        }
+        $family = self::descendants($leaders);
+        foreach ([\SIGTERM, \SIGKILL] as $signal) {
+            foreach ($leaders as $leader) {
+                //RETORNO-IGNORADO: un grupo que ya acabó no recibe nada; lo que cuenta es quién sigue vivo.
+                posix_kill(-$leader, $signal);
+            }
+            foreach (self::living($family, $leaders) as $pid) {
+                //RETORNO-IGNORADO: como la anterior.
+                posix_kill($pid, $signal);
+            }
+            $until = hrtime(true) + (int) (($signal === \SIGTERM ? $grace : 2.0) * 1e9);
+            while (self::living($family, $leaders) !== [] && hrtime(true) < $until) {
+                usleep(50000);
+            }
+            if (self::living($family, $leaders) === []) {
+                break;
+            }
+        }
+    }
+
+    /**
+     * Los de esa familia que siguen vivos, y los que hayan nacido de ella después.
+     *
+     * @param array<int,string> $family Pid => el instante en que arrancó
+     * @param int[] $leaders
+     * @return int[]
+     */
+    protected static function living(array $family, array $leaders): array
+    {
+        $living = [];
+        foreach ($family + self::descendants($leaders) as $pid => $startedAt) {
+            $stat = self::processStat($pid);
+            if ($stat !== null && $stat['startedAt'] === $startedAt && $stat['state'] !== 'Z') {
+                $living[] = $pid;
+            }
+        }
+        return $living;
+    }
+
+    /**
+     * Esos procesos y todos sus descendientes vivos, con el instante en que arrancó cada uno (un pid se reutiliza).
+     *
+     * @param int[] $roots
+     * @return array<int,string>
+     */
+    protected static function descendants(array $roots): array
+    {
+        $children = [];
+        $startedAt = [];
+        foreach (glob('/proc/[0-9]*', \GLOB_ONLYDIR) ?: [] as $folder) {
+            $pid = (int) basename($folder);
+            $stat = self::processStat($pid);
+            if ($stat !== null) {
+                $children[$stat['parent']][] = $pid;
+                $startedAt[$pid] = $stat['startedAt'];
+            }
+        }
+        $found = [];
+        $next = $roots;
+        while ($next !== []) {
+            $pid = array_pop($next);
+            if (isset($startedAt[$pid]) && !isset($found[$pid])) {
+                $found[$pid] = $startedAt[$pid];
+                $next = [...$next, ...($children[$pid] ?? [])];
+            }
+        }
+        return $found;
+    }
+
+    /**
+     * @return array{state:string,parent:int,startedAt:string}|null
+     */
+    protected static function processStat(int $pid): ?array
+    {
+        $stat = (string) @file_get_contents("/proc/{$pid}/stat");
+        //El nombre va entre paréntesis y puede llevar espacios: se cuenta desde el último paréntesis.
+        $fields = explode(' ', trim((string) substr($stat, (int) strrpos($stat, ')') + 1)));
+        return isset($fields[19]) ? ['state' => $fields[0], 'parent' => (int) $fields[1], 'startedAt' => $fields[19]] : null;
     }
 
     /**

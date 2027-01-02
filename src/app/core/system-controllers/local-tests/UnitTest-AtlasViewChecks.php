@@ -3,6 +3,7 @@
 //El mapa del código, R6a (ADR 0091): los cotejos de las vistas de la 74 contra lo vivo, sus canarios y su trinquete,
 //cada uno con un caso que falla. Escribe solo en su temporal, que borra.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasChecks;

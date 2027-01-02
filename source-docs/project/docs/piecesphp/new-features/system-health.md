@@ -27,6 +27,27 @@ orden.» si no hay nada); después, una pestaña por bloque.
 | Carpetas | Si cada carpeta que debe escribirse se puede escribir, si los registros de errores se pueden usar (uno que es un enlace, no) y si lo privado está cerrado a los demás usuarios del servidor (fila «Carpetas y archivos privados») | `src/app/config/writable-dirs.txt`, `src/app/config/private-paths.txt`, `secure-keys/` y `app/logs/` |
 | Seguridad | Si las carpetas de subidas niegan PHP (con Apache; con otro servidor, «depende del servidor»), la lista de dominios permitidos y el entorno | El `.htaccess` del subsistema (`ProtectedUploads`), `$config['allowed_hosts']`, `AppEnvironment` |
 
+## Comprobar los archivos privados desde fuera
+
+Que exista un `.htaccess` no dice que el servidor lo obedezca: con un proxy que entrega por su cuenta los archivos de ciertas
+extensiones, un respaldo o un registro de errores se descargan aunque estén en una carpeta cerrada. **«Comprobar ahora»**, en el bloque de
+Seguridad, lo mide:
+
+1. el servidor crea unos archivos de prueba, con un texto al azar, en `app/cache`, `dumps` y `tmp`, uno por cada extensión que el framework
+   guarda ahí;
+2. **tu navegador** los pide, sin sesión, igual que un visitante: así pasa por el proxy;
+3. los archivos se borran y queda el resultado, con su fecha.
+
+| Lo que dice | Qué significa |
+| :-- | :-- |
+| Sin comprobar | Nadie lo ha pulsado en esta instalación |
+| Protegido | Todos se negaron (401, 403, 404 o 410) |
+| Se descargan: … | Esas extensiones salen de esas carpetas. Root recibe un aviso hasta que una comprobación salga entera bien |
+| No se pudo comprobar del todo | Algo respondió otra cosa (un freno de peticiones, un error, una redirección) o no respondió. No es un «protegido» |
+
+El resultado es de esa instalación en ese servidor: en otro, hay que volver a pulsarlo. **Lo que no mira**: las imágenes, que es normal que sirva el
+proxy aunque estén en una carpeta privada, y la carpeta de claves, donde la web no escribe.
+
 ## Exportar en Markdown
 
 Cada pestaña tiene su botón **«Exportar MD»**, y la cabecera de la página otro para la vista entera. El archivo lleva,

@@ -9,6 +9,7 @@
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/SystemApprovals/
 //@requires-config type:2 type:3
+//@lane alone aprobaciones pendientes en el arranque
 
 use Documents\Mappers\DocumentsMapper;
 use Organizations\Mappers\OrganizationMapper;

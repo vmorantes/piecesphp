@@ -6,6 +6,7 @@
 //@requires-module Organizations\OrganizationsRoutes
 //@requires-module PiecesPHP\BuiltIn\Banner\BuiltInBannerRoutes
 //@requires-module SystemApprovals\SystemApprovalsRoutes
+//@lane alone aprobaciones pendientes en el arranque
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\BuiltIn\Banner\Controllers\BuiltInBannerController;

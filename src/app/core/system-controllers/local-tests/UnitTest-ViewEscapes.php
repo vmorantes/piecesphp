@@ -10,6 +10,7 @@
 //@areas src/app/classes/PiecesPHP/Settings/
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/SystemApprovals/
+//@lane alone aprobaciones pendientes en el arranque
 
 use Documents\Mappers\DocumentsMapper;
 use Newsletter\Mappers\NewsletterSuscriberMapper;
@@ -24,7 +25,9 @@ use PiecesPHP\Core\ProjectStart;
 use PiecesPHP\Core\SessionToken;
 use PiecesPHP\Settings\ORM\SettingsModel;
 use PiecesPHP\Terminal\CliActions;
+use PiecesPHP\UserSystem\Authentication\OTPRateLimiter;
 use PiecesPHP\UserSystem\Authentication\UserSessions;
+use PiecesPHP\UserSystem\ORM\LoginAttemptsModel;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\Profile\UserProfileMapper;
 use Publications\Mappers\PublicationCategoryMapper;
@@ -129,6 +132,8 @@ CliActions::make('unit-tests:core/view-escapes', function ($args) {
     $publicaciones = [];
     $banners = [];
     $suscriptores = [];
+    //Las altas anónimas gastan el tope por hora de esta máquina: sus intentos se borran al terminar.
+    $ultimoIntento = (int) $database->query('SELECT MAX(id) FROM `' . LoginAttemptsModel::TABLE . '`')->fetchColumn();
     //Las claves de IA de verdad se guardan en memoria para reponerlas, y NUNCA se imprimen.
     $clavesOriginales = [];
     //Las opciones de secretos, CRUDAS (el correo va cifrado): se reponen tal cual. null = no existía la fila.
@@ -917,6 +922,7 @@ CliActions::make('unit-tests:core/view-escapes', function ($args) {
             foreach ($banners as $id) {
                 $database->exec('DELETE FROM `' . BuiltInBannerMapper::TABLE . "` WHERE id = {$id}");
             }
+            $database->prepare('DELETE FROM `' . LoginAttemptsModel::TABLE . '` WHERE id > ? AND usernameAttempt = ? AND extraData LIKE ?')->execute([$ultimoIntento, '', '%"' . OTPRateLimiter::VIA_PUBLIC_SUBSCRIPTION . '"%']);
             foreach ($suscriptores as $id) {
                 $database->exec("DELETE FROM `newsletter_sucribers` WHERE id = {$id}");
             }

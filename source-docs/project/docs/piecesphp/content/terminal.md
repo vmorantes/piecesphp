@@ -131,6 +131,7 @@ Las acciones de pruebas (`unit-tests:…`, etc.) las enumera `bin/cli gates`, no
 | `scan-invalid-utf8` | `table`, `limit` (def. 5000) | Busca UTF-8 inválido en columnas de texto. Solo lectura. Córrela antes de desplegar |
 | `run-cronjobs` / `cronjobs-status` | — | Ejecuta los cronjobs que tocan / muestra franja, último éxito, intentos y último error (solo lectura) |
 | `process-queue` | `--limit` (def. 60) | Worker de la cola |
+| `public-site-inbox` | `check=yes` | Publica el diseño que espera en las carpetas de entrega. Apagada de fábrica; va en el programador de tareas. Ver [Sitio público](../new-features/sitio-publico.md) |
 | `scheme-create` | `module=<Nombre>\|all`, `output=` | **Emite** el `CREATE TABLE` de los mappers del módulo, padres antes que hijas. No lo ejecuta |
 | `scheme-drop` | `module=<Nombre>\|all`, `output=` | **Emite** el `DROP TABLE`, hijas antes que padres. No lo ejecuta |
 | `seed` | `module=<Nombre>\|all`, `cantidad=<n>`, `escribir=yes`, `limpiar=yes` | Siembra datos de prueba en la base **local**. Sin `escribir=yes` ni `limpiar=yes` **solo simula**; escribir y limpiar van con `module=all`. Ver [Datos de prueba](../new-features/datos-de-prueba.md) |

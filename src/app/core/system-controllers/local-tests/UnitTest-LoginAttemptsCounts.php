@@ -3,6 +3,7 @@
 //countsBySuccess() (G8) da lo mismo que contar sobre all() con la jerarquía (P133), con un usuario por tipo. Solo lee.
 //Con la base limpia puede que ningún actor vea menos que root: la igualdad no discrimina, y la suite lo dice sin fallar.
 //@areas nucleo
+//@lane base lee tablas enteras, que las de la base cambian
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;

@@ -3,6 +3,7 @@
 //El mapa del código, R4 (ADR 0091): las opciones de configuración y los dueños de sus archivos, sobre un corpus propio y
 //sobre src/app. Escribe solo en su temporal, que borra; AtlasStore::app() pone al día files/atlas/.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\AtlasStore;
 use PiecesPHP\Core\Atlas\ConfigIndex;

@@ -18,6 +18,16 @@ dice con <strong>«No hay avisos activos»</strong>, sin la tabla.</p>
 entorno, base de datos, tareas y carpetas. Cada grupo es una tabla con las columnas <strong>Dato</strong>, <strong>Estado</strong>, <strong>Valor</strong> y
 <strong>Origen</strong>.</p>
 <p><img class="ui image" alt="Salud de la instalación" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/system-status-health.webp')); ?>"></p>
+<p>En <strong>«Seguridad»</strong>, la fila <strong>«Archivos privados desde la web»</strong> dice si el servidor entrega a cualquiera los archivos que solo debe leer la
+aplicación: los registros, los respaldos y los temporales. Pulsa <strong>«Comprobar ahora»</strong>: tarda unos segundos y no toca tus archivos, usa unos de prueba que borra al
+terminar. Repítelo cuando cambies de servidor o de dominio.</p>
+<ul>
+<li><strong>«Protegido»</strong>, con la fecha: no se entregan.</li>
+<li><strong>«Se descargan»</strong>, en rojo: se entregan los de esas extensiones, en esas carpetas. La fila dice cómo se arregla; pásaselo a quien
+  administra el servidor. Un aviso lo recuerda hasta que otra comprobación salga bien entera.</li>
+<li><strong>«No se pudo comprobar del todo»</strong>: nada se descargó, pero de alguno no se sabe. La fila dice de cuáles. Inténtalo otra vez.</li>
+<li><strong>«No se pudo comprobar»</strong>: no llegó ni un archivo público, así que no se sabe nada. Inténtalo otra vez.</li>
+</ul>
 <?php endif; ?>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['system-status-maintenance'])): ?>
 <h2 class="ui header" id="estado-y-caches">Estado y cachés</h2>

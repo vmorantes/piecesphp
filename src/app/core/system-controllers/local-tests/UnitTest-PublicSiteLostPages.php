@@ -75,6 +75,7 @@ CliActions::make('unit-tests:public-site/lost-pages', function ($args) {
     $errors = fn (array $problems): array => array_values(array_filter($problems, fn (array $p): bool => $p['level'] === 'error'));
     $dump = fn (mixed $value): string => (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
+    $umask = umask();
     $previousResources = ResourceRegistry::swapForTesting(null);
     $previousContract = [SiteContract::swapForTesting(null), SiteContract::swapFilesForTesting(null), SiteContract::swapHandledForTesting(null)];
     try {
@@ -83,6 +84,23 @@ CliActions::make('unit-tests:public-site/lost-pages', function ($args) {
         $first = $importer($full)->import();
         $check($first['ok'] && is_file("{$viewRoot}/{$site}/pages/zz-sola.html") && is_file("{$viewRoot}/{$site}/pages/index.html") && $lostWarnings($first['problems']) === [], 'a1 la primera importación (sin sitio instalado) coloca las dos páginas y no avisa de nada perdido', $dump($first['problems']));
         echoTerminal(' ');
+
+        $wrong = [];
+        //Con otra umask en el proceso: manda la carpeta, no quien lanza la orden.
+        umask(0077); //RETORNO-IGNORADO: la repone el finally
+        foreach (['distintos' => [0750, 0755, 0750, 0640, 0755, 0644], 'de grupo' => [02775, 02775, 02775, 0664, 02775, 0664], 'de servidor' => [0755, 0755, 0755, 0644, 0755, 0644]] as $name => [$viewMode, $staticsMode, $viewFolder, $viewFile, $staticsFolder, $staticsFile]) {
+            chmod($viewRoot, $viewMode); //RETORNO-IGNORADO: si no se deja, lo dice el caso
+            chmod($staticsRoot, $staticsMode); //RETORNO-IGNORADO: ídem
+            $placed = $importer($full)->import();
+            clearstatcache();
+            $modes = array_map(fn (string $path): int => (int) fileperms($path) & 07777, ["{$viewRoot}/{$site}", "{$viewRoot}/{$site}/pages", "{$viewRoot}/{$site}/pages/index.html", "{$viewRoot}/{$site}/parts/vacia.html", "{$viewRoot}/{$site}/pcs.json", "{$staticsRoot}/{$site}", "{$staticsRoot}/{$site}/css", "{$staticsRoot}/{$site}/css/zz.css"]);
+            $expected = [$viewFolder, $viewFolder, $viewFile, $viewFile, $viewFile, $staticsFolder, $staticsFolder, $staticsFile];
+            if (!$placed['ok'] || $modes !== $expected || ((int) fileperms((string) $placed['backup']) & 0777) !== 0700 || umask() !== 0077) {
+                $wrong[$name] = array_map(decoct(...), $modes);
+            }
+        }
+        umask($umask); //RETORNO-IGNORADO: ídem
+        $check($wrong === [], 'a2 GUARDA: las páginas nacen con los permisos de la carpeta de las vistas, y los estáticos con los de la suya; los respaldos, cerrados', $dump($wrong));
 
         echoTerminal('[2/5] Un paquete sin una de ellas: aviso en check() y parada en import()');
         $missing = $makePackage('sin-una', ['index']);
@@ -204,6 +222,7 @@ CliActions::make('unit-tests:public-site/lost-pages', function ($args) {
         SiteContract::swapForTesting($previousContract[0]);
         SiteContract::swapFilesForTesting($previousContract[1]);
         SiteContract::swapHandledForTesting($previousContract[2]);
+        umask($umask); //RETORNO-IGNORADO: una prueba cortada pudo dejar la suya
         $left = SiteImporter::removeTree($root);
         $check($left === 0 && !is_dir($root), 'z1 el temporal se borró', "{$left} sin borrar");
     }

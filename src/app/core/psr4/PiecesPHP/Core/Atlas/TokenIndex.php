@@ -10,7 +10,7 @@ namespace PiecesPHP\Core\Atlas;
  * TokenIndex - El índice de tokens de src/app para el mapa del código (ADR 0091, R1): cada `new Route(` con sus
  * argumentos, cada `const` de clase con su línea y su comentario, y cada uso `Clase::CONSTANTE`.
  *
- * Se calcula en vivo con PhpToken, una vez por proceso, sobre src/app sin vendor ni local-tests. No ejecuta el código
+ * Se calcula en vivo con PhpToken, una vez por proceso, sobre src/app sin lo de AtlasStore::APP_EXCLUDED. No ejecuta el código
  * que lee: los valores los evalúa Expression.
  *
  * @package     PiecesPHP\Core\Atlas
@@ -149,7 +149,7 @@ final class TokenIndex
     }
 
     /**
-     * Si una clase, interfaz, trait o enum se declara en src/app (sin vendor ni local-tests).
+     * Si una clase, interfaz, trait o enum se declara en src/app (sin lo de AtlasStore::APP_EXCLUDED).
      *
      * @param string $class
      * @return bool
@@ -262,7 +262,7 @@ final class TokenIndex
     }
 
     /**
-     * Los archivos PHP de una carpeta, sin vendor ni local-tests, en orden.
+     * Los archivos PHP de una carpeta, sin lo de AtlasStore::APP_EXCLUDED, en orden.
      *
      * @param string $root
      * @return string[]
@@ -276,8 +276,13 @@ final class TokenIndex
                 continue;
             }
             $path = str_replace('\\', '/', $entry->getPathname());
-            if (!str_ends_with($path, '.php') || str_contains($path, '/vendor/') || str_contains($path, '/local-tests/')) {
+            if (!str_ends_with($path, '.php')) {
                 continue;
+            }
+            foreach (AtlasStore::APP_EXCLUDED as $excluded) {
+                if (str_contains($path, $excluded)) {
+                    continue 2;
+                }
             }
             $paths[] = $path;
         }

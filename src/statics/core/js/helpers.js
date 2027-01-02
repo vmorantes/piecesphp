@@ -752,6 +752,26 @@ function friendlyURL(str, maxWords) {
 }
 
 /**
+ * neutralizeSpreadsheetText
+ * @description Lo que una hoja de cálculo leería como fórmula, con un apóstrofo delante. Se aparta de
+ * SpreadsheetExportWriter::neutralize() en dos cosas: cada trozo tras «;», tabulador o salto cuenta como una celda, porque una hoja
+ * que separa por «;» puede partirla ahí, también con una comilla delante; y un guion o un más solos se quedan igual, porque en los listados dicen «sin dato».
+ * @param {*} value
+ * @returns {*} Lo que no es texto, igual
+ */
+function neutralizeSpreadsheetText(value) {
+	if (typeof value != 'string') {
+		return value
+	}
+	const pieces = value.split(/([;\t\r\n])/).map((piece) => {
+		const text = piece.trim()
+		const isPlain = text === '-' || text === '+' || /^[+-]?\d+(\.\d+)?$/.test(text)
+		return !isPlain && /^["\s]*[=+\-@]/.test(text) ? piece.replace(/\S/, `'$&`) : piece
+	})
+	return (/^[\t\r]/.test(value) ? "'" : '') + pieces.join('')
+}
+
+/**
  * dataTableServerProccesing
  * @description Requiere datatables y jquery. Al recargar, el cargador por zona (showZoneLoader) cubre el <table>; el
  * indicador propio de DataTables va apagado (processing: false).
@@ -875,15 +895,18 @@ function dataTableServerProccesing(table, ajaxURL, perPage, options) {
 				extend: 'csvHtml5',
 				text: _i18n('datatables', 'exportListing'),
 				className: 'basic',
+				//Sin la marca, Excel abre el UTF-8 como Windows-1252 y estropea las tildes.
+				bom: true,
 				exportOptions: {
 					columns: (index, data, node) => node.getAttribute('order') !== 'false',
 					//Una celda con varios datos (el nombre y su tipo, en líneas) sale «Nombre · Tipo», no pegados (P321 a).
+					//Un `body` propio sustituye al de DataTables, que es quien neutraliza: aquí, sus dos salidas.
 					format: {
 						body: (data, row, column, node) => {
 							if (!(node instanceof HTMLElement)) {
-								return data
+								return neutralizeSpreadsheetText(data)
 							}
-							return node.innerText.split(/\r?\n/).map((part) => part.trim()).filter((part) => part !== '').join(' · ')
+							return neutralizeSpreadsheetText(node.innerText.split(/\r?\n/).map((part) => part.trim()).filter((part) => part !== '').join(' · '))
 						},
 					},
 				},

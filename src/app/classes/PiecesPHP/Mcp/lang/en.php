@@ -150,6 +150,7 @@ return [
     'Claves' => 'Keys',
     'Las claves de API todavía no están instaladas en la base de datos de esta instalación: falta aplicar su actualización.' => 'API keys are not installed in this installation\'s database yet: its update still has to be applied.',
     'Hoy estas claves dan acceso a las herramientas del MCP de la plataforma.' => 'Today these keys give access to the platform\'s MCP tools.',
+    'Ves las claves de todos los usuarios.' => 'You see the keys of all users.',
     'Ves tus claves y las de los usuarios de rango inferior al tuyo.' => 'You see your keys and those of users ranked below you.',
     'Nombre, dueño o herramienta' => 'Name, owner or tool',
     'N.º y nombre' => 'No. and name',

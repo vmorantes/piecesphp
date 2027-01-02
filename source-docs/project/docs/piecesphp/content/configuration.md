@@ -639,6 +639,10 @@ Slim atiende la primera ruta que casa. `RouteGroup` registra los grupos en el or
   ellas por su nombre, y sin ellas fallan con «Named route does not exist». Para quitarlas todas de una vez,
   `define('PUBLIC_AREA_VIEWS', false)` en `constants.php`. El formulario de contacto se apaga entero con
   `define('PUBLIC_AREA_CONTACT_FORMS', false)` en `constants.php`.
+- **Con un [sitio público por marcas](../new-features/sitio-publico.md) activo**, un comodín tuyo (`/{name}`) va en un grupo de
+  rutas propio, `new PiecesRouteGroup($langPrefix)`, y no en `$publicGroup`: los grupos se atienden en
+  el orden de su primer `register()`, así que queda detrás de las páginas del sitio y ganan ellas. En `$publicGroup`, desde el
+  hueco «Del clon», iría delante: las páginas de su forma no se servirían, y el registro de errores dice cuáles y por qué ruta.
 - Un grupo al que nunca llamas `register()` no aporta rutas. Dos grupos con el mismo prefijo son dos entradas
   distintas.
 

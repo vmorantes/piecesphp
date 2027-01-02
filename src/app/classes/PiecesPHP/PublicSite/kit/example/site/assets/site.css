@@ -213,6 +213,7 @@ h1:focus {
 
 .brand {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 12px;
     color: var(--ink);
@@ -239,7 +240,7 @@ h1:focus {
 .menu ul {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 28px;
+    gap: 4px 24px;
 }
 
 .menu a {
@@ -271,17 +272,79 @@ h1:focus {
     cursor: pointer;
 }
 
-/* Lo contrario exacto del modo estrecho: con min-width: 901px, un ancho de 900,5 px se quedaba sin menú ni botón. */
-@media not all and (max-width: 900px) {
+/* El cuadro de buscar de la cabecera. En la página de resultados ya está el suyo. */
+.site-search {
+    margin-top: 16px;
+}
+
+html:has(#search-results) .site-search {
+    display: none;
+}
+
+.site-search label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+
+.site-search button {
+    flex: none;
+    padding: 9px 16px;
+    border: 1px solid var(--edge);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+}
+
+.site-search button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* Lo contrario exacto del modo estrecho: con min-width: 1101px, un ancho de 1100,5 px se quedaba sin menú ni botón. */
+@media not all and (max-width: 1100px) {
     .menu {
-        display: block;
+        display: flex;
+        flex: 1 1 0;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 24px;
         width: auto;
+        min-width: 0;
         height: auto;
         overflow: visible;
     }
+
+    .site-search {
+        flex: 1 1 190px;
+        max-width: 270px;
+        margin-top: 0;
+    }
+
+    .site-search .search-row {
+        gap: 6px;
+    }
+
+    .site-search input[type="search"],
+    .site-search button {
+        padding: 6px 12px;
+    }
+
+    /* La etiqueta la dice el botón; quien no ve la pantalla la sigue teniendo. */
+    .site-search label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
     .header-row {
         flex-wrap: wrap;
         min-height: 68px;
@@ -330,6 +393,11 @@ h1:focus {
         .menu-close {
             display: block;
             margin-left: auto;
+        }
+
+        .site-search {
+            padding-top: 18px;
+            border-top: 1px solid var(--line);
         }
     }
 }
@@ -455,14 +523,16 @@ h1:focus {
 
 .featured-item a,
 .card a,
-.news-row a {
+.news-row a,
+.result a {
     color: var(--ink);
     text-decoration-color: var(--edge);
 }
 
 .featured-item a:hover,
 .card a:hover,
-.news-row a:hover {
+.news-row a:hover,
+.result a:hover {
     color: var(--accent);
     text-decoration-color: currentcolor;
 }
@@ -539,9 +609,22 @@ h1:focus {
     border-radius: 8px;
 }
 
-/* Noticias */
+/* Noticias y buscador */
 .search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 20px 28px;
     margin-top: 24px;
+}
+
+.search-text {
+    flex: 1 1 320px;
+    max-width: 520px;
+}
+
+.search-filter {
+    flex: 0 1 260px;
 }
 
 .search label,
@@ -554,10 +637,10 @@ h1:focus {
 .search-row {
     display: flex;
     gap: 10px;
-    max-width: 520px;
 }
 
 input:not([type="checkbox"]),
+select,
 textarea {
     width: 100%;
     min-width: 0;
@@ -569,16 +652,24 @@ textarea {
     font: inherit;
 }
 
+/* La altura de un campo: 1,6 líneas más su relleno y su borde. */
+select {
+    min-height: calc(1.6em + 22px);
+    cursor: pointer;
+}
+
 textarea {
     display: block;
     resize: vertical;
 }
 
-.news-list {
+.news-list,
+.results {
     margin-top: 32px;
 }
 
-.news-list[aria-busy="true"] {
+.news-list[aria-busy="true"],
+.results[aria-busy="true"] {
     opacity: 0.6;
 }
 
@@ -601,6 +692,26 @@ textarea {
 .news-row h2 {
     margin: 4px 0 8px;
     font-size: 1.5rem;
+}
+
+.result {
+    padding: 22px 0;
+    border-top: 1px solid var(--line);
+}
+
+/* Las páginas no llevan fecha: sin ella no queda el separador suelto. */
+.result-date:not(:empty)::before {
+    content: " · ";
+}
+
+.result h2 {
+    margin: 2px 0 6px;
+    font-size: 1.375rem;
+}
+
+.result-excerpt {
+    max-width: 44em;
+    overflow-wrap: break-word;
 }
 
 .empty {
@@ -643,6 +754,10 @@ html:has(.list-error:not([hidden])) {
 .more {
     margin-top: 12px;
     text-align: center;
+}
+
+.cards + .more {
+    margin-top: 40px;
 }
 
 .record {
@@ -860,6 +975,13 @@ address {
 }
 
 @media (max-width: 560px) {
+
+    .search-text,
+    .search-filter {
+        flex: 1 1 100%;
+        max-width: none;
+    }
+
     .news-row {
         grid-template-columns: minmax(0, 1fr);
         gap: 16px;

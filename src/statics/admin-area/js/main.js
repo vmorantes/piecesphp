@@ -110,8 +110,23 @@ function contentSectionNav() {
 				$(sticky).sticky('setting', 'offset', stickyOffset)
 				$(sticky).sticky('refresh')
 			} else if (!desktop.matches && stickyOn) {
+				//Destruido, el módulo aún corre lo que tenía pedido: la columna, ya apilada, recibe el alto del capítulo y este queda
+				//fuera de la vista. Se cancela su espera y, lo del cambio de ancho, se limpia en el fotograma siguiente.
+				clearTimeout(($(sticky).data('module-sticky') || {}).timer)
 				$(sticky).sticky('destroy')
-				sticky.removeAttribute('style')
+				requestAnimationFrame(function () {
+					if (stickyOn) {
+						return
+					}
+					sticky.classList.remove('fixed', 'bound', 'top', 'bottom')
+					sticky.removeAttribute('style')
+					if (sticky.parentElement !== null) {
+						sticky.parentElement.style.removeProperty('height')
+						sticky.parentElement.style.removeProperty('min-height')
+					}
+					//El margen de las anclas se calculó con el alto que se acaba de quitar.
+					targets.forEach((target) => target.style.setProperty('scroll-margin-top', topOffset() + 'px'))
+				})
 				stickyOn = false
 				stickies.splice(stickies.indexOf(sticky), 1)
 			}

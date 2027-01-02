@@ -8,5 +8,6 @@ tmp
 dumps
 app/lang/missing-lang-messages
 app/lang/dynamic-translations
+app/public-site-state
 only-close:app/backups
 only-close:app/config/database.php

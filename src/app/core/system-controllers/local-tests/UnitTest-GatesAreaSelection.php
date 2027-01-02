@@ -3,6 +3,7 @@
 //La selección por área de gates (ADR 0062): qué suites corren según lo que cambió. Sobre GatesTask::selectByArea(), que
 //es pura: ni git ni la base.
 //@areas nucleo
+//@lane alone planta o borra carpetas en src/app mientras otras la recorren
 
 use PiecesPHP\Terminal\CliActions;
 use Terminal\Tasks\GatesTask;

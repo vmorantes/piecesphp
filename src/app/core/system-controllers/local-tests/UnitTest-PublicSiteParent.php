@@ -4,6 +4,7 @@
 //y en la vista previa (pcs.js con node), y sus errores, con el mismo texto y la misma línea en la importación y en CHECK.
 //@areas nucleo
 
+use PiecesPHP\PublicSite\CompiledView;
 use PiecesPHP\PublicSite\Compiler;
 use PiecesPHP\PublicSite\DesignerKit;
 use PiecesPHP\PublicSite\MarkContext;
@@ -153,11 +154,11 @@ CliActions::make('unit-tests:public-site/parent', function ($args) {
         $check(Compiler::declaredRecords($page($hard("<meta name=\"pcs-record\" content=\"zz-rec\u{00A0}\">"))) === ['zz-rec'], 'e12 el espacio duro tampoco entra en el nombre del recurso al listar las fichas del sitio');
         $inPart = (new Compiler('zz-parent', ['news'], []))->compile($parent('news') . '<p>ZZ</p>', Compiler::KIND_PART, 'zz');
         $wrong = (new Compiler('zz-parent', ['news'], []))->compile($page($parent('zz-nada')), Compiler::KIND_PAGE, 'zz-a');
-        $check(!str_contains($inPart['php'] . $wrong['php'], 'pcs-parent') && !str_contains($wrong['php'], 'withParent'), 'e8 con un error, la meta tampoco se sirve y no se marca nada');
+        $check(!str_contains(CompiledView::describe($inPart['pieces']) . CompiledView::describe($wrong['pieces']), 'pcs-parent') && $wrong['parent'] === '', 'e8 con un error, la meta tampoco se sirve y no se marca nada');
         $compiler = new Compiler('zz-parent', ['news'], ['zz']);
-        $compiled = $compiler->compile($page($parent('news')), Compiler::KIND_PAGE, 'zz-a')['php'];
-        $check(str_contains($compiled, "withParent('news')") && !str_contains($compiler->compile('<p>ZZ</p>', Compiler::KIND_PART, 'zz')['php'], 'withParent'), 'e8b la sección de una página no pasa a la vista que se compila después');
-        $check(MarkRules::formatVersion() === 3, 'e9 el formato no cambia: un paquete exportado antes no gana un aviso por él', (string) MarkRules::formatVersion());
+        $compiled = $compiler->compile($page($parent('news')), Compiler::KIND_PAGE, 'zz-a')['parent'];
+        $check($compiled === 'news' && $compiler->compile('<p>ZZ</p>', Compiler::KIND_PART, 'zz')['parent'] === '', 'e8b la sección de una página no pasa a la vista que se compila después');
+        $check(MarkRules::formatVersion() === 4, 'e9 el formato vigente es el 4: esta meta no lo sube', (string) MarkRules::formatVersion());
         echoTerminal(' ');
 
         echoTerminal('[3/3] En la vista previa (pcs.js)');
@@ -180,7 +181,7 @@ process.stdin.on('data', (d) => s += d).on('end', () => {
 	})
 	const out = input.cases.map(([file, before, after]) => {
 		let meta = before
-		const document = { createElement: () => element({}), querySelectorAll: () => [element({ name: 'viewport', content: 'index' })].concat(meta === null ? [] : [element({ name: ' PCS-Parent\u00a0', content: meta })]) }
+		const document = { createElementNS: () => element({}), querySelectorAll: () => [element({ name: 'viewport', content: 'index' })].concat(meta === null ? [] : [element({ name: ' PCS-Parent\u00a0', content: meta })]) }
 		const api = new Function('document', 'openFile', 'siteUrl', 'var otherLinks = [];' + input.code + 'return { renderLink: renderLink, markSectionLinks: markSectionLinks }')(document, () => file, (path) => path)
 		const links = ['index', 'contact'].map((page) => api.renderLink(element({ page, class: 'zz-link', 'current-class': 'zz-on zz-two' })).nodes[0])
 		//Los mismos enlaces sin current-class, y con uno vacío: un «Volver», fuera del menú.

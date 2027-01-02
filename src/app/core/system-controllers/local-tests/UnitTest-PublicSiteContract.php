@@ -134,7 +134,7 @@ CliActions::make('unit-tests:public-site/contract', function ($args) {
         SiteImporter::write($starterSource, "<div id=\"zz-starter\"></div>\n");
         SiteImporter::write($previewSource, "window.PCSPreview && window.PCSPreview.define('{$mark}', function () {})\n");
 
-        echoTerminal('[1/4] El registro del proyecto: lo que acepta y lo que rechaza');
+        echoTerminal('[1/5] El registro del proyecto: lo que acepta y lo que rechaza');
         $rule = ['attributes' => ['tone' => ['required' => true, 'values' => ['calm', 'loud']]], 'content' => MarkRules::CONTENT_EMPTY];
         MarkRegistry::register($mark, fn (array $attributes, string $inner, $context): string => '<span></span>', $rule, $previewSource);
         SiteContract::requireElement(SiteContract::ALL_PAGES, 'pcs-part[name="menu"]', 1, 1, 'Cada página lleva el menú, una vez.');
@@ -174,7 +174,7 @@ CliActions::make('unit-tests:public-site/contract', function ($args) {
         $check($checkJs !== '' && trim((string) shell_exec('node --version 2>/dev/null')) !== '', 'a6 hay check.js y node para ejecutarlo');
         echoTerminal(' ');
 
-        echoTerminal('[2/4] El mismo paquete, en las dos puertas: un caso por regla');
+        echoTerminal('[2/5] El mismo paquete, en las dos puertas: un caso por regla');
         $good = $makePackage('bueno', []);
         $phpGood = $phpProblems($good);
         $jsGood = $jsProblems($good, $checkJs);
@@ -210,13 +210,104 @@ CliActions::make('unit-tests:public-site/contract', function ($args) {
         $textMissing = (string) ($folders['texto-falta'] ?? '');
         echoTerminal(' ');
 
-        echoTerminal('[3/4] La exportación: el origen es un punto de partida');
+        echoTerminal('[3/5] La exportación: el origen es un punto de partida');
         $asWarnings = SiteExporter::contractAsWarnings($phpProblems($textMissing), "{$textMissing}/site");
         $asWarningsChanged = SiteExporter::contractAsWarnings($phpChanged, "{$changed}/site");
         $check($contractOf($asWarnings) === [] && !$mentions($asWarningsChanged, "site/{$projectFile}", 'es del proyecto'), 'e1 al exportar, lo que el contrato pide y el origen no cumple baja a aviso, y un archivo del proyecto distinto también (el paquete lleva el suyo)');
         echoTerminal(' ');
 
-        echoTerminal('[4/4] Canarios');
+        echoTerminal('[4/5] Qué cuenta un selector: las rutas de una página de carpeta y las marcas por atributo');
+        $counted = "{$root}/cuenta";
+        $scripts = "<script src=\"../../assets/p.js\"></script>\n<script src=\"./assets/p.js\"></script>\n<img src=\"../../assets/a.png\" alt=\"\">\n";
+        SiteImporter::write("{$counted}/site/index.html", "<script src=\"assets/p.js\"></script>\n");
+        SiteImporter::write("{$counted}/site/otra.html", $scripts);
+        SiteImporter::write("{$counted}/site/parts/pie.html", $scripts);
+        SiteImporter::write("{$counted}/site/pages/temas/riego.html", implode("\n", [
+            '<script src="../../assets/p.js"></script>',
+            '<script src="../../../assets/p.js"></script>',
+            '<script src="assets/tal-cual.js"></script>',
+            '<img srcset="../../assets/a.webp 1x,  ../../assets/b.webp   2x" src="foto.jpg" alt="">',
+            '<a href="../../contact.html?x=1#y">x</a>',
+            '<p title="../../assets/p.js">x</p>',
+            '<form data-pcs-form="contact" class="caja ancha" id="zz" action="#" method="get"></form>',
+            '<pcs-form action="contact"></pcs-form>',
+            '<div data-pcs-form="contact"></div>',
+            '<form data-pcs-form="contact" data-pcs-list="zz"></form>',
+            '<h1 class="t" data-pcs-text="lema">Hola</h1>',
+            '<p><pcs-text key="lema">Hola</pcs-text></p>',
+            '<a data-pcs-link="index" data-pcs-anchor="pie" href="index.html">x</a>',
+            '<div data-pcs-link="index">x</div>',
+            '<img data-pcs-image="logo" src="x.png" alt="Logo">',
+        ]) . "\n");
+        //Destino y selector => cuántas veces está en cada página.
+        $riego = 'site/pages/temas/riego.html';
+        $counts = [
+            ['*', 'script[src="assets/p.js"]', ['site/index.html' => 1, 'site/otra.html' => 0, $riego => 1]],
+            ['parts/pie', 'script[src="assets/p.js"]', ['site/parts/pie.html' => 0]],
+            ['otra', 'script[src="./assets/p.js"]', ['site/otra.html' => 1]],
+            ['temas/riego', 'script[src="./assets/p.js"]', [$riego => 1]],
+            ['temas/riego', 'script[src="../../../assets/p.js"]', [$riego => 1]],
+            ['temas/riego', 'script[src="assets/tal-cual.js"]', [$riego => 1]],
+            ['temas/riego', 'img[srcset="assets/a.webp 1x, assets/b.webp 2x"]', [$riego => 1]],
+            ['temas/riego', 'img[srcset="assets/a.webp 1x"]', [$riego => 0]],
+            ['temas/riego', 'img[src="pages/temas/foto.jpg"]', [$riego => 1]],
+            ['temas/riego', 'a[href="contact.html?x=1#y"]', [$riego => 1]],
+            ['temas/riego', 'a[href="contact.html"]', [$riego => 0]],
+            ['temas/riego', 'p[title="assets/p.js"]', [$riego => 0]],
+            ['temas/riego', 'pcs-form[action="contact"]', [$riego => 2]],
+            ['temas/riego', 'form', [$riego => 2]],
+            ['temas/riego', 'form[data-pcs-form="contact"]', [$riego => 2]],
+            ['temas/riego', '[action="contact"]', [$riego => 1]],
+            ['temas/riego', 'pcs-form[class="caja ancha"]', [$riego => 1]],
+            ['temas/riego', 'pcs-form.ancha#zz[action="contact"]', [$riego => 1]],
+            ['temas/riego', 'pcs-form#zz[action="otra"]', [$riego => 0]],
+            ['temas/riego', 'pcs-form[method]', [$riego => 0]],
+            ['temas/riego', 'h1', [$riego => 1]],
+            ['temas/riego', 'pcs-text[key="lema"]', [$riego => 2]],
+            ['temas/riego', 'pcs-text.t[key="lema"]', [$riego => 1]],
+            ['temas/riego', 'pcs-link[page="index"][anchor="pie"]', [$riego => 1]],
+            ['temas/riego', 'pcs-link', [$riego => 1]],
+            ['temas/riego', 'pcs-link[href]', [$riego => 0]],
+            ['temas/riego', 'pcs-image[brand="logo"][alt="Logo"]', [$riego => 1]],
+            ['temas/riego', 'pcs-image[src]', [$riego => 0]],
+        ];
+        $expectedCounts = ["{$riego} h1 o pcs-text" => 2];
+        //Un límite que nada cumple: cada exigencia dice su cuenta. La última, con dos selectores: el <h1> cuenta una vez.
+        $savedCounts = SiteContract::swapForTesting([['type' => SiteContract::TYPE_ELEMENT, 'target' => 'temas/riego', 'selector' => 'h1 o pcs-text', 'matches' => [SiteContract::parseSelector('h1'), SiteContract::parseSelector('pcs-text')], 'min' => 99, 'max' => 99, 'message' => 'ZZ']]);
+        $countsOf = function (?array $problems): array {
+            $found = [];
+            foreach ($problems ?? [] as $p) {
+                if (preg_match('/^Hay (\d+) «(.*)» y tiene que haber exactamente 99\./', (string) $p['fix'], $m) === 1) {
+                    $found["{$p['file']} {$m[2]}"] = (int) $m[1];
+                }
+            }
+            ksort($found);
+            return $found;
+        };
+        try {
+            foreach ($counts as [$target, $selector, $byFile]) {
+                SiteContract::requireElement($target, $selector, 99, 99, 'ZZ');
+                foreach ($byFile as $file => $count) {
+                    $expectedCounts["{$file} {$selector}"] = $count;
+                }
+            }
+            ksort($expectedCounts);
+            $phpCounts = $countsOf($phpProblems($counted));
+            $jsCounts = $countsOf($jsProblems($counted, $checkJs));
+            $differs = fn (array $got): string => (string) json_encode(array_diff_assoc($got, $expectedCounts) + array_diff_key($expectedCounts, $got), \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
+            $check($phpCounts === $expectedCounts, 'k1 en la importación, cada selector cuenta lo suyo: la ruta desde site/ vale en una página de carpeta (no en la raíz ni en una parte), y la marca por atributo cuenta como la marca', $differs($phpCounts));
+            $check($jsCounts === $expectedCounts, 'k2 y en CHECK.html, lo mismo', $differs($jsCounts));
+            $withoutPages = str_replace("return contractMatches(node, match, base) || asMark !== null && contractMatches(asMark, match, base)", "return contractMatches(node, match, '') || asMark !== null && contractMatches(asMark, match, '')", $checkJs);
+            $withoutMarks = str_replace(' || asMark !== null && contractMatches(asMark, match, base)', '', $checkJs);
+            $noPages = $countsOf($jsProblems($counted, $withoutPages));
+            $noMarks = $countsOf($jsProblems($counted, $withoutMarks));
+            $check($withoutPages !== $checkJs && $withoutMarks !== $checkJs && ($noPages["{$riego} script[src=\"assets/p.js\"]"] ?? null) === 0 && ($noMarks["{$riego} pcs-form[action=\"contact\"]"] ?? null) === 1, 'k9 CANARIO: check.js sin la carpeta de la página, o sin la forma por atributo, cuenta de menos y k2 caería', (string) json_encode([$noPages, $noMarks], \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
+        } finally {
+            SiteContract::swapForTesting($savedCounts);
+        }
+        echoTerminal(' ');
+
+        echoTerminal('[5/5] Canarios');
         $withoutCheck = str_replace('checkContract(Array.isArray(rules.contract) ? rules.contract : [])', '', $checkJs);
         $canary = $withoutCheck !== $checkJs ? $contractOf($jsProblems($textMissing, $withoutCheck)) : ['sin cambio'];
         $check($canary === [] && $contractOf($phpProblems($textMissing)) !== [], 'c1 CANARIO: check.js sin checkContract() deja de ver lo que la importación sí ve, y b-texto-falta caería', (string) json_encode($canary, JSON_UNESCAPED_UNICODE));
@@ -248,4 +339,4 @@ CliActions::make('unit-tests:public-site/contract', function ($args) {
 
     return ['success' => $failed === 0 && $total > 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('El contrato que el proyecto amplía: el mismo veredicto en la importación (PHP) y en CHECK.html (check.js), un caso por regla.')->setEffects([CliActions::EFFECT_NONE])->register();
+})->setDescription('El contrato que el proyecto amplía: el mismo veredicto en la importación (PHP) y en CHECK.html (check.js), un caso por regla; y qué cuenta un selector en una página de carpeta y con una marca por atributo.')->setEffects([CliActions::EFFECT_NONE])->register();

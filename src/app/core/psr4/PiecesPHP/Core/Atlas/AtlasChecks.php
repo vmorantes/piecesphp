@@ -152,7 +152,7 @@ final class AtlasChecks
                 continue;
             }
             $file = str_replace('\\', '/', $file);
-            if (!str_starts_with($file, $appRoot) || str_contains($file, '/vendor/') || str_contains($file, '/local-tests/')) {
+            if (!str_starts_with($file, $appRoot) || array_filter(AtlasStore::APP_EXCLUDED, fn(string $part): bool => str_contains($file, $part)) !== []) {
                 continue;
             }
             if ($reflection->isAnonymous()) {

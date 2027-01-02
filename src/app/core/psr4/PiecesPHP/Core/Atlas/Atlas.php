@@ -26,7 +26,7 @@ final class Atlas
      */
     const SECRET_NAME_PATTERN = AtlasSecrets::CONSTANT_PATTERN;
 
-    const SYMBOLS_PRECISION = 'R2: declaraciones de src/app (sin vendor ni local-tests) leídas con PhpToken, sin ejecutar nada; las llamadas, con su precisión por arista: «exacta» (nombre resuelto por use y espacio de nombres, self/static/parent, $this por la herencia y los traits, una variable tipada por un parámetro, un @param, un @var o un new en la misma función, o una llamada encadenada por el tipo de retorno declarado de la anterior), «anotada» (dinámica, con su destino dicho por una marca @pcsphp-llama), «por nombre» (solo el nombre del método, con sus candidatos), «dinámica» (el destino lo da una variable), «nativa» (PHP, también from, tryFrom y cases de un enum) o «externa» (fuera de src/app). Un @var o un @return desfasado da una arista exacta equivocada: el docblock se toma como verdad. No ve los métodos que llegan por __call ni lo que cambia en tiempo de ejecución.';
+    const SYMBOLS_PRECISION = 'R2: declaraciones de src/app (sin vendor, pruebas ni caché) leídas con PhpToken, sin ejecutar nada; las llamadas, con su precisión por arista: «exacta» (nombre resuelto por use y espacio de nombres, self/static/parent, $this por la herencia y los traits, una variable tipada por un parámetro, un @param, un @var o un new en la misma función, o una llamada encadenada por el tipo de retorno declarado de la anterior), «anotada» (dinámica, con su destino dicho por una marca @pcsphp-llama), «por nombre» (solo el nombre del método, con sus candidatos), «dinámica» (el destino lo da una variable), «nativa» (PHP, también from, tryFrom y cases de un enum) o «externa» (fuera de src/app). Un @var o un @return desfasado da una arista exacta equivocada: el docblock se toma como verdad. No ve los métodos que llegan por __call ni lo que cambia en tiempo de ejecución.';
 
     /**
      * Cuántas aristas, miembros o resultados se devuelven como mucho en una respuesta (el total va siempre).
@@ -802,7 +802,7 @@ final class Atlas
             'comment' => $declared['comment'] ?? '',
             'uses' => $uses,
             'routes' => $routes,
-            'precision' => 'usos escritos como Clase::NOMBRE, self:: o static:: en src/app sin vendor ni local-tests; las rutas, las localizadas cuyos roles salen de esta constante (también a través de una variable). No ve constant() ni nombres construidos.',
+            'precision' => 'usos escritos como Clase::NOMBRE, self:: o static:: en src/app sin vendor, pruebas ni caché; las rutas, las localizadas cuyos roles salen de esta constante (también a través de una variable). No ve constant() ni nombres construidos.',
         ];
     }
 
@@ -903,7 +903,7 @@ final class Atlas
                 $found[] = ['id' => $id, 'kind' => $symbol['kind'] ?? null, 'at' => ($symbol['file'] ?? '') . ':' . ($symbol['line'] ?? ''), 'summary' => $symbol['summary'] ?? ''];
             }
         }
-        return ['query' => $text, 'kind' => $kind, 'total' => $total, 'limit' => self::RESPONSE_LIMIT, 'truncated' => $total > count($found), 'results' => $found, 'precision' => 'subcadena sin distinguir mayúsculas sobre los ids y la primera frase del docblock de src/app (sin vendor ni local-tests)'];
+        return ['query' => $text, 'kind' => $kind, 'total' => $total, 'limit' => self::RESPONSE_LIMIT, 'truncated' => $total > count($found), 'results' => $found, 'precision' => 'subcadena sin distinguir mayúsculas sobre los ids y la primera frase del docblock de src/app (sin vendor, pruebas ni caché)'];
     }
 
     /**

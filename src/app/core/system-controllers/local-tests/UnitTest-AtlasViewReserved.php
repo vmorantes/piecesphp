@@ -3,6 +3,7 @@
 //El mapa del código, R6b (ADR 0091): las variables reservadas de render() y _render() ($mode y $format), sobre un corpus
 //propio y sobre el árbol, con el canario de image-card.php. Escribe solo en su temporal, que borra.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\AtlasStore;
 use PiecesPHP\Core\Atlas\TokenIndex;

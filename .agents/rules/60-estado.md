@@ -48,6 +48,8 @@ Documentación que ya no sirve es ruido que un agente leerá como verdad. Se pod
 
 - **Tramos**: se conservan los 10 más recientes. Uno más viejo se borra cuando lo que importaba
   de él ya está en la bitácora, un ADR o el CHANGELOG.
+  **Antes de podar uno, se busca en la columna «Destino» de `decisiones-del-po.md`**: la fila que lo tenga pasa a su commit. Y `verificar.sh` se
+  corre con el archivo YA quitado (2026-12-31: se corrió antes, y el cierre quedó en rojo).
 - **Propuestas e informes de `estado/`** (`propuesta-*.md`, `informe-*.md`): se borran en cuanto se resuelven; su
   referencia queda en el tramo, el ADR o el CHANGELOG, y su texto en git (2026-10-26, G20). Uno nuevo necesita su
   patrón en la capa C de `.agents/capas.json`, y al podarlo se quita el patrón: `capas.py` cae con un archivo sin capa
@@ -73,7 +75,9 @@ git show ecd2407f:.agents/docs/pendientes.md | grep -n '^482\.'
 git show ecd2407f:.agents/context/18-siguientes-ventanas.md | grep -n '^## T120 '
 ```
 
-Los tramos podados el 2026-12-26 (del 2026-12-02 al 2026-12-15-0919) y el 2026-12-28 (2026-12-15-1425): `git show a0943147d:.agents/estado/tramos/<archivo>`.
+Los tramos podados el 2026-12-26 (del 2026-12-02 al 2026-12-15-0919) y el 2026-12-28 (2026-12-15-1425): `git show a0943147d:.agents/estado/tramos/<archivo>`. El podado el 2026-12-29
+(2026-12-16-1641): `git show 047234b75:.agents/estado/tramos/<archivo>`. El podado el 2026-12-30 (2026-12-17-0848): `git show e07745f6b:.agents/estado/tramos/<archivo>`. El podado el 2026-12-31
+(2026-12-18-1029): `git show 6a60d9777:.agents/estado/tramos/<archivo>`.
 
 **Una cita al pasado es una referencia, no una fuente de trabajo**: lo vivo está en `abierto.md` y lo decidido en
 `decisiones-del-po.md`. Si algo vivo solo aparece en el pasado, **eso es el hallazgo** y se sube al índice.

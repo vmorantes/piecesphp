@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Buscar</title>
+    <meta name="description" content="Busca en las páginas y en las noticias de Casa Puentelirio.">
+    <meta name="robots" content="noindex">
+    <pcs-meta></pcs-meta>
+    <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="assets/site.css">
+    <script src=".pcs/pcs.js"></script>
+</head>
+<body>
+    <pcs-part name="menu"></pcs-part>
+    <main class="wrap">
+        <header class="page-head">
+            <h1 id="content" tabindex="-1"><pcs-text key="search-title">Buscar en el sitio</pcs-text></h1>
+            <p class="lead"><pcs-text key="search-intro">En todas las páginas y en las noticias, a la vez.</pcs-text></p>
+        </header>
+        <form class="search" role="search" data-pcs-search="search-results">
+            <div class="search-text">
+                <label for="search-query"><pcs-text key="search-query">Qué buscas</pcs-text></label>
+                <div class="search-row">
+                    <input id="search-query" type="search" name="q" autocomplete="off">
+                    <button type="submit" class="button"><pcs-text key="search-send">Buscar</pcs-text></button>
+                </div>
+            </div>
+            <div class="search-filter">
+                <label for="search-kind"><pcs-text key="search-kind">Tipo</pcs-text></label>
+                <select id="search-kind" name="kind" data-pcs-filter="search-results" data-pcs-options>
+                    <option value="">Todos</option>
+                </select>
+            </div>
+        </form>
+        <ul class="results" id="search-results" data-pcs-list="search" data-pcs-count="10" data-pcs-url>
+            <template>
+                <li class="result">
+                    <p class="meta">{{kind}}<span class="result-date">{{date}}</span></p>
+                    <h2><a href="{{url}}">{{title}}</a></h2>
+                    <p class="result-excerpt">{{excerpt}}</p>
+                </li>
+            </template>
+            <template data-pcs-initial>
+                <li class="empty">
+                    <p><strong>Escribe una o varias palabras.</strong></p>
+                    <p>Por ejemplo, «taller», «horario» o «informe anual». Da igual si llevan mayúsculas o tildes.</p>
+                </li>
+            </template>
+            <template data-pcs-empty>
+                <li class="empty">
+                    <p><strong>No hemos encontrado nada.</strong></p>
+                    <p>Prueba con menos palabras o elige «Todos» en el tipo.</p>
+                </li>
+            </template>
+        </ul>
+        <div class="loading" data-pcs-loading="search-results" role="status" hidden>
+            <pcs-image brand="loader-animation" alt="" class="loading-image"></pcs-image>
+            <span><pcs-text key="search-loading">Buscando…</pcs-text></span>
+        </div>
+        <p class="list-error" data-pcs-error="search-results" role="alert" hidden><pcs-text key="search-error">No pudimos buscar. Revisa tu conexión y vuelve a intentarlo.</pcs-text></p>
+        <p class="more"><button type="button" class="button" data-pcs-more="search-results"><pcs-text key="search-more">Cargar más</pcs-text></button></p>
+    </main>
+    <pcs-part name="footer"></pcs-part>
+</body>
+</html>

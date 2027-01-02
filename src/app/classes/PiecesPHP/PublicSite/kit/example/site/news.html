@@ -18,13 +18,21 @@
             <p class="lead"><pcs-text key="news-intro">Talleres que empiezan, libros que llegan y cambios de horario.</pcs-text></p>
         </header>
         <form class="search" role="search" data-pcs-search="news-list">
-            <label for="news-search"><pcs-text key="news-search">Buscar por título</pcs-text></label>
-            <div class="search-row">
-                <input id="news-search" type="search" name="q" autocomplete="off">
-                <button type="submit" class="button"><pcs-text key="news-search-send">Buscar</pcs-text></button>
+            <div class="search-text">
+                <label for="news-search"><pcs-text key="news-search">Buscar por título</pcs-text></label>
+                <div class="search-row">
+                    <input id="news-search" type="search" name="q" autocomplete="off">
+                    <button type="submit" class="button"><pcs-text key="news-search-send">Buscar</pcs-text></button>
+                </div>
+            </div>
+            <div class="search-filter">
+                <label for="news-category"><pcs-text key="news-category">Categoría</pcs-text></label>
+                <select id="news-category" name="category" data-pcs-filter="news-list" data-pcs-options>
+                    <option value="">Todas</option>
+                </select>
             </div>
         </form>
-        <ul class="news-list" id="news-list" data-pcs-list="publications" data-pcs-count="6">
+        <ul class="news-list" id="news-list" data-pcs-list="publications" data-pcs-count="6" data-pcs-url>
             <template>
                 <li class="news-row">
                     <img src="{{image}}" alt="">
@@ -38,7 +46,7 @@
             <template data-pcs-empty>
                 <li class="empty">
                     <p><strong>No hay noticias que mostrar.</strong></p>
-                    <p>Si buscaste algo, prueba con una sola palabra o borra el texto para ver todas las noticias.</p>
+                    <p>Prueba con una sola palabra o con otra categoría. Para verlas todas, borra el texto y elige «Todas».</p>
                 </li>
             </template>
         </ul>

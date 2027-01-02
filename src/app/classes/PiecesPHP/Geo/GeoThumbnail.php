@@ -69,6 +69,12 @@ final class GeoThumbnail
         if (!in_array($size, self::SIZES, true) || preg_match('/^[A-Za-z0-9_-]+$/', $source->key()) !== 1) {
             return null;
         }
+        //Antes de mirar el original: se van aunque el punto ya no se vea o no tenga imagen.
+        $directory = basepath(self::DIRECTORY . '/' . $source->key());
+        foreach (self::guessable($directory, $id) as $old) {
+            //RETORNO-IGNORADO: la que no se pudo borrar la cuenta el barrido de clean-cache.
+            @unlink($old);
+        }
         $original = $source->thumbnailSource($id);
         $originalModified = $original !== null && is_file($original) ? filemtime($original) : false;
         $originalSize = $original !== null && is_file($original) ? filesize($original) : false;
@@ -80,7 +86,6 @@ final class GeoThumbnail
 
         //Por contenido, no por fecha: un original sustituido por otro con una fecha más vieja seguía sirviendo la vieja.
         $fingerprint = substr(sha1($originalPath . '|' . $originalModified . '|' . $originalSize), 0, 12);
-        $directory = basepath(self::DIRECTORY . '/' . $source->key());
         $cached = "{$directory}/{$id}-{$size}-{$fingerprint}.png";
         if (is_file($cached)) {
             return $cached;
@@ -89,7 +94,7 @@ final class GeoThumbnail
             return null;
         }
         $stale = glob("{$directory}/{$id}-{$size}-*.png");
-        foreach (array_merge($stale !== false ? $stale : [], ["{$directory}/{$id}-{$size}.png"]) as $old) {
+        foreach ($stale !== false ? $stale : [] as $old) {
             if ($old !== $cached && is_file($old)) {
                 //RETORNO-IGNORADO: una miniatura vieja que no se pudo borrar no se sirve (su huella ya no es la del original).
                 @unlink($old);
@@ -99,8 +104,9 @@ final class GeoThumbnail
     }
 
     /**
-     * Borra las miniaturas de los puntos que su fuente ya no daría (thumbnailSource() null: borrado, oculto, sin imagen),
-     * de las fuentes registradas. Lo llama clean-cache; una miniatura borrada de más se regenera al pedirse.
+     * Borra las miniaturas de los puntos que su fuente ya no daría (thumbnailSource() null: borrado, oculto, sin imagen) y
+     * todas las de nombre sin huella, que se adivina; de las fuentes registradas. Lo llama clean-cache; una miniatura
+     * borrada de más se regenera al pedirse.
      *
      * @return array{deleted:string[],failed:int}
      */
@@ -115,8 +121,9 @@ final class GeoThumbnail
             $directory = basepath(self::DIRECTORY . '/' . $source->key());
             $files = is_dir($directory) ? glob("{$directory}/*.png") : [];
             foreach ($files !== false ? $files : [] as $file) {
-                //{id}-{ancho}-{huella}.png, o {id}-{ancho}.png, el nombre de antes de la huella.
-                if (preg_match('/^(\d+)-\d+(-[0-9a-f]+)?\.png$/', basename($file), $matches) !== 1 || $source->thumbnailSource((int) $matches[1]) !== null) {
+                //{id}-{ancho}-{huella}.png, o {id}-{ancho}.png, el nombre de antes de la huella: ese se va siempre.
+                if (preg_match('/^(\d+)-\d+(-[0-9a-f]+)?\.png$/', basename($file), $matches) !== 1
+                    || (isset($matches[2]) && $source->thumbnailSource((int) $matches[1]) !== null)) {
                     continue;
                 }
                 if (is_writable($directory) && unlink($file)) {
@@ -128,6 +135,19 @@ final class GeoThumbnail
         }
         sort($deleted);
         return ['deleted' => $deleted, 'failed' => $failed];
+    }
+
+    /**
+     * Las miniaturas de un punto con el nombre de antes de la huella, {id}-{ancho}.png, de cualquier ancho.
+     *
+     * @param string $directory
+     * @param int $id
+     * @return string[]
+     */
+    private static function guessable(string $directory, int $id): array
+    {
+        $files = glob("{$directory}/{$id}-*.png");
+        return array_values(array_filter($files !== false ? $files : [], fn (string $file): bool => preg_match('/^\d+-\d+\.png$/', basename($file)) === 1));
     }
 
     /**

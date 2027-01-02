@@ -3,6 +3,7 @@
 //El {group} de provide() acaba en un require. Se llama al controlador directamente, sin Apache ni Slim delante: lo que
 //se mide es la defensa del código, no la del servidor (pendientes.md 446).
 //@areas src/app/classes/Publications/
+//@lane alone aprobaciones pendientes en el arranque
 
 use PiecesPHP\Components\Controllers\ComponentProvider;
 use PiecesPHP\Core\BaseModel;

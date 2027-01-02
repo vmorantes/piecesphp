@@ -3,15 +3,24 @@
     <div class="container header-row">
         <pcs-link page="index" class="brand"><pcs-image brand="logo" alt="" class="logo"></pcs-image><span><pcs-text key="menu-brand">Casa Puentelirio</pcs-text></span></pcs-link>
         <button type="button" class="menu-button" popovertarget="site-menu"><pcs-text key="menu-open">Menú</pcs-text></button>
-        <nav class="menu" id="site-menu" popover aria-label="Principal">
+        <div class="menu" id="site-menu" popover>
             <button type="button" class="menu-button menu-close" popovertarget="site-menu" popovertargetaction="hide"><pcs-text key="menu-close">Cerrar</pcs-text></button>
-            <ul>
-                <li><pcs-link page="index" current-class="current"><pcs-text key="menu-home">Inicio</pcs-text></pcs-link></li>
-                <li><pcs-link page="news" current-class="current"><pcs-text key="menu-news">Noticias</pcs-text></pcs-link></li>
-                <li><pcs-link page="documents" current-class="current"><pcs-text key="menu-documents">Documentos</pcs-text></pcs-link></li>
-                <li><pcs-link page="about" current-class="current"><pcs-text key="menu-about">Quiénes somos</pcs-text></pcs-link></li>
-                <li><pcs-link page="contact" current-class="current"><pcs-text key="menu-contact">Contacto</pcs-text></pcs-link></li>
-            </ul>
-        </nav>
+            <nav aria-label="Principal">
+                <ul>
+                    <li><pcs-link page="index" current-class="current"><pcs-text key="menu-home">Inicio</pcs-text></pcs-link></li>
+                    <li><pcs-link page="news" current-class="current"><pcs-text key="menu-news">Noticias</pcs-text></pcs-link></li>
+                    <li><pcs-link page="documents" current-class="current"><pcs-text key="menu-documents">Documentos</pcs-text></pcs-link></li>
+                    <li><pcs-link page="about" current-class="current"><pcs-text key="menu-about">Quiénes somos</pcs-text></pcs-link></li>
+                    <li><pcs-link page="contact" current-class="current"><pcs-text key="menu-contact">Contacto</pcs-text></pcs-link></li>
+                </ul>
+            </nav>
+            <form class="site-search" role="search" action="search.html" method="get" aria-labelledby="site-search-label">
+                <label for="site-search" id="site-search-label"><pcs-text key="menu-search">Buscar en el sitio</pcs-text></label>
+                <div class="search-row">
+                    <input id="site-search" type="search" name="q" autocomplete="off">
+                    <button type="submit"><pcs-text key="menu-search-send">Buscar</pcs-text></button>
+                </div>
+            </form>
+        </div>
     </div>
 </header>

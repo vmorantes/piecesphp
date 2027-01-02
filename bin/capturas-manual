@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Las capturas del manual del panel, cada una con su receta (src/app/manual/<origen>/captures.json): bin/capturas-manual --help
+set -euo pipefail
+RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if ! command -v node >/dev/null 2>&1; then
+    echo "Falta node (22 o más): instálalo para hacer capturas." >&2
+    exit 2
+fi
+exec node "$RAIZ/bin/tools/navegador/capturas-manual.js" "$@"

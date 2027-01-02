@@ -33,6 +33,7 @@ $lang = [
     "Código de recuperación" => "Recovery code",
     "Código de un problema de acceso" => "Sign-in problem code",
     "Formulario de otros problemas" => "Other problems form",
+    "Suscripción desde el sitio" => "Subscription from the site",
     "Confirmar identidad al crear una clave de API" => "Identity check when creating an API key",
     "Clave de API del MCP" => "MCP API key",
     "bloqueado" => "locked",

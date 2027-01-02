@@ -17,8 +17,9 @@ use PiecesPHP\Settings\Controllers\SettingsController;
  * SiteRenderer - Pinta las páginas y partes de un sitio desde su vista compilada en caché. Cada vista se compila una vez
  * por huella (la del HTML, la del motor, las reglas y los registros) y se guarda en app/cache/public-site/<sitio>/.
  *
- * Formato de la caché: <tipo>-<nombre>-<huella>.php (la vista) y .json (estáticos, partes, título, descripción); al
- * cambiar la huella se escribe la nueva y se borran las anteriores de esa página o parte.
+ * Formato de la caché: <tipo>-<nombre>-<huella>.json («--» separa los tramos del nombre), con las piezas de la vista (CompiledView),
+ * sus estáticos, partes, título y descripción; al cambiar la huella se escribe la nueva y se borran las anteriores de esa vista.
+ * El índice del buscador (SiteSearchIndex) va en la misma carpeta, en search-<huella>.json.
  *
  * @package     PiecesPHP\PublicSite
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -32,6 +33,8 @@ final class SiteRenderer
     const SEO_MARK = 'mark';
     const SEO_MARK_WITHOUT_STRUCTURED_DATA = 'mark-without-structured-data';
 
+    const SEO_MODES = [self::SEO_DEFAULT, self::SEO_MARK, self::SEO_MARK_WITHOUT_STRUCTURED_DATA];
+
     /** Lo del <head> del diseñador que el framework sustituye por lo suyo (designerHead()). */
     const DESIGNER_SEO = 'seo';
     const DESIGNER_ROBOTS = 'robots';
@@ -39,6 +42,7 @@ final class SiteRenderer
     const DESIGNER_STRUCTURED_DATA = 'structured-data';
     const DESIGNER_FAVICON = 'favicon';
     const DESIGNER_APPLE_TOUCH_ICON = 'apple-touch-icon';
+    const DESIGNER_KINDS = [self::DESIGNER_SEO, self::DESIGNER_ROBOTS, self::DESIGNER_THEME_COLOR, self::DESIGNER_STRUCTURED_DATA, self::DESIGNER_FAVICON, self::DESIGNER_APPLE_TOUCH_ICON];
 
     /** El cargador del framework, suelto, para las páginas sin configurations.min.js. */
     const LOADER_CSS = 'statics/core/css/pcsphp-loader.css';
@@ -67,8 +71,23 @@ final class SiteRenderer
     private $partRenders = 0;
 
     /**
+     * @var bool Si ya se anotó, en la página que se pinta, que una parte pasó de MAX_PART_DEPTH o de MAX_PART_RENDERS
+     */
+    private $isPartLimitReported = false;
+
+    /**
+     * @var string La página cuya vista guardada no se pudo pintar (refresh()); vacía si ninguna
+     */
+    private $unpainted = '';
+
+    /**
+     * @var bool Si, al pintar la página, una parte se rehizo y sus estáticos no son los que dio pageInfo()
+     */
+    private $isStale = false;
+
+    /**
      * Las vistas ya resueltas por este objeto (uno por petición): una parte repetida no relee disco ni rehace su huella.
-     * @var array<string,array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}}|null>
+     * @var array<string,array{file:string,view:CompiledView,isStored:bool,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}}|null>
      */
     private $resolved = [];
 
@@ -96,6 +115,7 @@ final class SiteRenderer
     {
         $this->siteDirectory = rtrim($siteDirectory ?? PublicSite::viewDirectory($site), '/');
         $this->cacheDirectory = rtrim($cacheDirectory ?? PublicSite::cacheDirectory(), '/') . '/' . $site;
+        MarkRegistry::resetReports();
     }
 
     /**
@@ -113,7 +133,7 @@ final class SiteRenderer
      */
     public function pages(): array
     {
-        return $this->listings['pages'] ??= PublicSite::namesIn($this->siteDirectory . '/' . PublicSite::PAGES_DIRECTORY);
+        return $this->listings['pages'] ??= PublicSite::pageNames($this->siteDirectory . '/' . PublicSite::PAGES_DIRECTORY, false);
     }
 
     /**
@@ -142,14 +162,10 @@ final class SiteRenderer
         $js = $meta['js'];
         $formActions = $meta['formActions'];
         $usesListControls = $meta['usesListControls'];
-        $pending = $meta['parts'];
-        $seen = [];
-        while ($pending !== [] && count($seen) < 100) {
-            $part = (string) array_shift($pending);
-            if (isset($seen[$part])) {
-                continue;
-            }
-            $seen[$part] = true;
+        //Las cien primeras distintas, en el orden en que se piden: repetidas, un archivo hecho a mano gastaría segundos.
+        $pending = array_slice(array_values(array_unique($meta['parts'])), 0, 100);
+        for ($index = 0; $index < count($pending); $index++) {
+            $part = $pending[$index];
             $partCompiled = $this->compiled(Compiler::KIND_PART, $part);
             if ($partCompiled === null) {
                 continue;
@@ -158,7 +174,9 @@ final class SiteRenderer
             $js = array_merge($js, $partCompiled['meta']['js']);
             $formActions = array_merge($formActions, $partCompiled['meta']['formActions']);
             $usesListControls = $usesListControls || $partCompiled['meta']['usesListControls'];
-            $pending = array_merge($pending, $partCompiled['meta']['parts']);
+            if (count($pending) < 100) {
+                $pending = array_slice(array_values(array_unique(array_merge($pending, $partCompiled['meta']['parts']))), 0, 100);
+            }
         }
         $actionsCss = [];
         foreach (array_unique($formActions) as $action) {
@@ -208,13 +226,69 @@ final class SiteRenderer
     {
         $compiled = $this->compiled(Compiler::KIND_PAGE, $page);
         $this->partRenders = 0;
+        $this->isPartLimitReported = false;
+        $this->unpainted = '';
+        $this->isStale = false;
         //Una ficha con problemas no se pinta (falla cerrado, como la importación): el módulo sirve su vista de siempre. Se
         //avisa una vez, no en cada visita.
         if ($compiled !== null && $record !== null && $compiled['meta']['problems'] > 0) {
             PublicSite::logUnique(new \RuntimeException(MarkRules::printable("Sitio público «{$this->site}»: la ficha «{$page}» tiene {$compiled['meta']['problems']} problema(s) al compilarse: se sirve la vista del módulo.")));
             return null;
         }
-        return $compiled !== null ? $this->includeView($compiled['file'], new MarkContext($this->site, $page, $this, null, $record)) : null;
+        $html = $compiled !== null ? $compiled['view']->paint(new MarkContext($this->site, $page, $this, null, $record)) : null;
+        $this->unpainted = $compiled !== null && $html === null && $compiled['isStored'] ? $page : '';
+        if ($html === null) {
+            $this->isStale = false;
+        }
+        return $html;
+    }
+
+    /**
+     * Tras pintar una página, si hay que volver a pintarla, con pageInfo() otra vez: porque su vista guardada no se pudo pintar y
+     * se ha rehecho, o porque una parte rehecha lleva otros estáticos, que van en el <head>, antes que ella. Cada vista se rehace
+     * una vez por objeto.
+     *
+     * @param string $page
+     * @return bool
+     */
+    public function refresh(string $page): bool
+    {
+        if ($this->unpainted !== '') {
+            $isPage = $this->unpainted === $page;
+            $this->unpainted = '';
+            return $isPage && $this->rebuild(Compiler::KIND_PAGE, $page) !== null;
+        }
+        $isStale = $this->isStale;
+        $this->isStale = false;
+        return $isStale;
+    }
+
+    /**
+     * Una vista guardada que se lee bien y no se puede pintar, compilada otra vez; null, y no se escribe nada, si no cambiaría.
+     *
+     * @param string $kind
+     * @param string $name
+     * @return array{file:string,view:CompiledView,isStored:bool,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}}|null
+     */
+    private function rebuild(string $kind, string $name): ?array
+    {
+        $key = "{$kind}\0{$name}";
+        $broken = $this->resolved[$key] ?? null;
+        if ($broken === null || !$broken['isStored']) {
+            return null;
+        }
+        //La que falla no se vuelve a intentar en esta petición.
+        $this->resolved[$key] = ['isStored' => false] + $broken;
+        try {
+            $rebuilt = $this->compileOrLoad($kind, $name, $broken['view']);
+        } catch (\Throwable $e) {
+            log_exception($e);
+            $rebuilt = null;
+        }
+        if ($rebuilt !== null) {
+            $this->resolved[$key] = $rebuilt;
+        }
+        return $rebuilt;
     }
 
     /**
@@ -227,18 +301,29 @@ final class SiteRenderer
     public function renderPart(string $name, MarkContext $context): string
     {
         if ($this->depth >= self::MAX_PART_DEPTH || $this->partRenders >= self::MAX_PART_RENDERS) {
-            MarkRegistry::report($context, "la parte «{$name}» pasa de " . self::MAX_PART_DEPTH . ' niveles o de ' . self::MAX_PART_RENDERS . ' partes por página: se pinta vacía');
+            if (!$this->isPartLimitReported) {
+                $this->isPartLimitReported = true;
+                MarkRegistry::report($context, 'la parte «' . MarkRegistry::reportedName($name) . '» pasa de ' . self::MAX_PART_DEPTH . ' niveles o de ' . self::MAX_PART_RENDERS . ' partes por página: se pinta vacía, y las demás que pasen también');
+            }
             return '';
         }
         $this->partRenders++;
         $compiled = $this->compiled(Compiler::KIND_PART, $name);
         if ($compiled === null) {
-            MarkRegistry::report($context, "la parte «{$name}» no existe: se pinta vacía");
+            MarkRegistry::report($context, 'la parte «' . MarkRegistry::reportedName($name) . '» no existe: se pinta vacía');
             return '';
         }
         $this->depth++;
         try {
-            return $this->includeView($compiled['file'], $context) ?? '';
+            $html = $compiled['view']->paint($context, true);
+            $rebuilt = $html === null ? $this->rebuild(Compiler::KIND_PART, $name) : null;
+            if ($rebuilt === null) {
+                return $html ?? '';
+            }
+            //Lo que pageInfo() leyó de la parte: si cambia, la página se pinta otra vez (refresh()).
+            $read = array_flip(['css', 'js', 'parts', 'formActions', 'usesListControls']);
+            $this->isStale = $this->isStale || array_intersect_key($rebuilt['meta'], $read) !== array_intersect_key($compiled['meta'], $read);
+            return $rebuilt['view']->paint($context, true) ?? '';
         } finally {
             $this->depth--;
         }
@@ -250,7 +335,7 @@ final class SiteRenderer
      *
      * @param string $kind
      * @param string $name
-     * @return array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}}|null
+     * @return array{file:string,view:CompiledView,isStored:bool,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}}|null
      */
     public function compiled(string $kind, string $name): ?array
     {
@@ -286,6 +371,9 @@ final class SiteRenderer
             MarkRules::fingerprint(),
             implode(',', MarkRegistry::names()),
             json_encode(array_map(fn (ResourceContract $c): array => $c->fields, ResourceRegistry::all())) ?: '',
+            //El compilador decide con ellos: un filtro nuevo sin tocar campos ni HTML dejaría la vista vieja.
+            json_encode(array_map(fn (ResourceContract $c): array => array_map(fn (string $filter): bool => $c->hasFilterOptions($filter), array_combine(array_keys($c->filters), array_keys($c->filters))), ResourceRegistry::all())) ?: '',
+            json_encode(array_map(fn (ResourceContract $c): array => $c->search, ResourceRegistry::all())) ?: '',
             implode(',', FormActionRegistry::names()),
             implode(',', MarkRegistry::brandNames()),
             $this->site,
@@ -302,13 +390,15 @@ final class SiteRenderer
     /**
      * @param string $kind
      * @param string $name
-     * @return array{file:string,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}}|null
+     * @param CompiledView|null $broken La guardada, si no se pudo pintar: se compila otra vez, y null si sale la misma
+     * @return array{file:string,view:CompiledView,isStored:bool,meta:array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}}|null
      */
-    private function compileOrLoad(string $kind, string $name): ?array
+    private function compileOrLoad(string $kind, string $name, ?CompiledView $broken = null): ?array
     {
         $directory = $kind === Compiler::KIND_PAGE ? PublicSite::PAGES_DIRECTORY : PublicSite::PARTS_DIRECTORY;
         $source = "{$this->siteDirectory}/{$directory}/{$name}.html";
-        if (!PublicSite::isValidName($name) || !is_file($source)) {
+        $isValid = $kind === Compiler::KIND_PAGE ? PublicSite::isValidPageName($name) : PublicSite::isValidName($name);
+        if (!$isValid || !is_file($source)) {
             return null;
         }
         $html = (string) file_get_contents($source);
@@ -317,53 +407,57 @@ final class SiteRenderer
         $records = PublicSite::recordPagesIn($this->siteDirectory);
         $served = PublicSite::servedPrefixesIn($this->siteDirectory);
         $fingerprint = $this->fingerprint(PublicSite::ENGINE_VERSION, $kind, $name, $html, $pages, $parts, $records, $served);
-        $base = "{$this->cacheDirectory}/{$kind}-{$name}-{$fingerprint}";
-        $metaRaw = is_file("{$base}.php") && is_file("{$base}.json") ? file_get_contents("{$base}.json") : false;
-        $meta = is_string($metaRaw) ? json_decode($metaRaw, true) : null;
-        if (is_array($meta)) {
-            return ['file' => "{$base}.php", 'meta' => self::normalizeMeta($meta)];
+        $cacheName = "{$kind}-" . str_replace('/', '--', $name);
+        $base = "{$this->cacheDirectory}/{$cacheName}-{$fingerprint}";
+        $stored = $broken !== null ? null : CompiledView::read("{$base}.json");
+        if ($stored !== null) {
+            return ['file' => "{$base}.json", 'view' => new CompiledView($stored['pieces'], $stored['parent']), 'isStored' => true, 'meta' => self::normalizeMeta($stored['meta'])];
         }
 
         self::$compilations++;
         //Con las fichas: un enlace a una ficha no lleva a ningún registro (T8) y no se reescribe a una página sin ruta.
         $result = (new Compiler($this->site, $pages, $parts, $records, $served))->compile($html, $kind, $name);
+        if ($broken !== null && $broken->isMadeOf($result['pieces'], $result['parent'])) {
+            return null;
+        }
         $context = new MarkContext($this->site, $name);
         foreach ($result['problems'] as $problem) {
-            MarkRegistry::report($context, "{$directory}/{$name}.html, línea {$problem['line']}: {$problem['message']}");
+            MarkRegistry::report($context, "{$directory}/{$name}.html, línea {$problem['line']}: {$problem['message']}", false);
         }
         $meta = self::normalizeMeta($result);
-        $previousUmask = umask(0002);
         try {
-            if (!InheritedDirectory::createOrWarn($this->cacheDirectory)) {
-                throw new \RuntimeException("No se pudo crear la caché del sitio público: {$this->cacheDirectory}");
-            }
-            self::writeAtomically("{$base}.php", $result['php']);
-            self::writeAtomically("{$base}.json", json_encode($meta, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR));
+            self::storeInCache($this->cacheDirectory, basename($base) . '.json', CompiledView::write($result['pieces'], $result['parent'], $meta));
         } catch (\Throwable $e) {
             log_exception($e);
             return null;
-        } finally {
-            umask($previousUmask);
         }
-        foreach (glob("{$this->cacheDirectory}/{$kind}-{$name}-*") ?: [] as $old) {
-            //Con la huella exacta: «page-a-*» también casa con las de la página «a-b».
-            if (!str_starts_with($old, "{$base}.") && preg_match('/^' . preg_quote("{$kind}-{$name}-", '/') . '[0-9a-f]{24}\.(php|json)$/', basename($old)) === 1) {
+        foreach (glob("{$this->cacheDirectory}/{$cacheName}-*") ?: [] as $old) {
+            //Con la huella exacta: «page-a-*» también casa con las de la página «a-b». Los .php son de motores anteriores.
+            if ($old !== "{$base}.json" && preg_match('/^' . preg_quote("{$cacheName}-", '/') . '[0-9a-f]{24}\.(php|json)$/', basename($old)) === 1) {
                 @unlink($old); //RETORNO-IGNORADO: una vista vieja que no se borra no se vuelve a leer: su huella ya no casa
             }
         }
-        return ['file' => "{$base}.php", 'meta' => $meta];
+        return ['file' => "{$base}.json", 'view' => new CompiledView($result['pieces'], $result['parent']), 'isStored' => false, 'meta' => $meta];
     }
 
     /**
-     * Borra todas las vistas compiladas de un sitio (la importación lo hace al cambiar el sitio).
+     * Borra todas las vistas compiladas de un sitio y el índice de su buscador (la importación lo hace al cambiar el sitio), y
+     * nada más: otro archivo se queda y no cuenta; una carpeta se queda y cuenta. Si la caché es un enlace simbólico no se toca, y cuenta.
      *
-     * @return int Las que no se pudieron borrar
+     * @return int Lo que no se pudo borrar
      */
     public function clearCache(): int
     {
+        if (is_link($this->cacheDirectory)) {
+            return 1;
+        }
         $left = 0;
         foreach (glob("{$this->cacheDirectory}/*") ?: [] as $file) {
-            $left += is_file($file) && unlink($file) ? 0 : 1;
+            if (!is_file($file)) {
+                $left++;
+            } elseif (preg_match('/^(?:(?:page|part)-.+-[0-9a-f]{24}\.(?:php|json)|search-[0-9a-f]{24}\.json)(?:\.tmp-[0-9a-f]{8})?$/D', basename($file)) === 1) {
+                $left += unlink($file) ? 0 : 1;
+            }
         }
         return $left;
     }
@@ -554,29 +648,6 @@ final class SiteRenderer
     }
 
     /**
-     * @param string $file Una vista que escribió compiled()
-     * @param MarkContext $context
-     * @return string|null Null si la vista lanza (queda en el registro de errores)
-     */
-    private function includeView(string $file, MarkContext $context): ?string
-    {
-        $level = ob_get_level();
-        ob_start();
-        try {
-            (static function (string $pcsViewFile, MarkContext $pcs): void {
-                include $pcsViewFile;
-            })($file, $context);
-        } catch (\Throwable $e) {
-            while (ob_get_level() > $level) {
-                ob_end_clean();
-            }
-            log_exception($e);
-            return null;
-        }
-        return (string) ob_get_clean();
-    }
-
-    /**
      * @param array<string,mixed> $meta
      * @return array{css:string[],js:string[],parts:string[],formActions:string[],usesImage:bool,usesListControls:bool,title:string,description:string,problems:int}
      */
@@ -598,6 +669,31 @@ final class SiteRenderer
     }
 
     /**
+     * Guarda un archivo en la caché de un sitio, entero o nada; crea la carpeta si falta.
+     *
+     * @param string $directory La de ese sitio
+     * @param string $name
+     * @param string $content
+     * @return void
+     * @throws \RuntimeException Si no se puede, o si la carpeta es un enlace simbólico
+     */
+    public static function storeInCache(string $directory, string $name, string $content): void
+    {
+        $previousUmask = umask(0002);
+        try {
+            if (is_link($directory)) {
+                throw new \RuntimeException("La caché del sitio público es un enlace simbólico, y ahí no se escribe: {$directory}");
+            }
+            if (!InheritedDirectory::createOrWarn($directory)) {
+                throw new \RuntimeException("No se pudo crear la caché del sitio público: {$directory}");
+            }
+            self::writeAtomically("{$directory}/{$name}", $content);
+        } finally {
+            umask($previousUmask);
+        }
+    }
+
+    /**
      * @param string $file
      * @param string $content
      * @return void
@@ -608,7 +704,7 @@ final class SiteRenderer
         $temporary = $file . '.tmp-' . bin2hex(random_bytes(4));
         if (file_put_contents($temporary, $content, \LOCK_EX) !== strlen($content) || !rename($temporary, $file)) {
             @unlink($temporary); //RETORNO-IGNORADO: el temporal a medias no se queda; si no existe, no hay nada que borrar
-            throw new \RuntimeException("No se pudo guardar la vista compilada: {$file}");
+            throw new \RuntimeException("No se pudo guardar en la caché del sitio público: {$file}");
         }
     }
 }

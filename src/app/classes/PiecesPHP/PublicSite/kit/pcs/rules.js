@@ -1,7 +1,8 @@
 /* Generado desde pcs/rules.json por CHECK.html (o por la exportación). No se edita a mano. */
 window.PCS_RULES = {
-	"formatVersion": 3,
+	"formatVersion": 4,
 	"namePattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+	"pagePattern": "^[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*){0,3}$",
 	"fieldPattern": "^[a-zA-Z][a-zA-Z0-9_]*$",
 	"fragmentPattern": "^[A-Za-z][-A-Za-z0-9_:.]*$",
 	"classListPattern": "^-?[_a-zA-Z][-_a-zA-Z0-9]*( +-?[_a-zA-Z][-_a-zA-Z0-9]*)*$",
@@ -40,16 +41,33 @@ window.PCS_RULES = {
 			"data-pcs-exclude-current": {
 				"required": false,
 				"values": [""]
+			},
+			"data-pcs-url": {
+				"required": false,
+				"values": [""]
 			}
 		},
 		"item": "data-pcs-item",
 		"empty": "data-pcs-empty",
+		"initial": "data-pcs-initial",
 		"more": "data-pcs-more",
 		"loading": "data-pcs-loading",
 		"error": "data-pcs-error",
 		"search": "data-pcs-search",
 		"searchInput": "q",
+		"filter": "data-pcs-filter",
+		"options": "data-pcs-options",
+		"url": "data-pcs-url",
 		"maxLimit": 50
+	},
+	"attributeMarks": {
+		"notOn": ["html", "head", "body", "title", "script", "style", "textarea", "template", "noscript", "xmp", "iframe", "noembed", "noframes", "plaintext", "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"],
+		"replaces": {
+			"a": ["href"],
+			"img": ["src", "srcset"],
+			"form": ["action", "method"]
+		},
+		"engine": ["data-pcs-next", "data-pcs-final", "data-pcs-source", "data-pcs-params", "data-pcs-texts", "data-pcs-status", "data-pcs-done", "data-pcs-default", "data-pcs-hidden", "data-pcs-item", "data-pcs-mark", "data-pcs-action", "data-pcs-preview"]
 	},
 	"marks": {
 		"pcs-part": {
@@ -65,7 +83,7 @@ window.PCS_RULES = {
 			"attributes": {
 				"page": {
 					"required": true,
-					"pattern": "name"
+					"pattern": "page"
 				},
 				"anchor": {
 					"required": false,
@@ -75,6 +93,10 @@ window.PCS_RULES = {
 					"required": false,
 					"pattern": "classList"
 				}
+			},
+			"attribute": {
+				"on": ["a"],
+				"value": "page"
 			},
 			"content": "inline"
 		},
@@ -127,6 +149,10 @@ window.PCS_RULES = {
 					"pattern": "sizes"
 				}
 			},
+			"attribute": {
+				"on": ["img"],
+				"value": "brand"
+			},
 			"passesGlobalAttributes": false,
 			"content": "empty"
 		},
@@ -135,6 +161,11 @@ window.PCS_RULES = {
 				"key": {
 					"required": true
 				}
+			},
+			"attribute": {
+				"on": "*",
+				"value": "key",
+				"keep": true
 			},
 			"content": "text"
 		},
@@ -161,6 +192,10 @@ window.PCS_RULES = {
 					"required": true,
 					"pattern": "name"
 				}
+			},
+			"attribute": {
+				"on": ["form"],
+				"value": "action"
 			},
 			"content": "any"
 		}

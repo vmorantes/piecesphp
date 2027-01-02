@@ -11,16 +11,22 @@ en el sitio real. Detalle completo en `.agents/skills/designer/SKILL.md` y en `G
 
 - **Primero**: lee `DESIGN.md` (las reglas del diseño, si existe) y `PROJECT.md` (las reglas del proyecto y lo pendiente).
 
-- **Dónde**: el sitio está en `site/` (`site/index.html` es la portada; cada página, un `.html` en la raíz de `site/`);
+- **Dónde**: el sitio está en `site/` (`site/index.html` es la portada; cada página, un `.html` en la raíz de `site/` o, si
+  cuelga de un tema, en `site/pages/<tema>/`, con sus rutas desde ahí y el nombre `<tema>/<página>` en los enlaces);
   `site/parts/` lo repetido, `site/assets/` el CSS, JS, imágenes y fuentes, `site/data/` los datos de ejemplo.
 - **Libre**: el diseño de `site/` (HTML, CSS, JS, imágenes, fuentes). Páginas nuevas, copiando una de `site/` y
   enlazándola con `<pcs-link page="nombre">`.
 - **Intocable**: el nombre y los atributos de las marcas `<pcs-part>`, `<pcs-link>`, `<pcs-meta>`, `<pcs-image>`,
   `<pcs-text>`, `<pcs-list>` y `<pcs-form>`; no se inventan marcas nuevas. Se pueden mover y cambiar lo que las rodea.
+- Si el elemento ya existe en el diseño, la marca va como atributo (`<a href="about.html" data-pcs-link="about">`,
+  `<form data-pcs-form="contact">`, `<img data-pcs-image="logo">`, `<h1 data-pcs-text="clave">`): da lo mismo, y se edita
+  en cualquier herramienta. `<pcs-…>`, donde no hay elemento.
 - Las listas, por atributo sobre el contenedor del diseño: `data-pcs-list`, `<template>`, `<template data-pcs-empty>`,
   `data-pcs-more` y `data-pcs-search` (con un campo `name="q"`); solo los `{{campo}}` que existen en `site/data/`, y
   ninguna lista dentro de la `<template>` de otra. «Cargar más» y la búsqueda no se programan. `<pcs-list>` es la forma
   anterior. En un `<pcs-form>`, no cambiar los `name` de los campos.
+- El buscador de todo el sitio: `data-pcs-list="search"` con `data-pcs-url` en una página con `noindex`, y en la cabecera un
+  `<form action="search.html" method="get">` con un campo `name="q"`. El detalle, en la skill `designer`.
 - La integración del proyecto (los archivos de `site/` que nombra `PROJECT.md`) no se cambia.
 - El `<script src=".pcs/pcs.js">` de cada página va en el `<head>`, antes de cualquier otro script y sin `async` ni
   `defer`: no se mueve.

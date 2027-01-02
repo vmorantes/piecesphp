@@ -74,6 +74,7 @@ class SystemStatusRoutes
         ConfigOptions::declare(MaintenanceMode::ALLOWED_ROLES_CONFIG, MaintenanceMode::class, ConfigOptions::SHAPE_JSON);
         ConfigOptions::declare(MaintenanceMode::RETRY_AFTER_CONFIG, MaintenanceMode::class, ConfigOptions::SHAPE_INTEGER);
         ConfigOptions::declare(SystemAlertRegistry::HIDDEN_CONFIG, SystemAlertRegistry::class, ConfigOptions::SHAPE_JSON);
+        ConfigOptions::declare(PrivateFilesProbe::RESULT_CONFIG, PrivateFilesProbe::class, ConfigOptions::SHAPE_JSON);
         if (self::ENABLE) {
             //Antes de registrar los avisos: sus rótulos se traducen al registrarse.
             SystemStatusLang::injectLang();
@@ -314,6 +315,27 @@ class SystemStatusRoutes
             false,
             'system-status-health',
             __(SystemStatusController::LANG_GROUP, 'Salud de la instalación')
+        ));
+
+        //Solo lee el último resultado guardado: no comprueba nada, y por eso puede ir flotante. Lo apaga una comprobación buena.
+        SystemAlertRegistry::register(new SystemAlert(
+            SystemHealth::PRIVATE_FILES_PROBE,
+            SystemAlert::SEVERITY_DANGER,
+            function (): string {
+                $result = PrivateFilesProbe::result();
+                if ($result === null || $result['moved']) {
+                    return $result === null ? '' : __(SystemStatusController::LANG_GROUP, 'Archivos privados desde la web') . ': ' . SystemHealth::privateFilesProbeMoved($result);
+                }
+                return sprintf(__(SystemStatusController::LANG_GROUP, 'El servidor web entrega archivos de las carpetas privadas a quien sepa su dirección: se descargan %s.'), PrivateFilesProbe::listText($result['exposed'])) . ' ' . SystemHealth::privateFilesProbeFix();
+            },
+            fn(): bool => (PrivateFilesProbe::result()['exposed'] ?? []) !== [],
+            false,
+            [UsersModel::TYPE_USER_ROOT],
+            true,
+            'system-status-health',
+            __(SystemStatusController::LANG_GROUP, 'Salud de la instalación'),
+            ['tab' => SystemHealth::GROUP_SECURITY],
+            fn(): string => (string) (PrivateFilesProbe::result()['exposedAt'] ?? '')
         ));
 
         //El correo retenido: informativo en local, aviso fuera. Desde el 2026-10-03 lo decide `MailDelivery`

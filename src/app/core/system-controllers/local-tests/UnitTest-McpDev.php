@@ -3,6 +3,7 @@
 //bin/mcp (ADR 0075, punto 5): el servidor MCP de solo lectura para quien desarrolla. Sobre DevServer::handle(), puro, y
 //una pasada de punta a punta por bin/mcp con tres líneas. No escribe nada.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Mcp\DevServer;
 use PiecesPHP\Terminal\CliActions;

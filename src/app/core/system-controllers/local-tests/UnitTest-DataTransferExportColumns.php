@@ -3,6 +3,7 @@
 //Columnas con tipo: cada valor se escribe tipado si encaja y como texto si no; nunca excepción por un dato.
 //Escribe temporales propios (prefijo zz-cols-) y los borra en el finally.
 //@areas src/app/classes/DataImportExportUtility/
+//@lane base exige que solo aparezca su exportación en el temporal del sistema, y las de la base crean otras
 
 use DataImportExportUtility\Controllers\DataTransferController;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;

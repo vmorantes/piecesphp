@@ -63,10 +63,8 @@ CliActions::make('unit-tests:core/newsletter-off-boot', function ($args) {
     echoTerminal('[0] El registro de rutas y la suscripción desde el contacto, en el código');
     $check(str_contains($code('app/classes/Newsletter/NewsletterRoutes.php'), 'if (self::ENABLE) { NewsletterController::routes($groupAdministration, $groupPublic, ProjectStart::publicData());'), '0a las rutas del boletín se registran dentro de la condición sobre ENABLE');
     $contacto = $code('app/controller/ContactFormsController.php');
-    $guarda = 'if ($sent && NewsletterRoutes::ENABLE && filter_var(trim($email), \\FILTER_VALIDATE_EMAIL) !== false && !NewsletterSuscriberMapper::existByEmail(trim($email))) {';
-    $posGuarda = strpos($contacto, $guarda);
-    $posMapper = strpos($contacto, 'new NewsletterSuscriberMapper()');
-    $check($posGuarda !== false && $posMapper !== false && $posGuarda < $posMapper && substr_count($contacto, 'new NewsletterSuscriberMapper()') === 1, '0b el formulario de contacto solo suscribe (escribe en la tabla) dentro de la condición sobre ENABLE', $posGuarda === false ? 'sin la guarda' : '');
+    $guarda = 'if (!NewsletterRoutes::enabled()) { return; } try { NewsletterSuscriberMapper::register(';
+    $check(substr_count($contacto, $guarda) === 1 && substr_count($contacto, 'NewsletterSuscriberMapper::register(') === 1 && !str_contains($contacto, 'new NewsletterSuscriberMapper('), '0b el formulario de contacto solo registra (escribe en la tabla) tras mirar NewsletterRoutes::enabled()', str_contains($contacto, $guarda) ? '' : 'sin la guarda');
     $check(str_contains($code('app/controller/PublicAreaController.php'), "'addSuscriberURL' => NewsletterController::routeName('add', [], true),"), '0c la zona pública pide la URL del alta en silencio: apagado, la ruta no existe y no falla');
     $check(str_contains($code('app/classes/Newsletter/Seeds/NewsletterSuscribersSeeder.php'), 'public function enabled(): bool { return NewsletterRoutes::enabled(); }'), '0d su sembrador mira NewsletterRoutes::enabled()');
 

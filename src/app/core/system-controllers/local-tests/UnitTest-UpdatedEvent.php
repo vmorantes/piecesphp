@@ -6,6 +6,7 @@
 //@areas src/app/classes/SystemApprovals/
 //@requires-module Organizations\OrganizationsRoutes
 //@requires-module SystemApprovals\SystemApprovalsRoutes
+//@lane alone aprobaciones pendientes en el arranque
 
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\Database\EntityMapperExtensible;

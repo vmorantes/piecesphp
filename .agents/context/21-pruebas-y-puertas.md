@@ -611,7 +611,7 @@ legítima, porque una guarda que lo bloquea todo también «pasa» la mitad de l
   311 plantillas, 12 con `<html>` propio. Suite `UnitTest-HtmlLoaderAttributes`.
 - **Lo que no ve** (revisor de JSN 3.1): un `<html>` dentro de `<script>` o `<textarea>`, los atributos calculados en
   una variable, y acepta `loaderHtmlAttributes(` de cualquier clase. Las vistas compiladas del sitio por marcas
-  (`app/cache/public-site/`) quedan fuera del universo.
+  (`app/cache/public-site/`) quedan fuera del universo: son JSON (ADR 0108), y su `<html>` lo escribe `CompiledView`.
 
 ## Restaurar con trap: rutas absolutas (incidente de JND, 2026-11-20)
 
@@ -641,6 +641,47 @@ lo oculta y la fila se queda. Un registro de prueba creado por la aplicación **
 ENTERA «parte SUCIA» y no avala una etiqueta. Pasó dos veces el 27 (la publicación 37043 de JPU y el tipo de documento
 11220 del censo funcional de JPY), y hubo que borrarlos por una acción temporal con `bin/cli db-backup` antes. Quien
 firma un censo funcional enumera lo creado **con su comprobación en la base**.
+
+## Suites y recorridos a la vez (JWH, 2026-12-29; opción, SIN COMPARAR con la serie)
+
+`bin/cli gates lanes=yes` y `bin/recorridos --carriles=<n>`. Sin esas opciones todo corre en serie, y así lo hace `bin/verify`.
+**Provisional**: las dos pasadas enteras del mismo commit, en serie y en carriles, no se han comparado (P472).
+
+- **El carril lo deciden los efectos declarados** (`GatesTask::laneFor()`): con base de datos, en un solo carril y en serie (así
+  los restos se siguen atribuyendo a quien los dejó); solo `NONE` o `FILES`, dos a la vez; `//@lane alone <motivo>`, al final y
+  sin nadie más. `//@shares <nombre>`: dos con el mismo nombre nunca coinciden (hoy, `atlas`). Una marca mal escrita es fallo.
+- **Una suite nueva va `alone`** si mira el árbol entero, si mide tiempos, si planta o borra carpetas en `src/app` (borrar una
+  que otra recorre lanza `UnexpectedValueException`) o si deja filas sin su aprobación: cada arranque y cada petición inserta
+  la que falte (`SystemApprovalManager::init()`, H684).
+- **`//@lane base <motivo>`**: para una suite sin base que escribe en el registro de errores o exige que no crezca. Con menos
+  de 4 GiB disponibles, `lanes=yes` corre en serie y lo dice.
+- **Cortar una suite que toca la base deja sus filas**: con la primera señal, los carriles esperan hasta 90 s; con la segunda,
+  cortan y nombran las cortadas. No pruebes una señal con suites que escriben: así quedó un usuario root de prueba.
+- **Recorridos**: solo va a otro proceso una pieza con `paralela: true`: sin `preparar()` ni `limpiar()`, sin escribir en el
+  servidor y con casos independientes. SOSPECHA abierta: que la pieza de traducciones se cruce con ellos al reponer su copia.
+
+## Provocar un tope (incidente del 2026-12-30)
+
+Comprobar que una prueba cae al quitar un límite de memoria consiste en gastar esa memoria. Una suite con un título de 200.000
+separadores y el límite quitado llegó a 12,5 GB más 8,9 de intercambio, y el sistema cerró todos los programas del PO.
+
+- **Con una entrada pequeña**: basta con que el resultado deje de respetar el límite (diez separadores y contar cuatro finales).
+- **Con tope por fuera**: `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0` cubre a los hijos, al navegador y a libxml. El
+  `memory_limit` de `bin/cli` (2 GB, `PCSPHP_CLI_MEMORY`) no ve lo que reserva libxml ni llega a un PHP lanzado con `PHP_BINARY`.
+- **El tiempo, dentro**: un límite puesto al guion que lanza mata al guion y no a su PHP. `bwrap --die-with-parent` tampoco basta: el
+  nieto sobrevive (medido). `RuntimeMaxSec` en ese mismo `systemd-run`, sí.
+- **De una en una.** Pico normal de las suites: 0,66 GB (`core/atlas-markdown`, medido sobre 62).
+
+## Una cadena de una suite puede cegar el censo de SCSS (2026-12-30)
+
+`"no-{$x}"` en una prueba se lee como prefijo de clase, y el censo da por usadas todas las que empiezan así (de 323 a 305, en
+falso). Se escribe de otra forma.
+
+## Un PHP lanzado aparte no lleva la zona horaria de la aplicación (2026-12-28)
+
+Una prueba que lanza su propio PHP (`proc_open` con `PHP_BINARY`) lo arranca con la zona del `php.ini`, no con la de la
+aplicación. Si compara fechas o carpetas del día, falla solo a ciertas horas: `core/inherited-directory` caía de 19:00 a
+24:00. Se le pasa `-d date.timezone=` con `date_default_timezone_get()` (`07a145c85`).
 
 ## Recorridos reales (ADR 0098; desde la 10.80.3)
 
@@ -700,8 +741,14 @@ corre en la entera (a la vez que PHPStan; en serie con menos de 3 GiB libres) y,
   calcular el alcance, falla cerrado. No ve vistas ni la `url-declarada` (abierto, H630).
 - **Con sesión** (`necesita: ['sesion-admin'|'sesion-general']`, `ctx.entra(tipo)`; desde JRV, `ad298bf38`): el usuario
   efímero lo crea `recorridos-datos` con la contraseña por el entorno, nunca por argumentos; solo hay esos dos tipos.
-  Lo que la pieza escribe fuera de los usuarios lo copia `preparar()` y lo repone `limpiar()`, que corre siempre.
-  **Trampa abierta**: `translations-restore` repone desde una copia y trata como «nuevo» todo lo que no estaba en ella;
+  Lo que la pieza escribe fuera de los usuarios lo copia `preparar()`, justo antes de su primer caso, y lo repone
+  `limpiar()`, justo después del último, siempre. Hasta el 2026-12-29 las dos corrían en los extremos de la corrida
+  ENTERA: al pasar esta de 30 minutos, `translations-restore` rechazó su propia copia por vieja y dejó el texto de prueba
+  en `current-translations.json`, que está versionado.
+- **La sesión se comparte entre casos**: `ctx.entra(tipo)` usa el formulario la primera vez y guarda cookies y
+  almacenamiento; los demás casos de ese tipo la reutilizan en su propio contexto. Un caso que la cierra o la invalida
+  entra con `{ nueva: true }`, o tumba la de los demás.
+- **Trampa abierta**: `translations-restore` repone desde una copia y trata como «nuevo» todo lo que no estaba en ella;
   con una copia vieja o con uso real en paralelo, pisa lo registrado después (abierto, restos de H642). No dejes una
   copia de `pcsphp-recorridos-trad-*` y la restaures horas después.
 - **Lo que podría salir de la máquina se simula** (`ctx.simula`): el envío real de «Otro problema» puede ir a osTicket o a

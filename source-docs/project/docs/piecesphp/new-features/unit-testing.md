@@ -34,6 +34,13 @@ bin/cli unit-tests:<componente>
 ```
 *(Nota: `bin/cli` añade `--local` y elige PHP 8.5; ver «Terminal».)*
 
+### El tope de memoria
+
+`bin/cli unit-tests:<componente>` y `bin/cli gates` arrancan PHP con 2 GB como máximo: una prueba que se desboca muere sola, con su mensaje, en vez
+de bloquear el equipo. Se cambia para una orden con `PCSPHP_CLI_MEMORY=4G bin/cli unit-tests:<componente>`. No cuenta la memoria que las bibliotecas
+reservan por su cuenta (el analizador de HTML, por ejemplo), ni llega a otro PHP que la suite lance por su cuenta: a ese, dale el
+suyo con `-d memory_limit=`.
+
 ### Suites de Pruebas Core
 
 A continuación, se listan los comandos para ejecutar las suites de pruebas integradas:
@@ -176,6 +183,14 @@ CliActions::make('unit-tests:mi-componente', function ($args) {
     ->register();
 ```
 
+`bin/cli gates lanes=yes` corre a la vez las suites que no se estorban. Es provisional: por omisión todas corren en serie. El
+reparto sale de los efectos que declara cada una; si la tuya no puede coincidir con ninguna otra, dilo en su cabecera, antes de
+`CliActions::make`:
+
+```php
+//@lane alone mide tiempos de respuesta
+```
+
 Dos cosas que `bin/cli gates` exige y que la plantilla de antes no cumplía:
 
 - **Una línea de balance**: `BALANCE FINAL: <pasadas>/<total> PASADAS` (la de la plantilla) o
@@ -213,9 +228,15 @@ bin/recorridos --lista                   # piezas, sus archivos y sus casos, sin
 bin/recorridos --base https://mi-sitio.local/src/   # otra instalación local
 ```
 
+Con `--carriles=2` o `3`, los casos de las piezas que declaran `paralela: true` en su `module.exports` se reparten entre varios
+navegadores. Es provisional: por omisión todo corre en fila. Una pieza solo puede declararse paralela si sus casos no dependen
+unos de otros, no escriben en el servidor y no tiene `preparar()` ni `limpiar()`.
+
 Necesita Chromium (`--ejecutable` si no está en `/usr/bin/chromium`), una instalación **local** servida y, para los
 casos que leen un correo, Mailpit (ver «Correo»). Cada línea de salida es `bien …`, `MAL …` u `omitido …` con su
-motivo, y la última es siempre `recorridos ejecutada: N casos, M mal, en S s`. Sale con 0 si todo está bien, con 1 si
+motivo. Tras cada caso sale lo que tardó (`tiempo <pieza> · <caso> · S s`) y, al final, el total de cada pieza, de la más
+lenta a la más rápida; no cuenta la espera obligada entre dos códigos. La última línea es siempre
+`recorridos ejecutada: N casos, M mal, en S s`. Sale con 0 si todo está bien, con 1 si
 algo salió MAL y con 2 si no pudo correr.
 
 `bin/verify` los corre: **todos** en la verificación entera (a la vez que PHPStan, o en serie si hay poca memoria
@@ -270,9 +291,11 @@ module.exports = { pieza: 'mi-pantalla', archivos, acciones: ['mi-modulo-actions
   salen «omitido»), `'usuario'` si necesita un usuario efímero y `'bloqueo'` si además lo necesita bloqueado.
 - **Un caso con sesión** declara `necesita: ['sesion-admin']` (un administrador general efímero) o `['sesion-general']`
   (un usuario general) y entra con `await ctx.entra('admin')`: el corredor rellena el formulario de acceso como una
-  persona y falla con su motivo si no consigue entrar. Un caso sin `ctx.entra` es un visitante.
-- **`preparar()` y `limpiar()`**: un módulo puede exportarlos junto a `casos`. `preparar()` corre antes de sus casos y
-  devuelve las líneas que quiere enseñar; `limpiar()` corre después, **siempre**, también si un caso falló, y antes de
+  persona y falla con su motivo si no consigue entrar. Los casos siguientes del mismo tipo reutilizan esa sesión, cada uno
+  en su propio navegador limpio. Si tu caso cierra la sesión o la invalida, pide una propia:
+  `await ctx.entra('admin', { nueva: true })`. Un caso sin `ctx.entra` es un visitante.
+- **`preparar()` y `limpiar()`**: un módulo puede exportarlos junto a `casos`. `preparar()` corre justo antes del primer caso de la
+  pieza y devuelve las líneas que quiere enseñar; `limpiar()` corre justo después del último, **siempre**, también si un caso falló, y antes de
   la poda de los usuarios efímeros. Sirve para lo que la pieza escribe fuera de los usuarios: la pieza «traducciones
   dinámicas» (`bin/tools/recorridos/traducciones-dinamicas.js`) copia las traducciones dinámicas al empezar con
   `bin/cli recorridos-datos translations-save=yes file=<copia>` y las repone al terminar con `translations-restore`,

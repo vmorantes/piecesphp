@@ -3,6 +3,7 @@
 //Las carpetas que crea la aplicación copian los permisos de la que las contiene (ADR 0104). Trabaja en dos bancos propios,
 //uno en el temporal del sistema y otro en app/cache (por su grupo), y los retira.
 //@areas nucleo
+//@lane alone planta o borra carpetas en src/app mientras otras la recorren
 
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
 use PiecesPHP\Core\Forms\FileUpload;
@@ -257,18 +258,23 @@ CliActions::make('unit-tests:core/inherited-directory', function ($args) {
         $constants = fn(string $logs): string => "define('LOG_ERRORS_PATH', '{$logs}'); define('LOG_ERRORS_BACKUP_PATH', '{$logs}/olds');";
         [$code, $said] = $process($constants("{$base}/aviso") . " \$listen(false); echo file_get_contents('/zz/no-esta') === false ? 'sigue' : '';");
         $check($code === 0 && $said === 'sigue' && $entries("{$base}/aviso") === 1 && $modesOf("{$base}/aviso") === '2770 2770 2770 2770 2770', 'g5 un aviso de PHP de verdad', $modesOf("{$base}/aviso") . " {$said}");
-        $atEnd = "register_shutdown_function(function () { \$e = error_get_last(); \$m = (string) (\$e['message'] ?? ''); (new GenericHandler(new ErrorException(\$m, 0, 1, 'zz', 1)))->logging(); " . "GenericHandler::logSoft(new ErrorException(\$m, 0, 2, 'zz', 1), 'E_WARNING'); });";
+        $record = "\$e = error_get_last(); \$m = (string) (\$e['message'] ?? ''); (new GenericHandler(new ErrorException(\$m, 0, 1, 'zz', 1)))->logging(); " . "GenericHandler::logSoft(new ErrorException(\$m, 0, 2, 'zz', 1), 'E_WARNING');";
+        //Quien anota desde un cierre suelta antes una reserva suya: sin ella puede no quedar ni para llamar al manejador.
+        $atEnd = fn(int $reserve): string => "\$gap = str_repeat('h', {$reserve}); register_shutdown_function(function () { \$GLOBALS['gap'] = null; {$record} });";
         $deaths = [
             'por memoria, de una vez' => ["ini_set('memory_limit', '8M'); \$x = str_repeat('x', 64 * 1024 * 1024);", 'Allowed memory size'],
             //Poco a poco no queda sitio ni para cargar una clase. Con varios tamaños: cada uno deja otro hueco.
+            'por memoria, de 90 en 90' => ["ini_set('memory_limit', '8M'); \$x = []; while (true) { \$x[] = str_repeat('x', 90); }", 'Allowed memory size'],
             'por memoria, de 100 en 100' => ["ini_set('memory_limit', '8M'); \$x = []; while (true) { \$x[] = str_repeat('x', 100); }", 'Allowed memory size'],
+            'por memoria, de 120 en 120' => ["ini_set('memory_limit', '8M'); \$x = []; while (true) { \$x[] = str_repeat('x', 120); }", 'Allowed memory size'],
+            'por memoria, de 300 en 300' => ["ini_set('memory_limit', '8M'); \$x = []; while (true) { \$x[] = str_repeat('x', 300); }", 'Allowed memory size'],
             'por memoria, de 370 en 370' => ["ini_set('memory_limit', '8M'); \$x = []; while (true) { \$x[] = str_repeat('x', 370); }", 'Allowed memory size'],
             'por memoria, de 900 en 900' => ["ini_set('memory_limit', '8M'); \$x = []; while (true) { \$x[] = str_repeat('x', 900); }", 'Allowed memory size'],
             'por un error fatal' => ["eval('class ZzUno {} class ZzUno {}');", 'Cannot redeclare class'],
         ];
         foreach (array_keys($deaths) as $i => $death) {
             $logs = "{$base}/muerte-{$i}";
-            [$code, $said] = $process($constants($logs) . " \$listen(false); {$atEnd} {$deaths[$death][0]}");
+            [$code, $said] = $process($constants($logs) . " \$listen(false); {$atEnd(65536)} {$deaths[$death][0]}");
             $written = (string) @file_get_contents($logs . '/' . GenericHandler::FILE_ENTRIES);
             $check($code === 255 && substr_count($written, $deaths[$death][1]) === 2 && $entries($logs) === 2 && $modesOf($logs) === '2770 2770 2770 2770 2770', "g6 al morir {$death}, el error se anota y las cinco nacen en 2770", $modesOf($logs) . " {$said}");
         }
@@ -278,7 +284,7 @@ CliActions::make('unit-tests:core/inherited-directory', function ($args) {
         $check($code === 0 && $said === 'sigue', 'g7 un registro fuera de open_basedir: su aviso no sale del manejador', "{$code} {$said}");
         //max_memory_limit no deja subir la memoria: con 16 KB libres se anota con la carpeta de siempre, pero no cabe la clase.
         $logs = "{$base}/sin-sitio";
-        [$code, $said] = $process($constants($logs) . " \$gap = str_repeat('h', 16384); register_shutdown_function(function () { \$GLOBALS['gap'] = null; }); {$atEnd} \$x = []; while (true) { \$x[] = str_repeat('x', 100); }", '0022', null, '', '8M');
+        [$code, $said] = $process($constants($logs) . " {$atEnd(16384)} \$x = []; while (true) { \$x[] = str_repeat('x', 100); }", '0022', null, '', '8M');
         $check($code === 255 && $entries($logs) === 2 && $mode($logs) === '2755', 'g8 al morir sin memoria que subir, no se carga la clase: el error se anota con la carpeta de siempre', "{$entries($logs)} entradas, {$mode($logs)}, {$said}");
         //Se sube lo que max_memory_limit deja, y de verdad: 3 MB más no caben en los 8 de antes.
         $logs = "{$base}/hasta-el-tope";

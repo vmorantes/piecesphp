@@ -3,6 +3,7 @@
 //Un desplegable del tema no se desmonta para volver a montarlo: dropdown('destroy') deja su envoltura y su menú, y el
 //siguiente montaje añade un segundo .menu que ya no cierra ni al elegir ni al pulsar fuera (JRS, el centro de IA).
 //@areas src/app/ src/statics/
+//@lane alone recorre src/ entero, también donde otras crean y borran carpetas
 
 use PiecesPHP\Terminal\CliActions;
 

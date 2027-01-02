@@ -4,6 +4,7 @@
 //Con PCSPHP_FORM_MARK=<marca> exige verla en la edición de un general y no en la de otro tipo. Crea usuarios zz- y los retira.
 //@areas nucleo
 //@requires-module Organizations\OrganizationsRoutes
+//@lane alone planta o borra carpetas en src/app mientras otras la recorren
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;

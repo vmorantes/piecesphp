@@ -14,6 +14,7 @@ use PiecesPHP\PublicSite\ResourceRegistry;
 use PiecesPHP\PublicSite\SiteContract;
 use PiecesPHP\PublicSite\SiteExporter;
 use PiecesPHP\PublicSite\SiteImporter;
+use PiecesPHP\PublicSite\SiteUpdater;
 use PiecesPHP\Terminal\CliActions;
 use Terminal\TestRun;
 
@@ -166,6 +167,26 @@ CliActions::make('unit-tests:public-site/export', function ($args) {
         $check($served['ok'] && is_array($servedManifest) && ($servedManifest['served'] ?? null) === ['documentos/'], 'o6 DISCRIMINANTE: sin sitio importado, `served` sale del pcs.json de la carpeta', [$served, $servedManifest['served'] ?? null]);
         $clean();
 
+        //─── t · Las herramientas de medir ───────────────────────────────────────────────────────────────
+        echoTerminal('[t] tools/: viaja protegido, y al volver no sobra');
+        $tools = ['tools/site-census.mjs', 'tools/site-compare.mjs'];
+        $withTools = $export("{$root}/t1", false, null);
+        $toolsManifest = json_decode((string) @file_get_contents("{$root}/t1/pcs.json"), true);
+        $toolsProtected = is_array($toolsManifest) ? array_intersect_key($toolsManifest['protected'] ?? [], array_flip($tools)) : [];
+        $check($withTools['ok'] && $entries("{$root}/t1/tools") === ['site-census.mjs', 'site-compare.mjs'] && $toolsProtected === array_combine($tools, array_map(fn (string $tool): string => (string) hash_file('sha256', "{$kit}/{$tool}"), $tools)), 't1 DISCRIMINANTE: el paquete lleva las dos, las del kit, y sus huellas en `protected`', [$withTools['problems'], $toolsManifest['protected'] ?? null]);
+        $check(array_filter(array_keys($toolsManifest['files'] ?? []), fn (int|string $file): bool => str_starts_with((string) $file, 'tools/')) === [] && !file_exists("{$adapted}/tools"), 't2 no son del sitio: ni en `files` de pcs.json ni en files/design/adaptado', $toolsManifest['files'] ?? null);
+        $returned = (new SiteImporter("{$root}/t1", $site, dirname($view), dirname($statics)))->check();
+        $update = (new SiteUpdater("{$root}/t1", null, $repo, dirname($view), dirname($statics), "{$root}/backups", null, $kit, "{$root}/cache"))->run(true);
+        $complaints = array_filter(array_merge($returned, $update['problems']), fn (array $p): bool => $p['level'] === 'error' || str_contains("{$p['file']} {$p['message']} {$p['fix']}", 'tools') || str_contains("{$p['file']} {$p['message']}", '.mjs'));
+        $check($update['ok'] && $complaints === [], 't3 DISCRIMINANTE: la importación y la recepción aceptan el paquete con tools/ y no dicen nada de ella', [$update, $returned]);
+        $changes = $update['changes'] ?? null;
+        $check($changes !== null && [$changes['added'], $changes['changed'], $changes['removed']] === [[], [], []], 't4 y no la cuentan como un cambio del sitio', $changes);
+        $check(unlink("{$kit}/tools/site-census.mjs"), 't5 banco: al kit le falta una');
+        $withoutTool = $export("{$root}/t5", false, null);
+        $check(!$withoutTool['ok'] && !file_exists("{$root}/t5") && str_contains($texts($withoutTool, 'error'), 'tools/site-census.mjs'), 't5b y sin ella no se exporta', $withoutTool);
+        $check(!SiteExporter::isAllowedAgentFile('tools/otra.mjs') && SiteExporter::isAllowedAgentFile('tools/site-census.mjs'), 't6 en tools/ solo valen esas dos');
+        $clean();
+
         //─── p · El paquete sin destination= ─────────────────────────────────────────────────────────────
         echoTerminal('[p] Sin destination=');
         $temporariesBefore = $temporaries();
@@ -244,6 +265,40 @@ CliActions::make('unit-tests:public-site/export', function ($args) {
         $write("{$view}/pages/index.html", $page('sin commitear'));
         $imported = $export(from: null, committed: true);
         $check(!$imported['ok'] && str_contains($texts($imported, 'error'), 'src/view/zz-export/pages/index.html.'), 'c11 desde el sitio importado, mira ese sitio', $imported);
+        $clean();
+        //─── n · Enlaces simbólicos en el sitio importado ─────────────────────────────────────────────────
+        echoTerminal('[n] Un enlace simbólico en el sitio importado no viaja, y se dice');
+        $target = "{$root}/de-fuera.html";
+        $write($target, $page('de fuera'));
+        SiteImporter::ensureDirectory("{$view}/pages/temas");
+        $linked = ["{$view}/pages/enlazada.html", "{$view}/pages/temas/enlazada.html", "{$view}/parts/enlazada.html", "{$statics}/enlazada.css"];
+        $check(array_filter($linked, fn (string $link): bool => !symlink($target, $link)) === [], 'n1 banco: un enlace en la raíz, en una carpeta, en las partes y en los estáticos');
+        $linkedExport = $export("{$root}/n2", false, null);
+        $travelled = array_values(array_filter(PublicSite::filesIn("{$root}/n2"), fn (string $file): bool => str_contains($file, 'enlazada')));
+        $warned = 'No viajan en la exportación, porque son enlaces simbólicos: src/view/zz-export/pages/enlazada.html, src/view/zz-export/pages/temas/enlazada.html, src/view/zz-export/parts/enlazada.html, src/statics/zz-export/enlazada.css.';
+        $check($linkedExport['ok'] && $travelled === [] && is_file("{$root}/n2/site/about.html") && str_contains($texts($linkedExport, 'aviso'), $warned), 'n2 DISCRIMINANTE: ninguno de los cuatro viaja, un aviso los nombra y lo demás sale', [$travelled, $texts($linkedExport, 'aviso')]);
+        $commit('los enlaces');
+        $linkedCommitted = $export(from: null, committed: true);
+        $check($linkedCommitted['ok'] && str_contains($texts($linkedCommitted, 'aviso'), $warned) && array_filter($zipNames($linkedCommitted['zip']), fn (string $name): bool => str_contains($name, 'enlazada')) === [], 'n3 con committed=yes y los enlaces en el commit, lo mismo', $texts($linkedCommitted, 'error'));
+        $check(unlink("{$view}/parts/enlazada.html") && unlink("{$statics}/enlazada.css") && symlink($root, "{$statics}/enlazada.css") && symlink($target, "{$statics}/nueva.css") && symlink($target, "{$view}/pages/nueva.html"), 'n5 banco: un enlace borrado, uno cambiado y dos nuevos, sin commitear');
+        $linkedPending = $export("{$root}/n5", false, null, committed: true);
+        $check($linkedPending['ok'], 'n5b con committed=yes, un enlace sin commitear no cuenta', $texts($linkedPending, 'error'));
+        $git('reset', '-q', '--hard', 'HEAD');
+        $check(unlink("{$view}/pages/about.html") && symlink($target, "{$view}/pages/about.html"), 'n6 banco: una página del commit, cambiada por un enlace');
+        $replaced = $export("{$root}/n6", false, null, committed: true);
+        $check(!$replaced['ok'] && str_contains($texts($replaced, 'error'), 'del repositorio): src/view/zz-export/pages/about.html.'), 'n6b DISCRIMINANTE: esa sí cuenta: el commit la tiene y el paquete no la llevaría', $replaced);
+        $clean();
+        $check(symlink($root, "{$statics}/carpeta"), 'n7 banco: una carpeta enlazada en los estáticos');
+        $starters = array_fill_keys(['parts/enlazada.html', 'enlazada.html', 'pages/temas/enlazada.html', 'assets/enlazada.css', 'assets/carpeta/x.css', 'parts/zz-libre.html'], "{$integration}/footer.html");
+        $savedStarters = SiteContract::swapFilesForTesting(['project' => [], 'starter' => $starters]);
+        $started = $export("{$root}/n7", false, null);
+        SiteContract::swapFilesForTesting($savedStarters);
+        $placed = array_values(array_filter(array_keys($starters), fn (string $file): bool => file_exists("{$root}/n7/site/{$file}")));
+        $check($started['ok'] && $placed === ['parts/zz-libre.html'], 'n7b DISCRIMINANTE: donde el sitio tiene un enlace no se pone la pieza de partida (parte, página, estático y carpeta); donde no hay nada, sí', [$placed, $texts($started, 'error')]);
+        $clean();
+        $git('rm', '-q', '-r', '--', ...array_map(fn (string $link): string => substr($link, strlen($repo) + 1), $linked));
+        $commit('sin los enlaces');
+        $check(!str_contains($texts($export("{$root}/n4", false, null), 'aviso'), 'enlaces simbólicos'), 'n4 sin enlaces, sin aviso');
         $clean();
         $outsideSource = "{$root}/fuera.js";
         $write($outsideSource, "//contrato\n");
@@ -348,4 +403,4 @@ CliActions::make('unit-tests:public-site/export', function ($args) {
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('public-site-export al entregar: from= con el sitio importado (su nombre, el aviso de las diferencias y served), el .zip en files/design/paquetes/ sin dejar nada suelto, committed=yes con cada parte sin commitear, PROJECT.md más viejo que la integración (parada, aviso y force=yes), quién declara el contrato, y el paquete de partida con Publicaciones y Contacto apagados.')->setEffects([CliActions::EFFECT_FILES])->register();
+})->setDescription('public-site-export al entregar: from= con el sitio importado (su nombre, el aviso de las diferencias y served), las herramientas de tools/ (protegidas, y la recepción no las toma por algo que sobra), el .zip en files/design/paquetes/ sin dejar nada suelto, committed=yes con cada parte sin commitear, PROJECT.md más viejo que la integración (parada, aviso y force=yes), quién declara el contrato, y el paquete de partida con Publicaciones y Contacto apagados.')->setEffects([CliActions::EFFECT_FILES])->register();

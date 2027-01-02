@@ -386,7 +386,7 @@ final class Dictionaries
                 continue;
             }
             $rel = substr(str_replace('\\', '/', $item->getPathname()), strlen($this->root) + 1);
-            //El mismo universo que el resto del atlas (sin vendor ni las suites).
+            //El mismo universo que el resto del atlas (sin vendor, pruebas ni caché).
             foreach (AtlasStore::APP_EXCLUDED as $skipped) {
                 if (str_contains('/' . $rel, $skipped)) {
                     continue 2;

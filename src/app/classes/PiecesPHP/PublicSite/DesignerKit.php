@@ -163,15 +163,19 @@ final class DesignerKit
     }
 
     /**
-     * Los data/<recurso>.js de todos los recursos registrados.
+     * Los data/<recurso>.js de todos los recursos registrados. Las páginas son para el buscador de fábrica (data/search.js), que
+     * las lleva como ejemplos; sin ellas, solo los de sus demás fuentes.
      *
+     * @param string|null $pagesDirectory
+     * @param string $partsDirectory
+     * @param bool $packaged Si $pagesDirectory es site/ de un paquete (PublicSite::pageFiles())
      * @return array<string,string> Ruta relativa => contenido
      */
-    public static function dataScripts(): array
+    public static function dataScripts(?string $pagesDirectory = null, string $partsDirectory = '', bool $packaged = true): array
     {
         $files = [];
         foreach (ResourceRegistry::all() as $name => $contract) {
-            $files["data/{$name}.js"] = $contract->exampleScript();
+            $files["data/{$name}.js"] = $contract === SiteSearch::contract() ? SiteSearch::exampleScript($pagesDirectory, $partsDirectory, $packaged) : $contract->exampleScript();
         }
         return $files;
     }

@@ -4,6 +4,8 @@ namespace App\LangMessages;
 //Hereda los mensajes que estan en lang/(*).php
 return [
     'Publicaciones' => 'Publications',
+    'Publicación' => 'Publication',
+    'Página' => 'Page',
     '{DAY_NUMBER} de {MONTH_NAME}, {YEAR}' => '{MONTH_NAME} {DAY_NUMBER}, {YEAR}',
     'Mensaje' => 'Message',
     'El mensaje ha sido enviado.' => 'The message has been sent.',
@@ -20,6 +22,11 @@ return [
     'Página principal' => 'Homepage',
     'Blog' => 'Blog',
     'Cargar más' => 'Load more',
+    'No hay resultados.' => 'There are no results.',
+    'Se muestra 1 resultado. No hay más.' => 'Showing 1 result. There are no more.',
+    'Se muestra 1 resultado. Hay más.' => 'Showing 1 result. There are more.',
+    'Se muestran {n} resultados. No hay más.' => 'Showing {n} results. There are no more.',
+    'Se muestran {n} resultados. Hay más.' => 'Showing {n} results. There are more.',
     'Todos los derechos reservados' => 'All rights reserved',
     'Con el apoyo de' => 'With the support of',
     'E-mail' => 'E-mail',

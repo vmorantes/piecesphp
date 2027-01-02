@@ -37,12 +37,18 @@ Con el sitio activo:
 | La portada (ruta `public-index`) | `index.html` del sitio, si lo trae; si no, la portada del framework |
 | El contacto (ruta `public-contact`) | `contact.html` del sitio, si lo trae; si no, el contacto del framework |
 | `/<página>/` para cada otra página | La página del sitio (ruta `public-site-<página>`), registrada antes del comodín de vistas genéricas |
+| `/<tema>/<página>/` | Una página en una carpeta, `site/pages/<tema>/<página>.html` (ver «Páginas dentro de carpetas»). En el nombre de su ruta, `--` separa los tramos: `public-site-about--workshop` |
 | Una página que el sitio no trae | No tiene ruta propia: la atiende el comodín de vistas genéricas del framework, y si tampoco hay una vista con ese nombre, 404 |
 
 `index` y `contact` conservan su nombre de ruta de siempre: los correos y el panel enlazan a ellas. Las demás páginas
 **no pueden usar** una dirección que ya sea del sistema: `admin`, `core`, `statics`, `terminal`, `tokens`, `components`,
 `unsubscribe`, `general` y `site` están reservadas, y la importación rechaza también cualquier dirección ya registrada
-por otra ruta. Si aun así una colisión llegara al servidor, esa página no se sirve y se anota una vez en el registro.
+por otra ruta, también si es una con marcadores (`/noticias/{slug}`) que va delante de las páginas. Si aun así una colisión
+llegara al servidor, esa página no se sirve y se anota una vez en el registro, con el nombre de la ruta.
+
+**Si tu proyecto tiene un comodín propio en la zona pública** (`/{name}`), regístralo en un grupo de rutas suyo y no en
+`$publicGroup`: así va detrás de las páginas del sitio y ganan ellas. En el grupo público y delante, se quedaría con todas las
+páginas de su forma, y ninguna se serviría (ver [«El orden importa»](../content/configuration.md#el-orden-importa)).
 
 **Qué se carga del framework con el sitio activo** (solo en las páginas del sitio):
 
@@ -105,6 +111,7 @@ paquete/
 ├── site/                 el sitio, como cualquier web
 │   ├── index.html        la portada (se abre con doble clic)
 │   ├── contact.html      una .html por página, sueltas en la raíz de site/
+│   ├── pages/            las páginas que cuelgan de otra: pages/about/workshop.html (si las hay)
 │   ├── parts/            las piezas repetidas: menu.html, footer.html…
 │   ├── assets/           su CSS, JS, imágenes y fuentes, tal cual
 │   ├── data/             datos de ejemplo de la vista previa (los genera el proyecto)
@@ -124,6 +131,7 @@ Los nombres de sitio, páginas, partes y recursos son **minúsculas, números y 
 | Origen en el paquete | Destino en el proyecto |
 | :-- | :-- |
 | `site/<página>.html` | `app/view/<sitio>/pages/<página>.html` |
+| `site/pages/<tema>/<página>.html` | `app/view/<sitio>/pages/<tema>/<página>.html` |
 | `site/parts/<parte>.html` | `app/view/<sitio>/parts/<parte>.html` |
 | `site/assets/…` | `statics/<sitio>/…` (misma estructura) |
 | `pcs.json` | Se lee para comprobar; en el proyecto se escribe uno nuevo en `app/view/<sitio>/pcs.json` |
@@ -132,7 +140,7 @@ Los nombres de sitio, páginas, partes y recursos son **minúsculas, números y 
 **Lo que no entra**: `CHECK.html`, `GUIDE.html`, `PROJECT.md` (las reglas del proyecto, que solo viajan hacia el
 diseñador), el andamiaje del asistente (`AGENTS.md`, `CLAUDE.md`, `.agents/`,
 `.claude/`, `.cursor/`), `site/.pcs/`, `site/data/` (la exportación la regenera de los recursos registrados) y
-`site/parts/parts.js` (el paquete de partes y la lista de recursos que lee la vista previa con doble clic). Un archivo suelto en la raíz de `site/` que no sea `.html`, o una carpeta que no sea `parts/`,
+`site/parts/parts.js` (el paquete de partes y la lista de recursos que lee la vista previa con doble clic). Un archivo suelto en la raíz de `site/` que no sea `.html`, o una carpeta que no sea `pages/`, `parts/`,
 `assets/` ni `data/`, no se importa y la orden lo avisa.
 
 Las URLs de `assets/` (`assets/x`, `./assets/x`, `../assets/x`, también dentro de `style` y de `url(…)` de un `<style>`)
@@ -159,6 +167,37 @@ relativas; cualquier otra sale vacía.
 El recorrido completo, desde que llega el diseño hasta que el equipo de diseño lo devuelve: [Adaptar una plantilla, de
 principio a fin](adaptar-plantillas.md).
 
+### Páginas dentro de carpetas
+
+Una página puede colgar de otra: `site/pages/about/workshop.html` se sirve en `/about/workshop/`. Su portada es la página de la
+raíz con el nombre de la carpeta, `site/about.html`; dentro de la carpeta no va ningún `index.html`. Así se queda:
+
+```text
+site/
+├── index.html
+├── about.html                    /about/
+└── pages/
+    └── about/
+        └── workshop.html         /about/workshop/
+```
+
+- **Hasta cuatro niveles** contando la página (`pages/a/b/c/pagina.html`), cada tramo con minúsculas, números y guiones, y 150
+  caracteres entre todos.
+- **Las rutas se escriben como en cualquier web, desde donde está el archivo**: desde `workshop.html`, lo de `site/` lleva `../../`
+  delante (`href="../../about.html"`, `src="../../assets/foto.webp"`), y otra página del mismo tema se nombra sola. Las **partes** no cambian: siguen escribiendo las suyas como desde `site/`, y la vista previa y el
+  sitio las ajustan. Una ruta que sube más carpetas de las que hay es un error.
+- **Se enlaza con su carpeta**: `<a href="pages/about/workshop.html" data-pcs-link="about/workshop">`.
+- **El menú marca su sección sola**: sin `<meta name="pcs-parent">`, la sección de una página es la carpeta más cercana que exista
+  como página (`about`). La meta sigue mandando si está.
+- **El primer tramo no puede ser uno que ya se usa**: una dirección del framework (`admin`, `core`, `statics`…), la del panel,
+  un idioma del sitio (`en`), `parts`, `site-lists`, una carpeta de la aplicación ni un prefijo de `served`. La importación dice
+  cuál es y por qué.
+- **No puede ser la ficha de un recurso**: esa va en la raíz de `site/`.
+- En esas carpetas van solo páginas: una imagen o un PDF, en `site/assets/`.
+- Entran en `sitemap.xml` como las demás.
+
+En un contrato (`SiteContract`), una página en una carpeta se nombra con ella, `about/workshop`, y `*` también la incluye.
+
 ## Las siete marcas
 
 Las reglas viven en un solo archivo, `src/app/classes/PiecesPHP/PublicSite/kit/pcs/rules.json`, que leen por igual la
@@ -180,6 +219,33 @@ En el proyecto ese script no se carga.
 | `<pcs-text key="…">texto</pcs-text>` | `key` (obligatorio) | texto | `__()` con el grupo `public-site-<sitio>` y esa clave; si no hay traducción, el texto escrito dentro. Siempre escapado |
 | `<pcs-list resource="…" count="n">` | `resource` (obligatorio); `count`, de 1 a 100 (sin él, 10) | una `<template>` con `{{campo}}` | La plantilla repetida con las filas reales del recurso, escapadas |
 | `<pcs-form action="contact">…</pcs-form>` | `action` (obligatorio) | cualquiera | Un `<form method="POST">` hacia la acción registrada, con su protección y un campo oculto `from` con la página actual. En `contact`, los campos que el formulario envía y la acción no espera (un teléfono, por ejemplo) llegan al correo como «Etiqueta: valor», con un tope de campos y de longitud |
+
+`page` es el nombre de la página y, si está en una carpeta, con ella delante: `about/workshop`.
+
+### La misma marca, sobre el elemento del diseño
+
+Cuatro marcas se pueden poner como atributo, sin cambiar la etiqueta que ya tiene el diseño. Hacen **lo mismo** que su
+`<pcs-…>`, y conviven con ellas en la misma página:
+
+| En el diseño | Es lo mismo que |
+| :-- | :-- |
+| `<a href="about.html" data-pcs-link="about">Nosotros</a>` | `<pcs-link page="about">Nosotros</pcs-link>` |
+| `<form data-pcs-form="contact">…</form>` | `<pcs-form action="contact">…</pcs-form>` |
+| `<img src="assets/logo.svg" alt="" data-pcs-image="logo">` | `<pcs-image brand="logo" alt=""></pcs-image>` |
+| `<h1 data-pcs-text="saludo">Hola</h1>` | `<h1><pcs-text key="saludo">Hola</pcs-text></h1>` |
+
+- Los demás atributos de la marca van con `data-pcs-` delante: `data-pcs-anchor="equipo"`, `data-pcs-current-class="activo"`. En la
+  imagen, `alt`, `width`, `height`, `loading`, `decoding` y `sizes` son los de siempre.
+- El `href` del enlace, el `src` y el `srcset` de la imagen y el `action` y el `method` del formulario los pone el sistema: lo que
+  escriba el diseñador se queda solo para abrir su archivo suelto.
+- Un enlace admite además el texto traducible: `<a href="about.html" data-pcs-link="about" data-pcs-text="ver-mas">Ver más</a>`.
+  Enlace, formulario e imagen no se combinan entre sí, ni van en el elemento que es una lista o una ficha.
+- `data-pcs-text` va en un elemento que solo lleva texto. Con etiquetas dentro, un `<pcs-text>` en cada trozo.
+- Dentro de una `<template>` no van, como ninguna marca.
+- **Un `data-pcs-…` que no existe da un aviso**, en `CHECK.html` y al importar: `data-pcs-lnk` ya no se queda callado. No avisan
+  los que declara el proyecto, en la regla de una marca suya o con `SiteContract::handleAttributes()`.
+
+Una marca de tu proyecto puede tener también esta forma: ver «Una marca».
 
 Ejemplos mínimos. Para verlas en un sitio entero, importa el de ejemplo, `kit/example/site/` del framework: una casa de
 cultura inventada, con noticias, ficha, documentos y contacto.
@@ -262,8 +328,9 @@ El comprobador del diseñador sigue siendo donde se corrigen: el diseñador ve l
 
 **Lo que el framework trae registrado de fábrica:**
 
-- Recurso `publications`, con los campos `title`, `excerpt`, `url`, `image`, `mainImage`, `date`, `category`, `author` y
-  `content` (este, solo en la ficha): las publicaciones que ve el público, con el mismo filtrado de siempre (estado, fechas, aprobación, idioma). Existe solo si el módulo
+- Recurso `publications`, con los campos `title`, `excerpt`, `url`, `image`, `mainImage`, `date`, `dateLong` («17 de diciembre
+  de 2026», en el idioma de la página; sin la extensión `intl` de PHP, la misma que `date`), `dateISO` (`2026-12-17`, para
+  `<time datetime="{{dateISO}}">`), `category`, `author` y `content` (este, solo en la ficha), y el filtro `category`: las publicaciones que ve el público, con el mismo filtrado de siempre (estado, fechas, aprobación, idioma). Existe solo si el módulo
   Publications está encendido.
 - Acción de formulario `contact`: el formulario de contacto con su reCAPTCHA. Existe solo si la zona pública tiene
   habilitados los formularios de contacto (`PUBLIC_AREA_CONTACT_FORMS`).
@@ -364,8 +431,9 @@ bin/cli public-site-export (site=<nombre> | from=<carpeta> [site=<nombre>]) [des
 
 Arma la carpeta del diseñador, lista para que siga trabajando: sus páginas, partes y `assets/`; los
 `data/<recurso>.js` de **todos los recursos registrados** (con los campos y filas de ejemplo de cada contrato); el lector
-de la vista previa; `CHECK.html`, `GUIDE.html`, `pcs.json` con las huellas, el andamiaje de su asistente, `DESIGN.md` si
-el origen lo trae y `PROJECT.md` (las reglas del proyecto).
+de la vista previa; `CHECK.html`, `GUIDE.html`, `pcs.json` con las huellas, el andamiaje de su asistente, las dos
+herramientas de `tools/` («Medir un sitio y compararlo con lo servido»), `DESIGN.md` si el origen lo trae y `PROJECT.md` (las
+reglas del proyecto).
 
 **De dónde sale el sitio** (uno de estos tres):
 
@@ -426,7 +494,7 @@ bytes en PHP y en el navegador.
 
 Importar y exportar son las piezas. Para el trabajo de cada día, con el sitio ya en marcha, hay una orden que recibe, y dos
 guiones cortos en cada proyecto. **Las tres cosas son para el equipo de desarrollo, no para un servidor**: necesitan el
-repositorio, y sin él se paran y lo dicen.
+repositorio, y sin él se paran y lo dicen. En un servidor se publica de otra forma: «Publicar el diseño desde el panel o por SFTP».
 
 ### `public-site-update`: recibir
 
@@ -465,6 +533,68 @@ No commitea: el cambio queda en el árbol para que lo mires. Si falla el paso 4,
 dice, y repetirla con el mismo paquete lo termina. Si una orden se cortó a mitad y `files/design/adaptado/` no está en su
 sitio, la siguiente la devuelve y lo dice; con `check=yes` solo lo dice.
 
+### Publicar el diseño desde el panel o por SFTP
+
+Para que un cambio de diseño salga sin desplegar el proyecto. **Viene apagado.** Una tarea del servidor mira cada minuto si hay una
+entrega, la comprueba igual que `public-site-import` y la publica entera; si algo no vale, el sitio sigue como está y se dice qué falló y
+cómo se arregla. La primera vez, el sitio se importa en la terminal: esto cambia uno que ya existe.
+
+```php
+$config['public_site_publish'] = [
+    'enabled' => true,
+    'sftp' => '/home/usuario/entregas/mi-sitio',   // opcional: la carpeta del diseñador
+];
+```
+
+| Clave | De fábrica | Qué es |
+| :-- | :-- | :-- |
+| `enabled` | `false` | Solo `true` lo enciende. Apagado no hay pantalla, rutas ni carpetas |
+| `inbox` | `tmp/public-site-inbox` | Donde el panel deja lo que sube. Solo la usa él |
+| `sftp` | `''` | La carpeta del diseñador. Vacía, no hay entrada por SFTP |
+| `state` | `app/public-site-state` | El historial y las versiones guardadas. La escribe solo la tarea |
+| `max_upload` | 100 MB | Lo que puede pesar un zip |
+| `max_files`, `max_bytes` | 5000 y 300 MB | Lo que puede traer, ya descomprimido |
+| `pending` | 10 | Cuántas entregas caben en la cola del panel |
+
+**La tarea.** «Diseño del sitio» enseña la línea exacta para el programador de tareas mientras no haya pasado ninguna en cinco minutos.
+Va con el usuario dueño de los archivos del sitio, nunca con root:
+
+```bash
+bin/cli public-site-inbox            # una pasada
+bin/cli public-site-inbox check=yes  # dice qué haría con cada cosa, y por qué no publica; no toca nada
+```
+
+**Desde el panel**, root sube el zip, y puede pedir que se quiten las páginas que ya no vienen. Sin pedirlo, un paquete al que le falta
+una página del sitio se rechaza.
+
+**Por SFTP**, el diseñador deja un `.zip`, o el CONTENIDO de su `site/` (no la carpeta) como copia de trabajo: cada vez que cambia algo y
+pasa un minuto quieto, se publica. Junto a lo que subió encuentra `_RESULTADO.txt` (o `_<nombre>.RESULTADO.txt`) con lo que pasó, o
+`_AVISO.txt` si lo que subió no se recoge (la carpeta `site/` entera, por ejemplo, en vez de su contenido). Por ahí
+no se pueden quitar páginas ni volver a una versión. **Esa carpeta tiene reglas**, y si no las cumple no se recoge nada de ella y el panel
+dice por qué:
+
+- fuera de la aplicación y de todo lo que sirva la web: quien sube archivos a una carpeta servida puede ejecutar código en el servidor. Una
+  ruta con un tramo `public_html`, `htdocs`, `httpdocs` o `html` se rechaza;
+- con su ruta real, sin enlaces simbólicos, y ya creada: el framework no la crea;
+- con escritura para el dueño de los archivos del sitio, además de quien sube;
+- sin escritura para todos los usuarios del servidor (nada de 777), ni en ella ni en la que la contiene. Si lo estuvo, revisa lo que hay dentro antes de corregirlo: lo que quede se publica.
+
+Y una que la tarea solo comprueba en parte: **quien sube no puede tener escritura en la carpeta que la contiene.** Rechaza la que puede escribir cualquiera u otro grupo; que quien sube no esté en el grupo del sitio lo mira quien lleva el servidor.
+
+**El historial** guarda las 50 últimas entregas, con lo que cambió o lo que falló, y el zip de las cinco últimas publicadas y de las cinco
+últimas rechazadas. También el sitio que había antes de la primera. **«Publicada ahora»** señala la versión que es igual al sitio puesto; si el
+sitio cambió por otra vía, no la lleva ninguna. **«Volver a esta versión»** publica otra vez el diseño de entonces, sin
+las páginas que no tenía; lo que es del proyecto (el contrato de `pcs.json` y los archivos de `requireFile()`) es lo de hoy. Si esa versión
+no cumple lo que el proyecto pide ahora, se rechaza.
+
+**Lo publicado así vive en el servidor. Descárgalo y llévalo al repositorio del proyecto**: el próximo despliegue pone el diseño que haya
+allí. Y excluye `app/public-site-state` de un despliegue que borre lo que no trae: ahí están el historial y las versiones.
+
+Solo lo ve root, y el JavaScript de un diseño corre en el mismo dominio que el panel: enciéndelo solo si confías en quien entrega.
+
+Un proyecto con su propio `config/routes.php` tiene que registrar el grupo, como los demás módulos: `SiteDesignRoutes::routes()`. Al
+encenderlo, `bin/cli verify-integrity` pide aceptar las rutas nuevas con `update-permissions=yes`.
+
 ### Los guiones y la guía de cada proyecto
 
 ```bash
@@ -490,8 +620,29 @@ marcas: la orden lo dice y se para sin escribir ninguno de los tres.
 El kit incluye instrucciones para el asistente de programación que use el diseñador: un `AGENTS.md` con las normas del
 formato y una tabla de a quién delegar qué, dos skills (adaptar un diseño nuevo al formato; trabajar en el sitio ya
 adaptado), tres subagentes (explorar, adaptar, revisar), dos reglas de Cursor y un `.claude/settings.json` con permisos que
-niegan tocar lo que no se toca. **No lleva guiones ni hooks**: si la herramienta del diseñador no pudiera arrancarlos, lo
-bloquearían. Son texto; nada se ejecuta por sí solo.
+niegan tocar lo que no se toca. **No lleva hooks, y nada se ejecuta por sí solo**: si la herramienta del diseñador no pudiera
+arrancar un hook, la bloquearía. Todo es texto, salvo las dos herramientas de `tools/`, que solo corren si alguien las pide.
+
+### Medir un sitio y compararlo con lo servido
+
+Dos órdenes de Node, sin nada que instalar. Son una ayuda para medir, no una puerta: la que cuenta para entregar es
+`CHECK.html`. En el paquete del diseñador están en `tools/`; en el proyecto, en
+`src/app/classes/PiecesPHP/PublicSite/kit/tools/`.
+
+```bash
+# El censo: cada enlace, botón, campo, formulario y lista de cada página, y si hace lo que promete
+node src/app/classes/PiecesPHP/PublicSite/kit/tools/site-census.mjs files/design/adaptado/site
+
+# La vista previa contra el sitio servido: lo que se puede tocar en un lado y no en el otro, y lo que hacen las listas
+node src/app/classes/PiecesPHP/PublicSite/kit/tools/site-compare.mjs --a=files/design/adaptado/site --b=https://midominio.com/
+```
+
+- `site-compare.mjs` necesita Node 22 y Chrome, Chromium o Edge. Abre cada página en los dos lados, a 1440 y a 390 px
+  (`--widths=`), dice los elementos que solo se ven en uno y prueba en los dos «Cargar más», la búsqueda, los filtros y los
+  enlaces propios (los pide por GET: no lo lances contra un sitio donde un enlace haga algo al abrirse). Con `--measure=layout` compara además la caja de cada elemento y guarda las capturas. **No envía ningún
+  formulario.** `--help` enseña todas las opciones.
+- **El código de salida**: `0`, medido y sin diferencias; `1`, las hay; `2`, **no se pudo medir** (falta el navegador, una
+  carpeta que no existe…). Un `2` no es un «todo bien».
 
 ## Ampliarlo desde un proyecto
 
@@ -556,6 +707,18 @@ datos; `$content` ya es HTML y no se escapa de nuevo. Si el pintor lanza una exc
 registro. Con `replace()` se cambia lo que pinta una de las siete de fábrica; con `remove()`, se quita. Conviene cerrarla
 siempre (`<pcs-whatsapp …></pcs-whatsapp>`) y no ponerla en el `<head>`.
 
+**Como atributo**, si su regla lleva `attribute`:
+
+```php
+['attributes' => ['number' => ['required' => true]], 'content' => 'any', 'attribute' => ['on' => ['a'], 'value' => 'number']]
+//<a href="#" data-pcs-whatsapp="573001112233">Escríbenos</a>   equivale a   <pcs-whatsapp number="573001112233">Escríbenos</pcs-whatsapp>
+```
+
+`on` son las etiquetas en las que puede ir (o `'*'`); `value`, el atributo de la marca que lleva el valor; los demás van como
+`data-pcs-<atributo>`. Con `'keep' => true` el elemento del diseño se queda y la marca pinta solo su contenido, como
+`data-pcs-text`; sin él, la marca pone su propio elemento. `register()` rechaza un nombre que ya use otra marca, una lista o el
+sistema.
+
 **Su regla y su vista previa**, para que el diseñador la vea y su `CHECK.html` la compruebe igual que la importación:
 
 ```php
@@ -576,7 +739,8 @@ regla.
 
 ### Un recurso de lista
 
-`new ResourceContract($name, $fields, $provider, $examples = [])`:
+`new ResourceContract($name, $fields, $provider, $examples = [], $paginator = null, $filters = [], $search = [])`. El paginador, los
+filtros y la búsqueda tienen su apartado más abajo:
 
 - `$name`: con forma de nombre (minúsculas, números, guiones).
 - `$fields`: `campo => ['type' => …, 'example' => …]`. Los tipos son `text`, `url`, `image`, `date`, `number` y `html`
@@ -596,10 +760,10 @@ Los `example` de los datos de ejemplo no fingen: una `url` apunta a una página 
 `publications` son así.
 
 **Un recurso estimado** (adaptar antes de que exista el módulo que da los datos). Si el diseño ya pide una lista y el
-módulo todavía no está, se registra el contrato con `ResourceContract::estimated($name, $fields, $examples)`: lleva
-sus campos y sus ejemplos, pero su lector **no devuelve filas**. La importación no falla (el recurso existe), la vista
+módulo todavía no está, se registra el contrato con `ResourceContract::estimated($name, $fields, $examples, $filters = [])`: lleva
+sus campos, sus ejemplos y, si el diseño filtra, sus filtros, pero su lector **no devuelve filas**. La importación no falla (el recurso existe), la vista
 previa se ve con los ejemplos y el sitio servido pinta la lista vacía. Cuando el módulo exista, se sustituye con
-`ResourceRegistry::replace()` por un contrato normal. Los tres argumentos son obligatorios; `$examples` son las filas de
+`ResourceRegistry::replace()` por un contrato normal. Los tres primeros argumentos son obligatorios; `$examples` son las filas de
 ejemplo (con `[]` se hacen tres a partir de los `example` de los campos, como en un contrato normal). Declara **al menos
 `count` ejemplos distintos**, para que el «cargar más» del diseño no repita filas.
 
@@ -627,8 +791,8 @@ estimados, no hay aviso.
 ### Con «Cargar más» y búsqueda: el paginador
 
 El quinto argumento de `ResourceContract`, opcional, es el paginador:
-`function (int $offset, int $limit, string $query, MarkContext $context): array`. Devuelve hasta `$limit` filas desde la
-`$offset` (desde 0), **en el mismo orden que el lector** y solo de las que casan con el texto buscado (`''` = todas), y
+`function (int $offset, int $limit, string $query, MarkContext $context, array $filters = []): array` (sin el último, si el
+recurso no tiene filtros). Devuelve hasta `$limit` filas desde la `$offset` (desde 0), **en el mismo orden que el lector** y solo de las que casan con el texto buscado (`''` = todas), y
 filtra ella por permisos y visibilidad. Sin paginador, la lista se pinta pero no admite «Cargar más» ni búsqueda.
 
 El recurso de fábrica `publications` lo trae: las mismas filas que `publications/all/` ve el visitante (estado, fechas,
@@ -636,7 +800,7 @@ aprobación, idioma), buscando por título.
 
 Las listas por atributo (`data-pcs-list`, ver «Las siete marcas» y `GUIDE.html` del kit) piden las páginas siguientes a dos
 rutas públicas de solo lectura, que solo existen con un sitio activo: `<prefijo>-pcs-lists`
-(`GET <inicio>/site-lists/<recurso>/?offset=&limit=&q=&exclude=`, `limit` hasta 50) y `<prefijo>-pcs-lists-script`
+(`GET <inicio>/site-lists/<recurso>/?offset=&limit=&q=&exclude=&<filtro>=`, `limit` hasta 50) y `<prefijo>-pcs-lists-script`
 (`GET <inicio>/site-lists/script.js`, el JavaScript de las listas). Un recurso que no existe o sin paginador da 404.
 La primera responde `{items, isFinal, next}`: `next` es el `offset` de la página siguiente, que cuenta también la fila
 excluida con `exclude` (la ficha en la que se está), así que no coincide con `offset + items.length`; el JavaScript de las
@@ -659,6 +823,175 @@ el aviso. El estado vacío (`data-pcs-empty`) solo sale cuando de verdad no hay 
 que se pide otra. Lleva `role="alert"` si quieres que un lector de pantalla lo anuncie. Se comprueba como
 `data-pcs-loading`. La excepción es un 404 (el recurso no existe o no tiene paginador): no hay nada que reintentar, y
 «Cargar más» se retira.
+
+**Lo que pone el motor solo**, sin que el diseñador programe nada:
+
+- **Volver atrás** repone las filas que se habían cargado, a la altura donde estaba la página, si la búsqueda y los filtros son los mismos.
+  Se guarda en la entrada del historial del navegador (`history.state`, clave `pcsLists`), junto a lo que pongan otros scripts.
+- **Un lector de pantalla oye lo que se muestra** tras buscar, filtrar o cargar más: «Se muestran 6 resultados. Hay más.» Nunca un total, que no
+  se conoce. Es un elemento oculto con `data-pcs-status`, y sus cinco textos se traducen en `src/app/lang/public/en.php` y sus hermanos.
+- **El foco** pasa a la primera fila nueva cuando «Cargar más» se retira con el foco puesto.
+
+### Los filtros de una lista
+
+Una lista se filtra por lo que su recurso declara: una categoría, un año, un tipo. **El módulo dice qué filtros hay y qué
+filas da cada valor; el diseño pone el control que quiera.** No hace falta JavaScript.
+
+**Lo que declara el módulo**, en el sexto argumento del contrato:
+
+```php
+// $resolutions: el objeto de tu módulo que consulta la base y solo devuelve lo que el público puede ver.
+ResourceRegistry::register(new ResourceContract('resolutions', [
+    'title' => ['type' => ResourceContract::TYPE_TEXT, 'example' => 'Resolución 12 de 2026'],
+    'type' => ['type' => ResourceContract::TYPE_TEXT, 'example' => 'Reglamentaria'],
+    'date' => ['type' => ResourceContract::TYPE_DATE, 'example' => '17/12/2026'],
+    'url' => ['type' => ResourceContract::TYPE_URL, 'example' => 'index.html'],
+],
+    fn (int $count): array => $resolutions->publicRows(0, $count),
+    [],
+    function (int $offset, int $limit, string $query, MarkContext $context, array $filters = []) use ($resolutions): array {
+        // Lo que llega lo escribió el visitante: aquí se comprueba, y un valor que no vale no da filas.
+        $year = $filters['year'] ?? '';
+        if ($year !== '' && preg_match('/^\d{4}$/D', $year) !== 1) {
+            return [];
+        }
+        return $resolutions->publicRows($offset, $limit, $query, $year !== '' ? (int) $year : null);
+    },
+    [
+        'year' => [
+            'field' => 'date',                 // el campo con el que compara la vista previa
+            'match' => 'contains',             // 'equals' si falta: el campo dice exactamente eso
+            'options' => fn (MarkContext $context): array => $resolutions->publicYears(),   // ['2026' => '2026', …]
+            'examples' => ['2026' => '2026', '2025' => '2025'],
+        ],
+    ],
+));
+```
+
+- La clave es el nombre del filtro: el `name` del control y el parámetro de la dirección. Minúsculas, números y guiones, y
+  ninguno de estos, que ya se usan: `q`, `offset`, `limit`, `exclude`, `i18n`, `pcs-item`, `pcs-vacio`, `pcs-form`.
+- `field` y `match` son **solo para la vista previa**, que filtra las filas de ejemplo. En el sitio servido decide el paginador.
+- `options`, opcional: los valores que se ofrecen, `valor => texto`. `examples`, opcional: los de la vista previa; sin
+  ellos, los valores distintos de ese campo en los ejemplos.
+- `$filters` trae solo filtros declarados y con valor, como texto de hasta 100 caracteres. **Comprobar que el valor existe es
+  del paginador**: devuelve `[]`, sin lanzar, y nunca lo pega en una consulta.
+- Un filtro que el recurso no declara se ignora en la ruta pública y es un error al comprobar el diseño.
+
+**Lo que pone el diseño**, con el `id` de la lista:
+
+```html
+<form data-pcs-search="resoluciones">
+  <label for="buscar">Buscar</label>
+  <input id="buscar" type="search" name="q">
+  <label for="anio">Año</label>
+  <select id="anio" name="year" data-pcs-filter="resoluciones" data-pcs-options>
+    <option value="">Todos</option>
+  </select>
+</form>
+<ul id="resoluciones" data-pcs-list="resolutions" data-pcs-count="10" data-pcs-url>
+  <template><li><a href="{{url}}">{{title}}</a> · {{date}}</li></template>
+  <template data-pcs-empty><li>No hay resoluciones con ese filtro.</li></template>
+</ul>
+<button type="button" data-pcs-more="resoluciones">Cargar más</button>
+```
+
+- `data-pcs-filter` va en un `<select>`, un `<input>` o un `<button type="button">`. El valor vacío no filtra. Los filtros se
+  suman entre sí y con la búsqueda, «Cargar más» los respeta y `data-pcs-skip` no se aplica mientras haya alguno.
+- `data-pcs-options` añade al `<select>` las opciones del recurso, detrás de las que escribió el diseñador: un año o una
+  categoría nuevos aparecen solos.
+- **Con botones** (`<button type="button" name="year" value="2026" data-pcs-filter="resoluciones">`), el elegido lleva
+  `aria-pressed="true"`: su aspecto se da con `[aria-pressed="true"]`.
+- `data-pcs-url` en la lista guarda la búsqueda y los filtros en la dirección de la página
+  (`/resoluciones/?q=agua&year=2026`): se puede compartir, y llega ya filtrada desde el servidor. Ponlo en **una** lista por
+  página: con dos, el mismo `q` valdría para ambas.
+- Un `<button type="reset">` del formulario los devuelve a como estaban. Un `<form>` que solo lleva filtros, sin
+  `data-pcs-search` y sin `action`, tampoco navega al enviarlo.
+- El valor de un filtro tiene que ser el mismo en los ejemplos y en el sitio, o un botón escrito a mano funcionaría en la
+  vista previa y no daría filas servido. Por eso el de `category`, en `publications`, es el **nombre** de la categoría en el
+  idioma de la página (`?category=Eventos`), y no su id. Haz lo mismo en los tuyos.
+- Si la dirección trae un valor que el control de ese filtro no tiene, se quita y la lista se recarga sin él: el visitante no
+  se queda con un filtro que no puede cambiar. Si la página no tiene ningún control de ese filtro, el de la dirección se
+  respeta: así una página puede enlazar a otra ya filtrada.
+
+**Sin JavaScript**, una lista con `data-pcs-url` vuelve con lo que se buscó: el servidor pone el texto en el campo y marca la opción
+elegida del filtro. «Cargar más» se sirve oculto, aunque la hoja del diseño le dé `display`, y lo enseña el JavaScript si hay más filas, salvo que sea un enlace con destino
+(ese sigue a la vista) o que el diseño ya lo trajera con `hidden` (ese no se toca). Quien navega así ve la primera página de
+resultados y puede afinar la búsqueda.
+
+### Cómo se busca en un recurso
+
+El séptimo argumento de `ResourceContract`, opcional: `['fields' => ['title', 'excerpt'], 'required' => true]`.
+
+- `fields`: en qué campos busca la **vista previa**; casa si todas las palabras aparecen en ellos. Tu paginador tiene que hacer lo
+  mismo en el sitio. Sin él, la vista previa busca el texto entero en el título. No admite campos de tipo `html`.
+- `required`: sin un texto no hay filas, y la lista pinta su `<template data-pcs-initial>` en vez del estado vacío. Para un
+  directorio que no quieres enseñar entero.
+
+### El buscador de todo el sitio
+
+El recurso de fábrica `search` busca a la vez en las páginas del diseño y en las publicaciones. **Para el diseñador es una lista
+más**: su receta, para copiar, está en el kit (la skill `designer`, «El buscador de todo el sitio»), y el sitio de ejemplo
+trae uno terminado, con su cuadro en la cabecera.
+
+**Añadir un módulo tuyo**, desde el `routes()` de su clase de rutas. Si ya tiene un recurso de lista con paginador, es una línea:
+
+```php
+use PiecesPHP\PublicSite\SiteSearch;
+
+SiteSearch::addResource('documents', fn (): string => __('documents-lang', 'Documento'));
+```
+
+- Se busca con el paginador del recurso, así que **con su criterio y su visibilidad**: el buscador no decide qué es público.
+- El recurso necesita `title` y `url`; usa también `excerpt`, `date` (o `dateLong`) y `dateISO`. Si los tuyos se llaman de otra
+  forma, el tercer argumento los traduce: `['title' => 'name', 'excerpt' => 'summary']`.
+- El cuarto, los filtros con que se pide, y el quinto, la clave: con ellos un recurso da dos clases, por ejemplo
+  `addResource('publications', 'Evento', [], ['category' => 'Eventos'], 'events')`. Cada dirección sale una sola vez, con la clase de la
+  fuente que se registró antes: si no quieres que esas salgan como «Publicación», quita primero la de fábrica con
+  `SiteSearch::remove('publications')` y registra tú las dos clases.
+- Da igual qué módulo cargue antes. Una fuente que no se puede usar se salta, y el registro de errores dice por qué.
+
+**Lo que no es un recurso de lista**, con un lector propio que devuelve filas con `title`, `excerpt`, `url`, `date` y `dateISO`:
+
+```php
+use PiecesPHP\PublicSite\MarkContext;
+use PiecesPHP\PublicSite\SiteSearch;
+
+SiteSearch::addSource('offices', 'Sede', function (string $query, int $limit, MarkContext $context): array {
+    //Las que el público puede ver; en tu proyecto, de tu módulo.
+    $offices = [['name' => 'Sede norte', 'city' => 'Barranquilla', 'url' => baseurl('sedes/norte/')]];
+    $rows = [];
+    foreach ($offices as $office) {
+        if (SiteSearch::matches($query, $office['name'], $office['city'])) {
+            $rows[] = ['title' => $office['name'], 'excerpt' => $office['city'], 'url' => $office['url']];
+        }
+    }
+    return array_slice($rows, 0, $limit);
+});
+```
+
+`SiteSearch::matches()` es la regla del buscador: todas las palabras, sin mayúsculas ni tildes. Si consultas la base, el texto va
+por marcador, nunca pegado a la consulta.
+
+**Quitar o esconder**: `SiteSearch::remove('publications')` quita una fuente. `SiteSearch::hidePages()` esconde páginas del diseño que
+tu proyecto restringe; recibe el nombre de la página y solo un `false` exacto la enseña:
+
+```php
+SiteSearch::hidePages(fn (string $page, MarkContext $context): bool => str_starts_with($page, 'intranet/'));
+```
+
+**Qué se encuentra de una página**: su título, su descripción, su texto y el nombre con que la llaman los enlaces que llevan a ella,
+en el idioma del visitante. **No sale** la que lleva `<meta name="robots" content="noindex">`, ni una ficha, ni la propia página de
+resultados. **No se busca** en las partes, en los controles de los formularios ni dentro de una marca del proyecto: solo ella sabe a
+quién enseña su contenido.
+
+**El orden**: primero las páginas, después lo que lleva fecha, de nuevo a viejo, y al final lo demás. De cada fuente salen como mucho
+100 resultados.
+
+- La dirección de datos del buscador (la de las listas, con `search` como recurso) solo existe si alguna página o parte del sitio lista `search`; si no, da 404.
+- El filtro `kind` vale la clave de la fuente (`pages`, `publications`), la misma en todos los idiomas.
+- Si tu proyecto ya registraba un recurso con el nombre `search`, vale el tuyo.
+- `search` no tiene ficha: cada resultado lleva a su propia página.
+- Las páginas se leen una vez y se guardan en `app/cache/public-site/<sitio>/`; se rehace solo cuando cambia el diseño.
 
 ### La ficha de un recurso: la página del detalle
 
@@ -726,7 +1059,9 @@ if (PublicSite::hasRecordPage('mi-recurso')) {
 - `$fila` es una fila del recurso (`campo => valor`), construida **igual que las de su lista**: la misma función para
   las dos, sin consultas de más por fila.
 - `renderRecord()` devuelve `null` si no hay sitio activo, si el sitio no tiene ficha de ese recurso o si la ficha no
-  compila: entonces el módulo pinta su vista de siempre.
+  compila: entonces el módulo pinta su vista de siempre. **Es a propósito**: la publicación existe y su dirección ya circula, así
+  que se ve con la vista de fábrica antes que dar un 404, y nunca con el registro de ejemplo del diseño. Al importar, un aviso
+  dice qué lista enlaza a una ficha que el diseño no trae.
 - En la ficha, el título, la descripción y los datos estructurados son **los del módulo**, aunque el diseñador escriba
   los suyos.
 - Publicaciones lo trae hecho (`PublicationsPublicController::singleView()`); un módulo clonado de Publicaciones lo
@@ -746,6 +1081,7 @@ use PiecesPHP\PublicSite\SiteContract;
 
 SiteContract::requireElement('*', 'pcs-part[name="aviso"]', 1, 1, 'Cada página incluye una vez la parte del aviso.');
 SiteContract::requireElement('parts/footer', '[data-mi-proyecto-contacto]', 1, null, 'El pie lleva el enlace de contacto.');
+SiteContract::requireList('noticias', 'publications', 1, null, 'La página de noticias lleva la lista de publicaciones.');
 SiteContract::requireText('assets/js/site.js', 'window.MiSitio = {', 'site.js define window.MiSitio.', true);   // true: solo aviso
 SiteContract::forbidText('*', 'pruebas.midominio.com', 'Nada apunta al dominio de pruebas.');
 SiteContract::requireFile('assets/js/integracion.js', 'Lo trae el proyecto: no se cambia.', __DIR__ . '/site-integration/integracion.js');
@@ -755,6 +1091,10 @@ SiteContract::handleAttributes('data-mi-proyecto-');
 
 - El primer argumento es el destino: una página (`index`), una parte (`parts/footer`), un archivo de `site/` o `*` (todas
   las páginas). El selector es simple: etiqueta, `#id`, `.clase` y `[atributo]` o `[atributo="valor"]`.
+- `requireList()` pide la lista de un recurso en cualquiera de sus dos formas (`data-pcs-list` o `<pcs-list>`): con
+  `requireElement()` habría que elegir una.
+- `*` incluye las páginas de las carpetas. Ahí el diseño escribe sus rutas con `../` delante, así que un `requireText('*', …)`
+  con una ruta dentro no la encontraría: exige el elemento, o el archivo con `requireFile()`.
 - `requireFile()` **con origen** es un archivo DEL PROYECTO: viaja en el paquete protegido y `public-site-import` rechaza uno
   distinto (`public-site-update` acepta una versión anterior del tuyo y coloca la de ahora); sin origen, lo tiene que traer el diseñador. `starterFile()` es una pieza de partida: la exportación la pone
   si no viene, y después es del diseñador.
@@ -798,8 +1138,10 @@ dirección de la página, el de error. De una acción del proyecto no se conocen
 ## La caché
 
 Cada página y cada parte se compila una vez y se guarda en `app/cache/public-site/<sitio>/` como
-`<page|part>-<nombre>-<huella>.php` más un `.json` con sus metadatos (estáticos, partes que incluye, título y
-descripción). `app/cache` no se sirve por web y git la ignora.
+`<page|part>-<nombre>-<huella>.json`: una lista de piezas (el HTML tal cual y unas pocas operaciones con nombre, como «pon
+aquí esta marca» o «pon aquí la dirección de esta página») y sus metadatos (estáticos, partes que incluye, título y
+descripción). Son **datos**: el motor los lee y pinta cada pieza, y no ejecuta nada de lo guardado. `app/cache` no se sirve
+por web y git la ignora.
 
 La **huella** cubre: el HTML de esa vista, la versión del motor, el archivo de reglas, los nombres de las marcas
 registradas, los campos de cada recurso, las acciones de formulario, las imágenes de marca disponibles, el sitio y la lista
@@ -807,14 +1149,16 @@ de páginas y partes. Por eso se invalida **sola**: cambiar el HTML, añadir una
 campos de un recurso produce una huella nueva; al compilarla se borran las vistas anteriores de esa página o parte. Lo que
 la huella **no** cubre es lo que se pinta cada vez: los datos de una lista, el idioma y las traducciones se leen en cada
 petición, así que no hay nada que invalidar cuando cambian. La importación borra la caché del sitio al terminar. Cada
-archivo se escribe de forma atómica; si no se puede escribir, se anota y se sirve la página del framework.
+archivo se escribe de forma atómica; si no se puede escribir, se anota y se sirve la página del framework. Una página
+guardada que no se puede pintar (un archivo a medias, por ejemplo) se prepara otra vez; si tampoco así, la portada y Contacto
+muestran la del framework, las demás dan 404 y el registro de errores dice por qué.
 
 ## Seguridad
 
 Lo que hay que saber, en general:
 
 - **El PHP del diseñador nunca se ejecuta.** Las etiquetas de código de servidor que aparezcan en su HTML salen como
-  texto, y la importación las rechaza como error. En la vista compilada solo hay código que escribe el motor.
+  texto, y la importación las rechaza como error. Lo que el motor guarda de cada página son datos, no código.
 - **Los datos se escapan y las direcciones se filtran.** Todo valor de una lista, de un atributo o de un texto sale
   escapado; las direcciones solo admiten las formas esperadas (`http(s)://`, `mailto:`, `tel:` y rutas relativas) y, si no, salen vacías. Los
   atributos que pasan al elemento se escapan y no incluyen manejadores de eventos.
@@ -831,21 +1175,36 @@ Lo que hay que saber, en general:
   Para filas, una lista por atributo sobre el `<tbody>` (`<tbody id="filas" data-pcs-list="…"><template><tr>…`).
 - **La ficha usa la dirección del módulo** (`/publications/<slug>/`), no una que elija el diseño; y **no hay todavía
   listado filtrado con la página del diseño** (`/<página>/<categoría>/`).
-- **Una lista no se filtra por categoría ni por un parámetro de la dirección**: para tres listas de un mismo módulo
-  (por ejemplo, tres categorías de Publicaciones), el proyecto registra un recurso por cada una, con su lector y su
-  paginador.
+- **Una lista no puede nacer con un filtro fijo que el visitante no vea**: para tres listas de un mismo módulo en la misma
+  página (por ejemplo, tres categorías de Publicaciones), el proyecto registra un recurso por cada una, con su lector y
+  su paginador.
+- **`publications` solo trae el filtro `category`.** Otro (el año, por ejemplo) lo pone el proyecto en un recurso suyo.
 - **`pcs-text` dentro de `<title>` no se resuelve.** El título es texto sin elementos; se traduce **entero**, con su texto
   literal como clave, en el grupo `public-site-<sitio>`.
 - **Una marca registrada por el proyecto SIN regla no la conoce el comprobador del diseñador**: `CHECK.html` la señala
   como desconocida y la vista previa no la pinta. Con su regla y su vista previa, sí (ver «Una marca»).
 - **No hay orden para restaurar un respaldo**: se hace moviendo las carpetas (ver «La orden de importar»).
-- Las páginas viven en la raíz del sitio (`/<página>/`): no hay subcarpetas de páginas.
+- **Una página en una carpeta no puede ser la ficha de un recurso**: la ficha va en la raíz de `site/`.
+- **Dos categorías con el mismo nombre en un idioma son una sola opción** del filtro `category`, y da las publicaciones de la más
+  antigua. Y la dirección filtrada (`?category=Eventos`) vale en el idioma en que se copió, porque el nombre cambia con él.
+
+- **La publicación desde el panel y una importación a mano no se esperan la una a la otra**: no las lances a la vez.
+- **Un corte de luz justo al colocar el diseño puede dejar el sitio sin su carpeta.** La tarea lo dice, con la orden que lo devuelve; no lo
+  repara sola.
+- **Una copia de trabajo por SFTP igual a la última que se publicó desde ahí no se publica otra vez**, aunque entre medias se publicara otra
+  cosa.
+- **En las publicaciones se busca por el título**, como en su lista, y no en su texto; tampoco desde el buscador del sitio.
+- **Sin JavaScript no hay más que la primera página de una lista.**
+- **«Atrás» repone como mucho 300 filas**; de ahí en adelante sigue «Cargar más». Una visita nueva o una recarga empiezan por la primera tanda.
+- **Un `action` o un `formaction` que empieza por `/` no se convierte** en la dirección de la página: se avisa. Escríbelo como un enlace, `search.html`.
 
 ## Pruebas
 
-Las suites: `unit-tests:core/public-site` (importar, compilar, pintar y exportar sobre un paquete sintético en un
+Las suites: `unit-tests:core/public-site-search` (el buscador), `unit-tests:core/public-site` (importar, compilar, pintar y exportar sobre un paquete sintético en un
 temporal), `unit-tests:public-site/kit` (el kit del diseñador), `unit-tests:public-site/contract` (el contrato del
 proyecto: el mismo veredicto en el servidor y en `check.js`), `unit-tests:public-site/lists` (las listas por atributo y
-sus rutas), `unit-tests:public-site/lint`, `unit-tests:public-site/trace-scanner`, `unit-tests:public-site/record-compile`
+sus rutas), `unit-tests:core/public-site-filters` (los filtros), `unit-tests:core/public-site-visitor` (volver atrás, el lector de pantalla y el foco, en un
+navegador), `unit-tests:core/public-site-designer` (los errores de un molde y los formularios, igual en el servidor y en `check.js`),
+`unit-tests:core/public-site-tools` (las dos herramientas), `unit-tests:public-site/lint`, `unit-tests:public-site/trace-scanner`, `unit-tests:public-site/record-compile`
 (la ficha al importar y compilar), `unit-tests:public-site/record-serve` (la ficha al servir) y
 `unit-tests:core/publications-record` (la ficha de Publicaciones).

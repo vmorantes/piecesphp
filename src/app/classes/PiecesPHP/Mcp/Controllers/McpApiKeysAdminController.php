@@ -109,6 +109,8 @@ class McpApiKeysAdminController extends AdminPanelController
             'langGroup' => self::LANG_GROUP,
             'helpController' => $this->helpController,
             'hasTable' => McpApiKeys::tableExists(),
+            //La misma regla que filtra la tabla: el texto no puede prometer otra cosa.
+            'seesAll' => McpApiKeys::adminVisibilityGroup($actor) === null,
             'updateFile' => McpApiKeyMapper::UPDATE_FILE,
             'processTableLink' => self::routeName('datatables'),
             //Quién la cambia lo dice la ruta (POLICY_ALLOWED); para los demás, la pestaña es de solo lectura.

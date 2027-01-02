@@ -6,6 +6,7 @@
 //@requires-module Directory\DirectoryRoutes
 //@requires-module Organizations\OrganizationsRoutes
 //@requires-module SystemApprovals\SystemApprovalsRoutes
+//@lane alone aprobaciones pendientes en el arranque
 
 use Directory\Controllers\ProfileController;
 use Organizations\Controllers\MyOrganizationProfileController;

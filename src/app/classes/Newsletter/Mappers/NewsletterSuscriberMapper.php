@@ -6,9 +6,11 @@
 
 namespace Newsletter\Mappers;
 
+use App\Controller\ContactFormsController;
 use Newsletter\NewsletterLang;
 use PiecesPHP\Core\Database\ActiveRecordModel;
 use PiecesPHP\Core\Database\EntityMapperExtensible;
+use PiecesPHP\Core\Database\Meta\MetaProperty;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 
 /**
@@ -24,7 +26,7 @@ use PiecesPHP\UserSystem\ORM\UsersModel;
  * @property string|\DateTime $createdAt
  * @property string|\DateTime $updatedAt
  * @property \stdClass|string|null $meta
- * @property \stdClass|null $langData
+ * @property mixed $consentHistory Meta-propiedad, tal como está guardada: se lee con consentHistory() y se escribe con setConsent()
  */
 class NewsletterSuscriberMapper extends EntityMapperExtensible
 {
@@ -69,6 +71,33 @@ class NewsletterSuscriberMapper extends EntityMapperExtensible
     const ACCEPT_UPDATES_NO = 0;
     const UNSPECIFIED_VALUE = 'Sin especificar';
 
+    /**
+     * El maxlength del nombre en su ficha.
+     */
+    const NAME_MAX_LENGTH = 200;
+
+    /**
+     * De dónde viene una decisión sobre las comunicaciones.
+     */
+    const CONSENT_ORIGIN_CONTACT = 'contact';
+    const CONSENT_ORIGIN_PANEL = 'panel';
+    const CONSENT_ORIGIN_SUBSCRIPTION = 'subscription';
+    const CONSENT_ORIGINS = [
+        self::CONSENT_ORIGIN_CONTACT,
+        self::CONSENT_ORIGIN_PANEL,
+        self::CONSENT_ORIGIN_SUBSCRIPTION,
+    ];
+
+    /**
+     * Cuántos cambios se guardan en el historial; al pasarse, sale el más viejo.
+     */
+    const CONSENT_HISTORY_LIMIT = 20;
+
+    /**
+     * Lo que puede separar, al crear un contacto, la fecha de su primera decisión de la de su registro.
+     */
+    const CREATION_MARGIN_SECONDS = 60;
+
     const CAN_DELETE_ALL = [
         UsersModel::TYPE_USER_ROOT,
         UsersModel::TYPE_USER_ADMIN_GRAL,
@@ -95,6 +124,8 @@ class NewsletterSuscriberMapper extends EntityMapperExtensible
      */
     public function __construct(?int $value = null, string $fieldCompare = 'primary_key')
     {
+        //JSON y no ARRAY: con otra forma guardada, ARRAY lanzaría al cargar el registro.
+        $this->addMetaProperty(new MetaProperty(MetaProperty::TYPE_JSON, null, true), 'consentHistory');
         parent::__construct($value, $fieldCompare);
     }
 
@@ -159,6 +190,172 @@ class NewsletterSuscriberMapper extends EntityMapperExtensible
     }
 
     /**
+     * Pone la decisión sobre las comunicaciones, y la anota si cambia o si es la primera de un registro nuevo. No guarda.
+     *
+     * @param bool $accepts
+     * @param string $origin Una de CONSENT_ORIGINS
+     * @return bool Si la decisión cambió: también la primera de un registro nuevo
+     * @throws \InvalidArgumentException Si el origen no es uno de los conocidos
+     */
+    public function setConsent(bool $accepts, string $origin): bool
+    {
+        self::assertConsentOrigin($origin);
+
+        $history = $this->consentHistory();
+        $isFirst = $this->id === null && $history === [];
+        if (!$isFirst && $this->acceptUpdates() === $accepts) {
+            return false;
+        }
+
+        $this->acceptUpdates = $accepts ? self::ACCEPT_UPDATES_YES : self::ACCEPT_UPDATES_NO;
+        array_unshift($history, [
+            'date' => (new \DateTime())->format('Y-m-d H:i:s'),
+            'accepts' => $accepts,
+            'origin' => $origin,
+        ]);
+        //Se guarda de la más vieja a la más nueva.
+        $this->consentHistory = array_reverse(array_slice($history, 0, self::CONSENT_HISTORY_LIMIT));
+
+        return true;
+    }
+
+    /**
+     * Los cambios de decisión, del más nuevo al más viejo. Lo que no tenga la forma esperada se salta.
+     *
+     * @return array<int,array{date:string,accepts:bool,origin:string}>
+     */
+    public function consentHistory(): array
+    {
+        $stored = $this->consentHistory;
+        $history = [];
+        foreach (is_array($stored) ? $stored : [] as $entry) {
+            $entry = (array) $entry;
+            $date = $entry['date'] ?? null;
+            $accepts = $entry['accepts'] ?? null;
+            $origin = $entry['origin'] ?? null;
+            if (!is_string($date) || !is_bool($accepts) || !is_string($origin) || preg_match('/^\d{4}(-\d{2}){2} \d{2}(:\d{2}){2}$/D', $date) !== 1) {
+                continue;
+            }
+            $parsedDate = \DateTime::createFromFormat('Y-m-d H:i:s', $date);
+            if ($parsedDate !== false) {
+                $history[] = ['date' => $parsedDate->format('Y-m-d H:i:s'), 'accepts' => $accepts, 'origin' => $origin];
+            }
+        }
+        return array_reverse($history);
+    }
+
+    /**
+     * El historial con sus textos para mostrar, SIN escapar.
+     *
+     * @return array<int,array{date:string,accepts:string,origin:string}>
+     */
+    public function consentHistoryDisplay(): array
+    {
+        $origins = [
+            self::CONSENT_ORIGIN_CONTACT => __(self::LANG_GROUP, 'Formulario de contacto'),
+            self::CONSENT_ORIGIN_PANEL => __(self::LANG_GROUP, 'Panel'),
+            self::CONSENT_ORIGIN_SUBSCRIPTION => __(self::LANG_GROUP, 'Suscripción'),
+        ];
+        return array_map(fn (array $change): array => [
+            'date' => (new \DateTime($change['date']))->format('d-m-Y H:i'),
+            'accepts' => $change['accepts'] ? __(self::LANG_GROUP, 'Sí') : __(self::LANG_GROUP, 'No'),
+            'origin' => $origins[$change['origin']] ?? $change['origin'],
+        ], $this->consentHistory());
+    }
+
+    /**
+     * Si un contacto en «No» solo lo puede volver a apuntar el equipo, porque quien escribe en un formulario público puede no ser él:
+     * cuando el equipo lo dio de baja en el panel, y cuando no hay historial que se pueda leer, porque no se sabe quién puso el «No».
+     * Un alta del equipo sin la casilla marcada no es una baja: con un solo cambio, lo es si no es de cuando se creó el contacto.
+     *
+     * @return bool
+     */
+    public function isLeftToStaff(): bool
+    {
+        $history = $this->consentHistory();
+        $last = $history[0] ?? null;
+        if ($last === null) {
+            return true;
+        }
+        if ($last['accepts'] || $last['origin'] !== self::CONSENT_ORIGIN_PANEL) {
+            return false;
+        }
+        if (count($history) > 1) {
+            return true;
+        }
+        $createdAt = $this->createdAt instanceof \DateTime ? $this->createdAt->getTimestamp() : strtotime((string) $this->createdAt);
+        $changedAt = strtotime($last['date']);
+        //Ante una fecha que no se entiende o que no cuadra, el «No» se respeta.
+        return $createdAt === false || $changedAt === false || abs($changedAt - $createdAt) > self::CREATION_MARGIN_SECONDS;
+    }
+
+    /**
+     * El alta desde fuera del panel. Quien ya existe solo puede pasar de «No» a «Sí»: dejar la casilla vacía no es pedir
+     * la baja. Ni a quien solo puede volver a apuntar el equipo (isLeftToStaff()). Su nombre no se toca.
+     *
+     * @param string $name Solo para un registro nuevo
+     * @param string $email
+     * @param bool $accepts
+     * @param string $origin Una de CONSENT_ORIGINS
+     * @return bool Si se creó el registro o pasó a «Sí»; false si ya existía y no había nada que cambiar
+     * @throws \InvalidArgumentException Si el correo no es válido o el origen no es uno de los conocidos
+     * @throws \RuntimeException Si no se pudo guardar
+     */
+    public static function register(string $name, string $email, bool $accepts, string $origin): bool
+    {
+        self::assertConsentOrigin($origin);
+        $email = self::normalizeEmail($email);
+        if (!ContactFormsController::isValidEmail($email)) {
+            throw new \InvalidArgumentException('El correo del contacto no es válido.');
+        }
+
+        $id = self::idByEmail($email);
+        $contact = new NewsletterSuscriberMapper($id);
+
+        if ($id === null) {
+            $contact->name = self::cleanName($name);
+            $contact->email = $email;
+            $contact->setConsent($accepts, $origin);
+            try {
+                $saved = $contact->save();
+            } catch (\Exception $e) {
+                //Otra petición lo guardó a la vez: ya está registrado, y ese error llevaría el correo al registro.
+                if (self::idByEmail($email) !== null) {
+                    return false;
+                }
+                throw $e;
+            }
+        } elseif ($accepts && !$contact->acceptUpdates() && $contact->isLeftToStaff()) {
+            if ($origin !== self::CONSENT_ORIGIN_SUBSCRIPTION) {
+                //La suscripción ya deja su propio aviso al contestar.
+                log_soft_error('Un formulario público pidió apuntar a un contacto en «No» que solo puede cambiar el equipo, en el panel: sigue igual.'); //RETORNO-IGNORADO: la respuesta al visitante es la de siempre
+            }
+            return false;
+        } elseif ($accepts && $contact->setConsent(true, $origin)) {
+            $saved = $contact->update();
+        } else {
+            return false;
+        }
+
+        if (!$saved) {
+            throw new \RuntimeException('No se pudo guardar el contacto.');
+        }
+        return true;
+    }
+
+    /**
+     * @param string $origin
+     * @return void
+     * @throws \InvalidArgumentException
+     */
+    private static function assertConsentOrigin(string $origin): void
+    {
+        if (!in_array($origin, self::CONSENT_ORIGINS, true)) {
+            throw new \InvalidArgumentException("Origen de consentimiento desconocido: {$origin}");
+        }
+    }
+
+    /**
      * @param bool $updateOnExists
      * @inheritDoc
      */
@@ -177,9 +374,7 @@ class NewsletterSuscriberMapper extends EntityMapperExtensible
                 return $this->update();
 
             } else {
-                throw new \Exception(strReplaceTemplate(__(self::LANG_GROUP, 'El email "{EMAIL}" ya existe'), [
-                    '{EMAIL}' => $this->email,
-                ]));
+                throw self::duplicatedEmailException($this->email);
             }
 
         }
@@ -338,18 +533,134 @@ class NewsletterSuscriberMapper extends EntityMapperExtensible
      */
     public static function existByEmail(string $email)
     {
-        $model = self::model();
+        return self::idByEmail($email) !== null;
+    }
 
+    /**
+     * El registro de un correo. La misma dirección escrita con otras mayúsculas, o con su dominio con tildes o eñes en
+     * cualquiera de sus dos formas (algunos navegadores envían «xn--…»), es el mismo.
+     *
+     * @param string $email
+     * @param int|null $exceptID El registro que no cuenta
+     * @return int|null Si hay varios, primero el escrito igual y después el más antiguo
+     */
+    private static function idByEmail(string $email, ?int $exceptID = null): ?int
+    {
+        $database = self::model()->getDatabase();
+        if ($database === null) {
+            throw new \RuntimeException('Sin conexión a la base de datos.');
+        }
+
+        $forms = self::equivalentEmails($email);
+        $table = self::TABLE;
         //Por marcador: el correo llega de un alta pública, y una comilla es legal en su parte local.
-        $model->select()->where([
-            'email' => $email,
-        ]);
+        $markers = implode(', ', array_fill(0, count($forms), 'LOWER(?)'));
+        $statement = $database->prepare("SELECT id FROM {$table} WHERE LOWER(email) IN ({$markers}) AND id <> ? ORDER BY (email = ?) DESC, id ASC LIMIT 1");
+        $statement->execute(array_merge($forms, [$exceptID ?? 0, $email]));
+        $id = $statement->fetchColumn();
 
-        $model->execute();
+        return $id !== false ? (int) $id : null;
+    }
 
-        $result = $model->result();
+    /**
+     * Si el correo ya es de otro contacto.
+     *
+     * @param string $email
+     * @param int $ownID
+     * @return bool
+     */
+    public static function isEmailOfAnother(string $email, int $ownID): bool
+    {
+        return self::idByEmail($email, $ownID) !== null;
+    }
 
-        return !empty($result);
+    /**
+     * Si dos correos son la misma dirección, aunque estén escritos de otra forma: un navegador puede enviar en «xn--» el
+     * dominio que se guardó con eñe.
+     *
+     * @param string $one
+     * @param string $other
+     * @return bool
+     */
+    public static function isSameEmail(string $one, string $other): bool
+    {
+        return array_intersect(self::comparableEmails($one), self::comparableEmails($other)) !== [];
+    }
+
+    /**
+     * @param string $email
+     * @return string[] Sus formas, limpias y en minúsculas
+     */
+    private static function comparableEmails(string $email): array
+    {
+        return array_map(mb_strtolower(...), self::equivalentEmails(self::normalizeEmail($email)));
+    }
+
+    /**
+     * El correo como se guarda: limpio y, si su dominio lleva tildes o eñes, con el dominio en su forma normalizada. La base
+     * pasa la «İ» a «i», y la norma de dominios no: sin esto, dos dominios distintos serían el mismo contacto.
+     *
+     * @param string $email
+     * @return string
+     */
+    public static function normalizeEmail(string $email): string
+    {
+        $email = ContactFormsController::cleanEmail($email);
+        return preg_match('/[^\x00-\x7F]/', $email) === 1 ? self::unicodeEmail($email) ?? $email : $email;
+    }
+
+    /**
+     * @param string $email
+     * @return string|null Con su dominio en letras y no en «xn--»; null si no se puede convertir
+     */
+    private static function unicodeEmail(string $email): ?string
+    {
+        $ascii = ContactFormsController::asciiEmail($email);
+        if ($ascii === null || !function_exists('idn_to_utf8')) {
+            return null;
+        }
+        $at = strrpos($ascii, '@');
+        //Sin dominio, idn_to_utf8() lanza.
+        if ($at === false || $at === strlen($ascii) - 1) {
+            return null;
+        }
+        $domainStart = $at + 1;
+        $domain = idn_to_utf8(substr($ascii, $domainStart), \IDNA_DEFAULT, \INTL_IDNA_VARIANT_UTS46);
+        return is_string($domain) ? substr($ascii, 0, $domainStart) . $domain : null;
+    }
+
+    /**
+     * @param string $email
+     * @return string[] El correo con su dominio en las dos formas; tal cual si no se puede convertir
+     */
+    private static function equivalentEmails(string $email): array
+    {
+        $forms = array_filter([ContactFormsController::asciiEmail($email), self::unicodeEmail($email)], is_string(...));
+        return $forms !== [] ? array_values(array_unique($forms)) : [$email];
+    }
+
+    /**
+     * El nombre que llega de fuera, para que siempre quepa: sin bytes rotos ni caracteres de control o que inviertan la escritura.
+     *
+     * @param string $name
+     * @return string
+     */
+    private static function cleanName(string $name): string
+    {
+        $name = (string) preg_replace('/[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]+/u', ' ', mb_scrub($name, 'UTF-8'));
+        $name = mb_trim(mb_substr(mb_trim($name), 0, self::NAME_MAX_LENGTH));
+        return $name !== '' ? $name : self::UNSPECIFIED_VALUE;
+    }
+
+    /**
+     * @param string $email
+     * @return \Exception
+     */
+    public static function duplicatedEmailException(string $email): \Exception
+    {
+        return new \Exception(strReplaceTemplate(__(self::LANG_GROUP, 'El email "{EMAIL}" ya existe'), [
+            '{EMAIL}' => $email,
+        ]));
     }
 
     /**
@@ -366,29 +677,30 @@ class NewsletterSuscriberMapper extends EntityMapperExtensible
         //La foto es el argumento: ya se tiene la fila entera. Ver T87.
         $mapper->seedSnapshotFrom($element);
         $fieldsFilleds = [];
-        $fields = array_merge(array_keys($mapper->fields), array_keys($mapper->getMetaProperties()));
+        //Solo las columnas: a un registro de antes le falta la meta-propiedad, y no por eso sale incompleto.
+        $fields = array_keys($mapper->fields);
 
         foreach ($element as $property => $value) {
 
             if (in_array($property, $fields)) {
 
+                //La columna `meta` también se asigna entera: sin ella, guardar perdería lo que no conocemos.
+                $mapper->$property = $value;
+
                 if ($property == 'meta') {
 
-                    $value = $value instanceof \stdClass ? $value : @json_decode($value);
+                    $value = is_string($value) ? json_decode($value) : $value;
 
                     if ($value instanceof \stdClass) {
-                        foreach ($value as $metaPropertyName => $metaPropertyValue) {
+                        foreach (get_object_vars($value) as $metaPropertyName => $metaPropertyValue) {
 
-                            if ($mapper->hasMetaProperty($metaPropertyName)) {
+                            if ($mapper->hasMetaProperty((string) $metaPropertyName)) {
                                 $mapper->$metaPropertyName = $metaPropertyValue;
-                                $fieldsFilleds[] = $metaPropertyName;
                             }
 
                         }
                     }
 
-                } else {
-                    $mapper->$property = $value;
                 }
 
                 $fieldsFilleds[] = $property;

@@ -7,6 +7,7 @@
 //@areas src/app/classes/Documents/
 //@requires-module PiecesPHP\Mcp\McpRoutes
 //@requires-module Documents\DocumentsRoutes
+//@lane alone enfrenta procesos a la vez: cae con el equipo cargado
 
 use Documents\Controllers\DocumentsController;
 use Documents\DocumentsMcp;

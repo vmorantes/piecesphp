@@ -18,7 +18,8 @@ namespace PiecesPHP\PublicSite;
  * El selector: tag, #id, .clase, [attr] y [attr="valor"], juntos y sin espacios («script[src="assets/js/x.js"]»). Se
  * guarda ya descompuesto (`match`), así el comprobador del navegador no tiene que entenderlo. Los elementos se leen con el
  * mismo lector que check.js (startTags()): las etiquetas de inicio, sin comentarios ni el texto de script, style, textarea
- * y title.
+ * y title. Un selector que nombra una marca (pcs-form[action="contact"]) cuenta también su forma por atributo, y una ruta
+ * del selector (script[src="assets/x.js"]) se escribe desde site/: vale igual en una página de site/pages/.
  *
  * @package     PiecesPHP\PublicSite
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -95,11 +96,49 @@ final class SiteContract
      */
     public static function requireElement(string $target, string $selector, int $min = 1, ?int $max = null, string $message = ''): void
     {
+        self::requireMatches($target, $selector, ['match' => self::parseSelector($selector)], $min, $max, $message);
+    }
+
+    /**
+     * Una lista de un recurso, en cualquiera de sus formas ([data-pcs-list] o <pcs-list>, contadas juntas), entre $min y
+     * $max veces (sin $max, al menos $min).
+     *
+     * @param string $target
+     * @param string $resource
+     * @param int $min
+     * @param int|null $max
+     * @param string $message Para el diseñador, en español
+     * @return void
+     * @throws \InvalidArgumentException Si el destino, el recurso o los límites no valen
+     */
+    public static function requireList(string $target, string $resource, int $min = 1, ?int $max = null, string $message = ''): void
+    {
+        if (!PublicSite::isValidName($resource)) {
+            throw new \InvalidArgumentException("El recurso «{$resource}» no vale: solo minúsculas, números y guiones.");
+        }
+        $attribute = '[' . MarkRules::LIST_ATTRIBUTE . "=\"{$resource}\"]";
+        $mark = "pcs-list[resource=\"{$resource}\"]";
+        self::requireMatches($target, "{$attribute} o {$mark}", ['matches' => [self::parseSelector($attribute), self::parseSelector($mark)]], $min, $max, $message);
+    }
+
+    /**
+     * @param string $target
+     * @param string $selector Lo que se le dice al diseñador
+     * @param array{match:array<string,mixed>}|array{matches:array<int,array<string,mixed>>} $wanted Una coincidencia o varias: con
+     *        varias basta una, y un elemento cuenta una vez
+     * @param int $min
+     * @param int|null $max
+     * @param string $message
+     * @return void
+     * @throws \InvalidArgumentException
+     */
+    private static function requireMatches(string $target, string $selector, array $wanted, int $min, ?int $max, string $message): void
+    {
         self::checkTarget($target, false);
         if ($min < 0 || ($max !== null && $max < $min)) {
             throw new \InvalidArgumentException("Los límites de «{$selector}» no valen: min {$min}, max " . ($max ?? 'sin límite') . '.');
         }
-        $requirement = ['type' => self::TYPE_ELEMENT, 'target' => $target, 'selector' => $selector, 'match' => self::parseSelector($selector), 'min' => $min];
+        $requirement = ['type' => self::TYPE_ELEMENT, 'target' => $target, 'selector' => $selector] + $wanted + ['min' => $min];
         if ($max !== null) {
             $requirement['max'] = $max;
         }
@@ -391,12 +430,13 @@ final class SiteContract
         }
         $pages = [];
         foreach (array_keys($visible) as $path) {
-            if (preg_match('#^([^/]+)\.html$#i', $path, $match) === 1) {
-                $pages[] = $match[1];
+            if (preg_match('#^(?:[^/]+|' . PublicSite::PAGES_DIRECTORY . '/[^/]+/.+)\.html$#i', $path) === 1) {
+                $pages[] = substr($path, 0, -5);
             }
         }
         sort($pages, \SORT_STRING);
         $problems = [];
+        $attributeMarks = MarkRules::attributeMarks();
         foreach ($requirements ?? self::$requirements as $requirement) {
             $level = ($requirement['level'] ?? 'error') === 'aviso' ? 'aviso' : 'error';
             $type = (string) ($requirement['type'] ?? '');
@@ -421,8 +461,17 @@ final class SiteContract
                     $problems[] = self::problem($level, $path, $message !== '' ? $message : 'Hay un texto que el proyecto no admite.', 'Quita «' . $requirement['text'] . '».');
                 } elseif ($type === self::TYPE_ELEMENT) {
                     $count = 0;
+                    $matches = is_array($requirement['matches'] ?? null) ? $requirement['matches'] : [$requirement['match'] ?? []];
+                    $base = str_starts_with($path, PublicSite::PAGES_DIRECTORY . '/') ? dirname($path) . '/' : '';
                     foreach (self::startTags($text) as $tag) {
-                        $count += self::matches($tag, (array) $requirement['match']) ? 1 : 0;
+                        foreach ($matches as $match) {
+                            $match = (array) $match;
+                            $asMark = self::asMark($tag, (string) ($match['tag'] ?? ''), $attributeMarks);
+                            if (self::matches($tag, $match, $base) || ($asMark !== null && self::matches($asMark, $match, $base))) {
+                                $count++;
+                                break;
+                            }
+                        }
                     }
                     $min = (int) $requirement['min'];
                     $max = isset($requirement['max']) ? (int) $requirement['max'] : null;
@@ -558,11 +607,79 @@ final class SiteContract
     }
 
     /**
+     * El elemento que lleva esa marca como atributo, como se leería con la etiqueta de la marca: los atributos de la marca, y los
+     * suyos que no quita. Null si no la lleva o si está mal puesta y el sitio no la resolvería. Como contractAsMark() de check.js.
+     *
+     * @param array{tag:string,attrs:array<string,string>} $element
+     * @param string $mark La etiqueta que pide el selector
+     * @param array<string,array{mark:string,on:string[]|null,value:string,keep:bool,others:array<string,string>}> $attributeMarks MarkRules::attributeMarks()
+     * @return array{tag:string,attrs:array<string,string>}|null
+     */
+    private static function asMark(array $element, string $mark, array $attributeMarks): ?array
+    {
+        $attribute = "data-{$mark}";
+        $rule = $attributeMarks[$attribute] ?? null;
+        $attrs = $element['attrs'];
+        if ($rule === null || !array_key_exists($attribute, $attrs) || MarkRules::attributeMarkProblem($attribute, $rule, $element['tag']) !== null) {
+            return null;
+        }
+        $names = array_map(strval(...), array_keys($attrs));
+        $removed = [$attribute, ...array_keys($rule['others'])];
+        if (!$rule['keep']) {
+            if (MarkRules::attributeMarkClash($attribute, $names) !== null) {
+                return null;
+            }
+            //De dos marcas que sustituyen al elemento solo se resuelve la primera.
+            foreach ($attributeMarks as $other => $otherRule) {
+                if ($other === $attribute) {
+                    break;
+                }
+                if (!$otherRule['keep'] && array_key_exists($other, $attrs) && MarkRules::attributeMarkProblem($other, $otherRule, $element['tag']) === null) {
+                    return null;
+                }
+            }
+            $removed = array_merge($removed, MarkRules::replacedAttributes($element['tag'], $names, $attributeMarks));
+        }
+        $own = [$rule['value'] => $attrs[$attribute]];
+        foreach ($rule['others'] as $written => $name) {
+            if (array_key_exists($written, $attrs)) {
+                $own[$name] = $attrs[$written];
+            }
+        }
+        return ['tag' => $mark, 'attrs' => $own + array_diff_key($attrs, array_flip($removed))];
+    }
+
+    /**
+     * Una dirección, o la lista de un srcset, como se escribiría desde site/; de una lista, cada dirección por su lado, con su
+     * descriptor. Null si no es una ruta relativa o sale de site/. Como contractFromSite() de check.js.
+     *
+     * @param string $name
+     * @param string $value
+     * @param string $base Carpeta de la página relativa a site/, con barra final, o vacía
+     * @return string|null
+     */
+    private static function fromSite(string $name, string $value, string $base): ?string
+    {
+        if (!str_contains($name, 'srcset')) {
+            return SiteLint::fromSite($base, $value);
+        }
+        $list = [];
+        foreach (explode(',', $value) as $candidate) {
+            $candidate = trim($candidate, SiteLint::BLANKS);
+            $end = strcspn($candidate, SiteLint::BLANKS);
+            $url = substr($candidate, 0, $end);
+            $list[] = rtrim((SiteLint::fromSite($base, $url) ?? $url) . ' ' . trim(substr($candidate, $end), SiteLint::BLANKS), SiteLint::BLANKS);
+        }
+        return implode(', ', $list);
+    }
+
+    /**
      * @param array{tag:string,attrs:array<string,string>} $element
      * @param array<string,mixed> $match
+     * @param string $base Carpeta de la página relativa a site/, con barra final; vacía en la raíz y en las partes
      * @return bool
      */
-    private static function matches(array $element, array $match): bool
+    private static function matches(array $element, array $match, string $base): bool
     {
         if (isset($match['tag']) && $element['tag'] !== $match['tag']) {
             return false;
@@ -577,7 +694,15 @@ final class SiteContract
             }
         }
         foreach ((array) ($match['attributes'] ?? []) as [$name, $value]) {
-            if (!array_key_exists($name, $element['attrs']) || ($value !== null && $element['attrs'][$name] !== $value)) {
+            if (!array_key_exists($name, $element['attrs'])) {
+                return false;
+            }
+            $written = $element['attrs'][$name];
+            if ($value === null || $written === $value) {
+                continue;
+            }
+            $resolved = $base !== '' && in_array($name, Compiler::URL_ATTRIBUTES, true) ? self::fromSite($name, $written, $base) : null;
+            if ($resolved === null || $resolved !== (self::fromSite($name, $value, '') ?? $value)) {
                 return false;
             }
         }
@@ -603,13 +728,11 @@ final class SiteContract
      */
     private static function targetPath(string $target): string
     {
-        if (PublicSite::isValidName($target)) {
-            return "{$target}.html";
-        }
+        //«parts/<nombre>» es siempre la parte: ninguna página puede empezar por ahí (PublicSite::NESTED_RESERVED).
         if (str_starts_with($target, 'parts/') && PublicSite::isValidName(substr($target, 6))) {
             return "{$target}.html";
         }
-        return $target;
+        return PublicSite::isValidPageName($target) ? PublicSite::pagePath($target) : $target;
     }
 
     /**
@@ -620,9 +743,9 @@ final class SiteContract
      */
     private static function checkTarget(string $target, bool $fileAllowed): void
     {
-        $isPage = $target === self::ALL_PAGES || PublicSite::isValidName($target) || (str_starts_with($target, 'parts/') && PublicSite::isValidName(substr($target, 6)));
+        $isPage = $target === self::ALL_PAGES || (str_starts_with($target, 'parts/') ? PublicSite::isValidName(substr($target, 6)) : PublicSite::isValidPageName($target));
         if (!$isPage && !($fileAllowed && self::isFilePath($target) && str_contains($target, '.'))) {
-            throw new \InvalidArgumentException("El destino «{$target}» no vale: «*», el nombre de una página, «parts/<nombre>»" . ($fileAllowed ? ' o la ruta de un archivo del sitio' : '') . '.');
+            throw new \InvalidArgumentException("El destino «{$target}» no vale: «*», el nombre de una página (con su carpeta, «servicios/riego»), «parts/<nombre>»" . ($fileAllowed ? ' o la ruta de un archivo del sitio' : '') . '.');
         }
     }
 

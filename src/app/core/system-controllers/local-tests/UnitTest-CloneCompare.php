@@ -3,6 +3,7 @@
 //clone-compare (H209) sobre un src/app/core sacado de v10.6.0 y unos archivos de la v7.0.5 con CRLF: partida, origen por archivo,
 //niveles de normalización, lo nuevo y lo borrado, los valores de fábrica, y no escribe en el proyecto.
 //@areas nucleo
+//@lane alone planta o borra carpetas en src/app mientras otras la recorren
 
 use PiecesPHP\Terminal\CliActions;
 use Terminal\Tasks\CloneCompareTask;

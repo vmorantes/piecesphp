@@ -3,6 +3,7 @@
 //El apple-touch-icon de las vistas públicas (H673): 180×180, fondo blanco opaco y sale del favicon público; no se rehace
 //en cada petición. Opciones solo en memoria; trabaja en una carpeta canario propia y las subidas reales quedan EXACTAS.
 //@areas src/app/classes/PiecesPHP/Settings/
+//@lane alone exige que statics/uploads/settings no cambie, y otras escriben ahí
 
 use PiecesPHP\PublicSite\PublicSite;
 use PiecesPHP\PublicSite\SiteRenderer;

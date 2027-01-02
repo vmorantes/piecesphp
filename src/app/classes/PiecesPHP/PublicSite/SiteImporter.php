@@ -6,12 +6,15 @@
 
 namespace PiecesPHP\PublicSite;
 
+use PiecesPHP\Core\Config;
+use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
+
 /**
  * SiteImporter - `bin/cli public-site-import`: comprueba site/ del paquete del diseñador con las reglas de rules.json
  * (las de CHECK.html), el contrato de los recursos y lo que existe, y la coloca en app/view/<sitio>/ y statics/<sitio>/.
  * DESIGN.md, si está en la raíz del paquete, va byte a byte a app/view/<sitio>/DESIGN.md. Lo demás del paquete
- * (CHECK.html, GUIDE.html, PROJECT.md, AGENTS.md, CLAUDE.md, .agents/, .claude/, .cursor/, site/.pcs/) se ignora, y
- * site/data/ no se guarda: ni site/.pcs/ ni site/data/ hacen falta.
+ * (CHECK.html, GUIDE.html, PROJECT.md, AGENTS.md, CLAUDE.md, .agents/, .claude/, .cursor/, tools/, site/.pcs/) se
+ * ignora, y site/data/ no se guarda: ni site/.pcs/ ni site/data/ hacen falta.
  *
  * El diseñador puede devolver solo site/ (y DESIGN.md si lo cambió; H549 e): sin pcs.json, si <sitio> ya está importado
  * (app/view/<sitio>/pcs.json, por el site= de la orden), se toma su manifiesto y se conserva su DESIGN.md, con un aviso.
@@ -35,6 +38,9 @@ final class SiteImporter
 
     /** Los archivos que CHECK.html lee como texto (TEXT de CHECK.html): los demás llegan al contrato sin texto. */
     const TEXT_FILES_PATTERN = '/\.(html?|js|json|css|svg|txt|md|xml)$/iD';
+
+    /** Los tramos que puede tener una página: los de pagePattern, en rules.json. */
+    const PAGE_LEVELS = 4;
 
     /** Nombres de sitio que no se pueden usar: chocan con carpetas propias del motor. */
     const RESERVED_SITES = ['backups'];
@@ -240,7 +246,7 @@ final class SiteImporter
             array_push($this->problems, ...$oversized);
             return $this->problems;
         }
-        foreach ($this->filesWithLinks($siteRoot) as $relative => $isLink) {
+        foreach (self::filesWithLinks($siteRoot) as $relative => $isLink) {
             $path = DesignerKit::SITE_DIRECTORY . "/{$relative}";
             $top = explode('/', $relative)[0];
             if ($isLink) {
@@ -256,17 +262,26 @@ final class SiteImporter
                 } elseif (!PublicSite::isValidName(substr($relative, 0, -5))) {
                     $this->error($path, 0, 'El nombre de la página no vale.', 'Renómbrala solo con minúsculas, números y guiones (por ejemplo «sobre-nosotros.html») y cambia sus enlaces.');
                 }
+            } elseif ($top === PublicSite::PAGES_DIRECTORY && preg_match('/\.html$/iD', $relative) === 1) {
+                $nested = self::nestedPageProblem((string) preg_replace('/\.html$/D', '', substr($relative, strlen(PublicSite::PAGES_DIRECTORY) + 1)));
+                if ($nested !== null) {
+                    $this->error($path, 0, $nested['message'], $nested['fix']);
+                }
             } elseif ($top === PublicSite::PARTS_DIRECTORY && $relative !== DesignerKit::PARTS_SCRIPT && (substr_count($relative, '/') > 1 || !str_ends_with($relative, '.html') || !PublicSite::isValidName(substr(basename($relative), 0, -5)))) {
                 $this->error($path, 0, 'En site/parts/ solo van archivos .html sueltos con nombre de minúsculas, números y guiones.', 'Renómbralo (por ejemplo «menu-principal.html») o muévelo a site/assets/.');
+            } elseif (!in_array($top, [PublicSite::PARTS_DIRECTORY, PublicSite::ASSETS_DIRECTORY, 'data'], true) && preg_match('/\.html$/iD', $relative) === 1) {
+                $this->warning($path, 0, 'Esta página no se publicará: no está en la raíz de site/ ni en site/pages/.', 'Muévela a site/ o, si va dentro de un tema, a site/pages/<tema>/.');
             } elseif (!in_array($top, [PublicSite::PARTS_DIRECTORY, PublicSite::ASSETS_DIRECTORY, 'data'], true)) {
                 $this->warning($path, 0, 'No es parte del formato y no se importa.', 'Si es tuyo, muévelo a site/assets/.');
             }
         }
 
-        $pages = PublicSite::namesIn($siteRoot);
+        $pages = PublicSite::pageNames($siteRoot, true);
         $parts = PublicSite::namesIn("{$siteRoot}/parts");
         if ($pages === []) {
             $this->error('site/', 0, 'No hay ninguna página.', 'Las páginas van sueltas en site/, con extensión .html; la portada es site/index.html.');
+        } elseif (PublicSite::namesIn($siteRoot) === []) {
+            $this->error('site/', 0, 'No hay ninguna página en la raíz de site/.', 'En site/pages/ van las que cuelgan de un tema; la portada, site/index.html, va en la raíz, y sin ninguna página ahí no se recibe el paquete.');
         } elseif (!in_array('index', $pages, true)) {
             $this->warning('site/index.html', 0, 'No hay portada (site/index.html): la portada del proyecto seguirá siendo la del framework.', 'Si el sitio tiene portada, llámala index.html.');
         }
@@ -274,7 +289,7 @@ final class SiteImporter
         $this->checkLostPages($pages);
         $declared = [];
         foreach ($pages as $name) {
-            $declared[$name] = Compiler::declaredRecords((string) file_get_contents($this->sourceOf("{$name}.html")));
+            $declared[$name] = Compiler::declaredRecords((string) file_get_contents($this->sourceOf(PublicSite::pagePath($name))));
         }
         $this->checkRecordPages($declared);
         $this->checkListsWithoutRecord($pages, $parts, self::recordMap($declared));
@@ -282,7 +297,7 @@ final class SiteImporter
         $includes = ['' => [], 'parts/' => []];
         foreach (['' => $pages, 'parts/' => $parts] as $directory => $names) {
             foreach ($names as $name) {
-                $file = "{$directory}{$name}.html";
+                $file = $directory === '' ? PublicSite::pagePath($name) : "{$directory}{$name}.html";
                 $result = $compiler->compile((string) file_get_contents($this->sourceOf($file)), $directory === '' ? Compiler::KIND_PAGE : Compiler::KIND_PART, $name);
                 $includes[$directory][$name] = $result['parts'];
                 foreach ($result['problems'] as $problem) {
@@ -395,7 +410,7 @@ final class SiteImporter
                 $total += 1 + $count($part);
             }
             if ($total > SiteRenderer::MAX_PART_RENDERS) {
-                $this->error("site/{$page}.html", 0, "La página acabaría pintando {$total} partes (más de " . SiteRenderer::MAX_PART_RENDERS . ').', 'Reduce las partes que se incluyen unas dentro de otras.');
+                $this->error(DesignerKit::SITE_DIRECTORY . '/' . PublicSite::pagePath((string) $page), 0, "La página acabaría pintando {$total} partes (más de " . SiteRenderer::MAX_PART_RENDERS . ').', 'Reduce las partes que se incluyen unas dentro de otras.');
             }
         }
     }
@@ -428,7 +443,7 @@ final class SiteImporter
      */
     public function lostPagesProblem(): array
     {
-        $lostFiles = implode(', ', array_map(fn (string $name): string => DesignerKit::SITE_DIRECTORY . "/{$name}.html", $this->lostPages));
+        $lostFiles = implode(', ', array_map(fn (string $name): string => DesignerKit::SITE_DIRECTORY . '/' . PublicSite::pagePath($name), $this->lostPages));
         return ['level' => 'error', 'file' => '', 'line' => 0, 'message' => MarkRules::printable('La importación se ha parado: el paquete no trae ' . count($this->lostPages) . " página(s) del sitio instalado «{$this->site}», que se perderían: {$lostFiles}."), 'fix' => 'No se ha tocado nada. Si esas páginas sobran, repite la orden con remove-pages=yes; si no, que vuelvan al paquete en site/.'];
     }
 
@@ -490,18 +505,22 @@ final class SiteImporter
         $viewStaging = "{$this->viewRoot}/.pcs-staging-{$this->site}-{$suffix}";
         $staticsStaging = "{$this->staticsRoot}/.pcs-staging-{$this->site}-{$suffix}";
         $backup = "{$this->backupRoot}/{$this->site}-{$suffix}";
-        $previousUmask = umask(0002);
+        //Cada árbol nace con los permisos de la carpeta que lo contiene (ADR 0104): un servidor no abre la escritura al grupo.
+        $viewMask = self::maskInside($this->viewRoot);
+        $staticsMask = self::maskInside($this->staticsRoot);
+        $previousUmask = umask($viewMask);
         try {
             $hashes = [];
-            foreach (PublicSite::namesIn($siteRoot) as $name) {
-                self::copyFile($this->sourceOf("{$name}.html"), "{$viewStaging}/pages/{$name}.html");
-                $hashes["{$name}.html"] = (string) hash_file('sha256', "{$viewStaging}/pages/{$name}.html");
+            foreach (PublicSite::pageFiles($siteRoot, true) as ['name' => $name, 'file' => $file]) {
+                self::copyFile($this->sourceOf($file), "{$viewStaging}/pages/{$name}.html");
+                $hashes[$file] = (string) hash_file('sha256', "{$viewStaging}/pages/{$name}.html");
             }
             foreach (PublicSite::namesIn("{$siteRoot}/parts") as $name) {
                 self::copyFile($this->sourceOf("parts/{$name}.html"), "{$viewStaging}/parts/{$name}.html");
                 $hashes["parts/{$name}.html"] = (string) hash_file('sha256', "{$viewStaging}/parts/{$name}.html");
             }
             self::ensureDirectory("{$viewStaging}/parts");
+            umask($staticsMask); //RETORNO-IGNORADO: la de antes la repone el finally
             foreach (PublicSite::filesIn("{$siteRoot}/assets") as $relative) {
                 if (preg_match(DesignerKit::HIDDEN_PATTERN, $relative) === 1) {
                     continue;
@@ -510,6 +529,7 @@ final class SiteImporter
                 $hashes["assets/{$relative}"] = (string) hash_file('sha256', "{$staticsStaging}/{$relative}");
             }
             self::ensureDirectory($staticsStaging);
+            umask($viewMask); //RETORNO-IGNORADO: ídem
             //Las notas del diseño viajan con el sitio, dentro de la misma escritura atómica; PROJECT.md no.
             $designFile = rtrim($this->folder, '/') . '/' . SiteExporter::DESIGN_FILE;
             if (is_file($designFile) && !is_link($designFile)) {
@@ -527,7 +547,7 @@ final class SiteImporter
                 self::write("{$viewStaging}/" . SiteExporter::DESIGN_FILE, $designBytes);
                 $problems[] = ['level' => 'aviso', 'file' => SiteExporter::DESIGN_FILE, 'line' => 0, 'message' => 'El paquete no trae DESIGN.md: se conserva el del sitio instalado.', 'fix' => 'Si el diseñador lo cambió, que lo devuelva junto a site/.'];
             }
-            $generated = self::generated("{$viewStaging}/parts", "{$viewStaging}/pages");
+            $generated = self::generated("{$viewStaging}/parts", "{$viewStaging}/pages", false);
             self::write("{$viewStaging}/" . DesignerKit::PARTS_SCRIPT, $generated[DesignerKit::PARTS_SCRIPT]);
             foreach ($generated as $relative => $content) {
                 $hashes[$relative] = hash('sha256', $content);
@@ -582,13 +602,24 @@ final class SiteImporter
             $problems[] = ['level' => 'aviso', 'file' => '', 'line' => 0, 'message' => MarkRules::printable('Quedan respaldos de importaciones anteriores en ' . $this->legacyBackupRoot . ' (' . count($legacy) . '): ya no se usan ni se podan, porque los respaldos van ahora en ' . $this->backupRoot . '.'), 'fix' => MarkRules::printable('Si no los necesitas, bórralos a mano; si alguno sí, cópialo fuera antes.')];
         }
         foreach ($lostPages as $name) {
-            $problems[] = ['level' => 'aviso', 'file' => MarkRules::printable(DesignerKit::SITE_DIRECTORY . "/{$name}.html"), 'line' => 0, 'message' => MarkRules::printable("Se quitó la página site/{$name}.html del sitio (remove-pages=yes): el paquete no la traía. Está en el respaldo, {$backup}/view/" . PublicSite::PAGES_DIRECTORY . "/{$name}.html."), 'fix' => 'Si la querías, cópiala del respaldo a site/ del paquete y vuelve a importar.'];
+            $problems[] = ['level' => 'aviso', 'file' => MarkRules::printable(DesignerKit::SITE_DIRECTORY . '/' . PublicSite::pagePath($name)), 'line' => 0, 'message' => MarkRules::printable('Se quitó la página ' . DesignerKit::SITE_DIRECTORY . '/' . PublicSite::pagePath($name) . " del sitio (remove-pages=yes): el paquete no la traía. Está en el respaldo, {$backup}/view/" . PublicSite::PAGES_DIRECTORY . "/{$name}.html."), 'fix' => 'Si la querías, cópiala del respaldo a ' . DesignerKit::SITE_DIRECTORY . '/' . PublicSite::pagePath($name) . ' del paquete y vuelve a importar.'];
         }
         $pruning = $this->pruneBackups($hasBackup ? $backup : null);
         foreach ($pruning['notes'] as [$message, $fix]) {
             $problems[] = ['level' => 'aviso', 'file' => '', 'line' => 0, 'message' => MarkRules::printable($message), 'fix' => MarkRules::printable($fix)];
         }
         return ['ok' => true, 'problems' => $problems, 'backup' => $hasBackup ? $backup : null, 'pruned' => $pruning['pruned']];
+    }
+
+    /**
+     * La umask con la que lo que se cree sale con los permisos de esa carpeta; si no se leen, 0755 y 0644.
+     *
+     * @param string $container
+     * @return int
+     */
+    private static function maskInside(string $container): int
+    {
+        return 0777 & ~(InheritedDirectory::modeInside($container) ?? 0755);
     }
 
     /**
@@ -761,15 +792,16 @@ final class SiteImporter
      *
      * @param string $partsDirectory
      * @param string $pagesDirectory
+     * @param bool $packaged Si $pagesDirectory es site/ de un paquete (PublicSite::pageFiles())
      * @return array<string,string> Ruta relativa a site/ => contenido
      */
-    public static function generated(string $partsDirectory, string $pagesDirectory): array
+    public static function generated(string $partsDirectory, string $pagesDirectory, bool $packaged): array
     {
         $parts = [];
         foreach (PublicSite::namesIn($partsDirectory) as $name) {
             $parts[$name] = (string) file_get_contents("{$partsDirectory}/{$name}.html");
         }
-        return [DesignerKit::PARTS_SCRIPT => DesignerKit::partsScript($parts, PublicSite::namesIn($pagesDirectory), self::recordPages($pagesDirectory))] + DesignerKit::dataScripts();
+        return [DesignerKit::PARTS_SCRIPT => DesignerKit::partsScript($parts, PublicSite::pageNames($pagesDirectory, $packaged), self::recordPages($pagesDirectory))] + DesignerKit::dataScripts($pagesDirectory, $partsDirectory, $packaged);
     }
 
     /**
@@ -790,13 +822,13 @@ final class SiteImporter
     /**
      * Las páginas de una carpeta que listan cada recurso en su propio HTML (Compiler::declaredLists()).
      *
-     * @param string $pagesDirectory
+     * @param string $pagesDirectory La de un sitio importado (app/view/<sitio>/pages)
      * @return array<string,string[]> Recurso => las páginas, ordenadas; con las claves ordenadas
      */
     public static function listPages(string $pagesDirectory): array
     {
         $lists = [];
-        foreach (PublicSite::namesIn($pagesDirectory) as $name) {
+        foreach (PublicSite::pageNames($pagesDirectory, false) as $name) {
             foreach (Compiler::declaredLists((string) file_get_contents("{$pagesDirectory}/{$name}.html")) as $resource) {
                 $lists[$resource][] = $name;
             }
@@ -807,7 +839,8 @@ final class SiteImporter
 
     /**
      * Recurso => su ficha, desde lo que declara cada página: la primera meta de cada una; con dos fichas del mismo recurso,
-     * la primera por nombre (la importación ya lo da por error). La portada, contacto y una meta sin recurso no son fichas.
+     * la primera por nombre (la importación ya lo da por error). La portada, contacto, una página en una carpeta y una meta sin
+     * recurso no son fichas.
      *
      * @param array<string,string[]> $declared Página => los recursos de sus metas pcs-record
      * @return array<string,string>
@@ -818,7 +851,7 @@ final class SiteImporter
         $records = [];
         foreach ($declared as $page => $resources) {
             $page = (string) $page;
-            if ($resources !== [] && $resources[0] !== '' && !array_key_exists($page, PublicSite::FRAMEWORK_PAGES)) {
+            if ($resources !== [] && $resources[0] !== '' && !array_key_exists($page, PublicSite::FRAMEWORK_PAGES) && !str_contains($page, '/')) {
                 $records[$resources[0]] ??= $page;
             }
         }
@@ -850,7 +883,7 @@ final class SiteImporter
         $owners = [];
         foreach ($declared as $page => $resources) {
             //Sin recurso ya es error en su página (La meta pcs-record no dice de qué recurso es la ficha).
-            if ($resources !== [] && $resources[0] !== '') {
+            if ($resources !== [] && $resources[0] !== '' && !str_contains((string) $page, '/')) {
                 $owners[$resources[0]][] = (string) $page;
             }
         }
@@ -874,7 +907,7 @@ final class SiteImporter
     {
         foreach (['' => $pages, PublicSite::PARTS_DIRECTORY . '/' => $parts] as $directory => $names) {
             foreach ($names as $name) {
-                $file = "{$directory}{$name}.html";
+                $file = $directory === '' ? PublicSite::pagePath($name) : "{$directory}{$name}.html";
                 $html = (string) file_get_contents($this->sourceOf($file));
                 if (!str_contains($html, 'pcs-list')) {
                     continue;
@@ -884,8 +917,8 @@ final class SiteImporter
                     /** @var \Dom\Element $list */
                     $isMark = $list->localName === 'pcs-list';
                     $resource = trim((string) $list->getAttribute($isMark ? 'resource' : MarkRules::LIST_ATTRIBUTE));
-                    //Un recurso que no existe ya es error en su página.
-                    if ($resource === '' || array_key_exists($resource, $records) || ResourceRegistry::get($resource) === null || preg_match('/\{\{\s*+[@!]?url\s*+\}\}/', $list->innerHTML) !== 1) {
+                    //Un recurso que no existe ya es error en su página. El buscador no tiene ficha: cada resultado lleva a su página.
+                    if ($resource === '' || array_key_exists($resource, $records) || ResourceRegistry::get($resource) === null || SiteSearch::isSearcher($resource) || preg_match('/\{\{\s*+[@!]?url\s*+\}\}/', $list->innerHTML) !== 1) {
                         continue;
                     }
                     $mark = $isMark ? "<pcs-list resource=\"{$resource}\">" : MarkRules::LIST_ATTRIBUTE . "=\"{$resource}\"";
@@ -942,7 +975,7 @@ final class SiteImporter
         //El montaje de la importación que hizo ese respaldo lleva su misma fecha y código: si sigue ahí, no terminó.
         $suffix = substr(basename($backup['path']), strlen($this->site) + 1);
         $staging = array_values(array_filter(["{$this->viewRoot}/.pcs-staging-{$this->site}-{$suffix}", "{$this->staticsRoot}/.pcs-staging-{$this->site}-{$suffix}"], fn (string $directory): bool => is_dir($directory) && !is_link($directory)));
-        $pages = count(PublicSite::namesIn("{$backup['path']}/view/" . PublicSite::PAGES_DIRECTORY));
+        $pages = count(PublicSite::pageNames("{$backup['path']}/view/" . PublicSite::PAGES_DIRECTORY, false));
         $described = 'Hay un respaldo suyo del ' . date('Y-m-d H:i:s', $backup['time']) . ", con {$pages} página(s): {$backup['path']}.";
         if ($staging === [] && !is_dir($statics)) {
             if ($backup['time'] >= time() - self::RECENT_BACKUP) {
@@ -1136,6 +1169,7 @@ final class SiteImporter
             $this->error('pcs.json', 0, 'El sitio usa una versión del formato (' . json_encode($version) . ') que este proyecto no conoce (' . MarkRules::formatVersion() . ').', 'Actualiza el framework del proyecto, o exporta de nuevo el sitio desde él.');
         }
         $served = $manifest['served'] ?? null;
+        //Solo las de la raíz: una anidada bajo un prefijo servido es un error de la página (checkPageNames()).
         $servedProblems = PublicSite::servedPrefixProblems($served, PublicSite::namesIn("{$folder}/" . DesignerKit::SITE_DIRECTORY));
         foreach ($servedProblems as $problem) {
             $this->error('pcs.json', 0, ucfirst($problem) . '.', 'Corrige «served» en el pcs.json: lo escribe el equipo del proyecto, no el diseñador.');
@@ -1222,47 +1256,91 @@ final class SiteImporter
         if (is_link($view) || !is_file("{$view}/" . PublicSite::MANIFEST) || is_link($installedPages)) {
             return;
         }
-        $this->lostPages = array_values(array_diff(PublicSite::namesIn($installedPages), $pages));
+        $this->lostPages = array_values(array_diff(PublicSite::pageNames($installedPages, false), $pages));
         foreach ($this->lostPages as $name) {
-            $file = DesignerKit::SITE_DIRECTORY . "/{$name}.html";
-            $this->warning($file, 0, "Si se importa, se perdería {$file}: el sitio instalado «{$this->site}» tiene esa página (app/view/{$this->site}/" . PublicSite::PAGES_DIRECTORY . "/{$name}.html) y el paquete no la trae. Al importar, la página deja de existir y solo queda en un respaldo.", "Si sobra, importa con remove-pages=yes: sin ese argumento la importación se para y no toca nada. Si no sobra, que el diseñador la devuelva en site/, o cópiala de app/view/{$this->site}/" . PublicSite::PAGES_DIRECTORY . "/{$name}.html a site/{$name}.html del paquete.");
+            $file = DesignerKit::SITE_DIRECTORY . '/' . PublicSite::pagePath($name);
+            $this->warning($file, 0, "Si se importa, se perdería {$file}: el sitio instalado «{$this->site}» tiene esa página (app/view/{$this->site}/" . PublicSite::PAGES_DIRECTORY . "/{$name}.html) y el paquete no la trae. Al importar, la página deja de existir y solo queda en un respaldo.", "Si sobra, importa con remove-pages=yes: sin ese argumento la importación se para y no toca nada. Si no sobra, que el diseñador la devuelva en site/, o cópiala de app/view/{$this->site}/" . PublicSite::PAGES_DIRECTORY . "/{$name}.html a {$file} del paquete.");
         }
     }
 
     /**
-     * Una página no puede tomar la dirección de otra ruta: ni las reservadas ni una ya registrada.
+     * Una página no puede tomar la dirección de otra ruta: ni las reservadas ni una ya registrada, también si es variable
+     * («/noticias/{slug}») y va antes que las páginas.
      *
      * @param string[] $pages
      * @return void
      */
     private function checkPageNames(array $pages): void
     {
-        //Por la URL, no por el patrón: el patrón guardado no lleva el prefijo de su grupo («/about[/]» es admin/about/).
-        $routes = function_exists('get_routes') ? get_routes() : [];
-        $base = rtrim(baseurl(), '/') . '/';
-        $taken = [];
-        foreach (is_array($routes) ? array_keys($routes) : [] as $name) {
-            if (!is_string($name) || str_starts_with($name, 'public-site-')) {
-                continue;
-            }
-            try {
-                $url = (string) get_route($name, [], true);
-            } catch (\Throwable) {
-                continue;
-            }
-            $path = str_starts_with($url, $base) ? trim(substr($url, strlen($base)), '/') : '';
-            if ($path !== '' && !str_contains($path, '/')) {
-                $taken[$path] = $name;
-            }
-        }
+        $taken = PublicSite::takenPaths();
+        $langPrefix = get_config('prefix_lang');
+        $langPrefix = is_string($langPrefix) ? $langPrefix : '';
         foreach ($pages as $page) {
             if (array_key_exists($page, PublicSite::FRAMEWORK_PAGES)) {
                 continue;
             }
-            if (in_array($page, PublicSite::RESERVED_PAGES, true) || isset($taken[$page])) {
-                $this->error(DesignerKit::SITE_DIRECTORY . "/{$page}.html", 0, "La página «{$page}» usaría una dirección que ya es del sistema" . (isset($taken[$page]) ? " (ruta {$taken[$page]})" : '') . '.', 'Renómbrala, por ejemplo «' . $page . '-info.html», y cambia sus enlaces.');
+            $file = DesignerKit::SITE_DIRECTORY . '/' . PublicSite::pagePath($page);
+            $isNested = str_contains($page, '/');
+            $fix = $isNested ? 'Cambia el nombre de su carpeta (el primer tramo de la dirección) y sus enlaces.' : 'Renómbrala, por ejemplo «' . $page . '-info.html», y cambia sus enlaces.';
+            $why = PublicSite::reservedTheme($page, $this->served);
+            if ($why !== null) {
+                $this->error($file, 0, "La página «{$page}» no puede empezar por «" . explode('/', $page)[0] . "»: ese primer tramo lo usa el sistema, {$why}.", $fix);
+                continue;
+            }
+            $route = PublicSite::routeTaking("{$langPrefix}/{$page}", $taken);
+            $segments = explode('/', $page, 2);
+            if ($route !== null && PublicSite::routeTaking("{$langPrefix}/{$segments[0]}-info" . (isset($segments[1]) ? "/{$segments[1]}" : ''), $taken) === $route) {
+                $fix = 'Otro nombre no lo arregla: esa ruta es un comodín que se queda con todas las páginas como esta. El equipo del proyecto tiene que registrarla en un grupo de rutas suyo, que va detrás de las páginas.';
+            }
+            if (in_array($page, PublicSite::RESERVED_PAGES, true) || $route !== null) {
+                $this->error($file, 0, "La página «{$page}» usaría una dirección que ya es del sistema" . ($route !== null ? " (ruta {$route})" : '') . '.', $fix);
+                continue;
+            }
+            $hidden = self::hiddenPageReason($page);
+            //Una ficha no se sirve en la dirección de su nombre.
+            if ($hidden !== null && Compiler::declaredRecords((string) file_get_contents($this->sourceOf(PublicSite::pagePath($page)))) === []) {
+                $this->warning($file, 0, $hidden, $fix);
             }
         }
+    }
+
+    /**
+     * Qué se ve en la dirección de una página de la raíz que se llama como un idioma del sitio o como una carpeta de la
+     * aplicación, o null si se ve ella. En los demás idiomas su dirección lleva prefijo, y ahí sí se ve.
+     *
+     * @param string $page
+     * @return string|null
+     */
+    private static function hiddenPageReason(string $page): ?string
+    {
+        if (get_config('lang_by_url') === true && $page !== Config::get_default_lang() && in_array($page, Config::get_allowed_langs(), true)) {
+            return "La página «{$page}» no se verá en el idioma principal: /{$page} es la dirección de la portada en ese idioma del sitio, y sus enlaces llevan ahí.";
+        }
+        if (in_array($page, PublicSite::SERVED_RESERVED, true)) {
+            return "La página «{$page}» no se verá en /{$page}: en el servidor es una carpeta de la aplicación, que mientras exista responde «prohibido» (403).";
+        }
+        return null;
+    }
+
+    /**
+     * Lo que está mal en el nombre o en el sitio de un .html de site/pages/, o null; lo mismo que nestedPageProblem() de
+     * check.js.
+     *
+     * @param string $page Relativa a pages/, sin la extensión
+     * @return array{message:string,fix:string}|null
+     */
+    private static function nestedPageProblem(string $page): ?array
+    {
+        $segments = explode('/', $page);
+        $theme = implode('/', array_slice($segments, 0, -1));
+        return match (true) {
+            count($segments) === 1 => ['message' => 'Las páginas de un solo nivel van en la raíz de site/.', 'fix' => "Muévela a site/{$page}.html."],
+            strtolower($segments[count($segments) - 1]) === 'index' => ['message' => 'La portada de un tema no va dentro de su carpeta.', 'fix' => 'Es la página site/' . PublicSite::pagePath($theme) . '.'],
+            count($segments) > self::PAGE_LEVELS => ['message' => 'Esta página está en demasiadas carpetas, una dentro de otra.', 'fix' => 'Como mucho, ' . self::PAGE_LEVELS . ' niveles contando la página: site/pages/a/b/c/pagina.html.'],
+            !MarkRules::matchesPattern('page', $page) => ['message' => 'El nombre de la página o de una de sus carpetas no vale.', 'fix' => 'Usa solo minúsculas, números y guiones (por ejemplo «servicios/sobre-nosotros.html») y cambia sus enlaces.'],
+            strlen($page) > PublicSite::NESTED_NAME_LENGTH => ['message' => 'El nombre de esta página, con sus carpetas, es demasiado largo.', 'fix' => 'Como mucho, ' . PublicSite::NESTED_NAME_LENGTH . ' caracteres entre todos los tramos.'],
+            default => null,
+        };
     }
 
     /**
@@ -1289,10 +1367,12 @@ final class SiteImporter
     }
 
     /**
+     * Los archivos y los enlaces de una carpeta, sin lo oculto y sin seguir ningún enlace.
+     *
      * @param string $directory
      * @return array<string,bool> Ruta relativa => si es un enlace simbólico
      */
-    private function filesWithLinks(string $directory): array
+    public static function filesWithLinks(string $directory): array
     {
         if (!is_dir($directory)) {
             return [];

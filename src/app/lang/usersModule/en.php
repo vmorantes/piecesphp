@@ -72,6 +72,7 @@ $lang = [
     'Principal' => 'Main',
     'Administrador general' => 'General Administrator',
     'Administrador de organización' => 'Organization Administrator',
+    'Usuario general' => 'General user',
     'General' => 'General',
     'Avatar o foto de perfil' => 'Avatar or profile picture',
     'Foto de perfil' => 'Profile picture',

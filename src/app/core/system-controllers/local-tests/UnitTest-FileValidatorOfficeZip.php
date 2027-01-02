@@ -3,6 +3,7 @@
 //H347 (4): PPT, PPTX y ZIP en FileValidator, opcionales y por contenido; un .zip que es otra cosa se rechaza.
 //Escribe sus muestras en app/cache y las borra.
 //@areas nucleo
+//@lane alone planta o borra carpetas en src/app mientras otras la recorren
 
 use PiecesPHP\Core\Forms\FileValidator;
 use PiecesPHP\Terminal\CliActions;

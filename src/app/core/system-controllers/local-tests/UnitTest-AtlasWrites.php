@@ -3,6 +3,7 @@
 //El mapa del código, R3 (ADR 0091): los sumideros de escritura con sus cuatro precisiones sobre un corpus propio, y lo que
 //escriben de verdad el inicio de sesión y el registro de intentos. Escribe solo en su temporal, que borra. Lee el índice.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasStore;

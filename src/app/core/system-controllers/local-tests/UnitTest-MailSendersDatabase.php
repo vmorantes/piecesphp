@@ -10,6 +10,7 @@
 //@areas src/app/classes/PiecesPHP/SystemStatus/
 //@areas src/app/classes/PiecesPHP/Tokens/
 //@areas src/app/classes/SystemApprovals/
+//@lane alone aprobaciones pendientes en el arranque
 
 use API\Controllers\APIController;
 use App\Controller\ContactFormsController;

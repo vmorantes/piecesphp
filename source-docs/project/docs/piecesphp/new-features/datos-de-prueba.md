@@ -95,7 +95,7 @@ coordenadas son fijas por fila (alrededor de Bogotá), nunca aleatorias, para qu
 
 **Un listado del panel hecho con DataTables no trae las filas en la página**: las pide aparte. Si buscas lo sembrado en
 el HTML de un listado así no lo vas a encontrar; está en la respuesta de su tabla. Medido en los de noticias,
-categorías de noticias, suscriptores, países, publicaciones, banners y documentos.
+categorías de noticias, contactos, países, publicaciones, banners y documentos.
 
 ## Añadir los datos de prueba de tu módulo
 

@@ -2,6 +2,7 @@
 
 //Los filtros de exportación: cada tipo valida o falla con su mensaje, nunca con un valor silencioso.
 //@areas src/app/classes/DataImportExportUtility/
+//@lane base crea exportaciones en el temporal del sistema, y otra de la base las cuenta
 
 use DataImportExportUtility\Controllers\DataTransferController;
 use PiecesPHP\Core\DataTransfer\Export\DateRange;

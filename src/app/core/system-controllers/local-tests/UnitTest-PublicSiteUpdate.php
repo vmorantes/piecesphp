@@ -305,7 +305,7 @@ CliActions::make('unit-tests:public-site/update', function ($args) {
         $kept = is_file("{$adapted}/zz-a-mitad.txt");
         $must(@unlink("{$adapted}/zz-a-mitad.txt") || !$kept);
         $check(!$raced['ok'] && $raced['placed'] && $kept && $says($raced, 'alguien cambió esa carpeta') && $footprint($design) === $before, 'd4b lo que alguien guarda en adaptado/ mientras corre la orden no se pierde', $dump($raced['problems']));
-        SiteImporter::write("{$cache}/{$site}/page-zz.php", 'zz');
+        SiteImporter::write("{$cache}/{$site}/page-zz-" . str_repeat('0', 24) . '.json', 'zz');
         $must(chmod("{$cache}/{$site}", 0555));
         $cached = $updater($changed)->run();
         $must(chmod("{$cache}/{$site}", 0755));
@@ -380,6 +380,53 @@ CliActions::make('unit-tests:public-site/update', function ($args) {
         $commit();
         $must($updater($package)->run()['ok'] && $hidden() === []);
         $commit();
+        $opened = $zip('senal', ['site/index.html' => $page('<p>ZZ</p>')]);
+        $stoppedWith = function (int $signal) use ($opened, $temporary): bool {
+            $child = pcntl_fork();
+            if ($child === 0) {
+                $reader = new PackageReader($temporary);
+                $isOpen = $reader->open($opened) === null && is_file($reader->folder() . '/site/index.html');
+                posix_kill(posix_getpid(), $isOpen ? $signal : SIGUSR1); //RETORNO-IGNORADO: si no llega, lo nota el padre
+                posix_kill(posix_getpid(), SIGKILL); //RETORNO-IGNORADO: la señal no lo paró; el padre lo ve
+            }
+            $status = 0;
+            return $child > 0 && pcntl_waitpid($child, $status) === $child && pcntl_wifsignaled($status) && pcntl_wtermsig($status) === $signal;
+        };
+        $left = [];
+        foreach (['SIGINT' => SIGINT, 'SIGTERM' => SIGTERM] as $name => $signal) {
+            $left[$name] = [$stoppedWith($signal), $temporaries()];
+        }
+        $check($left === array_fill_keys(['SIGINT', 'SIGTERM'], [true, []]), 'e8 GUARDA: una señal con el paquete abierto borra su temporal, y el proceso muere por esa señal', $dump($left));
+        $reader = new PackageReader($temporary);
+        $isWatched = $reader->open($opened) === null && pcntl_signal_get_handler(SIGTERM) !== SIG_DFL;
+        $check($isWatched && $reader->close() && pcntl_signal_get_handler(SIGTERM) === SIG_DFL && !pcntl_async_signals(), 'e8b al cerrar el paquete, las señales vuelven a como estaban');
+        $child = pcntl_fork();
+        if ($child === 0) {
+            //Como lo deja nohup: la señal ignorada antes de arrancar, y sin terminal.
+            pcntl_signal(SIGHUP, SIG_IGN);
+            $code = 'require $argv[1] . "/app/classes/PiecesPHP/PublicSite/SiteImporter.php"; require $argv[1] . "/app/classes/PiecesPHP/PublicSite/PackageReader.php"; $d = PiecesPHP\\PublicSite\\PackageReader::temporaryDirectory($argv[2]); posix_kill(getmypid(), SIGHUP); exit(is_dir($d) ? 0 : 3);';
+            $process = proc_open([\PHP_BINARY, '-d', 'memory_limit=256M', '-r', $code, '--', rtrim(basepath(), '/'), $temporary], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+            $code = is_resource($process) ? proc_close($process) : 9;
+            posix_kill(posix_getpid(), $code === 0 ? SIGUSR1 : SIGKILL); //RETORNO-IGNORADO: el padre lo ve por la señal
+        }
+        $status = 0;
+        $check($child > 0 && pcntl_waitpid($child, $status) === $child && pcntl_wtermsig($status) === SIGUSR1 && $temporaries() === [], 'e8d GUARDA: lanzada con nohup, cerrar la terminal no la corta', $dump([$status, $temporaries()]));
+        $reader = new PackageReader($temporary);
+        $isOpen = $reader->open($opened) === null;
+        $child = pcntl_fork();
+        if ($child === 0) {
+            $reader->close(); //RETORNO-IGNORADO: lo comprueba el padre
+            posix_kill(posix_getpid(), SIGKILL); //RETORNO-IGNORADO: sin exit(): correría los cierres de la suite
+        }
+        $check($isOpen && pcntl_waitpid($child, $status) === $child && is_file($reader->folder() . '/site/index.html') && $reader->close(), 'e8e GUARDA: un hijo que termina no borra el temporal de su padre');
+        $own = fn () => null;
+        $isOpen = $reader->open($opened) === null;
+        pcntl_signal(SIGTERM, $own); //RETORNO-IGNORADO: lo comprueba la línea siguiente
+        $check($isOpen && $reader->close() && pcntl_signal_get_handler(SIGTERM) === $own && pcntl_signal(SIGTERM, SIG_DFL), 'e8f GUARDA: el manejador que otro puso con el paquete abierto se queda');
+        $killed = $stoppedWith(SIGKILL);
+        $rest = $temporaries();
+        $again = (new PackageReader($temporary))->open($opened);
+        $check($killed && count($rest) === 1 && $again === null && PackageReader::removeTemporary("{$temporary}/" . basename((string) $rest[0])) && $temporaries() === [], 'e8c con SIGKILL queda, y no estorba a la apertura siguiente', $dump([$rest, $again]));
         $died = $die('delete', $folder('muere-delete', ['site/index.html' => $page('<p>ZZ muere delete</p>')]));
         $check($died && $same() && count($hidden()) === 1, 'e4 muere con la nueva ya en su sitio: adaptado/ es la nueva y la vieja queda al lado', $dump($hidden()));
         $git('add files/design/adaptado src');
@@ -598,6 +645,15 @@ CliActions::make('unit-tests:public-site/update', function ($args) {
         $before = $all();
         $trace = $updater($folder('rastro', ['site/index.html' => $page('<p>Lee AGE' . 'NTS.md</p>')]))->run();
         $check(!$trace['placed'] && $says($trace, 'rastro de la metodología') && $says($trace, 'site/index.html') && $all() === $before, 'i1 un texto que no podría salir en el paquete para la orden antes de tocar el sitio', $dump($trace['problems']));
+        //La palabra está en el título, que data/search.js repite: la exención de la página tiene que valer también ahí.
+        $word = 'co' . 'der';
+        $titled = $folder('titulo-eximido', ['site/index.html' => str_replace('<title>ZZ</title>', "<title>ZZ {$word}</title>", $base['site/index.html'])]);
+        $notes = (string) file_get_contents("{$design}/PROJECT.md");
+        $refused = $updater($titled)->run(true);
+        SiteImporter::write("{$design}/PROJECT.md", "{$notes}\n## Exenciones de rastro\n\n| Término | Páginas | Motivo |\n| --- | --- | --- |\n| {$word} | index.html | Es el nombre de un taller |\n");
+        $exempted = $updater($titled)->run(true);
+        SiteImporter::write("{$design}/PROJECT.md", $notes);
+        $check(!$refused['ok'] && $says($refused, 'site/index.html') && $exempted['ok'] && !$says($exempted, 'rastro de la metodología') && $all() === $before, 'i1b DISCRIMINANTE: una palabra que PROJECT.md exime en una página, y que sale en su título, no para la orden por data/search.js; sin la exención, sí', $dump([$refused['problems'], $exempted['problems']]));
         $twins = $updater($folder('gemelos', ['site/assets/img/Foto.svg' => "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n"]))->run(true);
         $check($twins['ok'] && $says($twins, SiteUpdater::SAME_NAME_MESSAGE), 'i2 dos nombres que solo cambian en mayúsculas: aviso', $dump($twins['problems']));
         $must(rename($adapted, "{$root}/apartada") && symlink("{$root}/apartada", $adapted));

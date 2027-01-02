@@ -3,6 +3,7 @@
 //bin/artefactos (P193): con --check NO escribe nada, nombra la foto rancia y nunca escribe un trinquete.
 //Altera COPIAS y las pasa con --sustituye: nunca escribe un archivo versionado (H473).
 //@areas nucleo
+//@lane alone exige las fotos al día y compila el CSS: mira el árbol entero
 
 use PiecesPHP\Terminal\CliActions;
 
@@ -75,18 +76,6 @@ CliActions::make('unit-tests:core/artefactos', function ($args) {
         echoTerminal('[a] Una foto rancia se nombra y no se reescribe');
         $tocada = $fotoOriginal . "\n";
         $check($escribir($copiaFoto, $tocada), 'a0 la copia de la foto se pudo tocar para la prueba');
-        $antes = $huellas($vigiladas);
-        [$codigo, $salida] = $correr('--check --sustituye=' . escapeshellarg("files/dev/css-fingerprint.json={$copiaFoto}"));
-        $check($codigo === 1, 'a1 --check sale con 1', "rc {$codigo}");
-        $check(preg_match('/huella del CSS\s+RANCIA/u', $salida) === 1, 'a2 y nombra la foto rancia');
-        $check((string) file_get_contents($copiaFoto) === $tocada, 'a3 la copia sigue como se dejó: --check no escribe');
-        $check($huellas($vigiladas) === $antes, 'a4 y las demás fotos no cambian');
-        $check(str_contains($salida, 'artefactos ejecutado:'), 'a5 y emite su línea de «ejecutado» (LEY 18)');
-        $check($huellas([$foto, $trinquete]) === $versionados, 'a6 y la foto y la línea base del repositorio no cambian (sha1)');
-
-        //─── b · Un trinquete que se movería: se dice y el archivo NO cambia ────────────────────
-        echoTerminal(' ');
-        echoTerminal('[b] Un trinquete que se movería se informa y no se escribe');
         $alterado = preg_replace_callback(
             '/(\[TOTAL DE ERRORES VISIBLES\]\s*\R\s*)(\d+)(?![\s\S]*\[TOTAL DE ERRORES VISIBLES\])/u',
             fn(array $m): string => $m[1] . ((int) $m[2] + 1),
@@ -94,10 +83,26 @@ CliActions::make('unit-tests:core/artefactos', function ($args) {
         );
         $check(is_string($alterado) && $alterado !== $trinqueteOriginal, 'b0 la copia de la línea base se pudo alterar para la prueba');
         $check($escribir($copiaTrinquete, (string) $alterado), 'b0b y se pudo escribir');
-        [$codigo, $salida] = $correr('--check --sustituye=' . escapeshellarg("PHPStanResult.Summary.baseline.txt={$copiaTrinquete}"));
+        $antes = $huellas($vigiladas);
+        //Una sola pasada completa para [a] y [b]: la foto y la línea base, sustituidas a la vez.
+        $sustituyeTrinquete = '--sustituye=' . escapeshellarg("PHPStanResult.Summary.baseline.txt={$copiaTrinquete}");
+        [$codigo, $salida] = $correr('--check --sustituye=' . escapeshellarg("files/dev/css-fingerprint.json={$copiaFoto}") . " {$sustituyeTrinquete}");
+        $check($codigo === 1, 'a1 --check sale con 1', "rc {$codigo}");
+        $check(preg_match('/huella del CSS\s+RANCIA: 1 línea\(s\)/u', $salida) === 1, 'a2 y nombra la foto rancia, solo por la línea añadida: la del repositorio está al día');
+        $check((string) file_get_contents($copiaFoto) === $tocada, 'a3 la copia sigue como se dejó: --check no escribe');
+        $check($huellas($vigiladas) === $antes, 'a4 y las demás fotos no cambian');
+        $check(str_contains($salida, 'artefactos ejecutado:'), 'a5 y emite su línea de «ejecutado» (LEY 18)');
+        $check($huellas([$foto, $trinquete]) === $versionados, 'a6 y la foto y la línea base del repositorio no cambian (sha1)');
+        $check(preg_match('/^artefactos ejecutado: .* 1 rancia\(s\), 0 con error/mu', $salida) === 1, 'a7 y es la única rancia: las demás fotos están al día');
+
+        //─── b · Un trinquete que se movería: se dice y el archivo NO cambia ────────────────────
+        echoTerminal(' ');
+        echoTerminal('[b] Un trinquete que se movería se informa y no se escribe');
         $check(preg_match('/PHPStan\s+se movería: \d+ → \d+/u', $salida) === 1, 'b1 dice que el trinquete de PHPStan se movería');
         $check((string) file_get_contents($copiaTrinquete) === $alterado, 'b2 y no escribe la copia');
-        $check($codigo === 0, 'b3 y con las fotos al día --check sale con 0: un trinquete no es una foto rancia', "rc {$codigo}");
+        [$codigo, $salida] = $correr("--check --solo=PHPStan {$sustituyeTrinquete}");
+        $check($codigo === 0 && preg_match('/PHPStan\s+se movería: \d+ → \d+/u', $salida) === 1, 'b3 y sin fotos rancias --check sale con 0: un trinquete no es una foto rancia', "rc {$codigo}");
+        $check(str_contains($salida, 'artefactos ejecutado PARCIAL') && str_contains($salida, 'miró 0 de ') && str_contains($salida, 'y 1 de ') && !str_contains($salida, 'artefactos ejecutado:'), 'b4 y con --solo la última línea dice que fue parcial y cuántos miró');
 
         //─── c · --sustituye sin --check, o sobre lo que el guion no lee: error y nada corre ────
         echoTerminal(' ');
@@ -107,6 +112,16 @@ CliActions::make('unit-tests:core/artefactos', function ($args) {
         $check(!str_contains($salida, '== fotos'), 'c2 y no regenera nada');
         [$codigo, $salida] = $correr('--check --sustituye=' . escapeshellarg("files/dev/sql-concat-baseline.json={$copiaTrinquete}"));
         $check($codigo === 2 && str_contains($salida, 'no es algo que este guion lea'), 'c3 un trinquete que lee su censo no se sustituye', "rc {$codigo}");
+
+        //─── d · --solo mal usado: error, y nada corre ──────────────────────────────────────────
+        echoTerminal(' ');
+        echoTerminal('[d] --solo con un nombre que no existe, sin --check o con una copia que no lee es un error');
+        [$codigo, $salida] = $correr('--check --solo=' . escapeshellarg('PHPStan,zz no existe'));
+        $check($codigo === 2 && str_contains($salida, 'zz no existe') && !str_contains($salida, '== fotos'), 'd1 un nombre que no existe PARA y lo dice', "rc {$codigo}");
+        [$codigo, $salida] = $correr('--solo=PHPStan');
+        $check($codigo === 2 && !str_contains($salida, '== fotos'), 'd2 sin --check, PARA', "rc {$codigo}");
+        [$codigo, $salida] = $correr('--check --solo=firmas ' . $sustituyeTrinquete);
+        $check($codigo === 2 && str_contains($salida, 'no se lee en esta corrida (--solo)'), 'd3 una copia que esa pasada no lee, PARA', "rc {$codigo}");
     } finally {
         $limpio = true;
         foreach ([$copiaFoto, $copiaTrinquete] as $copia) {

@@ -3,6 +3,7 @@
 //El mapa del código, R6b (ADR 0091): los activos de cada pantalla (hojas, scripts y librerías), sobre un corpus propio
 //y sobre el árbol, con canarios fijados por símbolo. Escribe solo en su temporal, que borra.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\AssetIndex;
 use PiecesPHP\Core\Atlas\AtlasStore;

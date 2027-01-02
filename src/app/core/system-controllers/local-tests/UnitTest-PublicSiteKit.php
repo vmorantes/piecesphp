@@ -370,7 +370,8 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     //Una marca dentro de CUALQUIER <template> (la de una lista, otra suelta y una anidada): la vista previa la cambia por su
     //recuadro con el mensaje de CHECK. markInTemplate() y marksInTemplates() de pcs.js, ejecutados con node sobre un DOM falso.
     $templateBoxes = function (string $pcsSource): ?array {
-        $functions = '';
+        //Sin reglas, ninguna marca va como atributo (UnitTest-PublicSiteAttributeMarks.php las mira en un navegador).
+        $functions = 'function attributeMarks() { return [] }function translateMarks() { return [] }';
         foreach (['markInTemplate', 'marksInTemplates'] as $name) {
             $functions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $pcsSource, $match) === 1 ? $match[0] : '';
         }
@@ -397,7 +398,7 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     //Con pcs.js en async/defer o cargado tarde, las partes se pintan DESPUÉS de marksInTemplates(document): renderPart()
     //ejecutado con node sobre un DOM falso, y luego otra pasada sobre la misma <template>, que no debe duplicar el recuadro.
     $partTemplateBoxes = function (string $pcsSource): ?array {
-        $functions = '';
+        $functions = 'function attributeMarks() { return [] }function translateMarks() { return [] }function rebasePart() {}';
         foreach (['markInTemplate', 'marksInTemplates', 'renderPart'] as $name) {
             $functions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $pcsSource, $match) === 1 ? $match[0] : '';
         }
@@ -480,7 +481,7 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     $moldCases = [
         'zz-attr' => ['<input {{title}}>', 'nombre del atributo'], 'zz-tag' => ['<b{{title}}>x</b{{title}}>', 'nombre de una etiqueta'], 'zz-nested' => ['<div><template><i{{title}}>x</i{{title}}></template></div>', 'nombre de una etiqueta'],
         'zz-url' => ['<a href="javascript:{{title}}">x</a>', 'decidir el esquema'], 'zz-script' => ['<script src="{{title}}"></script>', 'no va ningún dato'], 'zz-iframe' => ['<iframe src="/{{title}}"></iframe>', 'de dónde se carga'],
-        'zz-comment' => ['<p>x</p><!-- {{title}} -->', 'en un comentario del molde'], 'zz-bogus' => ['<p>x</p><!{{title}}>', 'en un comentario del molde'], 'zz-noscript' => ['<noscript><p>{{title}}</p></noscript>', 'en el molde de una listadentro de <noscript>'],
+        'zz-comment' => ['<p>x</p><!-- {{title}} -->', 'en un comentario del molde'], 'zz-bogus' => ['<p>x</p><!{{title}}>', 'en un comentario del molde'], 'zz-noscript' => ['<noscript><p>{{title}}</p></noscript>', 'en el molde de una lista'],
         'zz-noscript-solo' => ['<noscript>x</noscript><p>{{title}}</p>', 'en el molde de una lista'], 'zz-annotation' => ['<math><annotation-xml encoding="{{title}}"><mi>x</mi></annotation-xml></math>', 'dentro del atributo encoding'],
         'zz-svgtitle' => ['<svg><title><!-- {{title}} --></title></svg>', 'en un comentario del molde'],
         'zz-annotation-html' => ['<math><annotation-xml encoding="text/html"><title><p title="</title><img src=\'#\' onerror={{title}}>"></p></title></annotation-xml></math>', 'dentro del atributo onerror'],
@@ -493,7 +494,7 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     }
     $moldCases['zz-svg'] = ['', 'dentro de <svg>'];
     $moldFiles['site/zz-svg.html'] = ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><svg><pcs-list resource="zz"><template><text>{{title}}</text></template></pcs-list></svg></body></html>'];
-    $moldCases['zz-list-noscript'] = ['', 'dentro de <noscript>dentro de <noscript>'];
+    $moldCases['zz-list-noscript'] = ['', 'dentro de <noscript>'];
     $moldFiles['site/zz-list-noscript.html'] = ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><noscript><pcs-list resource="zz"><template><p>{{title}}</p></template></pcs-list></noscript></body></html>'];
     $moldCases['zz-part-math'] = ['', 'está dentro de <math>'];
     $moldFiles['site/zz-part-math.html'] = ['text' => '<!DOCTYPE html><html><head><title>t</title><script src=".pcs/pcs.js"></script></head><body><math><mi><pcs-part name="zz-menu"></pcs-part></mi></math></body></html>'];
@@ -624,16 +625,16 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     ksort($packaged);
     ksort($onDisk);
     $check($onDisk !== [] && $packaged === $onDisk, 'e1 el paquete de partes del ejemplo coincide con parts/*.html (si falla: CHECK.html sobre el ejemplo)');
-    $pages = array_map(fn (string $file): string => basename($file, '.html'), glob("{$kit}/example/site/*.html") ?: []);
+    $pages = array_merge(array_map(fn (string $file): string => basename($file, '.html'), glob("{$kit}/example/site/*.html") ?: []), array_map(fn (string $file): string => substr($file, strlen("{$kit}/example/site/pages/"), -5), glob("{$kit}/example/site/pages/*/*.html") ?: []));
     sort($pages);
-    $expectedPages = 'window.PCS_PAGES = [' . implode(', ', array_map(fn (string $page): string => (string) json_encode($page), $pages)) . ']';
+    $expectedPages = 'window.PCS_PAGES = [' . implode(', ', array_map(fn (string $page): string => (string) json_encode($page, JSON_UNESCAPED_SLASHES), $pages)) . ']';
     $check($pages !== [] && str_contains($partsJs, $expectedPages), 'e2 la lista de páginas del paquete es la de pages/', $expectedPages);
     $used = '';
     foreach (array_merge(glob("{$kit}/example/site/*.html") ?: [], glob("{$kit}/example/site/parts/*.html") ?: []) as $file) {
         $used .= (string) file_get_contents($file);
     }
-    $absent = array_values(array_filter($marks, fn (string $mark): bool => !str_contains($used, "<{$mark}")));
-    $check($absent === [], 'e3 el ejemplo usa todas las marcas de las reglas', implode(', ', $absent));
+    $absent = array_values(array_filter($marks, fn (string $mark): bool => !str_contains($used, "<{$mark}") && !str_contains($used, " data-{$mark}=\"")));
+    $check($absent === [], 'e3 el ejemplo usa todas las marcas de las reglas, como etiqueta o como atributo', implode(', ', $absent));
     $withoutReader = [];
     foreach (glob("{$kit}/example/site/*.html") ?: [] as $file) {
         if (!str_contains((string) file_get_contents($file), '<script src=".pcs/pcs.js"></script>')) {
@@ -906,7 +907,7 @@ CliActions::make('unit-tests:public-site/kit', function ($args) {
     //ejemplos, también tras «Cargar más» (que repite) y con búsqueda.
     $previewRecords = function (string $pcsSource): ?array {
         $functions = "var PREVIEW_LIST_ROWS = 20\n";
-        foreach (['recordIndex', 'recordPageOf', 'withRecordUrls', 'emptyRequested', 'exampleItems', 'valueOf', 'searchField', 'normalized', 'listRows'] as $name) {
+        foreach (['recordIndex', 'recordPageOf', 'withRecordUrls', 'emptyRequested', 'exampleItems', 'valueOf', 'searchField', 'normalized', 'needsText', 'searchWords', 'searchTest', 'activeFilters', 'listRows'] as $name) {
             $functions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $pcsSource, $match) === 1 ? $match[0] : '';
         }
         $data = ['zz-r' => ['fields' => ['title' => ['type' => 'text', 'example' => 'x'], 'url' => ['type' => 'url', 'example' => 'a.html']], 'items' => [['title' => 'Uno'], ['title' => 'Dos'], ['title' => 'Tres']]]];

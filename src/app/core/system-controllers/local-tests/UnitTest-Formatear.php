@@ -3,6 +3,7 @@
 //bin/formatear (P233, P235, P236): --check cae con un archivo mal formateado de cada lenguaje y pasa formateado; no toca
 //nada fuera del universo; TypeScript es el fijado; y el guion y .vscode/settings.json dicen lo mismo. Archivos zz-, retirados.
 //@areas nucleo
+//@lane alone planta o borra carpetas en src/app mientras otras la recorren
 
 use PiecesPHP\Terminal\CliActions;
 

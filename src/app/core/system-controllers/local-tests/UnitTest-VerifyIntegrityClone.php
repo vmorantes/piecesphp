@@ -3,7 +3,9 @@
 //H364 y H366: verify-integrity con módulos apagados y con la línea base del código propio de un clon.
 //Simula el clon con PCSPHP_CLONE_BASELINE en app/cache y dos controladores de mentira allí; lo borra todo.
 //@areas nucleo
+//@lane alone planta o borra carpetas en src/app mientras otras la recorren
 
+use PiecesPHP\PublicSite\Panel\SiteDesignRoutes;
 use PiecesPHP\Terminal\CliActions;
 use Terminal\Distribution;
 use Terminal\Tasks\VerifyIntegrityTask;
@@ -47,7 +49,8 @@ CliActions::make('unit-tests:core/verify-integrity-clone', function ($args) {
         if ($offNow !== [] && \Terminal\Distribution::isDistribution()) {
             echoTerminal("   \e[33m[OMITIDA]\e[39m 1a-1d: esta instalación tiene módulos apagados (" . implode(', ', array_keys($offNow)) . '); las comprobaciones de abajo sí corren.');
         } else {
-            $check($call('offModuleRoutePrefixes') === [], '1a en el framework ningún módulo está apagado');
+            //«Diseño del sitio» viene apagado de fábrica (ADR 0110): se enciende en cada proyecto.
+            $check(array_diff(array_keys($offNow), [SiteDesignRoutes::class]) === [], '1a en el framework ningún módulo está apagado, salvo el que viene así', implode(', ', array_keys($offNow)));
             $check($call('offModuleOfRoute', ['publications-admin-list']) === null, '1b una ruta de un módulo encendido no es de un módulo apagado');
             $usersList = ['users-list' => ['requireLogin' => true, 'roles' => [0, 1]]];
             $few = $usersList + array_fill_keys(array_map(fn (int $i): string => "zz-ruta-{$i}", range(1, 203)), ['requireLogin' => true, 'roles' => [0]]);

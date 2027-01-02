@@ -30,7 +30,7 @@ CliActions::make('unit-tests:core/contact-notices', function ($args) {
     };
     $json = fn($value): string => (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
-    echoTerminal('[1/4] El servidor nombra el campo que falta');
+    echoTerminal('[1/5] El servidor nombra el campo que falta');
     $form = ['from' => 'https://zz-prueba.test/', 'name' => 'zz-agente', 'email' => 'zz-agente@example.com', 'message' => 'zz mensaje'];
     $post = function (array $body): array {
         $request = (new RequestRoute('POST', (new UriFactory())->createUri('http://localhost/zz-contact'), new Headers(), [], [], (new StreamFactory())->createStream('')))->withParsedBody($body);
@@ -110,10 +110,11 @@ CliActions::make('unit-tests:core/contact-notices', function ($args) {
     $check(str_contains((string) file_get_contents(basepath('app/view/pages/contact.php')), '<input type="email" name="email"'), 's10 el campo de la página de contacto es de correo: el navegador lo comprueba antes de enviar');
     echoTerminal(' ');
 
-    echoTerminal('[2/4] El foco y el texto de los avisos (contact-form.js)');
+    echoTerminal('[2/5] El foco y el texto de los avisos (contact-form.js)');
     $script = <<<'JS'
 const vm = require('vm')
 const source = process.argv[1]
+const forms = [{}]
 const load = (extra) => {
 	//El campo de correo del navegador: su formato y, si lo hay, el patrón.
 	const probe = () => ({
@@ -122,9 +123,10 @@ const load = (extra) => {
 			return { valid: this.type !== 'email' || (format.test(this.value.trim()) && new RegExp(`^(?:${this.pattern || '.*'})$`, 'v').test(this.value.trim())) }
 		},
 	})
-	const doc = { activeElement: null, createElement: probe }
+	const doc = { activeElement: null, createElement: probe, addEventListener: () => { } }
 	const focused = []
 	const errors = []
+	const loaders = []
 	let start = null
 	let options = null
 	const sandbox = {
@@ -135,13 +137,18 @@ const load = (extra) => {
 		_i18n: (group, text) => `${group}/${text}`,
 		errorMessage: (title, message) => errors.push([title, message]),
 		genericFormHandler: (selector, given) => { options = given; return [{ reset: () => { } }] },
+		showGenericLoader: (name) => loaders.push(name),
+		removeGenericLoader: () => { },
+		$: () => ({ find: () => ({ toast: () => { } }), last: () => ({ get: () => [] }) }),
 		...extra,
 	}
 	sandbox.window = sandbox
 	sandbox.addEventListener = (type, callback) => { start = callback }
 	vm.runInNewContext(source, sandbox)
 	start({})
+	const own = {}
 	const field = (name, value, focusable = true) => ({
+		form: own,
 		name,
 		value,
 		validationMessage: 'zz-falta',
@@ -158,7 +165,7 @@ const load = (extra) => {
 		options.onInvalidEvent({ target, preventDefault: () => { prevented = true } })
 		return prevented
 	}
-	return { focused, errors, options, field, invalid }
+	return { focused, errors, loaders, options, field, invalid }
 }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 (async () => {
@@ -198,7 +205,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 	out.email.push(answer({ from: 'x', name: ' ', email: 'ana', message: 'Hola' }))
 
 	page = load({ GoogleCaptchaV3Adapter: function () { this.on = () => { } } })
-	out.captcha = [page.options.validate(), page.errors]
+	out.captcha = [page.options.validate(forms), page.options.validate(forms), page.errors, page.loaders]
 	process.stdout.write(JSON.stringify(out))
 })()
 JS;
@@ -212,15 +219,16 @@ JS;
     $check(($out['unfocusable'] ?? null) === ['zz-hidden', 'email'], 'f4 si el primero no admite el foco, va al siguiente', $json($out['unfocusable'] ?? null));
     $check(($out['blank'] ?? null) === [['message'], []], 'f5 rechazado por el servidor, el foco va al obligatorio con solo espacios; sin ninguno, no se mueve', $json($out['blank'] ?? null));
     $check(($out['email'] ?? null) === [['email'], ['email'], ['email'], ['email'], ['email'], ['email'], ['name']] && ($out['goodEmail'] ?? null) === [[], [], [], [], []], 'f5b y si lo que falla es el correo, a él, aunque su campo sea de texto; con otro en blanco, al que está en blanco; y uno bueno no lo mueve', $json([$out['email'] ?? null, $out['goodEmail'] ?? null]));
-    $check(($out['captcha'] ?? null) === [false, [['errors/unknown_error_try_later', '']]], 'f6 sin respuesta del CAPTCHA, el aviso lleva un texto y no sale vacío', $json($out['captcha'] ?? null));
+    $check(($out['captcha'] ?? null) === [false, false, [], ['contact-form-captcha']], 'f6 sin respuesta del CAPTCHA todavía, el envío no sale ni da un error: espera, con una sola pantalla de carga', $json($out['captcha'] ?? null));
     //El papel lo pone el complemento: si deja de ponerlo, contact-form.js tendría que hacerlo.
     $check(preg_match('/\$toast = \$\(\'<div\/>\', \{ role: \'alert\' \}\)/', (string) file_get_contents(basepath('statics/plugins/fomantic-piecesphp/components/toast.js'))) === 1, 'f7 el aviso lleva role="alert": un lector de pantalla lo anuncia');
     echoTerminal(' ');
 
-    echoTerminal('[3/4] El captcha que no puede (GoogleCaptchaV3Adapter.js con contact-form.js)');
+    echoTerminal('[3/5] El captcha que no puede (GoogleCaptchaV3Adapter.js con contact-form.js)');
     $captchaScript = <<<'JS'
 const vm = require('vm')
 const [adapterSource, formSource] = process.argv.slice(1)
+const forms = [{}]
 const settle = async () => {
 	for (let i = 0; i < 5; i++) {
 		await new Promise((resolve) => setImmediate(resolve))
@@ -232,7 +240,7 @@ const open = async (world = {}, lang = 'es') => {
 	let now = 1e9
 	let timers = []
 	let timerId = 0
-	const page = { loaders: new Set(), errors: [], scripts: [], inserted: 0, posts: 0, executes: 0, intervals: 0, failed: [], prepared: 0, loaderNames: [], tokens: [], urls: [], signals: [], warnings: 0 }
+	const page = { loaders: new Set(), errors: [], scripts: [], inserted: 0, posts: 0, executes: 0, intervals: 0, failed: [], prepared: 0, loaderNames: [], resumed: 0, tokens: [], urls: [], signals: [], warnings: 0 }
 	const timer = (repeat) => (callback, ms) => {
 		page.intervals += repeat ? 1 : 0
 		timers.push({ id: ++timerId, at: now + ms, ms, repeat, callback })
@@ -258,7 +266,7 @@ const open = async (world = {}, lang = 'es') => {
 		setInterval: timer(true),
 		clearTimeout: (id) => { timers = timers.filter((item) => item.id !== id) },
 		document: {
-			baseURI: 'https://zz-prueba.test/', body, activeElement: null,
+			baseURI: 'https://zz-prueba.test/', body, activeElement: null, addEventListener: () => { },
 			createElement: (name) => name === 'script' ? { remove() { page.scripts = page.scripts.filter((item) => item !== this) } } : new EventTarget(),
 		},
 		fetch: async (url, given) => {
@@ -275,6 +283,7 @@ const open = async (world = {}, lang = 'es') => {
 		removeGenericLoader: (name) => page.loaders.delete(name),
 		errorMessage: (title, message, onClose, given) => page.errors.push([title, message, given]),
 		genericFormHandler: (selector, given) => { options = given; return [{ reset: () => { } }] },
+		$: () => ({ trigger: () => { page.resumed++; page.send() }, find: () => ({ toast: () => { } }), last: () => ({ get: () => [] }) }),
 		pcsphpGlobals: { events: { configurationsAndWindowLoad: 'zz-load' }, frontConfigurationsFromBackend: { GoogleReCaptchaV3SiteKey: 'zz-clave' } },
 		addEventListener: (type, callback) => { start = callback },
 	}
@@ -320,14 +329,14 @@ const open = async (world = {}, lang = 'es') => {
 		now = until
 	}
 	page.send = async () => {
-		const valid = options.validate()
+		const valid = options.validate(forms)
 		if (valid) {
 			await options.onSetFormData({ set: (name, value) => page.tokens.push(value) })
 		}
 		await settle()
 		return valid
 	}
-	page.sent = async () => { options.onSuccess(); await settle() }
+	page.sent = async () => { options.onSuccess([{ reset: () => { } }]); await settle() }
 	page.notSent = async () => { options.onError([{ elements: [] }]); await settle() }
 	page.state = () => ({ loaders: page.loaders.size, notices: page.errors.length, failed: page.failed.join() })
 	start({})
@@ -658,11 +667,44 @@ const never = () => new Promise(() => { });
 		await page.send()
 		out.notReplaced[name] = { ...rest, tokens: page.tokens.map((token, index) => index < recovered ? token : token !== 'zz-1'), again: posts > 1 }
 	}
-	//Con el relevo hecho, la renovación periódica sigue como siempre: con su pantalla de carga.
+	//Con el relevo hecho, la renovación periódica sigue como siempre.
 	page = await failedSend()
 	await page.notSent()
 	await page.wait(121)
 	out.afterReplaced = summary(page)
+
+	//Una renovación de fondo falló y el token que había valió para enviar: el envío siguiente espera el suyo, no recibe aquel fallo.
+	page = await open()
+	await page.arrive()
+	page.world.server = () => ({ status: 500 })
+	await page.wait(121)
+	const sentFirst = await page.send()
+	page.world.server = (later) => later(3, pass)
+	await page.sent()
+	const sentSecond = [await page.send(), page.errors.length]
+	await page.wait(4)
+	out.oldFailure = [page.failed.join(), sentFirst, ...sentSecond, page.tokens.length, page.errors.length]
+
+	//Quien envía antes de tiempo espera: con el token, su envío sale solo y una vez; si no llega, recibe su aviso y la página queda libre.
+	page = await open()
+	const early = [await page.send(), await page.send(), page.loaders.size, page.errors.length]
+	await page.arrive()
+	await page.wait(1)
+	out.waiting = { arrives: [...early, page.resumed, page.tokens, page.loaders.size, page.errors.length] }
+	const ends = {
+		blocked: [{}, (page) => page.block()],
+		slow: [{}, () => { }],
+		noAnswer: [{ server: never }, (page) => page.arrive()],
+		status500: [{ server: () => ({ status: 500 }) }, (page) => page.arrive()],
+		refused: [{ server: () => ({ status: 200, body: { verify: { success: false, token: 'zz' } } }) }, (page) => page.arrive()],
+	}
+	for (const [name, [world, happen]] of Object.entries(ends)) {
+		page = await open(world)
+		await page.send()
+		await happen(page)
+		await page.wait(10)
+		out.waiting[name] = [page.resumed, page.tokens, page.loaders.size, page.errors.length]
+	}
 
 	out.refusedTexts = []
 	for (const lang of ['es', 'en']) {
@@ -685,7 +727,7 @@ JS;
     $out = is_string($output) ? json_decode($output, true) : null;
     $check(is_array($out), 'c0 CANARIO: node corre los dos archivos y devuelve el resultado', substr((string) $output, 0, 400));
     $out = is_array($out) ? $out : [];
-    $check(($out['fine'] ?? null) === ['loaders' => 0, 'notices' => 0, 'failed' => '', 'loaderNames' => ['PREPARE-GoogleCaptchaV3Adapter', 'grecaptcha-execute-GoogleCaptchaV3Adapter'], 'sends' => true, 'posts' => 1, 'scripts' => 1], 'c1 si todo va bien: la pantalla de carga sale y se va, y el envío pasa', $json($out['fine'] ?? null));
+    $check(($out['fine'] ?? null) === ['loaders' => 0, 'notices' => 0, 'failed' => '', 'loaderNames' => ['PREPARE-GoogleCaptchaV3Adapter'], 'sends' => true, 'posts' => 1, 'scripts' => 1], 'c1 si todo va bien: la comprobación va sin pantalla de carga (la del adaptador se retira en el acto), y el envío pasa', $json($out['fine'] ?? null));
     $notLoaded = 'No ha cargado la comprobación antirrobots';
     $notCompleted = 'No se ha podido completar la comprobación antirrobots';
     $failures = [
@@ -705,20 +747,25 @@ JS;
         'noAnswer' => ['nuestro servidor no contesta', 'verify', $notCompleted, 0],
     ];
     foreach ($failures as $case => [$what, $reason, $title, $reloaded]) {
-        $wanted = ['covered' => 1, 'loaders' => 0, 'notices' => 0, 'failed' => $reason, 'sends' => [false, true], 'tokens' => ['zz-token'], 'title' => [$title], 'text' => true, 'retryLoaders' => 0, 'scripts' => 1, 'reloaded' => $reloaded, 'prepared' => 1, 'intervals' => 1];
+        $wanted = ['covered' => 0, 'loaders' => 0, 'notices' => 0, 'failed' => $reason, 'sends' => [false, true], 'tokens' => ['zz-token'], 'title' => [$title], 'text' => true, 'retryLoaders' => 0, 'scripts' => 1, 'reloaded' => $reloaded, 'prepared' => 1, 'intervals' => 1];
         $check(($out['failures'][$case] ?? null) === $wanted, "c2 {$what}: la página queda libre y sin avisos, al enviar lo dice, y el envío siguiente sale", $json($out['failures'][$case] ?? null));
     }
     $check(($out['lateScript'] ?? null) === ['loaders' => 0, 'notices' => 0, 'failed' => 'load', 'covers' => 0, 'send' => true, 'posts' => 1, 'scripts' => 1, 'prepared' => 1, 'intervals' => 1], 'c3 el script que llega tarde deja el formulario listo, sin tapar ni avisar', $json($out['lateScript'] ?? null));
     $check(($out['pending'] ?? null) === ['scripts' => 1, 'inserted' => 2, 'notices' => 3, 'failed' => 'load'], 'c4 tres envíos con la carga pendiente: un aviso en cada uno, un solo script en la página y un solo reintento', $json($out['pending'] ?? null));
     $check(($out['bothArrive'] ?? null) === ['loaders' => 0, 'notices' => 3, 'failed' => 'load', 'send' => true, 'posts' => 1, 'prepared' => 1, 'intervals' => 1], 'c5 si al final llegan los dos scripts, cuenta una vez', $json($out['bothArrive'] ?? null));
+    $check(($out['oldFailure'] ?? null) === ['verify', true, false, 0, 2, 0], 'c5d un fallo anterior que no impidió un envío no se cuenta como motivo en el siguiente: espera su token y sale', $json($out['oldFailure'] ?? null));
+    $waiting = is_array($out['waiting'] ?? null) ? $out['waiting'] : [];
+    $check(($waiting['arrives'] ?? null) === [false, false, 1, 0, 1, ['zz-token'], 0, 0], 'c5b quien envía antes de que haya token espera, y al llegar sale su envío, una sola vez y con él', $json($waiting['arrives'] ?? null));
+    $ends = array_diff_key($waiting, ['arrives' => true]);
+    $check(count($ends) === 5 && array_filter($ends, fn (mixed $end): bool => $end !== [1, [], 0, 1]) === [], 'c5c y si no llega o no pasa la prueba, recibe un aviso, no sale ningún envío y la pantalla de carga se retira', $json($ends));
     $check(($out['oldFails'] ?? null) === ['failed' => 'load', 'send' => true], 'c6 el fallo del script reemplazado no estropea la carga nueva', $json($out['oldFails'] ?? null));
     $check(($out['lateServer'] ?? null) === ['loaders' => 0, 'notices' => 0, 'failed' => 'verify', 'send' => true], 'c7 la verificación que contesta tarde también vale', $json($out['lateServer'] ?? null));
     $check(($out['oldAnswer'] ?? null) === ['loaders' => 0, 'notices' => 1, 'failed' => 'verify', 'send' => true, 'tokens' => ['zz-token']], 'c8 y una respuesta vieja no pisa a la nueva', $json($out['oldAnswer'] ?? null));
     $renewals = is_array($out['renewals'] ?? null) ? $out['renewals'] : [];
     $free = ['loaders' => 0, 'notices' => 0];
-    $check(($renewals[0] ?? null) === ['shown' => 1, 'during' => 0] + $free + ['failed' => ''], 'c9 la renovación periódica, si todo va bien, lleva su pantalla de carga', $json($renewals[0] ?? null));
-    $check(($renewals[1] ?? null) === ['shown' => 1, 'during' => 1] + $free + ['failed' => 'verify'] && ($out['renewalSend'] ?? null) === true, 'c10 la que falla la retira a su tope y no avisa a quien escribe, y el token que hay sigue sirviendo', $json([$renewals[1] ?? null, $out['renewalSend'] ?? null]));
-    $check(($renewals[2] ?? null) === ['shown' => 0, 'during' => 0] + $free + ['failed' => 'verify,verify'] && ($renewals[3]['shown'] ?? null) === 0 && ($renewals[4]['shown'] ?? null) === 1, 'c11 desde ese fallo van sin pantalla de carga, y vuelve cuando una ha salido bien', $json(array_slice($renewals, 2)));
+    $check(($renewals[0] ?? null) === ['shown' => 0, 'during' => 0] + $free + ['failed' => ''], 'c9 la renovación periódica va sin pantalla de carga', $json($renewals[0] ?? null));
+    $check(($renewals[1] ?? null) === ['shown' => 0, 'during' => 0] + $free + ['failed' => 'verify'] && ($out['renewalSend'] ?? null) === true, 'c10 la que falla no avisa a quien escribe, y el token que hay sigue sirviendo', $json([$renewals[1] ?? null, $out['renewalSend'] ?? null]));
+    $check(($renewals[2] ?? null) === ['shown' => 0, 'during' => 0] + $free + ['failed' => 'verify,verify'] && ($renewals[3]['shown'] ?? null) === 0 && ($renewals[4]['shown'] ?? null) === 0, 'c11 y así siguen tras un fallo y cuando una vuelve a salir bien', $json(array_slice($renewals, 2)));
     $check(($out['expired'] ?? null) === ['send' => false, 'notices' => 1], 'c12 si no se renueva y el servidor ya ha olvidado el token, el envío se para y lo dice', $json($out['expired'] ?? null));
     $check(($out['spent'] ?? null) === ['loaders' => 0, 'notices' => 0, 'failed' => 'verify', 'send' => false, 'title' => $notCompleted], 'c13 el token de un envío que salió no se usa otra vez', $json($out['spent'] ?? null));
     $check(($out['refused'] ?? null) === ['loaders' => 0, 'notices' => 0, 'failed' => '', 'send' => false, 'title' => 'No ha pasado la comprobación antirrobots. Espere unos segundos y vuelva a enviar: lo que ha escrito sigue aquí.'], 'c14 no pasar la prueba no es un fallo: sigue con su mensaje', $json($out['refused'] ?? null));
@@ -751,12 +798,12 @@ JS;
     foreach (['status500' => ['nuestro servidor da un 500', true], 'invalid' => ['nuestro servidor contesta otra cosa', true], 'mute' => ['nuestro servidor no contesta', true], 'refused' => ['no pasa la prueba', false]] as $case => [$what, $again]) {
         $check(($out['notReplaced'][$case] ?? null) === ['shown' => 0, 'notices' => 0, 'tokens' => ['zz-1', 'zz-1', $again], 'again' => $again], "c34 si el token nuevo no llega ({$what}), el reenvío lleva el que había" . ($again ? ', y se insiste hasta tener otro' : ''), $json($out['notReplaced'][$case] ?? null));
     }
-    $check(($out['afterReplaced'] ?? null) === ['shown' => 1, 'posts' => 2, 'notices' => 0, 'tokens' => ['zz-1']], 'c35 y la renovación periódica conserva su pantalla de carga', $json($out['afterReplaced'] ?? null));
+    $check(($out['afterReplaced'] ?? null) === ['shown' => 0, 'posts' => 2, 'notices' => 0, 'tokens' => ['zz-1']], 'c35 y la renovación periódica sigue, sin tapar la página', $json($out['afterReplaced'] ?? null));
     $english = is_array($out['english'] ?? null) ? $out['english'] : [];
     $check(count($english) === 4 && str_starts_with($english[0], 'The anti-robot check did not load') && str_contains($english[1], 'ad blocker') && str_starts_with($english[2], 'The anti-robot check could not') && str_starts_with($english[3], 'The server did not answer'), 'c31 los dos avisos tienen su inglés', $json($english));
     echoTerminal(' ');
 
-    echoTerminal('[4/4] La hoja de los avisos');
+    echoTerminal('[4/5] La hoja de los avisos');
     $cssFile = basepath('statics/css/contact-notices.css');
     $css = is_file($cssFile) ? (string) file_get_contents($cssFile) : '';
     $check($css !== '', 'h0 está compilada (gulp sass)', $cssFile);
@@ -794,6 +841,147 @@ JS;
             $ratios[$colorName] = isset($colors[$colorName]) ? round($contrast($colors[$colorName], $background), 2) : 0.0;
         }
         $check(min($ratios) >= 4.5, "h5 {$theme}: el texto y los colores de cada tipo dan 4,5 o más sobre el fondo", $json($ratios));
+    }
+    echoTerminal(' ');
+
+    echoTerminal('[5/5] La página de contacto, en el navegador');
+    //La de la instalación local o, con PCSPHP_WALK_BASE, otra (la de un sitio por marcas). Google, la verificación y el envío los contesta
+    //la propia prueba: no sale ningún correo ni llega nada al servidor.
+    $base = (string) (getenv('PCSPHP_WALK_BASE') ?: '');
+    if ($base === '') {
+        $matrixPath = dirname(rtrim(str_replace('\\', '/', basepath('')), '/')) . '/files/dev/permissions-matrix.json';
+        $matrix = is_file($matrixPath) ? json_decode((string) file_get_contents($matrixPath), true) : null;
+        $base = is_array($matrix) ? (string) ($matrix['medido']['base'] ?? '') : '';
+    }
+    $module = dirname(rtrim(basepath(''), '/\\')) . '/node_modules/puppeteer-core';
+    $chrome = (string) getenv('CHROME');
+    foreach (explode(\PATH_SEPARATOR, (string) getenv('PATH')) as $directory) {
+        foreach (['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge'] as $name) {
+            $chrome = $chrome === '' && @is_executable("{$directory}/{$name}") ? "{$directory}/{$name}" : $chrome;
+        }
+    }
+    $skipped = 0;
+    if ($base === '' || $chrome === '' || !is_dir($module)) {
+        $skipped++;
+        echoTerminal("   \e[33m[OMITIDA]\e[39m hace falta una base con la que pedir, node_modules/puppeteer-core y Chrome, Chromium o Edge.");
+    } else {
+        $browserScript = <<<'JS'
+const [module_, chrome, url, profile] = process.argv.slice(2)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const run = async () => {
+	const browser = await require(module_).launch({ executablePath: chrome, headless: true, userDataDir: profile, acceptInsecureCerts: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'], defaultViewport: { width: 390, height: 844 } })
+	const out = {}
+	const visit = async (world) => {
+		const page = await browser.newPage()
+		page.sent = []
+		await page.setRequestInterception(true)
+		page.on('request', async (r) => {
+			const answer = (contentType, body) => r.respond({ status: 200, contentType, headers: { 'Access-Control-Allow-Origin': '*' }, body }).catch(() => { })
+			if (r.url().includes('/recaptcha/api.js')) {
+				await sleep(300)
+				return world.blocked ? r.abort().catch(() => { }) : answer('application/javascript', 'window.grecaptcha = { ready: (callback) => callback(), execute: () => Promise.resolve("zz-google") }')
+			}
+			if (r.url().includes('recaptcha-verify')) {
+				await sleep(world.delay || 0)
+				return answer('application/json', JSON.stringify({ verify: { success: true, token: 'zz-token' } }))
+			}
+			if (r.method() === 'POST' && /\/contact\//.test(r.url())) {
+				page.names = (page.names || []).concat(/name="name"\r\n\r\n([^\r]*)/.exec(r.postData() || '')?.[1] ?? '')
+				page.sent.push(/name="tokenCaptcha"\r\n\r\n([^\r]*)/.exec(r.postData() || '')?.[1] ?? '')
+				return answer('application/json', JSON.stringify({ success: false, name: 'ZZ envío', message: 'ZZ no salió ' + page.sent.length }))
+			}
+			return r.url().startsWith(new URL(url).origin) || r.url().startsWith('data:') ? r.continue().catch(() => { }) : r.abort().catch(() => { })
+		})
+		//Lo que de verdad tapa el centro de la ventana, mirado en cada fotograma.
+		await page.evaluateOnNewDocument(() => {
+			window.zzCovered = []
+			const look = () => {
+				const on = document.elementFromPoint(innerWidth / 2, innerHeight / 2)
+				const loader = on && on.closest('generic-loader-element')
+				if (loader && /captcha/i.test(loader.dataset.name)) { window.zzCovered.push(loader.dataset.name) }
+				requestAnimationFrame(look)
+			}
+			requestAnimationFrame(look)
+		})
+		if (world.two) {
+			await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
+				const copy = document.querySelector('[contact-form]').cloneNode(true)
+				copy.id = 'zz-second'
+				document.body.append(copy)
+			}))
+		}
+		await page.goto(url, { waitUntil: 'load' })
+		return page
+	}
+	const covered = (page) => page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('generic-loader-element') !== null)
+	const notices = (page) => page.evaluate(() => Array.from(document.querySelectorAll('.toast-container .toast-box')).map((box) => box.textContent.replace(/\s+/g, ' ').trim()))
+	const fill = (page) => page.evaluate(() => document.querySelectorAll('[contact-form] input:not([type=hidden]):not([type=checkbox]), [contact-form] textarea').forEach((field) => { field.value = field.name === 'email' ? 'zz@example.com' : 'ZZ' }))
+	const send = (page) => page.evaluate(() => document.querySelector('[contact-form] [type=submit]').click())
+
+	let page = await visit({ delay: 900 })
+	await sleep(1500)
+	out.quiet = await page.evaluate(() => window.zzCovered)
+	out.ownForm = await page.evaluate(() => document.querySelectorAll('[contact-form]').length)
+
+	await send(page); await sleep(400)
+	out.invalid = [(await notices(page)).length]
+	await send(page); await send(page); await sleep(900)
+	out.invalid.push((await notices(page)).length)
+	//Un aviso de otra cosa de la página no es de este formulario.
+	await page.evaluate(() => errorMessage('ZZ de otro', 'ZZ')); await sleep(300)
+	await fill(page); await send(page); await sleep(900)
+	out.failed = [await notices(page)]
+	await send(page); await sleep(900); await send(page); await sleep(900)
+	out.failed.push(await notices(page))
+	out.tokens = page.sent
+	await page.close()
+
+	page = await visit({ delay: 1500 })
+	await fill(page); await send(page); await sleep(700)
+	out.early = [await covered(page), page.sent.length, (await notices(page)).length]
+	await sleep(2200)
+	out.early.push(page.sent, await covered(page))
+	await page.close()
+
+	//Dos formularios, el de la página sin rellenar y el del pie: solo sale, solo se vacía y solo se avisa del que se envió.
+	page = await visit({ delay: 1500, two: true })
+	await page.evaluate(() => document.querySelectorAll('#zz-second input:not([type=hidden]):not([type=checkbox]), #zz-second textarea').forEach((field) => { field.value = field.name === 'email' ? 'zz@example.com' : 'ZZ pie' }))
+	await page.evaluate(() => document.querySelector('#zz-second [type=submit]').click()); await sleep(3000)
+	out.two = [page.names || [], await notices(page)]
+	await send(page); await sleep(400)
+	out.two.push((await notices(page)).filter((text) => text.includes('ZZ no salió')).length)
+	await page.close()
+
+	page = await visit({ blocked: true })
+	await fill(page); await send(page); await sleep(1200)
+	out.blocked = [await covered(page), page.sent, await notices(page)]
+	await send(page); await sleep(900); await send(page); await sleep(900)
+	out.blocked.push((await notices(page)).length)
+	await browser.close()
+	process.stdout.write(JSON.stringify(out))
+}
+run().then(() => process.exit(0), (e) => { process.stdout.write(JSON.stringify({ error: String(e && e.stack || e) })); process.exit(1) })
+JS;
+        $folder = rtrim(sys_get_temp_dir(), '/') . '/zz-contact-' . getmypid() . '-' . bin2hex(random_bytes(3));
+        \PiecesPHP\PublicSite\SiteImporter::write("{$folder}/run.js", $browserScript);
+        $output = (string) shell_exec('timeout -k 5 120 node ' . implode(' ', array_map(escapeshellarg(...), ["{$folder}/run.js", $module, $chrome, rtrim($base, '/') . '/contact/', "{$folder}/profile"])) . ' 2>/dev/null');
+        $out = json_decode($output, true);
+        $out = is_array($out) ? $out : ['error' => mb_substr($output, 0, 400)];
+        $check(($out['ownForm'] ?? null) === 1, 'n0 CANARIO: el navegador abre la página con su formulario', $json($out));
+        $check(($out['quiet'] ?? null) === [], 'n1 la pantalla de carga no tapa la página en ningún fotograma mientras se comprueba reCAPTCHA', $json($out['quiet'] ?? null));
+        $invalid = is_array($out['invalid'] ?? null) ? $out['invalid'] : [];
+        $check(($invalid[0] ?? 0) >= 3 && ($invalid[1] ?? null) === $invalid[0], 'n2 los avisos de los campos de un intento salen juntos, y los del siguiente los sustituyen', $json($invalid));
+        $sent = is_array($out['failed'] ?? null) ? $out['failed'] : [[], []];
+        $check(count($sent[0]) === 2 && str_contains($sent[0][0], 'ZZ de otro') && str_contains($sent[0][1], 'ZZ no salió 1'), 'n3 al enviar se quitan los de este formulario, y el aviso de otra cosa de la página se queda', $json($sent[0]));
+        $check(count(array_filter($sent[1], fn (string $text): bool => str_contains($text, 'ZZ no salió'))) === 1 && str_contains((string) end($sent[1]), 'ZZ no salió 3') && ($out['tokens'] ?? null) === ['zz-token', 'zz-token', 'zz-token'], 'n4 tras tres envíos fallidos queda el último aviso; cada envío, con su token', $json([$sent[1], $out['tokens'] ?? null]));
+        $check(($out['early'] ?? null) === [true, 0, 0, ['zz-token'], false], 'n5 quien envía antes de que acabe la comprobación espera con la pantalla de carga, sin error; su envío sale una vez, con token, y la página queda libre', $json($out['early'] ?? null));
+        $two = is_array($out['two'] ?? null) ? $out['two'] : [[], []];
+        $check($two[0] === ['ZZ pie'] && count($two[1]) === 1, 'n5b con dos formularios, al llegar el token sale solo el que se envió', $json($two));
+        $check(($two[2] ?? null) === 1, 'n5c y los avisos de uno no quitan los del otro', $json($two));
+        $blocked = is_array($out['blocked'] ?? null) ? $out['blocked'] : [];
+        $check(($blocked[0] ?? null) === false && ($blocked[1] ?? null) === [] && count($blocked[2] ?? []) === 1 && ($blocked[3] ?? null) === 1, 'n6 si reCAPTCHA no carga, recibe su aviso, uno aunque insista; no sale nada y la página queda libre', $json($blocked));
+        $left = \PiecesPHP\PublicSite\SiteImporter::removeTree($folder);
+        $check($left === 0, 'n7 el temporal se borró', "{$left} sin borrar");
     }
     echoTerminal(' ');
 

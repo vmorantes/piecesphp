@@ -19,6 +19,7 @@ use PiecesPHP\Core\InstalledPackages;
 use PiecesPHP\Core\Statics\ProtectedUploads;
 use PiecesPHP\Core\Statics\ProtectFileMiddleware;
 use PiecesPHP\LocalizationSystem\Util\ProjectTranslations;
+use PiecesPHP\PublicSite\PublicSite;
 use PiecesPHP\Settings\Controllers\SettingsController;
 use PiecesPHP\SystemStatus\Controllers\SystemStatusController;
 use PiecesPHP\Terminal\CronJobTask;
@@ -58,6 +59,11 @@ final class SystemHealth
      * El bloque «Lo que pide atención» en markdown(): los avisos y las faltas de todos los grupos.
      */
     const GROUP_ATTENTION = 'attention';
+
+    /**
+     * La clave de la fila que lleva el botón «Comprobar ahora».
+     */
+    const PRIVATE_FILES_PROBE = 'security-private-files-probe';
 
     /**
      * La lista de carpetas escribibles, relativa a src/: la lee también el guion de permisos.
@@ -365,21 +371,33 @@ final class SystemHealth
         foreach (CronJobTask::getCronJobs() as $task) {
             $name = $task->getName();
             if (!isset($latest[$name])) {
-                $rows[] = self::row(self::GROUP_TASKS, $name, self::t('Sin ejecuciones anotadas'), self::STATE_WARNING, 'TaskRunMapper::latestByTask()', 'task-run');
+                $rows[] = self::row(self::GROUP_TASKS, SystemStatusController::taskDisplayName($name), self::t('Sin ejecuciones anotadas'), self::STATE_WARNING, 'TaskRunMapper::latestByTask()', 'task-run');
                 continue;
             }
             $run = $latest[$name];
-            $at = strtotime($run['startedAt']);
             $rows[] = self::row(
                 self::GROUP_TASKS,
-                $name,
-                $run['status'] . ($at !== false ? ' · ' . date('d-m-Y H:i', $at) : ''),
+                SystemStatusController::taskDisplayName($name),
+                self::taskRunText($run['status'], $run['startedAt']),
                 in_array($run['status'], [CronJobTask::STATUS_FAILED, CronJobTask::STATUS_NO_STATE], true) ? self::STATE_WARNING : self::STATE_OK,
                 'TaskRunMapper::latestByTask()',
                 'task-run'
             );
         }
         return $rows;
+    }
+
+    /**
+     * Cómo acabó una tarea y cuándo, en el idioma del panel. Un estado que no se conoce sale como viene.
+     *
+     * @param string $status Una de CronJobTask::STATUS_*
+     * @param string $startedAt
+     * @return string
+     */
+    public static function taskRunText(string $status, string $startedAt): string
+    {
+        $at = strtotime($startedAt);
+        return (SystemStatusController::taskRunStatusLabels()[$status][1] ?? $status) . ($at !== false ? ' · ' . date('d-m-Y H:i', $at) : '');
     }
 
     /**
@@ -400,6 +418,10 @@ final class SystemHealth
                 'is_writable() · ' . self::WRITABLE_DIRS_FILE,
                 'folder-writable'
             );
+        }
+        $siteCache = self::publicSiteCacheRow(PublicSite::activeSite(), PublicSite::cacheDirectory());
+        if ($siteCache !== null) {
+            $rows[] = $siteCache;
         }
         $private = self::privatePathsRow(basepath(''), self::webUser());
         if ($private !== null) {
@@ -428,6 +450,37 @@ final class SystemHealth
             'folder-error-logs'
         );
         return $rows;
+    }
+
+    /**
+     * Si se pueden guardar las páginas ya preparadas del sitio por marcas: sin eso, la que falte no se sirve (sale la del framework o un 404).
+     * Si la carpeta aún no existe, se mira dónde se crearía. Null sin sitio en uso.
+     *
+     * @param string|null $site
+     * @param string $cacheDirectory Absoluta, sin barra final
+     * @return array{group:string,label:string,value:string,state:string,origin:string,key:string}|null
+     */
+    public static function publicSiteCacheRow(?string $site, string $cacheDirectory): ?array
+    {
+        if ($site === null) {
+            return null;
+        }
+        $directory = "{$cacheDirectory}/{$site}";
+        $existing = $directory;
+        clearstatcache();
+        while (!file_exists($existing) && dirname($existing) !== $existing) {
+            $existing = dirname($existing);
+        }
+        //Un enlace en su sitio no se sigue: SiteRenderer no guarda en él.
+        $isWritable = !is_link($directory) && is_dir($existing) && is_writable($existing);
+        return self::row(
+            self::GROUP_FOLDERS,
+            self::t('Caché del sitio público'),
+            $isWritable ? self::t('Escribible') : self::t('No escribible: las páginas del diseño que falten por preparar no se ven, y en su lugar sale la del framework o un 404'),
+            $isWritable ? self::STATE_OK : self::STATE_MISSING,
+            'is_writable() · ' . PublicSite::CACHE_DIRECTORY . "/{$site}",
+            'folder-public-site-cache'
+        );
     }
 
     /**
@@ -767,12 +820,108 @@ final class SystemHealth
             'security-protected-links'
         );
         $rows[] = self::unmigratedPrivateFilesRow();
+        $rows[] = self::privateFilesProbeRow(PrivateFilesProbe::result());
 
         $isLocal = AppEnvironment::get() === AppEnvironment::LOCAL;
         $rows[] = AppEnvironment::isConfigured()
             ? self::row(self::GROUP_SECURITY, self::t('Entorno'), $isLocal ? self::t('Local') : self::t('Producción'), self::STATE_INFO, 'AppEnvironment · ' . AppEnvironment::FILE_RELATIVE_PATH, 'security-environment')
             : self::row(self::GROUP_SECURITY, self::t('Entorno'), self::t('Producción (sin environment.php)'), self::STATE_WARNING, 'AppEnvironment · ' . AppEnvironment::FILE_RELATIVE_PATH, 'security-environment');
         return $rows;
+    }
+
+    /**
+     * Lo que dio la última comprobación de los archivos privados (PrivateFilesProbe). Pura.
+     *
+     * @param array{at:string,canary:bool,moved:bool,verdicts:array<string,array<string,string>>,skipped:array<string,string>,exposed:array<string,string[]>,exposedAt:string|null}|null $result PrivateFilesProbe::result()
+     * @return array{group:string,label:string,value:string,state:string,origin:string,key:string}
+     */
+    public static function privateFilesProbeRow(?array $result): array
+    {
+        [$value, $state] = $result === null ? [self::t('Sin comprobar'), self::STATE_INFO] : self::privateFilesProbeValue($result);
+        return self::row(self::GROUP_SECURITY, self::t('Archivos privados desde la web'), $value, $state, 'PrivateFilesProbe::result()', self::PRIVATE_FILES_PROBE);
+    }
+
+    /**
+     * @param array{at:string,canary:bool,moved:bool,verdicts:array<string,array<string,string>>,skipped:array<string,string>,exposed:array<string,string[]>,exposedAt:string|null} $result
+     * @return array{0:string,1:string} El texto y su STATE_*
+     */
+    private static function privateFilesProbeValue(array $result): array
+    {
+        $date = self::probeDate($result['at']);
+        if ($result['moved']) {
+            return [self::privateFilesProbeMoved($result), self::STATE_WARNING];
+        }
+        //Qué quedó sin saberse, para decirlo también en rojo. Sin el estático de control no se enumera: no se sabe de ninguna.
+        $unanswered = PrivateFilesProbe::withVerdict($result['verdicts'], PrivateFilesProbe::UNCHECKED);
+        $pending = PrivateFilesProbe::withVerdict($result['verdicts'], PrivateFilesProbe::PENDING);
+        $unwritable = array_keys($result['skipped'], PrivateFilesProbe::SKIPPED_UNWRITABLE, true);
+        $gaps = [];
+        if ($result['canary'] && $unanswered !== []) {
+            $gaps[] = sprintf(self::t('Sin respuesta clara de: %s.'), PrivateFilesProbe::listText($unanswered));
+        }
+        if ($unwritable !== []) {
+            $gaps[] = sprintf(self::t('No se pudo probar en %s: el servidor web no puede escribir ahí.'), self::probeFolders($unwritable));
+        }
+        if ($pending !== []) {
+            $gaps[] = sprintf(self::t('Falta comprobar %s, que esta versión también guarda.'), PrivateFilesProbe::listText($pending));
+        }
+        if ($result['exposed'] !== []) {
+            $texts = [sprintf(self::t('Se descargan: %s (comprobado el %s).'), PrivateFilesProbe::listText($result['exposed']), self::probeDate($result['exposedAt'])), self::privateFilesProbeFix()];
+            if ($result['exposedAt'] !== $result['at']) {
+                $texts[] = sprintf(self::t('La última comprobación (%s) no terminó.'), $date);
+            }
+            return [implode(' ', [...$texts, ...$gaps]), self::STATE_MISSING];
+        }
+        if (!$result['canary']) {
+            return [implode(' ', [sprintf(self::t('No se pudo comprobar (%s): no llegó ni un archivo público del sitio.'), $date), ...$gaps]), self::STATE_WARNING];
+        }
+        if ($gaps !== []) {
+            return [implode(' ', [sprintf(self::t('No se pudo comprobar del todo (%s).'), $date), ...$gaps]), self::STATE_WARNING];
+        }
+        $missing = array_keys($result['skipped'], PrivateFilesProbe::SKIPPED_MISSING, true);
+        return [
+            sprintf(self::t('Protegido (comprobado el %s)'), $date) . ($missing !== [] ? ' · ' . sprintf(self::t('No existe: %s'), self::probeFolders($missing)) : ''),
+            self::STATE_OK,
+        ];
+    }
+
+    /**
+     * Lo que se descargaba antes de cambiar de servidor o de carpeta, lo mismo en la fila y en el aviso.
+     *
+     * @param array{exposed:array<string,string[]>,exposedAt:string|null,...} $result
+     * @return string
+     */
+    public static function privateFilesProbeMoved(array $result): string
+    {
+        return sprintf(self::t('El %s se descargaban: %s. Desde entonces la instalación cambió de servidor o de carpeta: vuelve a comprobar.'), self::probeDate($result['exposedAt']), PrivateFilesProbe::listText($result['exposed']));
+    }
+
+    /**
+     * @param string[] $folders
+     * @return string
+     */
+    private static function probeFolders(array $folders): string
+    {
+        return implode(', ', array_map(fn (string $folder): string => "{$folder}/", $folders));
+    }
+
+    /**
+     * @param string|null $at Y-m-d H:i:s
+     * @return string
+     */
+    private static function probeDate(?string $at): string
+    {
+        return date('d-m-Y H:i', (int) strtotime((string) $at));
+    }
+
+    /**
+     * Cómo se arregla, lo mismo en la fila y en el aviso.
+     *
+     * @return string
+     */
+    public static function privateFilesProbeFix(): string
+    {
+        return self::t('Con un proxy delante (nginx), quita esas extensiones de las que sirve él solo; con Apache, haz que lea los .htaccess (AllowOverride All). Después, vuelve a comprobar.');
     }
 
     /**
@@ -870,6 +1019,11 @@ final class SystemHealth
                 'ifWrong' => self::permissionsAdvice() . ' ' . self::t('También crea las que falten.'),
                 'falseAlarm' => self::t('La terminal y el servidor web corren con usuarios distintos: una carpeta puede ser escribible para uno y no para el otro. Lo que cuenta para la aplicación es lo que ve el servidor web, el que pinta el panel.'),
             ],
+            'folder-public-site-cache' => [
+                'measures' => self::t('Si PHP puede escribir en la carpeta donde guarda, ya preparadas, las páginas del sitio hecho con un diseño; o, si aún no existe, en la que la contendrá.'),
+                'ifWrong' => self::permissionsAdvice(),
+                'falseAlarm' => self::t('La terminal y el servidor web corren con usuarios distintos: una carpeta puede ser escribible para uno y no para el otro. Lo que cuenta para la aplicación es lo que ve el servidor web, el que pinta el panel.'),
+            ],
             'folder-private' => [
                 'measures' => self::t('Si algo de app/config/private-paths.txt (registros, caché, temporales, respaldos, la configuración de la base) lo puede leer otro usuario del servidor, como el del servidor de los estáticos.'),
                 'ifWrong' => self::t('Si la lista falta o está vacía, reponla del paquete de la versión.') . ' ' . self::permissionsAdvice(),
@@ -919,6 +1073,13 @@ final class SystemHealth
                 ) . ' ' . self::t('Si dice que no se pudo revisar, la base de datos no responde, el servidor web no puede leer alguna carpeta protegida o dentro de una hay un enlace simbólico a otra carpeta, que esa orden tampoco cambia: corrígelo y vuelve a mirar. El motivo de un fallo queda en el registro de errores.'),
                 'falseAlarm' => self::t('Con Apache solo, los que dependen de la protección antigua no se entregan, pero falta migrarlos. Una publicación que acaba de caducar cuenta hasta que la tarea programada de cada hora protege sus archivos. También cuentan las imágenes que una publicación visible usa de la carpeta de otra que no lo está, o sueltas en la raíz de statics/uploads/publications. Al ejecutar la orden, esas dejan de verse sin sesión hasta la tarea de cada hora; ante la duda, ejecútala.'),
             ],
+            self::PRIVATE_FILES_PROBE => [
+                'measures' => sprintf(self::t('Si el servidor web entrega a cualquiera un archivo de una carpeta privada. «Comprobar ahora» crea unos archivos de prueba con las extensiones que el sistema guarda en cada una (%s), este navegador los pide sin sesión, como un visitante, y se borran. Antes y después pide un archivo público: si no llega, no se da nada por protegido.'), PrivateFilesProbe::listText(array_map(fn (array $folder): array => $folder['extensions'], PrivateFilesProbe::FOLDERS)))
+                    . ' ' . self::t('Las imágenes no se miran: es normal que las sirva el proxy, aunque estén en una carpeta privada.')
+                    . ' ' . self::t('La carpeta de claves tampoco se mira: la web no escribe archivos de prueba ahí.'),
+                'ifWrong' => self::privateFilesProbeFix() . ' ' . self::t('Con nginx sin Apache, niega en su configuración las carpetas de app/config/private-paths.txt. Si solo es dumps/, mira que tenga su .htaccess: si falta, lo crea el siguiente respaldo. Si no se pudo comprobar, mira que el sitio se abra sin contraseña del servidor y sin un bloqueo a las peticiones seguidas.'),
+                'falseAlarm' => self::t('El resultado es del día de su fecha: vuelve a comprobar tras cambiar el servidor, el proxy o el dominio. Por app/ responde app/cache; otra de sus carpetas con una configuración propia en el servidor puede comportarse distinto.'),
+            ],
         ];
     }
 
@@ -939,12 +1100,6 @@ final class SystemHealth
             throw new \InvalidArgumentException(self::unknownGroupMessage((string) $group));
         }
 
-        $states = [
-            self::STATE_OK => self::t('Bien'),
-            self::STATE_WARNING => self::t('Atención'),
-            self::STATE_MISSING => self::t('Falta'),
-            self::STATE_INFO => self::t('Información'),
-        ];
         $explanations = self::explanations();
         $cell = fn(string $text): string => str_replace(["\r\n", "\r", "\n"], '<br>', self::escapeMarkdown($text));
         $inline = fn(string $text): string => str_replace(["\r\n", "\r", "\n"], ' ', self::escapeMarkdown($text));
@@ -973,7 +1128,7 @@ final class SystemHealth
                 $out .= '| ' . self::t('Grupo') . ' | ' . self::t('Dato') . ' | ' . self::t('Estado') . ' | ' . self::t('Valor') . ' | ' . self::t('Origen') . " |\n";
                 $out .= "| :-- | :-- | :-- | :-- | :-- |\n";
                 foreach ($attention as $row) {
-                    $out .= '| ' . $cell($groupTitles[$row['group']] ?? $row['group']) . ' | ' . $cell($row['label']) . ' | ' . $cell($states[$row['state']] ?? $row['state']) . ' | ' . $cell($row['value']) . ' | ' . $cell($row['origin']) . " |\n";
+                    $out .= '| ' . $cell($groupTitles[$row['group']] ?? $row['group']) . ' | ' . $cell($row['label']) . ' | ' . $cell(self::stateText($row)) . ' | ' . $cell($row['value']) . ' | ' . $cell($row['origin']) . " |\n";
                 }
                 $out .= $entries($attention);
             }
@@ -988,7 +1143,7 @@ final class SystemHealth
             $out .= '| ' . self::t('Dato') . ' | ' . self::t('Estado') . ' | ' . self::t('Valor') . ' | ' . self::t('Origen') . " |\n";
             $out .= "| :-- | :-- | :-- | :-- |\n";
             foreach ($blockRows as $row) {
-                $out .= '| ' . $cell($row['label']) . ' | ' . $cell($states[$row['state']] ?? $row['state']) . ' | ' . $cell($row['value']) . ' | ' . $cell($row['origin']) . " |\n";
+                $out .= '| ' . $cell($row['label']) . ' | ' . $cell(self::stateText($row)) . ' | ' . $cell($row['value']) . ' | ' . $cell($row['origin']) . " |\n";
             }
             $out .= $entries($blockRows);
         }
@@ -1089,6 +1244,39 @@ final class SystemHealth
     private static function row(string $group, string $label, string $value, string $state, string $origin, string $key): array
     {
         return ['group' => $group, 'label' => $label, 'value' => $value, 'state' => $state, 'origin' => $origin, 'key' => $key];
+    }
+
+    /**
+     * El valor de una fila, escapado. Un hash de commit no tiene por dónde partirse: sin el <wbr> se sale de la fila en un móvil.
+     *
+     * @param string $value
+     * @return string
+     */
+    public static function valueHTML(string $value): string
+    {
+        return preg_match('/^[0-9a-f]{40}$/D', $value) === 1 ? implode('<wbr>', str_split($value, 20)) : escape_html($value);
+    }
+
+    /**
+     * El nombre de un estado, para la pantalla y el informe. La comprobación de los archivos privados dice lo suyo en rojo:
+     * ahí no falta nada, sobra lo que se descarga.
+     *
+     * @param array<string,mixed> $row Una fila de rows()
+     * @return string
+     */
+    public static function stateText(array $row): string
+    {
+        $state = is_string($row['state'] ?? null) ? $row['state'] : '';
+        if ($state === self::STATE_MISSING && ($row['key'] ?? '') === self::PRIVATE_FILES_PROBE) {
+            return self::t('Expuestos');
+        }
+        $texts = [
+            self::STATE_OK => self::t('Bien'),
+            self::STATE_WARNING => self::t('Atención'),
+            self::STATE_MISSING => self::t('Falta'),
+            self::STATE_INFO => self::t('Información'),
+        ];
+        return $texts[$state] ?? $state;
     }
 
     private static function t(string $text): string

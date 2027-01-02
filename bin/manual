@@ -17,6 +17,9 @@
 # del capítulo. Una subsección (`###`), igual (H198): hasta el siguiente `###`, `##` o `#`; dentro de un `##` marcado,
 # rigen los dos. Un marcador en otro sitio, mal formado o con una ruta ajena para todo sin escribir nada.
 #
+# Un enlace a otro capítulo se escribe con su archivo, `[texto](NN-tema.md)` o `NN-tema.md#seccion`, y lleva a su pantalla. Si un proyecto lo ocultó,
+# queda el texto sin enlace; si no existe, no se genera nada.
+#
 # Cada `##` lleva un id estable (el de su título, único en el capítulo), y el índice, la lista de secciones de cada capítulo.
 # Un capítulo con PLEGABLES_DESDE `##` o más pinta cada uno como elemento de un `ui styled fluid accordion` del tema
 # (`data-section-accordion`, que inicia la pieza section-nav), el primero abierto; con menos, títulos.
@@ -27,16 +30,20 @@
 # (IDIOMA_PRINCIPAL) y se sirve desde su carpeta, sin copiarla otra vez.
 #
 # Genera src/app/classes/MySpace/Views/manual/<idioma>/<slug>.php (el cuerpo, con el marcado de Fomantic) e index.php
-# (slug, titulo, rutas, ve si la hay, secciones, idioma, origen y fecha de la fuente), dentro del módulo que los pinta. Que una ruta citada
-# EXISTA lo comprueba bin/cli verify-integrity, no este guion: no arranca la aplicación.
+# (slug, titulo, rutas, ve si la hay, secciones, idioma, origen, y la fecha y la huella de su texto), dentro del módulo que los pinta.
+# Que una ruta citada EXISTA lo comprueba bin/cli verify-integrity, no este guion: no arranca la aplicación.
+#
+# La fecha de un capítulo cambia solo cuando cambia su texto: si la huella es la del índice que ya había, se queda la suya.
+# Así no depende de git, que en un proyecto recién clonado da a todos la del clonado.
 #
 # Uso:
 #   bin/manual            regenera lo generado (si algún capítulo no vale o cita una imagen que no existe, falla sin escribir
-#                         nada y las nombra todas)
+#                         nada y las nombra todas). Después apunta qué pantallas quedan al día por su capítulo
+#                         (bin/cli manual-screens chapters=yes); si la aplicación no arranca, lo dice y sigue
 #   bin/manual --check    falla si lo generado no es lo que daría regenerarlo; no escribe nada
 # PCSPHP_MANUAL_FUENTES, PCSPHP_MANUAL_VISTAS y PCSPHP_MANUAL_IMAGENES cambian las tres carpetas: solo para la suite
 # core/manual-visibility, que genera capítulos sintéticos en src/app/cache/.
-import datetime, os, re, shutil, subprocess, sys, unicodedata
+import datetime, hashlib, os, re, shutil, subprocess, sys, unicodedata
 
 USO = 'Uso: bin/manual [--check]'
 for _opcion in sys.argv[1:]:
@@ -208,18 +215,40 @@ def titulo_plano(linea):
     return re.sub(r'`([^`]*)`', r'\1', texto).strip()
 
 
-def fecha_de(ruta):
-    """La del último commit de la fuente si está guardada tal cual; si no, la de hoy. Así --check no depende del disco."""
+def huella_de(titulo, cuerpo):
+    """Lo que se lee de un capítulo: su título y su texto, sin las marcas de quién ve qué ni los cortes de línea."""
+    texto = re.sub(r'<!--.*?-->', '', titulo + '\n' + cuerpo, flags=re.S)
+    return hashlib.sha1(' '.join(texto.split()).encode('utf-8')).hexdigest()
+
+
+def fechas_anteriores():
+    """{(slug, idioma): (fecha, huella o '')} del índice que ya está generado; una línea por capítulo, como lo escribe este guion."""
+    ruta = os.path.join(VISTAS, 'index.php')
+    fechas = {}
+    if os.path.isfile(ruta):
+        with open(ruta, encoding='utf-8') as f:
+            for linea in f:
+                m = re.match(r"    \['slug' => '([^']+)', .*'idioma' => '([a-z]{2})', 'origen' => '[a-z]+', 'fecha' => '([0-9-]+)'(?:, 'huella' => '([0-9a-f]+)')?\],$", linea)
+                if m:
+                    fechas[(m.group(1), m.group(2))] = (m.group(3), m.group(4) or '')
+    return fechas
+
+
+def fecha_de(ruta, anterior, huella):
+    """La del índice si el texto es el mismo; hoy si cambió. Sin huella con que comparar (un índice de antes de haberla),
+    la del último commit de la fuente si está guardada tal cual; donde git no sabe, la que decía el índice."""
+    hoy = datetime.date.today().isoformat()
+    if anterior and anterior[1] != '':
+        return anterior[0] if anterior[1] == huella else hoy
     rel = relativa(ruta)
-    sucio = subprocess.run(['git', '-C', RAIZ, 'status', '--porcelain', '--', rel], capture_output=True, text=True).stdout.strip()
-    if sucio == '':
-        fecha = subprocess.run(['git', '-C', RAIZ, 'log', '-1', '--format=%cs', '--', rel], capture_output=True, text=True).stdout.strip()
-        if fecha != '':
-            return fecha
-    return datetime.date.today().isoformat()
+    sucio = subprocess.run(['git', '-C', RAIZ, 'status', '--porcelain', '--', rel], capture_output=True, text=True)
+    if sucio.returncode == 0 and sucio.stdout.strip() != '':
+        return hoy
+    fecha = subprocess.run(['git', '-C', RAIZ, 'log', '-1', '--format=%cs', '--', rel], capture_output=True, text=True).stdout.strip()
+    return fecha or (anterior[0] if anterior else hoy)
 
 
-def fomantic(html, idioma, citadas):
+def fomantic(html, idioma, citadas, donde):
     """El HTML de Markdown con las clases de Fomantic: sin CSS propio. Apunta en `citadas` cada img/<x> que cite."""
     html = re.sub(r'<h([1-3])>', r'<h\1 class="ui header">', html)
     html = html.replace('<table>', '<table class="ui celled table">')
@@ -242,6 +271,16 @@ def fomantic(html, idioma, citadas):
             atributos = atributos.replace(src.group(0), f'src="{destino}"')
         return f'<img class="ui image"{atributos}>'
     html = re.sub(r'<img((?:\s[^>]*?)?)\s*/?>', imagen, html)
+
+    def capitulo(m):
+        otro = m.group(1)
+        if any(otro in de for de in capitulos.values()):
+            destino = "<?= escape_html(\\MySpace\\Controllers\\MySpaceController::routeName('manual-page', ['slug' => %s])); ?>" % php_cadena(otro)
+            return f'<a href="{destino}{m.group(2) or ""}">{m.group(3)}</a>'
+        if otro not in ocultos:
+            errores.append(f'{relativa(donde)}: enlaza el capítulo {otro}.md, que no existe')
+        return m.group(3)
+    html = re.sub(r'<a href="([^"/:#?]+)\.md(#[^"]*)?">(.*?)</a>', capitulo, html, flags=re.S)
     return html
 
 
@@ -252,6 +291,8 @@ IDIOMA_PRINCIPAL = 'es'
 
 #Los capítulos de cada idioma: los del framework y, encima, los del proyecto (sustituyen u ocultan por nombre).
 capitulos = {}
+#Los que oculta el proyecto: un enlace a uno no es un error.
+ocultos = set()
 imagenes = {}
 for origen in ORIGENES:
     base = os.path.join(FUENTES, origen)
@@ -278,8 +319,9 @@ for origen in ORIGENES:
             slug = nombre[:-3]
             if oculto:
                 capitulos.setdefault(idioma, {}).pop(slug, None)
+                ocultos.add(slug)
                 continue
-            capitulos.setdefault(idioma, {})[slug] = (titulo, rutas, ve, origen, secciones(ruta, cuerpo, rutas), ruta)
+            capitulos.setdefault(idioma, {})[slug] = (titulo, rutas, ve, origen, secciones(ruta, cuerpo, rutas), ruta, huella_de(titulo, cuerpo))
 
 if errores:
     print('bin/manual: no se escribe nada:\n  ' + '\n  '.join(errores), file=sys.stderr)
@@ -288,6 +330,7 @@ if errores:
 #Todo en memoria primero: un capítulo que falle no deja la mitad escrita.
 salidas = {}
 indice = []
+anteriores = fechas_anteriores()
 #Una imagen citada que no se va a servir sale rota en el panel y nada más lo ve: se para, con todas las que falten. Vale
 #cualquier img/ del mismo idioma (framework o proyecto), porque las dos se sirven desde la misma carpeta.
 faltan = []
@@ -297,12 +340,12 @@ publicadas = set()
 reutilizadas = set()
 for idioma in sorted(capitulos):
     for slug in sorted(capitulos[idioma]):
-        titulo, rutas, ve, origen, trozos, ruta = capitulos[idioma][slug]
+        titulo, rutas, ve, origen, trozos, ruta, huella = capitulos[idioma][slug]
         citadas = []
 
         def convierte(texto):
             md.reset()
-            return fomantic(md.convert(texto), idioma, citadas)
+            return fomantic(md.convert(texto), idioma, citadas, ruta)
 
         #El título va en la cabecera de la pantalla: el primer # del cuerpo no se repite.
         quita_titulo = lambda texto: re.sub(r'\A\s*#\s+[^\n]*\n', '', texto, count=1)
@@ -386,7 +429,7 @@ for idioma in sorted(capitulos):
         salidas[os.path.join(VISTAS, idioma, slug + '.php')] = (
             '<?php\n' + AVISO % relativa(ruta) + '\ndefined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");\n?>\n'
             + html + '\n')
-        indice.append((slug, titulo, rutas, ve, lista_secciones, idioma, origen, fecha_de(ruta)))
+        indice.append((slug, titulo, rutas, ve, lista_secciones, idioma, origen, fecha_de(ruta, anteriores.get((slug, idioma)), huella), huella))
 
 if errores:
     print('bin/manual: no se escribe nada:\n  ' + '\n  '.join(errores), file=sys.stderr)
@@ -398,7 +441,7 @@ if faltan:
 
 lineas = ['<?php', AVISO % 'src/app/manual/', 'defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1>");', '',
           '//Los capítulos del manual: lo usa MySpaceController para filtrar por permiso e idioma.', 'return [']
-for slug, titulo, rutas, ve, lista_secciones, idioma, origen, fecha in indice:
+for slug, titulo, rutas, ve, lista_secciones, idioma, origen, fecha, huella in indice:
     rutas_php = php_cadena('todos') if rutas == 'todos' else '[' + ', '.join(php_cadena(r) for r in rutas) + ']'
     #`ve` solo se escribe si el capítulo la trae: sin ella, deciden todas las de `rutas`.
     ve_php = '' if ve is None else ' %s => [%s],' % (php_cadena('ve'), ', '.join(php_cadena(r) for r in ve))
@@ -407,10 +450,11 @@ for slug, titulo, rutas, ve, lista_secciones, idioma, origen, fecha in indice:
         php_cadena('id'), php_cadena(sid), php_cadena('titulo'), php_cadena(plano),
         '' if sve is None else ', %s => [%s]' % (php_cadena('ve'), ', '.join(php_cadena(r) for r in sve)))
         for sid, plano, sve in lista_secciones) + ']'
-    lineas.append('    [%s => %s, %s => %s, %s => %s,%s %s => %s, %s => %s, %s => %s, %s => %s],' % (
+    lineas.append('    [%s => %s, %s => %s, %s => %s,%s %s => %s, %s => %s, %s => %s, %s => %s, %s => %s],' % (
         php_cadena('slug'), php_cadena(slug), php_cadena('titulo'), php_cadena(titulo), php_cadena('rutas'), rutas_php, ve_php,
         php_cadena('secciones'), secciones_php,
-        php_cadena('idioma'), php_cadena(idioma), php_cadena('origen'), php_cadena(origen), php_cadena('fecha'), php_cadena(fecha)))
+        php_cadena('idioma'), php_cadena(idioma), php_cadena('origen'), php_cadena(origen), php_cadena('fecha'), php_cadena(fecha),
+        php_cadena('huella'), php_cadena(huella)))
 lineas.append('];')
 salidas[os.path.join(VISTAS, 'index.php')] = '\n'.join(lineas) + '\n'
 
@@ -454,3 +498,14 @@ for carpeta in (VISTAS, IMAGENES):
             os.rmdir(r)
 print(f'bin/manual ejecutado: {len(indice)} capítulo(s) en {len(capitulos)} idioma(s), {len(copias)} imagen(es) ({len(reutilizadas)} reutilizada(s) del idioma principal); escrito '
       f'{relativa(VISTAS)}/ y {relativa(IMAGENES)}/')
+if not any(_ENTORNO):
+    sys.stdout.flush()
+    try:
+        apunte = subprocess.run([os.path.join(RAIZ, 'bin', 'cli'), 'manual-screens', 'chapters=yes'], capture_output=True, text=True, timeout=120)
+        print(apunte.stdout.strip())
+        fallo = apunte.returncode != 0
+    except (OSError, subprocess.TimeoutExpired):
+        fallo = True
+    if fallo:
+        print('bin/manual: AVISO: lo generado está bien, pero no se pudo apuntar qué pantallas quedan al día por su capítulo; cuando se '
+              'pueda, bin/cli manual-screens chapters=yes', file=sys.stderr)

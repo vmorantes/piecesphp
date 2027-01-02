@@ -12,7 +12,7 @@ Responde con rutas y líneas exactas, en pocas frases:
 - Dónde se pinta un dato del sistema: qué marca, en qué archivo y línea, con qué atributos.
 - Qué campos tiene el recurso de una lista (`data-pcs-list` o `<pcs-list>`), leyendo `site/data/`.
 - Qué reglas de CSS de `site/assets/` afectan a un selector o a una clase.
-- Qué enlaces (`<pcs-link page="…">`) apuntan a una página.
+- Qué enlaces (`<pcs-link page="…">` o `<a data-pcs-link="…">`) apuntan a una página.
 - Qué página es la ficha de un recurso (`<meta name="pcs-record">`) y dónde está su `data-pcs-record`.
 
 No opines sobre el diseño ni propongas cambios: solo localiza. Si algo no existe, dilo claramente.

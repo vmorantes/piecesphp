@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Taller de reparación</title>
+    <meta name="description" content="Cómo funciona el taller de reparación de Casa Puentelirio: qué se arregla, qué hay que traer y cuándo está abierto.">
+    <pcs-meta></pcs-meta>
+    <link rel="icon" href="../../assets/images/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../../assets/site.css">
+    <script src="../../.pcs/pcs.js"></script>
+</head>
+<body>
+    <pcs-part name="menu"></pcs-part>
+    <main class="wrap">
+        <header class="page-head">
+            <p class="meta"><a href="../../about.html" data-pcs-link="about" data-pcs-text="workshop-back">Quiénes somos</a></p>
+            <h1 id="content" tabindex="-1" data-pcs-text="workshop-title">Taller de reparación</h1>
+            <p class="lead" data-pcs-text="workshop-intro">Tú traes lo que se ha roto y lo arreglamos contigo. No hace falta saber: siempre hay alguien en el banco de al lado.</p>
+        </header>
+        <img class="wide-image" src="../../assets/images/reading-room.svg" width="1120" height="420" alt="Dibujo del taller: un panel con herramientas colgadas y una mesa con una lámpara y una radio a medio arreglar, junto a las estanterías.">
+        <section class="split" aria-labelledby="workshop-how">
+            <h2 id="workshop-how" data-pcs-text="workshop-how">Cómo funciona</h2>
+            <div class="prose">
+                <p data-pcs-text="workshop-how-1">Miramos juntos la avería y decidimos si merece la pena. Si falta una pieza, te decimos cuál es y la próxima vez seguimos donde lo dejamos.</p>
+                <ul>
+                    <li data-pcs-text="workshop-yes">Sí: pequeños aparatos, muebles, ropa y bicicletas.</li>
+                    <li data-pcs-text="workshop-no">No: calderas, frigoríficos ni nada con gas.</li>
+                </ul>
+                <p><a href="../../assets/documents/programa-de-talleres.pdf" data-pcs-text="workshop-program">Programa de talleres (PDF, 1 página)</a></p>
+            </div>
+        </section>
+        <section class="split" aria-labelledby="workshop-hours">
+            <h2 id="workshop-hours" data-pcs-text="workshop-hours">Cuándo abre la casa</h2>
+            <pcs-part name="hours"></pcs-part>
+        </section>
+        <section aria-labelledby="workshop-latest">
+            <div class="section-head">
+                <h2 id="workshop-latest" data-pcs-text="workshop-latest">Lo último de la casa</h2>
+                <a href="../../news.html" data-pcs-link="news" data-pcs-text="workshop-news">Todas las noticias</a>
+            </div>
+            <div class="cards" id="workshop-news" data-pcs-list="publications" data-pcs-count="3">
+                <template>
+                    <article class="card">
+                        <img src="{{image}}" alt="" loading="lazy">
+                        <p class="meta">{{date}}</p>
+                        <h3><a href="{{url}}">{{title}}</a></h3>
+                    </article>
+                </template>
+                <template data-pcs-empty>
+                    <p>Todavía no hay noticias publicadas.</p>
+                </template>
+            </div>
+            <p class="more"><button type="button" class="button" data-pcs-more="workshop-news"><pcs-text key="news-more">Cargar más</pcs-text></button></p>
+        </section>
+    </main>
+    <pcs-part name="footer"></pcs-part>
+</body>
+</html>

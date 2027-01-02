@@ -84,7 +84,7 @@ importantes:
 | `DOCUMENTS_MODULE_ENABLE` | Documentos |
 | `FORMS_MODULE_ENABLE` (+ `_CATEGORIES_`, `_DOCUMENTS_TYPES_`) | Formularios |
 | `EVENTS_LOG_MODULE` | Log de acciones |
-| `NEWSLETTER_MODULE` | Suscriptores |
+| `NEWSLETTER_MODULE` | Contactos (antes «Suscriptores») |
 | `API_MODULE`, `API_CRONJOBS`, `API_USERS`, `API_REPORTS` | API. `API_USERS` va en `true` en el repositorio del framework y en `false` en lo que se distribuye: lo cambia `bin/make-distribution` |
 | `API_TRANSLATION_MODULE`, `API_AI_TRANSLATIONS_ACTIVE` | Traducción por API/IA |
 | `ORGANIZATIONS_MODULE` | = `CRITICAL_CONSTANTS['ORGANIZATIONS_MODULE']` |

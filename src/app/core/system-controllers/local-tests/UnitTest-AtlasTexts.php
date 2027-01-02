@@ -3,6 +3,7 @@
 //El mapa del código, R5 (ADR 0091): las peticiones de texto en PHP con sus precisiones, sobre un corpus propio y sobre
 //el árbol, con canarios fijados por símbolo. Escribe solo en su temporal, que borra. Lee el índice.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasStore;

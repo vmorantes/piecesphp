@@ -4,6 +4,7 @@
 //En proceso, contra PublicationsController::dataTables. Siembra dos usuarios y una publicación, todos zz-, y los retira.
 //@areas src/app/classes/Publications/
 //@requires-module Publications\PublicationsRoutes
+//@lane alone aprobaciones pendientes en el arranque
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;

@@ -158,7 +158,10 @@ Una ruta GET con sesión bajo `/admin/` que no sea de las familias de `files/dev
 **pantalla**, y la comprobación 61 de `verify-integrity` la cuenta si ningún capítulo de `src/app/manual/` la cita en
 `rutas:`. La cifra es un trinquete (`files/dev/manual-coverage-baseline.json`): una pantalla nueva sin capítulo la
 hace caer. El capítulo lo escribe el arquitecto **midiendo la pantalla** (`#2365`: uno escrito de memoria nombró
-menús que no existen); se genera con `bin/manual` y lo generado se commitea. Guía: «El manual de usuario del panel», en la de desarrolladores.
+menús que no existen); se genera con `bin/manual` y lo generado se commitea.
+**Una pantalla con capítulo que cambia deja caer la comprobación 91** (`ManualScreens`; estado en `src/app/manual/framework/screens.json`): la ronda que la
+cambia rehace su captura, toca el capítulo o declara `bin/capturas-manual --sin-cambio <ruta>… --motivo "…"` (varias rutas en una orden; el motivo, sin
+`=`, que la terminal corta). `bin/manual` apunta solo las que quedan al día por su capítulo. Guía: «El manual de usuario del panel», en la de desarrolladores.
 
 ## Inventario de módulos (`src/app/classes/`)
 
@@ -190,7 +193,7 @@ petición, y `UsersImportDefinition.php:201-205` se lo pone a los tipos que la r
 | **Importers** | `Importers` | Importadores de datos (`Managers/`, `Controller/`) |
 | **MySpace** | `MySpace` | «Mi espacio», solo lo del usuario: Mi perfil, seguridad (2FA) y Mis sesiones (P135 a). No es el inicio del panel ni aloja lo de otros |
 | **News** | `News` | Noticias internas + categorías + marcado de leídas |
-| **Newsletter** | `Newsletter` | Suscriptores de newsletter |
+| **Newsletter** | `Newsletter` | «Contactos» en el panel: quien escribe por Contacto o se suscribe. El consentimiento se escribe SOLO con `NewsletterSuscriberMapper::setConsent()` o `register()`, que anotan el historial en `meta`; `register()` nunca pasa a nadie a «No» (P599) |
 | **Organizations** | `Organizations` | Organizaciones (gate: `ORGANIZATIONS_MODULE`) y sus perfiles: Mi organización (`my-organization-profile-admin-*`) y el perfil público (`profile-organization-admin-*`). **Trampa:** esas rutas se registran en la zona administrativa con `OrganizationsRoutes::profileRoutes()`, no en el grupo del módulo (cambiaría sus URL), y existen aunque el módulo esté apagado; sus estáticos y su idioma se cargan siempre. **Con privilegios superiores, la organización es SIEMPRE la de la URL** (`organizationForSuperUser()`), en la vista y en el guardado: tomar la del encargado escribía en otra (`#1446`). Mi organización guarda con `OrganizationsController::saveOrganization(…, true)`, nunca con `action()` (receta 4). El contacto del perfil público es el de la ORGANIZACIÓN (`phone`, `informativeEmail`, `websiteLink`, `linkedinLink`), y el perfil se pinta sin encargado |
 | **Persons** | `Persons` | Solo estáticos actualmente (módulo pendiente de renovar) |
 | **PiecesPHP** | `PiecesPHP\*` | ⭐ Módulos del propio framework, ver abajo |

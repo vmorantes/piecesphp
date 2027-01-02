@@ -108,6 +108,18 @@ $config['documents_allowed_types'] = [
 ];
 //El sitio público hecho con marcas (ADR 0084): la carpeta de app/view/ que importó `bin/cli public-site-import`; vacío, ninguno.
 $config['public_site'] = '';
+//Publicar el diseño del sitio (ADR 0110). Encendido, el programador del servidor lanza `public-site-inbox` cada minuto, con el dueño
+//de los archivos. sftp: la carpeta del diseñador, absoluta, ya creada y FUERA de lo que sirve la web; vacía, solo desde el panel.
+$config['public_site_publish'] = [
+    'enabled' => false,
+    'inbox' => 'tmp/public-site-inbox',
+    'sftp' => '',
+    'state' => 'app/public-site-state',
+    'max_files' => 5000,
+    'max_bytes' => 314572800,
+    'max_upload' => 104857600,
+    'pending' => 10,
+];
 //La llave del cron (CronJobKey) no va aquí: la pone secure-keys/cronjob (core/extensions/api-keys.php). Sin ella, la ruta
 //del cron no acepta ninguna.
 

@@ -18,6 +18,16 @@ says so with <strong>“There are no active alerts”</strong>, without the tabl
 environment, database, tasks and folders. Each group is a table with the columns <strong>Item</strong>, <strong>Status</strong>, <strong>Value</strong> and
 <strong>Origin</strong>.</p>
 <p><img class="ui image" alt="Installation health" src="<?= escape_html(\MySpace\MySpaceRoutes::staticRoute('manual/es/system-status-health.webp')); ?>"></p>
+<p>In <strong>“Security”</strong>, the row <strong>“Private files from the web”</strong> says whether the server gives anyone the files that only the application should
+read: the logs, the backups and the temporary files. Press <strong>“Check now”</strong>: it takes a few seconds and does not touch your files, it uses test ones that it deletes
+when it finishes. Do it again when you change server or domain.</p>
+<ul>
+<li><strong>“Protected”</strong>, with the date: they are not delivered.</li>
+<li><strong>“Can be downloaded”</strong>, in red: the ones with those extensions, in those folders, are delivered. The row says how to fix it; pass it on to
+  whoever manages the server. An alert is a reminder until another check goes entirely well.</li>
+<li><strong>“Could not be fully checked”</strong>: nothing was downloaded, but for some it is not known. The row says which ones. Try again.</li>
+<li><strong>“Could not be checked”</strong>: not even a public file arrived, so nothing is known. Try again.</li>
+</ul>
 <?php endif; ?>
 <?php if (\MySpace\Controllers\MySpaceController::manualSectionVisible(['system-status-maintenance'])): ?>
 <h2 class="ui header" id="status-and-caches">Status and caches</h2>

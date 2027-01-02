@@ -3,6 +3,7 @@
 //El mapa del código, R2b-R4 (ADR 0091): el Markdown de un corpus y el de src/app, con tablas, opciones e interruptores.
 //Escribe en su temporal, que borra; AtlasStore::app() pone al día files/atlas/.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasMarkdown;

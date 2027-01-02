@@ -3,6 +3,7 @@
 //La versión de los estáticos (ADR 0034): cada archivo lleva la suya, y render() marca por atributo, no por texto.
 //Crea vistas y archivos zz-prueba-* temporales y los retira; devuelve la marca global y las fechas como estaban.
 //@areas nucleo
+//@lane alone reescribe y repone el sello de los estáticos, que otras leen
 
 use PiecesPHP\Core\BaseController;
 use PiecesPHP\Terminal\CliActions;

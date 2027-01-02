@@ -6,6 +6,7 @@
 //@requires-module Forms\Categories\CategoriesRoutes
 //@requires-module Organizations\OrganizationsRoutes
 //@requires-module SystemApprovals\SystemApprovalsRoutes
+//@lane alone aprobaciones pendientes en el arranque
 
 use Forms\Categories\Controllers\CategoriesController;
 use Forms\Categories\Mappers\CategoriesMapper;

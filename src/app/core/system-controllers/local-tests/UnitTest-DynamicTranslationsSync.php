@@ -4,6 +4,7 @@
 //Respalda y repone la carpeta entera (sus volcados podan copias fechadas) y las tres filas de configuración, en crudo.
 //@areas src/app/classes/PiecesPHP/BuiltIn/
 //@areas src/app/classes/PiecesPHP/LocalizationSystem/
+//@lane alone deja traducciones pendientes, y el arranque de otra orden las vuelca y las vacía
 
 use PiecesPHP\BuiltIn\Helpers\Mappers\GenericContentPseudoMapper;
 use PiecesPHP\LocalizationSystem\Packages\JSONTranslationsPackage;

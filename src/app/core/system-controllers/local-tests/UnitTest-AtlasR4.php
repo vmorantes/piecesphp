@@ -3,6 +3,7 @@
 //El mapa del código, R4 (ADR 0091): opciones y módulos en Atlas, la 74 y la 78 de R4 y el grafo en memoria de AtlasStore.
 //Lee el índice; fuera de files/atlas/ solo escribe su temporal, que borra.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasChecks;

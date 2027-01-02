@@ -16,7 +16,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
                 'breadcrumbs' => $breadcrumbs,
                 'title' => $title,
                 'description' => $description ?? '',
-                'primaryAction' => $hasPermissionsAdd ? ['text' => __($langGroup, 'Agregar suscriptor'), 'url' => $addLink, 'icon' => 'plus'] : null,
+                'primaryAction' => $hasPermissionsAdd ? ['text' => __($langGroup, 'Agregar contacto'), 'url' => $addLink, 'icon' => 'plus'] : null,
             ]);
         ?>
 
@@ -34,7 +34,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
                         <th><?= __($langGroup, '#'); ?></th>
                         <th><?= __($langGroup, 'Nombre'); ?></th>
                         <th><?= __($langGroup, 'Email'); ?></th>
-                        <th><?= __($langGroup, 'Acepta recibir correos'); ?></th>
+                        <th><?= __($langGroup, 'Acepta comunicaciones'); ?></th>
                         <th order="false" search="false" class-name="collapsing" with-container="true"><?= __($langGroup, 'Acciones'); ?></th>
                     </tr>
 

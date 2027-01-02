@@ -129,7 +129,7 @@ class PublicSiteImportTask extends TerminalTaskAbstract
             echoTerminal($errors === 0 ? "\e[32m{$checked}: sin errores.\e[39m" : "\e[31m{$errors} error(es): no se ha tocado nada.\e[39m");
             return $errors === 0 && $result['ok'] ? 0 : 1;
         }
-        echoTerminal("\e[32mImportado:\e[39m app/view/{$site}/ y statics/{$site}/ (" . count(PublicSite::namesIn(PublicSite::viewDirectory($site) . '/pages')) . ' páginas).');
+        echoTerminal("\e[32mImportado:\e[39m app/view/{$site}/ y statics/{$site}/ (" . count(PublicSite::pages($site)) . ' páginas).');
         if ($result['backup'] !== null) {
             echoTerminal("Lo anterior, respaldado en {$result['backup']}.");
             //En un servidor no hay repositorio ni copia que cuadrar: ahí sí se vuelve moviendo las carpetas.

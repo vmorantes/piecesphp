@@ -61,7 +61,7 @@ CliActions::make('unit-tests:core/navegador-arguments', function ($args) {
             $montado = $montado && mkdir("{$temporal}/{$carpeta}", 0700, true);
         }
         $montado = $montado && copy($guion, "{$temporal}/bin/navegador") && chmod("{$temporal}/bin/navegador", 0700);
-        foreach (['recorrer.js', 'enmascarado.js', 'marca.js'] as $archivo) {
+        foreach (['recorrer.js', 'recetas.js', 'enmascarado.js', 'marca.js'] as $archivo) {
             $montado = $montado && copy("{$proyecto}/bin/tools/navegador/{$archivo}", "{$temporal}/bin/tools/navegador/{$archivo}");
         }
         $montado = $montado

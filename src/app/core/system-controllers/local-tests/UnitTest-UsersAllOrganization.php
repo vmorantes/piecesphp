@@ -3,6 +3,7 @@
 //UsersModel::all() según quién pide: sin organización, nadie (antes, SQL roto y 500); con ella, solo los suyos; sin usuario,
 //todos. Los usuarios que piden se arman en memoria (sin fila): no escribe nada.
 //@areas nucleo
+//@lane base lee tablas enteras, que las de la base cambian
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;

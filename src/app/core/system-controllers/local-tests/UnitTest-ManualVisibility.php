@@ -5,6 +5,7 @@
 //@areas src/app/classes/MySpace/
 //@requires-module Organizations\OrganizationsRoutes
 //@requires-config type:2
+//@lane alone planta o borra carpetas en src/app mientras otras la recorren
 
 use MySpace\Controllers\MySpaceController;
 use PiecesPHP\Core\BaseModel;
@@ -214,6 +215,12 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
             'zz-60-plegables' => $capituloMd("### Previa\n<!-- ve: {$soloAdministracion} -->\nTexto zz-previa.\n\n## Parte 1\n<!-- ve: {$soloAdministracion} -->\nTexto zz-parte-1.\n\n" . implode("\n\n", array_map(fn(int $n): string => "## Parte {$n}\nTexto zz-parte-{$n}.", range(2, 5)))),
         ],
         'tras-cuatro' => ['zz-70-mal' => $capituloMd("## Una\n\n#### Cuatro\n<!-- ve: {$soloAdministracion} -->\nTexto.")],
+        'enlaces' => [
+            'zz-71-origen' => $capituloMd('Mira [zz-al-otro](zz-72-destino.md), [zz-a-su-seccion](zz-72-destino.md#una) y [zz-al-oculto](zz-73-oculto.md), y [zz-fuera](https://ejemplo.com/guia.md).'),
+            'zz-72-destino' => $capituloMd('Texto.'),
+            'zz-73-oculto' => $capituloMd('Texto.'),
+        ],
+        'enlace-roto' => ['zz-74-mal' => $capituloMd('Mira [zz-a-nada](zz-99-nada.md).')],
         'otra-linea' => ['zz-70-mal' => $capituloMd("## Una\nTexto.\n<!-- ve: {$soloAdministracion} -->")],
     ];
     $escritos = [];
@@ -224,6 +231,8 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
             $escritos[] = file_put_contents("{$directorio}/{$slug}.md", $texto) !== false;
         }
     }
+    $escritos[] = mkdir("{$carpeta}/enlaces/proyecto/es", 0775, true);
+    $escritos[] = file_put_contents("{$carpeta}/enlaces/proyecto/es/zz-73-oculto.md", "---\ntitulo: zz\nrutas: todos\noculto: true\n---\n") !== false;
     try {
         $check(!in_array(false, $escritos, true), 'g0 las fuentes sintéticas se escribieron en src/app/cache/');
         [$codigo, $salida] = $genera("{$carpeta}/buenas", false);
@@ -284,6 +293,17 @@ CliActions::make("{$cliTaskName}:{$cliTaskFlag}", function ($args) {
         $check($codigo === 1 && str_contains($salida, 'no está en la línea siguiente a un `##` o un `###`'), 'e1 un marcador tras un `####` es un error', trim($salida));
         [$codigo, $salida] = $genera("{$carpeta}/otra-linea", true);
         $check($codigo === 1 && str_contains($salida, 'no está en la línea siguiente a un `##` o un `###`'), 'e2 un marcador en otra línea es un error', trim($salida));
+        [$codigo, $salida] = $genera("{$carpeta}/enlace-roto", true);
+        $check($codigo === 1 && str_contains($salida, 'enlaza el capítulo zz-99-nada.md, que no existe'), 'e3 GUARDA: un enlace a un capítulo que no existe es un error', trim($salida));
+        [$codigo, $salida] = $genera("{$carpeta}/enlaces", false);
+        $enlaces = (string) @file_get_contents("{$carpeta}/vistas/es/zz-71-origen.php");
+        ob_start();
+        eval('?>' . $enlaces);
+        $enlazado = (string) ob_get_clean();
+        $check($codigo === 0 && str_contains($enlazado, '<a href="' . escape_html(MySpaceController::routeName('manual-page', ['slug' => 'zz-72-destino'])) . '">zz-al-otro</a>')
+            && preg_match('/href="[^"]*zz-72-destino[^"]*#una">zz-a-su-seccion</', $enlazado) === 1
+            && str_contains($enlazado, 'https://ejemplo.com/guia.md'), 'k1 un enlace a otro capítulo lleva a su pantalla, y uno de fuera se queda como está', trim($salida) . ' ' . $enlazado);
+        $check(str_contains($enlazado, 'zz-al-oculto,') && !str_contains($enlazado, 'zz-73-oculto'), 'k2 DISCRIMINANTE: a uno que el proyecto ocultó, queda el texto sin enlace', $enlazado);
     } finally {
         set_config('current_user', $previoUsuario);
         set_config('pcsphp_current_user_stored', $previoGuardado);

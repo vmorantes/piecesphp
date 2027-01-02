@@ -3,6 +3,7 @@
 //El mapa del código, R5 (ADR 0091): text_origin, la 74 y la 78 de los textos y el Markdown de los grupos, sobre fuentes
 //sintéticas, un corpus propio y el árbol. Escribe solo en su temporal, que borra.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasChecks;

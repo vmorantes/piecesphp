@@ -4,6 +4,7 @@
 //que no existe, el guardado no le escribe, nadie pone el 6 por POST y él no entra. Por HTTP, con usuarios zz-.
 //@areas nucleo
 //@requires-config type:2
+//@lane alone aprobaciones pendientes en el arranque
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;

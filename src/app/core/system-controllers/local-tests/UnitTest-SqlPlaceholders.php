@@ -9,6 +9,7 @@
 //@areas src/app/classes/PiecesPHP/BuiltIn/
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/SystemApprovals/
+//@lane base lee tablas enteras, que las de la base cambian
 
 use PiecesPHP\Core\Database\ORM\Statements\Critery\HavingItem;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;

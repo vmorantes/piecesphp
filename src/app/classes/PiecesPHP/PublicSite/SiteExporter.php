@@ -10,9 +10,9 @@ use PiecesPHP\Core\Helpers\Directories\InheritedDirectory;
 
 /**
  * SiteExporter - `bin/cli public-site-export`: arma desde el proyecto el paquete del diseñador. site/ es el sitio tal
- * cual (las páginas en su raíz, index.html la portada; parts/, assets/, data/ y el lector oculto .pcs/); en la raíz,
+ * cual (las páginas en su raíz, index.html la portada; pages/<tema>/, las anidadas; parts/, assets/, data/ y el lector oculto .pcs/); en la raíz,
  * CHECK.html, GUIDE.html, pcs.json, DESIGN.md si el sitio lo trae, PROJECT.md (las reglas del proyecto) y el andamiaje
- * de su agente (AGENTS.md, CLAUDE.md, .agents/, .claude/, .cursor/).
+ * de su agente (AGENTS.md, CLAUDE.md, .agents/, .claude/, .cursor/, y tools/, las dos órdenes de Node que miden el sitio).
  *
  * El origen (ADR 0086/0087): una carpeta con site/ y pcs.json (from=), un sitio importado, o, si el sitio no está
  * importado, el ejemplo del kit. El destino: fuera del proyecto, el paquete entero; dentro de files/design/, solo el
@@ -48,6 +48,8 @@ final class SiteExporter
         '.claude/agents/design-reviewer.md' => 'subagents/design-reviewer.md',
         '.cursor/rules/designer.mdc' => 'cursor-rules/designer.mdc',
         '.cursor/rules/adapt-design.mdc' => 'cursor-rules/adapt-design.mdc',
+        'tools/site-census.mjs' => 'tools/site-census.mjs',
+        'tools/site-compare.mjs' => 'tools/site-compare.mjs',
     ];
 
     /** El mapa que puede dejar el kit para añadir o quitar archivos (hoy, los ajustes de su agente). */
@@ -67,6 +69,8 @@ final class SiteExporter
         '.claude/settings.json',
         '.cursor/rules/designer.mdc',
         '.cursor/rules/adapt-design.mdc',
+        'tools/site-census.mjs',
+        'tools/site-compare.mjs',
     ];
 
     /** Lo del kit fuera del andamiaje y de site/. */
@@ -210,7 +214,7 @@ final class SiteExporter
      */
     public static function unregisteredAsWarnings(array $problems): array
     {
-        $pattern = '/^(?:La lista data-pcs-list|La ficha pcs-record|<pcs-list resource|<(pcs-form) action)="([^"]*)">? pide (?:un recurso|una acción) que no existe \(/u';
+        $pattern = '/^(?:La lista data-pcs-list|La ficha pcs-record|<pcs-list resource|<(pcs-form) action)="([^"]*)">? pide (?:un recurso|una acción) que no existe(?: \(|: )/u';
         foreach ($problems as $index => $problem) {
             if ($problem['level'] !== 'error' || preg_match($pattern, $problem['message'], $match) !== 1) {
                 continue;
@@ -345,15 +349,25 @@ final class SiteExporter
         }
         $roots = array_values(array_unique($roots));
         $changed = Repository::uncommitted($repository, $roots);
-        $tracked = $roots === [] ? '' : Repository::run($repository, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', 'HEAD', '--', ...$roots]);
+        $tracked = $roots === [] ? '' : Repository::run($repository, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD', '--', ...$roots]);
         if ($changed === null || $tracked === null) {
             return null;
         }
         //git no dice nada de lo que hay dentro de otro repositorio, y de una carpeta ignorada solo da su nombre: cada archivo
         //que viaja tiene que estar en el commit.
-        $pending = array_keys(array_diff_key($present, array_flip(explode("\0", $tracked))));
+        /** @var array<string,bool> $committed Archivo del commit => si es un enlace simbólico, que no viaja */
+        $committed = [];
+        foreach (array_filter(explode("\0", $tracked)) as $entry) {
+            [$mode, $name] = explode("\t", $entry, 2) + ['', ''];
+            $committed[$name] = str_starts_with($mode, '120000 ');
+        }
+        $pending = array_keys(array_diff_key($present, $committed));
         foreach ($changed as $file) {
             $isLoose = in_array($file, $roots, true);
+            //Ni viaja ahora ni viajaría desde el commit: un enlace nuevo, cambiado o borrado no cuenta.
+            if (!$isLoose && !isset($present[$file]) && ($committed[$file] ?? true)) {
+                continue;
+            }
             foreach ($travels as $folder => $accepts) {
                 $isLoose = $isLoose || (str_starts_with($file, "{$folder}/") && !str_ends_with($file, '/') && $accepts(substr($file, strlen($folder) + 1)));
             }
@@ -375,19 +389,20 @@ final class SiteExporter
      */
     private static function differences(array $folder, array $installed): array
     {
-        $hashes = function (array $directories): array {
+        $hashes = function (array $directories, bool $packaged): array {
             $files = [];
-            foreach (['pages' => '', 'parts' => PublicSite::PARTS_DIRECTORY . '/'] as $kind => $prefix) {
-                foreach (PublicSite::namesIn($directories[$kind]) as $name) {
-                    $files["{$prefix}{$name}.html"] = hash_file('sha256', "{$directories[$kind]}/{$name}.html");
-                }
+            foreach (PublicSite::pageFiles($directories['pages'], $packaged) as $page) {
+                $files[PublicSite::pagePath($page['name'])] = hash_file('sha256', "{$directories['pages']}/{$page['file']}");
+            }
+            foreach (PublicSite::namesIn($directories['parts']) as $name) {
+                $files[PublicSite::PARTS_DIRECTORY . "/{$name}.html"] = hash_file('sha256', "{$directories['parts']}/{$name}.html");
             }
             foreach (array_filter(PublicSite::filesIn($directories['assets']), self::isAsset(...)) as $relative) {
                 $files[PublicSite::ASSETS_DIRECTORY . "/{$relative}"] = hash_file('sha256', "{$directories['assets']}/{$relative}");
             }
             return $files;
         };
-        [$ours, $theirs] = [$hashes($folder), $hashes($installed)];
+        [$ours, $theirs] = [$hashes($folder, true), $hashes($installed, false)];
         //Una pieza de partida que la exportación puso en la carpeta y el sitio aún no tiene: nadie la cambió.
         foreach (SiteContract::starterFiles() as $path => $source) {
             if (isset($ours[$path]) && !isset($theirs[$path]) && $ours[$path] === hash_file('sha256', $source)) {
@@ -400,14 +415,33 @@ final class SiteExporter
     }
 
     /**
-     * Si un archivo de una carpeta de páginas o de partes (relativo a ella) es una página o una parte.
+     * Si un archivo de la carpeta de las partes (relativo a ella) es una parte.
      *
      * @param string $relative
      * @return bool
      */
-    private static function isPage(string $relative): bool
+    private static function isPart(string $relative): bool
     {
         return str_ends_with($relative, '.html') && PublicSite::isValidName(substr($relative, 0, -5));
+    }
+
+    /**
+     * Si un archivo de una carpeta de páginas (relativo a ella) es una página; en un paquete, las anidadas cuelgan de pages/.
+     *
+     * @param string $relative
+     * @param bool $packaged
+     * @return bool
+     */
+    private static function isPage(string $relative, bool $packaged): bool
+    {
+        $prefix = PublicSite::PAGES_DIRECTORY . '/';
+        if ($packaged && str_contains($relative, '/')) {
+            $relative = str_starts_with($relative, $prefix) ? substr($relative, strlen($prefix)) : '';
+            if (!str_contains($relative, '/')) {
+                return false;
+            }
+        }
+        return str_ends_with($relative, '.html') && PublicSite::isValidPageName(substr($relative, 0, -5));
     }
 
     /**
@@ -522,6 +556,8 @@ final class SiteExporter
         //El origen: una carpeta (from=), el sitio importado, o el ejemplo del kit si el sitio no existe todavía.
         $imported = is_file("{$this->siteDirectory}/" . PublicSite::MANIFEST);
         $folder = null;
+        //Los enlaces simbólicos del sitio importado, con su ruta en el paquete: no viajan.
+        $linked = [];
         if ($this->from !== null) {
             $folder = rtrim($resolve($this->from), '/');
             $origin = "la carpeta {$folder}";
@@ -572,6 +608,18 @@ final class SiteExporter
             $partsDirectory = "{$this->siteDirectory}/" . PublicSite::PARTS_DIRECTORY;
             $assetsDirectory = $this->staticsDirectory;
             $designFile = "{$this->siteDirectory}/" . self::DESIGN_FILE;
+            //De una carpeta con site/, un enlace ya es error en la comprobación de arriba.
+            $links = [];
+            foreach ([PublicSite::PAGES_DIRECTORY => $pagesDirectory, PublicSite::PARTS_DIRECTORY => $partsDirectory, PublicSite::ASSETS_DIRECTORY => $assetsDirectory] as $kind => $directory) {
+                foreach (array_keys(array_filter(SiteImporter::filesWithLinks($directory))) as $relative) {
+                    //Una página de la raíz no lleva pages/ en el paquete; una carpeta enlazada, sí.
+                    $linked[] = $kind === PublicSite::PAGES_DIRECTORY && !str_contains($relative, '/') && str_ends_with($relative, '.html') ? $relative : "{$kind}/{$relative}";
+                    $links[] = (self::inRepository($directory, $repository) ?? $directory) . "/{$relative}";
+                }
+            }
+            if ($links !== []) {
+                self::warn($problems, '', 'No viajan en la exportación, porque son enlaces simbólicos: ' . self::listed($links) . '.', 'Si tienen que ir, pon en su lugar el archivo, copiado como archivo normal, y repite.');
+            }
         }
         if (is_link($designFile)) {
             return self::failed($problems, self::DESIGN_FILE, 'DESIGN.md es un enlace simbólico.', 'Cópialo como archivo normal.');
@@ -655,8 +703,8 @@ final class SiteExporter
                 return self::failed($problems, '', 'committed=yes necesita un repositorio de git que se pueda leer y con algún commit, y aquí no lo hay.', 'Lanza la orden en el repositorio del proyecto, o quita committed=yes.');
             }
             $pending = self::uncommittedIn($repository, [
-                $pagesDirectory => self::isPage(...),
-                $partsDirectory => self::isPage(...),
+                $pagesDirectory => fn (string $file): bool => self::isPage($file, $folder !== null),
+                $partsDirectory => self::isPart(...),
                 $assetsDirectory => self::isAsset(...),
                 $this->kitDirectory => fn (string $file): bool => true,
             ], array_merge(
@@ -760,10 +808,16 @@ final class SiteExporter
                 $workDirectory = PackageReader::temporaryDirectory();
                 $staging = "{$workDirectory}/package";
             }
-            foreach (PublicSite::namesIn($pagesDirectory) as $name) {
-                SiteImporter::copyFile("{$pagesDirectory}/{$name}.html", "{$staging}/{$site}/{$name}.html");
+            foreach (PublicSite::pageFiles($pagesDirectory, $folder !== null) as $page) {
+                if (is_link("{$pagesDirectory}/{$page['file']}")) {
+                    continue;
+                }
+                SiteImporter::copyFile("{$pagesDirectory}/{$page['file']}", "{$staging}/{$site}/" . PublicSite::pagePath($page['name']));
             }
             foreach (PublicSite::namesIn($partsDirectory) as $name) {
+                if (is_link("{$partsDirectory}/{$name}.html")) {
+                    continue;
+                }
                 SiteImporter::copyFile("{$partsDirectory}/{$name}.html", "{$staging}/{$site}/parts/{$name}.html");
             }
             SiteImporter::ensureDirectory("{$staging}/{$site}/parts");
@@ -783,11 +837,13 @@ final class SiteExporter
                 SiteImporter::copyFile($source, "{$staging}/{$site}/{$relative}");
             }
             foreach (SiteContract::starterFiles() as $relative => $source) {
-                if (!file_exists("{$staging}/{$site}/{$relative}")) {
+                //Donde el sitio tiene un enlace no va la pieza de partida: al volver, pisaría lo que el sitio usa.
+                $isLinked = array_filter($linked, fn (string $link): bool => $relative === $link || str_starts_with($relative, "{$link}/")) !== [];
+                if (!$isLinked && !file_exists("{$staging}/{$site}/{$relative}")) {
                     SiteImporter::copyFile($source, "{$staging}/{$site}/{$relative}");
                 }
             }
-            foreach (SiteImporter::generated("{$staging}/{$site}/parts", "{$staging}/{$site}") as $relative => $content) {
+            foreach (SiteImporter::generated("{$staging}/{$site}/parts", "{$staging}/{$site}", true) as $relative => $content) {
                 SiteImporter::write("{$staging}/{$site}/{$relative}", $content);
             }
             foreach (PublicSite::filesIn($reader) as $relative) {
@@ -834,7 +890,7 @@ final class SiteExporter
             //Exentos: el andamiaje, pcs.json (lista sus rutas en protected), el lector, que comprueba esas rutas, y las notas
             //del diseño y del proyecto, que pueden nombrar AGENTS.md sin ser rastro de la metodología.
             $exempt = array_merge(array_keys($protected), [PublicSite::MANIFEST, self::DESIGN_FILE, self::PROJECT_FILE]);
-            [$clean, $trace] = self::traceCheck($staging, $exempt, $exemptions);
+            [$clean, $trace] = self::traceCheck($staging, $exempt, self::withSearchData($exemptions));
             if (!$clean) {
                 SiteImporter::removeTree($staging);
                 return self::failed($problems, '', 'El paquete lleva rastro de la metodología del proyecto: no se deja nada.', 'Revisa lo que señala la comprobación (abajo) y quítalo del kit o del sitio.', $trace);
@@ -870,7 +926,7 @@ final class SiteExporter
             return self::failed($problems, '', 'No se pudo exportar: ' . $e->getMessage(), 'Revisa los permisos del destino.');
         } finally {
             if ($workDirectory !== null) {
-                SiteImporter::removeTree($workDirectory);
+                PackageReader::removeTemporary($workDirectory); //RETORNO-IGNORADO: vuelve a intentarse al salir
             }
             umask($previousUmask);
         }
@@ -957,6 +1013,26 @@ final class SiteExporter
     public static function traceCheck(string $folder, array $allowed, array $exemptions = []): array
     {
         return TraceScanner::check($folder, $allowed, $exemptions);
+    }
+
+    /**
+     * Las exenciones de PROJECT.md con las de las páginas y las partes también en data/search.js, que repite sus títulos, sus
+     * descripciones y, si una página no tiene <title>, el nombre que le da un enlace: sin esto, un sitio con una palabra eximida dejaría de exportarse por un archivo que no escribe nadie.
+     *
+     * @param array<string,string[]> $exemptions Las de TraceScanner::projectExemptions()
+     * @return array<string,string[]>
+     */
+    public static function withSearchData(array $exemptions): array
+    {
+        $site = DesignerKit::SITE_DIRECTORY . '/';
+        $terms = [];
+        foreach ($exemptions as $path => $exempted) {
+            if (str_starts_with($path, $site) && str_ends_with($path, '.html')) {
+                $terms = array_merge($terms, $exempted);
+            }
+        }
+        $data = "{$site}data/" . SiteSearch::RESOURCE . '.js';
+        return $terms !== [] ? [$data => array_values(array_unique(array_merge($exemptions[$data] ?? [], $terms)))] + $exemptions : $exemptions;
     }
 
     /**

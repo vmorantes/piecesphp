@@ -1,0 +1,605 @@
+{
+    "format": 1,
+    "screens": {
+        "actions-logs-admin-list": {
+            "screen": "9c6e371987afd12b9e51623944bf8a3a32b3818f",
+            "chapter": "70-registros",
+            "text": "eda2dc312a4366b007f461dcc942e5148c80e214",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "admin": {
+            "screen": "90c76464246feb6705b302fcc46b10c8967b6da7",
+            "chapter": "20-inicio",
+            "text": "d712106a77193349a0267fe9a45b4906c52e9ae9",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "admin-about-framework": {
+            "screen": "05fd69ef1cee17f3f670f5a429b27849af73b92d",
+            "chapter": "20-inicio",
+            "text": "d712106a77193349a0267fe9a45b4906c52e9ae9",
+            "by": "de antes de esta comprobación",
+            "date": "2026-12-31"
+        },
+        "admin-design-sheet": {
+            "screen": "d53f16ff1be97569cd455dcc4882816678265e39",
+            "chapter": "88-hoja-de-diseno",
+            "text": "346e6baca195f0ebc282a6eae71c3f8fa15909ed",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "api-keys-admin-list": {
+            "screen": "494ba629ff25d6a19ddf1c98f90cafb5e911ad44",
+            "chapter": "14-programas-externos",
+            "text": "14adf947fe51edb7679099ad118c5f30550fcd96",
+            "by": "sin cambio visible",
+            "date": "2027-01-02",
+            "reason": "La frase que cambia solo la ve root, y la captura es de un administrador general."
+        },
+        "built-in-banner-admin-forms-add": {
+            "screen": "7792de96fd7e7cf5bbe4abe691324b1b6a5f2c3a",
+            "chapter": "34-banners-e-imagen-principal",
+            "text": "339cfa6ed1217b0f809fac2014f5bf7c40e7dd3d",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "built-in-banner-admin-forms-edit": {
+            "screen": "130a88d85d0563a28dea143368e01258bb56ec61",
+            "chapter": "34-banners-e-imagen-principal",
+            "text": "339cfa6ed1217b0f809fac2014f5bf7c40e7dd3d",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "built-in-banner-admin-list": {
+            "screen": "e9e9cc3c4aa554cc8350aec084ff2785e568f1cf",
+            "chapter": "34-banners-e-imagen-principal",
+            "text": "339cfa6ed1217b0f809fac2014f5bf7c40e7dd3d",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "categories-admin-forms-add": {
+            "screen": "50980fff193a01c51ab590feaff77a977c0520ca",
+            "chapter": "42-formularios",
+            "text": "a747baf9309fd5e000347418fa7e8a38a6ce8162",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "categories-admin-forms-edit": {
+            "screen": "2bd77377051384ad5870de65a94db25bbb54d2da",
+            "chapter": "42-formularios",
+            "text": "a747baf9309fd5e000347418fa7e8a38a6ce8162",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "categories-admin-list": {
+            "screen": "690c1ca6b5505415696675248eeca89bfceb9503",
+            "chapter": "42-formularios",
+            "text": "a747baf9309fd5e000347418fa7e8a38a6ce8162",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-appearance-backgrounds": {
+            "screen": "760a50f3b101c13a01b49da0a415c820de31b789",
+            "chapter": "80-configuracion-apariencia",
+            "text": "2f19dc3040d7f4bf345208478171f367d4a38f61",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-appearance-brand-images": {
+            "screen": "4188cd9965e070a30e24f87a59fd56c7a859cd5c",
+            "chapter": "80-configuracion-apariencia",
+            "text": "2f19dc3040d7f4bf345208478171f367d4a38f61",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-appearance-colors": {
+            "screen": "9f148a0122f1131e70a749224f5dc727ffd4f102",
+            "chapter": "80-configuracion-apariencia",
+            "text": "2f19dc3040d7f4bf345208478171f367d4a38f61",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-appearance-seo": {
+            "screen": "c4358fe222f18869e267cbff34ce4e65f6082971",
+            "chapter": "80-configuracion-apariencia",
+            "text": "2f19dc3040d7f4bf345208478171f367d4a38f61",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-appearance-site-files": {
+            "screen": "0c9b71495e3917fc4815ce8dc18b62fe5e2efee5",
+            "chapter": "80-configuracion-apariencia",
+            "text": "2f19dc3040d7f4bf345208478171f367d4a38f61",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-integrations-ai": {
+            "screen": "6b158f4b133a15fd43cba135ae9dcc1be6889d17",
+            "chapter": "82-configuracion-integraciones",
+            "text": "c0e7f18a35361bf073696079b3fb29c0da0b3d63",
+            "by": "de antes de esta comprobación",
+            "date": "2026-12-31"
+        },
+        "configurations-integrations-mail": {
+            "screen": "d17187a788546cdf98d874b6a04fe9d8e6dc908a",
+            "chapter": "82-configuracion-integraciones",
+            "text": "c0e7f18a35361bf073696079b3fb29c0da0b3d63",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-integrations-osticket": {
+            "screen": "94538d7eff01246985addffa582efe4a09b408be",
+            "chapter": "82-configuracion-integraciones",
+            "text": "c0e7f18a35361bf073696079b3fb29c0da0b3d63",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-integrations-scripts": {
+            "screen": "66a379ce9868cb2a1b52255dd51ad05f968fbaf5",
+            "chapter": "82-configuracion-integraciones",
+            "text": "c0e7f18a35361bf073696079b3fb29c0da0b3d63",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-system-backups": {
+            "screen": "06e2b591513e678f02dd4c6da7bf4566199076a1",
+            "chapter": "84-configuracion-sistema",
+            "text": "d2f6069ced5962d3a0485845a842725e8862fdee",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-system-routes": {
+            "screen": "7f85914d4a04a7ae6f28879e5038096849067f4d",
+            "chapter": "84-configuracion-sistema",
+            "text": "d2f6069ced5962d3a0485845a842725e8862fdee",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "configurations-system-security": {
+            "screen": "edbfde35ed6a528a8df551e6069997bdeaf1d150",
+            "chapter": "84-configuracion-sistema",
+            "text": "d2f6069ced5962d3a0485845a842725e8862fdee",
+            "by": "de antes de esta comprobación",
+            "date": "2026-12-31"
+        },
+        "data-transfer-export-users-form": {
+            "screen": "3e34c2e6116fe187e881e73e090a887c6713fedc",
+            "chapter": "46-importar-y-exportar",
+            "text": "e6c6e67a0eb13e600ba80ee48ae215b9d00117ce",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "data-transfer-hub": {
+            "screen": "81bab0cc1d17a3d8ceb3b6e059a2092a715a9f84",
+            "chapter": "46-importar-y-exportar",
+            "text": "e6c6e67a0eb13e600ba80ee48ae215b9d00117ce",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "data-transfer-import-users": {
+            "screen": "0d880971de556853ff96a2a5da7af5934ef71035",
+            "chapter": "46-importar-y-exportar",
+            "text": "e6c6e67a0eb13e600ba80ee48ae215b9d00117ce",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "directory-admin-list": {
+            "screen": "282f719a0aa5b505cf1ba00324ace762b014a3f3",
+            "chapter": "56-directorio",
+            "text": "8a5af6ffbbad3da74deee5f54279eb61e53fa892",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "document-types-admin-forms-add": {
+            "screen": "490fbb480263e50a842c4fc7d51891305f069582",
+            "chapter": "40-documentos",
+            "text": "cc78cba97da53e5ac3863852659d67bfd797e61f",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "document-types-admin-forms-edit": {
+            "screen": "15690b4b3a34a0bd809b90bacada10652cebe2c8",
+            "chapter": "40-documentos",
+            "text": "cc78cba97da53e5ac3863852659d67bfd797e61f",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "document-types-admin-list": {
+            "screen": "6f8c5f476bad36fcaaddf568553bc744ec409828",
+            "chapter": "40-documentos",
+            "text": "cc78cba97da53e5ac3863852659d67bfd797e61f",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "documents-admin-explorer": {
+            "screen": "fae2156fe71303239751efcb1ca030ebf22cdfc9",
+            "chapter": "40-documentos",
+            "text": "cc78cba97da53e5ac3863852659d67bfd797e61f",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "documents-admin-forms-add": {
+            "screen": "8336c401f1a5014ebad271159f5097fc68774437",
+            "chapter": "40-documentos",
+            "text": "cc78cba97da53e5ac3863852659d67bfd797e61f",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "documents-admin-forms-edit": {
+            "screen": "e371cba527497cebb36bdbc264dcc0026878148b",
+            "chapter": "40-documentos",
+            "text": "cc78cba97da53e5ac3863852659d67bfd797e61f",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "documents-admin-list": {
+            "screen": "715aadef2444db535686f844bc0914b23e20873c",
+            "chapter": "40-documentos",
+            "text": "cc78cba97da53e5ac3863852659d67bfd797e61f",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "filemanager-admin-filemanager": {
+            "screen": "f24b1bef44f06c1f3ce7c6335a2bbaeccf5d6c8c",
+            "chapter": "64-gestor-de-archivos",
+            "text": "fb76e0a2f91a20e72f62b8cadc45bcea16b51dd1",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "geo-admin-viewer": {
+            "screen": "fcbdc6b33b7226344ee3b1477f0e959e459e0bc1",
+            "chapter": "62-mapa-de-contenidos",
+            "text": "2e8459437c77bc2899ea5af1a5ce03dc4bdbb0a5",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "helpers-system-generic-content-admin-forms-home-image": {
+            "screen": "10c99911591e5688e64990318ac3eb9a3609f3d5",
+            "chapter": "35-imagen-principal",
+            "text": "a9674e93be893f1ba6d9677f4b0d0b68b0ef641d",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "helpers-system-generic-content-admin-forms-mapbox-keys": {
+            "screen": "10b5f99dfccc2940b1b5eed2cecbc78337345155",
+            "chapter": "82-configuracion-integraciones",
+            "text": "c0e7f18a35361bf073696079b3fb29c0da0b3d63",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "logs-admin-index": {
+            "screen": "7721975a6739a7400356c5f7fd5b5d1c44835710",
+            "chapter": "70-registros",
+            "text": "eda2dc312a4366b007f461dcc942e5148c80e214",
+            "by": "de antes de esta comprobación",
+            "date": "2026-12-31"
+        },
+        "mail-catalog-list": {
+            "screen": "a89fc96eedcd56defec68b313f2ff99894999ed8",
+            "chapter": "85-correos-del-sitio",
+            "text": "a677c4c6f75d3bca70bf6b9f7020516b8b0fc765",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "my-organization-profile-admin-my-organization-profile": {
+            "screen": "4cb1863684c40e0c04891d127839744dbbddcfa6",
+            "chapter": "58-tu-organizacion",
+            "text": "8d62f2f19a44386cd12634c4ea5aec719b413655",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "my-profile-admin-my-profile": {
+            "screen": "527653bba3f1a37635c280857b39d3778c8c248f",
+            "chapter": "12-mi-perfil",
+            "text": "1b9533a34c26308ce7ad784eef1269e737ec3188",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "my-space-admin-user-security": {
+            "screen": "9a319703756cd75b51078bff158662cf4dc9c008",
+            "chapter": "10-tu-perfil",
+            "text": "dcbe91ae4e21f208c6917b6645f1217637e8b9ff",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "news-admin-forms-add": {
+            "screen": "00017a961d9485bdb85f122bb0a46df63d7bb404",
+            "chapter": "32-noticias-internas",
+            "text": "895104da940c996312ebaadc89e67143c9f93308",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "news-admin-forms-edit": {
+            "screen": "9a0e2911112d242a80280742f364425acca85233",
+            "chapter": "32-noticias-internas",
+            "text": "895104da940c996312ebaadc89e67143c9f93308",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "news-admin-list": {
+            "screen": "23aef2cb389c6490f8b74274e671b5168a561bb4",
+            "chapter": "32-noticias-internas",
+            "text": "895104da940c996312ebaadc89e67143c9f93308",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "news-category-admin-forms-add": {
+            "screen": "5eb2f89915a7fde1e42ce4020abe733ade44f503",
+            "chapter": "32-noticias-internas",
+            "text": "895104da940c996312ebaadc89e67143c9f93308",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "news-category-admin-forms-edit": {
+            "screen": "7130749935a8546fb2c0325f1159f6f21d480b84",
+            "chapter": "32-noticias-internas",
+            "text": "895104da940c996312ebaadc89e67143c9f93308",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "news-category-admin-list": {
+            "screen": "d230996a3f9b59e1584f186900f0fa9ecd54c630",
+            "chapter": "32-noticias-internas",
+            "text": "895104da940c996312ebaadc89e67143c9f93308",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "newsletter-admin-forms-add": {
+            "screen": "70c7ba1c14f264ce4554b3c27e0bd646f018e4c6",
+            "chapter": "44-suscriptores",
+            "text": "b612d7e31c01e4a9d2f5dd33a5b7d365e3096e19",
+            "by": "capítulo",
+            "date": "2027-01-02"
+        },
+        "newsletter-admin-forms-edit": {
+            "screen": "8077f61d104d34643ab9ed9703539003ad325794",
+            "chapter": "44-suscriptores",
+            "text": "b612d7e31c01e4a9d2f5dd33a5b7d365e3096e19",
+            "by": "capítulo",
+            "date": "2027-01-02"
+        },
+        "newsletter-admin-list": {
+            "screen": "d50ab826f0782631db14614c1e432bc41191188e",
+            "chapter": "44-suscriptores",
+            "text": "b612d7e31c01e4a9d2f5dd33a5b7d365e3096e19",
+            "by": "capítulo",
+            "date": "2027-01-02"
+        },
+        "notifications-view": {
+            "screen": "1ec83faf48802f35aa1580de5b10d72e95413abf",
+            "chapter": "22-notificaciones",
+            "text": "653691c82b4057ce5a8c975cb852df039b2817bf",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "organizations-admin-forms-add": {
+            "screen": "aa979679455519947f91b8549d6b1cca781b800e",
+            "chapter": "52-organizaciones",
+            "text": "bed68ea475e0beadc8e9929073d95494c0404d14",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "organizations-admin-forms-edit": {
+            "screen": "4136476d1b6acf3c6870809e69c1a2121c6058ca",
+            "chapter": "52-organizaciones",
+            "text": "bed68ea475e0beadc8e9929073d95494c0404d14",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "organizations-admin-list": {
+            "screen": "a8afc7932482ef79c6c31c2007fefb2bcfd72839",
+            "chapter": "52-organizaciones",
+            "text": "bed68ea475e0beadc8e9929073d95494c0404d14",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "profile-admin-profile": {
+            "screen": "f2fea2f826fbe7e19f931ad802e3b2bd40f830bf",
+            "chapter": "56-directorio",
+            "text": "8a5af6ffbbad3da74deee5f54279eb61e53fa892",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "profile-organization-admin-profile": {
+            "screen": "5d102c2db3315db36145db1975b1e1a00bb2b4bc",
+            "chapter": "56-directorio",
+            "text": "8a5af6ffbbad3da74deee5f54279eb61e53fa892",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "publications-admin-forms-add": {
+            "screen": "12ba76ccf72221e2f85eb44725960a0220d2b271",
+            "chapter": "30-publicaciones",
+            "text": "6ef049d9ff709d6fe66cc75f55669207b76e7639",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "publications-admin-forms-edit": {
+            "screen": "7b909e7332ef035663d5130f968e5b14019e3609",
+            "chapter": "30-publicaciones",
+            "text": "6ef049d9ff709d6fe66cc75f55669207b76e7639",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "publications-admin-list": {
+            "screen": "84487d2a00a7e3ab05b0b71dee5e41e3fdee2baa",
+            "chapter": "30-publicaciones",
+            "text": "6ef049d9ff709d6fe66cc75f55669207b76e7639",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "publications-category-admin-forms-add": {
+            "screen": "2ca6b6748e784fce997ecd3813f81e3c8e5f610e",
+            "chapter": "30-publicaciones",
+            "text": "6ef049d9ff709d6fe66cc75f55669207b76e7639",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "publications-category-admin-forms-edit": {
+            "screen": "2430e61488b3e0760d4c0e17b2353622263505c5",
+            "chapter": "30-publicaciones",
+            "text": "6ef049d9ff709d6fe66cc75f55669207b76e7639",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "publications-category-admin-list": {
+            "screen": "ded766b95837764c98afa41a7301beeab4171591",
+            "chapter": "30-publicaciones",
+            "text": "6ef049d9ff709d6fe66cc75f55669207b76e7639",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "reports-manage-admin-generic-report-view": {
+            "screen": "8921f5efbb8d905775693fac3cabbb15a08b9e8c",
+            "chapter": "20-inicio",
+            "text": "d712106a77193349a0267fe9a45b4906c52e9ae9",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "system-approval-admin-list": {
+            "screen": "c4bc24cebb9d6898240decca7284d418b6a8421d",
+            "chapter": "54-aprobaciones",
+            "text": "794c18df1de9021b7f562be85e86845b2e2cc957",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "system-status-alerts": {
+            "screen": "153f248ebc35392b3cd100100910f33133e69cf7",
+            "chapter": "86-estado-del-sistema",
+            "text": "b262590407c8667ebb1699339c0750f6970cd8c2",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "system-status-health": {
+            "screen": "f434e3932d40374d42f7c33f4467a0cfc471bf83",
+            "chapter": "86-estado-del-sistema",
+            "text": "b262590407c8667ebb1699339c0750f6970cd8c2",
+            "by": "sin cambio visible",
+            "date": "2027-01-02",
+            "reason": "la captura se rehízo ese mismo día con la tabla nueva; después solo cambió dónde se escribe el valor"
+        },
+        "system-status-maintenance": {
+            "screen": "c82bb9b9824b86cacd383facd39729a9d82f90c3",
+            "chapter": "86-estado-del-sistema",
+            "text": "b262590407c8667ebb1699339c0750f6970cd8c2",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "system-status-site-maintenance": {
+            "screen": "909931f603aead201ec42b8741bfc1c7d5aa3bdb",
+            "chapter": "86-estado-del-sistema",
+            "text": "b262590407c8667ebb1699339c0750f6970cd8c2",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "users-change-type-form": {
+            "screen": "c8f2f8d80977be7539de14c9beba89ad26d6dd23",
+            "chapter": "50-usuarios",
+            "text": "e1d7d4ab0d8b3aa5433370ec725493e7f6276a1c",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "users-form-create": {
+            "screen": "344259cb0f2fa0d0b734075c7b6f17ea2eac1d03",
+            "chapter": "50-usuarios",
+            "text": "e1d7d4ab0d8b3aa5433370ec725493e7f6276a1c",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "users-form-edit": {
+            "screen": "abe01bf45be8132aa08bda2b0c39d560b4b03ba8",
+            "chapter": "50-usuarios",
+            "text": "e1d7d4ab0d8b3aa5433370ec725493e7f6276a1c",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "users-form-profile": {
+            "screen": "344259cb0f2fa0d0b734075c7b6f17ea2eac1d03",
+            "chapter": "10-tu-perfil",
+            "text": "dcbe91ae4e21f208c6917b6645f1217637e8b9ff",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "users-list": {
+            "screen": "04baa3ef17b665da37817001f5d287f2ed9269bd",
+            "chapter": "50-usuarios",
+            "text": "e1d7d4ab0d8b3aa5433370ec725493e7f6276a1c",
+            "by": "sin cambio visible",
+            "date": "2026-12-31",
+            "reason": "cambió la forma de medir la huella, no la pantalla"
+        },
+        "users-selection-create": {
+            "screen": "bb1509b5e25d2e82ca4c64e51026d9c073f0c80b",
+            "chapter": "50-usuarios",
+            "text": "e1d7d4ab0d8b3aa5433370ec725493e7f6276a1c",
+            "by": "de antes de esta comprobación",
+            "date": "2026-12-31"
+        }
+    }
+}

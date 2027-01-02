@@ -4,6 +4,7 @@
         "deny": [
             "Edit(/site/.pcs/**)",
             "Edit(**/.pcs/**)",
+            "Edit(/tools/**)",
             "Edit(/pcs.json)",
             "Edit(/AGENTS.md)",
             "Edit(/CLAUDE.md)",

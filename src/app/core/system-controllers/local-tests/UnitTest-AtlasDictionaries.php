@@ -3,6 +3,7 @@
 //El mapa del código, R5 (ADR 0091): los diccionarios de PHP por tokens (Dictionaries), sus cuatro fuentes y el orden que
 //decide qué texto gana. Lee el árbol y un árbol de prueba en un temporal propio, que borra al terminar.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\Dictionaries;

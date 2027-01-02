@@ -51,6 +51,8 @@ class OTPRateLimiter
     const VIA_MCP_API_KEY = 'mcp-api-key';
     //FUERA DE VIAS a propósito: la reautenticación al crear una clave de API (PiecesPHP\Mcp\McpReauth) tiene su propio tope.
     const VIA_API_KEY_REAUTH = 'api-key-reauth';
+    //FUERA DE VIAS a propósito: las suscripciones desde la zona pública tienen su propio tope y no gastan el de los accesos.
+    const VIA_PUBLIC_SUBSCRIPTION = 'public-subscription';
 
     //El largo de usernameAttempt y el de los nombres y correos de las cuentas.
     const MAX_USERNAME_LENGTH = 255;

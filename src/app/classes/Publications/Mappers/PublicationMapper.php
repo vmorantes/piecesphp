@@ -294,9 +294,7 @@ class PublicationMapper extends EntityMapperExtensible
      */
     public function excerptTitle(int $maxLength = 300)
     {
-        $content = strip_tags($this->currentLangData('title'));
-        $contentLength = mb_strlen($content);
-        return $contentLength <= $maxLength ? $content : mb_substr($content, 0, ($maxLength >= 6 ? $maxLength - 3 : $maxLength)) . '...';
+        return self::excerptOf(strip_tags($this->currentLangData('title')), $maxLength);
     }
 
     /**
@@ -305,9 +303,36 @@ class PublicationMapper extends EntityMapperExtensible
      */
     public function excerpt(int $maxLength = 300)
     {
-        $content = strip_tags($this->currentLangData('content'));
-        $contentLength = mb_strlen($content);
-        return $contentLength <= $maxLength ? $content : mb_substr($content, 0, ($maxLength >= 6 ? $maxLength - 3 : $maxLength)) . '...';
+        return self::excerptOf(strip_tags($this->currentLangData('content')), $maxLength);
+    }
+
+    /**
+     * Un texto hasta $maxLength, con sus puntos suspensivos, sin cortar una palabra; una que no cabe entera, sí.
+     *
+     * @param string $content
+     * @param int $maxLength
+     * @return string
+     */
+    private static function excerptOf(string $content, int $maxLength): string
+    {
+        if (mb_strlen($content) <= $maxLength) {
+            return $content;
+        }
+        $length = $maxLength >= 6 ? $maxLength - 3 : $maxLength;
+        $excerpt = mb_substr($content, 0, $length);
+        $rest = mb_substr($content, $length, 32);
+        //Una entidad partida por el corte no dice nada: se queda entera al otro lado.
+        if (preg_match('/&#?\w*$/Du', $excerpt, $half) === 1 && preg_match('/^#?\w*;/u', $rest) === 1) {
+            $excerpt = substr($excerpt, 0, -strlen($half[0]));
+            $rest = $half[0] . $rest;
+        }
+        //El editor escribe &nbsp; entre palabras. Si lo que sigue es un blanco, la última ya está entera.
+        $blank = '(?:\s|&nbsp;|&#160;)';
+        if (preg_match("/^{$blank}/u", $rest) !== 1) {
+            $whole = (string) preg_replace("/{$blank}++(?:(?!{$blank})\S)*+$/Du", '', $excerpt);
+            $excerpt = trim($whole) !== '' ? $whole : $excerpt;
+        }
+        return rtrim($excerpt) . '...';
     }
 
     /**

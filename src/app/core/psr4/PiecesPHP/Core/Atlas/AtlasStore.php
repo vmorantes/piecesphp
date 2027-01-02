@@ -25,7 +25,7 @@ final class AtlasStore
     /**
      * Los trozos de ruta de src/app que no entran en el mapa del código: los que lo recorren aparte (R4) usan estos mismos.
      */
-    const APP_EXCLUDED = ['/vendor/', '/local-tests/'];
+    const APP_EXCLUDED = ['/vendor/', '/local-tests/', '/zz-prueba-', '/app/cache/'];
 
     const INDEX_FILE = 'index.json';
     const FILES_DIRECTORY = 'files';
@@ -73,7 +73,7 @@ final class AtlasStore
      * @param string $sourceRoot La carpeta que se indexa.
      * @param string $relativeTo La carpeta respecto de la que se nombran los archivos (para src/app, src/).
      * @param string|null $outputDirectory Dónde se guarda; null, solo en memoria.
-     * @param string[] $excluded Trozos de ruta que no se indexan (`/vendor/`, `/local-tests/`).
+     * @param string[] $excluded Trozos de ruta que no se indexan (para src/app, APP_EXCLUDED).
      */
     public function __construct(
         private string $sourceRoot,
@@ -87,7 +87,7 @@ final class AtlasStore
     }
 
     /**
-     * El de src/app (sin vendor ni local-tests), guardado en files/atlas/ del repositorio. Uno por proceso.
+     * El de src/app (sin lo de APP_EXCLUDED), guardado en files/atlas/ del repositorio. Uno por proceso.
      *
      * @return self
      */

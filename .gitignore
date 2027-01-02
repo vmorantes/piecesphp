@@ -9,6 +9,8 @@ src/statics/uploads/*
 src/dumps/
 # Respaldos de la importación del sitio público (ADR 0094): fuera de la caché, solo del dueño.
 src/app/backups/
+# El historial y las versiones guardadas al publicar el diseño del sitio (ADR 0110): de cada instalación.
+src/app/public-site-state/
 # Los paquetes para el diseñador (public-site-export con zip=yes y sin destination=): se generan y se envían.
 /files/design/paquetes/
 src/statics/css/*

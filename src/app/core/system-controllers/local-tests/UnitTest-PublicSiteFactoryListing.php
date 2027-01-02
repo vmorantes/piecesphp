@@ -5,6 +5,7 @@
 //@areas nucleo
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/PiecesPHP/Settings/
+//@lane alone planta o borra carpetas en src/app mientras otras la recorren
 
 use App\Controller\ContactFormsController;
 use PiecesPHP\Core\Routing\RequestRoute;

@@ -248,7 +248,7 @@ class ContactFormsController extends PublicAreaController
      * @param string $email
      * @return string
      */
-    private static function cleanEmail(string $email): string
+    public static function cleanEmail(string $email): string
     {
         return mb_trim(clean_string($email));
     }
@@ -259,11 +259,23 @@ class ContactFormsController extends PublicAreaController
      * @param string $email Ya limpio
      * @return bool
      */
-    private static function isValidEmail(string $email): bool
+    public static function isValidEmail(string $email): bool
+    {
+        $email = self::asciiEmail($email);
+        return $email !== null && filter_var($email, \FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    /**
+     * El correo con las tildes y eñes de su dominio convertidas, como lo envía PHPMailer. No dice si es válido.
+     *
+     * @param string $email Ya limpio
+     * @return string|null Null si es demasiado largo o su dominio no se puede convertir
+     */
+    public static function asciiEmail(string $email): ?string
     {
         //Antes de convertir el dominio: ningún correo real se acerca a este largo, y así no se trabaja con lo que no lo es.
         if (strlen($email) > 1000) {
-            return false;
+            return null;
         }
         $at = strrpos($email, '@');
         $domain = $at !== false ? substr($email, $at + 1) : '';
@@ -272,11 +284,32 @@ class ContactFormsController extends PublicAreaController
             $options = \IDNA_DEFAULT | \IDNA_USE_STD3_RULES | \IDNA_CHECK_BIDI | \IDNA_CHECK_CONTEXTJ | \IDNA_NONTRANSITIONAL_TO_ASCII;
             $domain = idn_to_ascii($domain, $options, \INTL_IDNA_VARIANT_UTS46);
             if ($domain === false) {
-                return false;
+                return null;
             }
             $email = substr($email, 0, $at + 1) . $domain;
         }
-        return filter_var($email, \FILTER_VALIDATE_EMAIL) !== false;
+        return $email;
+    }
+
+    /**
+     * Deja a quien escribió entre los contactos, si el módulo está encendido. Un fallo se anota y no sale de aquí: el
+     * mensaje ya se envió, y la respuesta es esa.
+     *
+     * @param string $name
+     * @param string $email
+     * @param bool $accepts Si marcó que acepta comunicaciones
+     * @return void
+     */
+    private static function registerContact(string $name, string $email, bool $accepts): void
+    {
+        if (!NewsletterRoutes::enabled()) {
+            return;
+        }
+        try {
+            NewsletterSuscriberMapper::register($name, $email, $accepts, NewsletterSuscriberMapper::CONSENT_ORIGIN_CONTACT);
+        } catch (\Throwable $e) {
+            log_exception($e);
+        }
     }
 
     /**
@@ -518,15 +551,9 @@ class ContactFormsController extends PublicAreaController
 
                     }
 
-                    //Solo un mensaje enviado suscribe, y solo con un correo válido. Uno ya suscrito no se toca: save(true) sobre él
-                    //actualizaría un mapper sin id y el visitante vería un error interno con su mensaje ya enviado.
-                    if ($sent && NewsletterRoutes::ENABLE && filter_var(trim($email), \FILTER_VALIDATE_EMAIL) !== false && !NewsletterSuscriberMapper::existByEmail(trim($email))) {
-                        //Agregar a suscriptores
-                        $suscriber = new NewsletterSuscriberMapper();
-                        $suscriber->name = $name;
-                        $suscriber->email = trim($email);
-                        $suscriber->acceptUpdates = $updates ? NewsletterSuscriberMapper::ACCEPT_UPDATES_YES : NewsletterSuscriberMapper::ACCEPT_UPDATES_NO;
-                        $suscriber->save();
+                    //Solo un mensaje enviado registra a quien lo escribe.
+                    if ($sent) {
+                        self::registerContact($name, $email, $updates);
                     }
 
                 } else {

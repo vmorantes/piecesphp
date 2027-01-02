@@ -14,7 +14,7 @@ procedimiento de adaptar.
 | :-- | :-- | :-- |
 | Dónde | la carpeta adaptada (en el proyecto, `files/design/adaptado/`), se abre con doble clic | servida por el proyecto, tras importar |
 | Datos | de ejemplo, que simulan al detalle lo real | los reales del proyecto |
-| Lo que funciona | TODO: enlaces, menús, formularios (sin enviar), listas con «cargar más» y búsqueda | TODO, de verdad |
+| Lo que funciona | TODO: enlaces, menús, formularios (el envío es de mentira y enseña sus avisos), listas con «cargar más», búsqueda y filtros | TODO, de verdad |
 | Quién lo hace | esta skill | la integración del proyecto |
 | Terminada cuando | su censo funcional no tiene ningún «falso» sin decisión del responsable del proyecto | su censo sobre el sitio servido, igual |
 
@@ -36,6 +36,7 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
   site/            el sitio, como cualquier web
     index.html     la portada
     <página>.html  cada página en la raíz de site/ (MPA: se pasa de una página a otra con `<pcs-link>`)
+    pages/         las que cuelgan de un tema: pages/servicios/riego.html se nombra «servicios/riego» y se sirve en /servicios/riego/
     parts/         lo que se repite (menu.html, header.html, footer.html…)
     assets/        el CSS, el JS, las imágenes y las fuentes del diseñador, tal cual
     data/          datos de ejemplo (.js) para la vista previa (los genera el proyecto)
@@ -45,7 +46,7 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
   ```
 
   En el paquete que recibe el diseñador van además `CHECK.html`, `GUIDE.html`, `PROJECT.md` (las reglas del proyecto, que
-  ahí no se editan) y las instrucciones de su asistente.
+  ahí no se editan), las instrucciones de su asistente y `tools/`, dos órdenes de Node para medir que no se tocan (§3, paso 9).
 
 - **En un proyecto**, los tres lugares:
   - `files/design/base/`: el export del diseñador, tal cual llegó. No se toca; cada entrega nueva es un commit.
@@ -61,7 +62,7 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
 1. **Lo que se ve, igual.** El sitio adaptado se ve y se lee exactamente como el original. Si al terminar algo se ve
    distinto, la adaptación está mal.
 2. **Todo el sitio.** Cada página del original tiene la suya en `site/`, con el mismo nombre. No se adaptan «algunas de
-   ejemplo» ni se crean páginas que no existían.
+   ejemplo» ni se crean páginas que no existían (salvo la de resultados de un buscador que el diseño trae sin ella, §3, paso 6).
 3. **Mover, no reescribir.** El marcado se copia tal cual (clases, atributos, texto, orden). Se tocan las rutas, los
    bloques comunes (que pasan a `<pcs-part>`), los datos del sistema (que pasan a marcas) y lo que finge (regla 5).
 4. **No inventar.** Ningún texto, cifra, imagen, página o destino que no esté en el original. **Un destino de enlace que
@@ -107,33 +108,55 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
 4. **El lector.** Cada página lleva `<script src=".pcs/pcs.js"></script>` en su `<head>`, sin `async` ni `defer` y
    antes de cualquier otro `<script>`: así, en la vista previa, las partes están pintadas cuando corre el JavaScript del
    diseño (menús, carruseles). `CHECK.html` avisa si no está así.
+   **Las páginas que en el original cuelgan de una carpeta** (`servicios/riego.html`) van en `site/pages/servicios/riego.html`:
+   hasta cuatro niveles contando la página, con sus rutas desde ahí (`../../assets/…`, `../../.pcs/pcs.js`) y el nombre
+   `servicios/riego` en los enlaces. El `index.html` de una carpeta es la página de la raíz, `site/servicios.html`. El menú
+   marca solo esa sección. Las rutas de una parte se escriben siempre como desde `site/`.
 5. **Partes.** Lo que se repite pasa a `site/parts/<nombre>.html`, y en cada página se sustituye por
    `<pcs-part name="<nombre>"></pcs-part>`. Una parte puede contener marcas y otras partes.
-6. **Marcas, solo donde hay dato del sistema** (nombres y atributos exactos):
+6. **Marcas, solo donde hay dato del sistema** (nombres y atributos exactos). **Por atributo cuando el elemento ya existe en
+   el diseño** (se ve y se edita en cualquier herramienta, y el enlace funciona también sin el lector); `<pcs-…>`, donde
+   no hay elemento. En una adaptación casi siempre lo hay, así que no se le cambia la etiqueta:
 
    | Si en el diseño hay… | Pon |
    | :-- | :-- |
-   | un enlace a otra página del sitio | `<pcs-link page="contact">texto</pcs-link>` (el nombre del archivo de la página en `site/`, sin `.html`); `anchor="seccion"` para ir a una sección; `current-class="w--current"` (la clase que el original usa para la página activa) en los enlaces del menú |
+   | un enlace a otra página del sitio | en el `<a>` del original, `data-pcs-link="contact"` (el nombre del archivo de la página en `site/`, sin `.html`; el `href="contact.html"` se queda; una de `site/pages/`, con su carpeta: `servicios/riego`); `data-pcs-anchor="seccion"` para ir a una sección; `data-pcs-current-class="w--current"` (la clase que el original usa para la página activa) en los enlaces del menú. Sin un `<a>` que marcar, `<pcs-link page="contact">texto</pcs-link>`, con `anchor` y `current-class` |
    | título, descripción y vista previa para redes | `<pcs-meta></pcs-meta>` en el `<head>` (un `<title>` no la exige: al servir, el proyecto pone sus metadatos igual); `structured-data="off"` si el original trae su propio JSON-LD |
-   | una imagen de la marca **que el proyecto haya decidido** (regla 7) | `<pcs-image brand="logo" width="…" height="…"></pcs-image>`, con las dimensiones y el `loading` del original (en el sitio real solo pasan `class`, `alt`, `width`, `height`, `loading`, `decoding` y `sizes`) |
-   | un texto que se traduce (solo si el sitio tiene más de un idioma; cuáles, lo dice `PROJECT.md`) | `<pcs-text key="Texto en español">Texto en español</pcs-text>` |
+   | una imagen de la marca **que el proyecto haya decidido** (regla 7) | en la `<img>` del original, `data-pcs-image="logo"`, o `<pcs-image brand="logo" width="…" height="…"></pcs-image>`, con las dimensiones y el `loading` del original (en el sitio real solo pasan `class`, `alt`, `width`, `height`, `loading`, `decoding` y `sizes`) |
+   | un texto que se traduce (solo si el sitio tiene más de un idioma; cuáles, lo dice `PROJECT.md`) | en el elemento que solo lleva ese texto, `data-pcs-text="Texto en español"`; si lleva otras etiquetas dentro, `<pcs-text key="Texto en español">Texto en español</pcs-text>` en cada trozo |
    | una lista de cosas del sistema | sobre el contenedor del original, sin cajas nuevas: `data-pcs-list="publications"` (con un `id`, y `data-pcs-count="3"` si se ve un número fijo), una `<template>` hija directa con UNA unidad del original y `{{campo}}` donde va cada dato, y `<template data-pcs-empty>` con lo que se ve si no hay ninguno |
    | la página de un registro (el detalle de una noticia, de una publicación…) | en el `<head>` de esa página, `<meta name="pcs-record" content="publications">`; sobre el contenedor del original donde van sus datos, `data-pcs-record="publications"` con una `<template>` hija directa y `{{campo}}` donde va cada dato (el mismo molde que una lista); el texto con formato (un campo html), solo dentro de su elemento: `<div class="…">{{content}}</div>`, o solo en la `<template>` si llena el contenedor: `<template>{{content}}</template>` |
    | un «cargar más» o una búsqueda de esa lista | en el botón del original, `data-pcs-more="<id de la lista>"`; en su formulario, `data-pcs-search="<id de la lista>"` y el campo con `name="q"` |
-   | un formulario que el sistema recibe | `<pcs-form action="contact">…</pcs-form>`, conservando los `name` del original (los campos que la acción no espera llegan igual al correo) |
+   | un filtro de esa lista (por categoría, por año…) | en el control del original, `data-pcs-filter="<id de la lista>"` y, en `name`, el filtro: `<select name="category" data-pcs-filter="noticias" data-pcs-options><option value="">Todas</option></select>`. Con pestañas o chips, `<button type="button" name="year" value="2026" data-pcs-filter="noticias">` (el elegido lleva `aria-pressed="true"`; `value=""` es «Todos») |
+   | un buscador de todo el sitio (una lupa o un cuadro en la cabecera) | en el `<form>` del original, `action="search.html" method="get"` y el campo con `name="q"`; y la página de resultados, más abajo |
+   | un formulario que el sistema recibe | en el `<form>` del original, `data-pcs-form="contact"` (su `action` y su `method` no cuentan: los pone el sistema; quítale `name`, `target` y lo que la marca no admite), conservando los `name` de los campos (los que la acción no espera llegan igual al correo). Si no hay `<form>`, `<pcs-form action="contact">…</pcs-form>` |
 
    En una lista, la `<template>` es UN elemento repetido del diseño, con `{{campo}}` donde va cada dato, y dentro de ella
    no van otras marcas ni otra lista (dos listas, «destacada + resto», van una junto a otra: la segunda con
    `data-pcs-skip`). Los campos disponibles de cada recurso están en `site/data/` (los genera el proyecto desde su
    contrato): no inventes campos. `<pcs-list resource="…">` es la forma anterior: sigue valiendo, pero mete una caja que
-   el CSS del original no espera y no tiene «cargar más» ni búsqueda; no la uses en una adaptación nueva.
-   **La ficha** es una página propia de la raíz de `site/`: nunca la portada, ni la de contacto, ni una parte; una por
+   el CSS del original no espera y no tiene «cargar más», búsqueda ni filtros; no la uses en una adaptación nueva.
+   **La ficha** es una página propia de la raíz de `site/`: nunca la portada, ni la de contacto, ni una de `site/pages/`, ni una parte; una por
    recurso. Su dirección, su título y sus metadatos los pone el proyecto, así que no se le da `<pcs-link>` ni se enlaza
    con `<a href="ficha.html">`: los enlaces del original a ella se cambian por `href="{{url}}"` en la lista desde la que
    se llega. Un campo de tipo html no va en una lista ni en un atributo. El molde de la ficha no lleva listas, la ficha
    no va dentro del molde de una lista y un contenedor no es lista y ficha a la vez. La meta, en el `<head>` del original
    (en el `<body>` también vale; en una parte, no). En la vista previa la ficha pinta el primer
    ejemplo; `?pcs-item=<n>` elige otro, y los `{{url}}` de las listas ya llevan el suyo.
+   **El buscador.** Si el diseño trae su página de resultados, es esa, con su nombre: su contenedor pasa a
+   `data-pcs-list="search"` con `id` y `data-pcs-url`; UN resultado del original, a la `<template>` (`{{kind}}`,
+   `{{date}}`, `{{title}}`, `{{excerpt}}`, `{{url}}`), y los demás se borran; su «sin resultados», a
+   `<template data-pcs-empty>`; lo que enseñara antes de buscar, a `<template data-pcs-initial>` (si no enseñaba nada, no la
+   pongas); y su formulario, `data-pcs-search`. Sus pestañas o su desplegable de tipos son el filtro `name="kind"`, y su
+   valor es la clave (`pages`, `publications` y las demás de `site/data/search.js`), no el texto que se ve: con
+   `<select data-pcs-options>` sale sola; en una pestaña o un botón se escribe,
+   `<button type="button" name="kind" value="publications" data-pcs-filter="results">Noticias</button>`. En su
+   `<head>`, `<meta name="robots" content="noindex">`: así no se encuentra a sí misma, aunque la lista esté en una parte. Un
+   dato que `search` no da (una miniatura, un contador de resultados) se anota, no se simula. Si el diseño tiene el cuadro
+   pero no la página, la página hace falta para que funcione: es la única que se crea sin estar en el original, con las
+   piezas del propio diseño, y se dice en la respuesta. No se busca en el texto de las partes (el nombre que un
+   enlace suyo da a una página sí cuenta), ni en los rótulos, las opciones y los botones de los formularios y las listas, ni
+   dentro de una marca del proyecto; y si ninguna página ni parte lista `search`, el sitio no tiene buscador.
    **Las marcas del proyecto** (las que nombre `PROJECT.md`, con su vista previa en `site/.pcs/project/`) se ponen igual
    que las del kit, donde el proyecto lo pida.
 7. **Las listas funcionan en la vista previa**, sin marcas nuevas:
@@ -146,6 +169,17 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
      y lo oculta; dentro, si el proyecto lo quiere, `<pcs-image brand="loader-animation">`); y lo que el JavaScript del
      diseño hiciera al empezar o terminar la espera, con `pcs:loading` y `pcs:loaded`. Si tenía un mensaje de fallo, va en
      un elemento con `data-pcs-error="<id de la lista>"`, `hidden` y `role="alert"`; si no lo tenía, ponle uno.
+   - Los filtros (`data-pcs-filter` en un `<select>`, un `<input>` o un `<button type="button">`) también son del kit, y se
+     suman a la búsqueda. Los que admite cada recurso, con sus opciones de ejemplo, están en `filters` de
+     `site/data/<recurso>.js`: si el diseño filtra por algo que no está ahí, anótalo para el equipo del proyecto y no lo
+     programes. `data-pcs-options` añade al `<select>` las opciones del sistema, detrás de las que tú escribas: es lo que
+     hace que una categoría nueva aparezca sola. Los chips del original se quedan como botones, con el valor escrito a mano
+     (`value="Eventos"`, el nombre de la categoría en el idioma de la página): filtran igual en los ejemplos y en el sitio,
+     pero una categoría nueva pide otro botón, y eso se anota. Las clases
+     que el diseño ponía al botón elegido pasan a `[aria-pressed="true"]`.
+   - `data-pcs-url` en la lista (`<ul id="noticias" data-pcs-list="publications" data-pcs-url>`) guarda la búsqueda y los
+     filtros en la dirección de la página: sirve para compartirla, para volver atrás y para llegar ya filtrada desde otra
+     página (`?q=…`). Ponlo en la lista principal de una página; no en dos listas de la misma.
    - Para ver la lista vacía, abre la página con `?pcs-vacio=<recurso>` (varios, separados por coma; `?pcs-vacio` sin
      valor, todas) y comprueba que el diseño la resuelve.
    - Si un recurso aún no existe en el proyecto, el proyecto registra un contrato estimado (con sus campos y al menos
@@ -164,6 +198,9 @@ Nada más: ni reordenar, ni renombrar, ni limpiar, ni partir archivos.
    ventana no puede usar su selector de carpetas: en el proyecto, `bin/cli public-site-import folder=<carpeta>
    site=<nombre> check=yes` da el mismo veredicto que `CHECK.html` sin colocar nada, salvo las imágenes de ejemplo que falten
    en `site/data/`, que solo las mira `CHECK.html`.
+   Con Node 22, las dos órdenes del paquete ayudan a medir, desde su raíz y sin tocarlas: `node tools/site-census.mjs`
+   lista cada elemento que se pulsa o se rellena y dice cuáles no hacen nada, y `node tools/site-compare.mjs --a=site
+   --b=https://…` compara la carpeta con el diseño original publicado. No sustituyen a `CHECK.html` ni al censo del paso 10.
    Abre `site/index.html` y compara página a página con el diseño original, en escritorio y en móvil.
 10. **El censo funcional, por un agente que NO hizo la adaptación**: cada elemento interactivo de cada página
     (enlace, botón, campo, formulario, lista, menú, vídeo) y cada recurso externo, con su estado (funciona / falso /

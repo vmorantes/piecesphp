@@ -230,7 +230,7 @@ final class ViewIndex
     }
 
     /**
-     * Las vistas de `$root/app` (app/view y las carpetas Views/, sin vendor ni local-tests), quién las pinta y con qué.
+     * Las vistas de `$root/app` (app/view y las carpetas Views/, sin vendor, pruebas ni caché), quién las pinta y con qué.
      *
      * @param CallGraph $graph El grafo de los mismos archivos (AtlasStore), nombrados respecto de $root.
      * @param string $root La carpeta respecto de la que se nombran los archivos (src/ en la app).
@@ -280,7 +280,7 @@ final class ViewIndex
             if (!str_ends_with($path, '.php') || $entry->isLink()) {
                 continue;
             }
-            //El mismo universo que el resto del atlas (sin vendor ni las suites).
+            //El mismo universo que el resto del atlas (sin vendor, pruebas ni caché).
             foreach (AtlasStore::APP_EXCLUDED as $excluded) {
                 if (str_contains($path, $excluded)) {
                     continue 2;

@@ -7,6 +7,7 @@
 //@areas src/app/classes/SystemApprovals/
 //@requires-module Publications\PublicationsRoutes
 //@requires-config public-pages
+//@lane alone aprobaciones pendientes en el arranque
 
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
@@ -156,11 +157,11 @@ CliActions::make('unit-tests:core/publications-record', function ($args) {
             $mismaConexion = PublicationMapper::model()->getDatabase() === $database && (new BaseModel())->getDatabase() === $database;
             $check($mismaConexion, 'd1 CANARIO: el listado usa la misma conexión que la suite');
             //page(0, 10) pide al proveedor 11 filas: la página 1 de _all() con 11 por página y el mismo título.
-            $soloAll = $consultas(fn () => PublicationsController::_all(1, 11, null, null, null, $prefijo)->elements());
+            $soloAll = $consultas(fn () => PublicationsController::_all(1, 11, null, null, null, $prefijo, withItemHTML: false)->elements());
             $conFilas = $consultas(fn () => $contrato->page(0, 10, $prefijo, new MarkContext('zz', 'index')));
             $porFila = $consultas(fn () => new PublicationMapper($publicaciones['visible']));
             echoTerminal("   _all() solo: {$soloAll} · la página del recurso: {$conFilas} · releer una fila como mapper: {$porFila}");
-            $check($mismaConexion && $soloAll > 0 && $porFila > 0 && $conFilas === $soloAll, 'd2 DISCRIMINANTE: la página del recurso hace las mismas consultas que _all() solo (releer cada fila sumaría al menos una)', "{$conFilas} / {$soloAll}");
+            $check($mismaConexion && $soloAll > 0 && $porFila > 0 && $conFilas === $soloAll, 'd2 DISCRIMINANTE: la página del recurso hace las mismas consultas que _all() solo, sin la vista de cada una (releer cada fila sumaría al menos una)', "{$conFilas} / {$soloAll}");
         }
 
         echoTerminal(' ');

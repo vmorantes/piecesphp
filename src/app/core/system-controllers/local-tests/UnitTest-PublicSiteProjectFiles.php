@@ -364,7 +364,9 @@ CliActions::make('unit-tests:public-site/project-files', function ($args) {
             SiteImporter::write("{$folder}/pcs.json", '{"name":"' . $site . '","formatVersion":' . MarkRules::formatVersion() . ',"files":{}}');
             return $folder;
         };
-        $designFootprint = fn (): array => array_filter($footprint($c), fn (string $kind, string $path): bool => $kind !== 'carpeta' && (str_contains($path, '/adaptado/') || str_contains($path, "/{$site}/")) && !str_contains($path, '/backups/'), \ARRAY_FILTER_USE_BOTH);
+        //De los permisos, solo si se ejecuta: es lo único que git guarda, y al colocar los demás salen de la carpeta.
+        $kept = fn (string $kind): string => (string) preg_replace_callback('/^[0-7]+(?= )/', fn (array $mode): string => (octdec($mode[0]) & 0111) !== 0 ? 'x' : '-', $kind);
+        $designFootprint = fn (): array => array_map($kept, array_filter($footprint($c), fn (string $kind, string $path): bool => $kind !== 'carpeta' && (str_contains($path, '/adaptado/') || str_contains($path, "/{$site}/")) && !str_contains($path, '/backups/'), \ARRAY_FILTER_USE_BOTH));
         $status = $find('git status --short');
         $commit = $find('git commit -m "feat(design)');
         $aside = $find('git stash push');

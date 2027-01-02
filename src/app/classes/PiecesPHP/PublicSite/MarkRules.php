@@ -23,6 +23,12 @@ final class MarkRules
     /** El atributo de una lista por atributo (rules.json, lists.attributes): data-pcs-list="<recurso>". */
     const LIST_ATTRIBUTE = 'data-pcs-list';
 
+    /** En un «Cargar más» que ocultó el motor, y no el diseñador: pcs-lists.js solo enseña los que lo llevan (rules.json, engine). */
+    const HIDDEN_ATTRIBUTE = 'data-pcs-hidden';
+
+    /** Lo que se añade a su style: un display de la hoja del diseño puede más que hidden. El mismo texto en pcs.js y pcs-lists.js. */
+    const HIDDEN_STYLE = ';display:none!important';
+
     /** La ficha de un recurso: la página lo declara con <meta name="pcs-record" content="<recurso>"> en su <head>. */
     const RECORD_META = 'pcs-record';
 
@@ -44,6 +50,7 @@ final class MarkRules
     /** Qué escribir cuando un valor no casa con su «pattern»; el mismo sentido que PATTERN_FIX de check.js. */
     const PATTERN_HINTS = [
         'name' => 'solo minúsculas, números y guiones (por ejemplo «main-menu»)',
+        'page' => 'el nombre de la página: solo minúsculas, números y guiones; si está en una carpeta de site/pages/, con ella delante (por ejemplo «servicios/riego»), hasta cuatro tramos',
         'fragment' => 'el id de la sección, sin «#»: letras, números, «-», «_», «:» o «.», empezando por una letra (por ejemplo «equipo»)',
         'classList' => 'uno o más nombres de clase separados por espacios (por ejemplo «w--current»)',
         'sizes' => 'medidas como «(max-width: 600px) 100vw, 50vw», sin comillas ni < >',
@@ -174,6 +181,33 @@ final class MarkRules
             }
         }
         return $problems;
+    }
+
+    /**
+     * Si una página o una parte está en UTF-16 o UTF-32, con marca de orden de bytes o sin ella: el sitio la lee como UTF-8 y no
+     * vería ni sus etiquetas. Lo delata una etiqueta, o las dos primeras letras, con un byte cero entre cada una. Como isWide()
+     * de check.js.
+     *
+     * @param string $html
+     * @return bool
+     */
+    public static function isWideEncoded(string $html): bool
+    {
+        if (str_starts_with($html, "\xFF\xFE") || str_starts_with($html, "\xFE\xFF")) {
+            return true;
+        }
+        return str_contains($html, "\0") && preg_match('~<\0(?:\0\0|[a-z/!]\0)|\0<\0[a-z/!]|\0\0\0<|^(?:[^\0]\0){2}|^(?:\0[^\0]){2}|^[^\0]\0\0\0|^\0\0~i', $html) === 1;
+    }
+
+    /**
+     * El error de una página o una parte que isWideEncoded().
+     *
+     * @param bool $isPart
+     * @return array{message:string,fix:string}
+     */
+    public static function wideEncodedProblem(bool $isPart): array
+    {
+        return ['message' => ($isPart ? 'Esta parte' : 'Esta página') . ' está guardada en UTF-16 o UTF-32, y el sitio solo lee UTF-8: no se vería.', 'fix' => 'Guárdala como UTF-8 (en tu editor, «Guardar con codificación»).'];
     }
 
     /**
@@ -459,19 +493,19 @@ final class MarkRules
 
     /**
      * La sección `lists` de las reglas: los atributos de una lista por atributo (data-pcs-list y los suyos) y los nombres
-     * de lo que la acompaña (filas, vacío, «Cargar más», espera, fallo, búsqueda).
+     * de lo que la acompaña (filas, vacío, antes de buscar, «Cargar más», espera, fallo, búsqueda, filtros, opciones y dirección).
      *
-     * @return array{attributes:array<string,array<string,mixed>>,item:string,empty:string,more:string,loading:string,error:string,search:string,searchInput:string,maxLimit:int}
+     * @return array{attributes:array<string,array<string,mixed>>,item:string,empty:string,initial:string,more:string,loading:string,error:string,search:string,searchInput:string,filter:string,options:string,url:string,maxLimit:int}
      * @throws \RuntimeException Si falta o no tiene la forma esperada
      */
     public static function listRules(): array
     {
         $lists = self::rules()['lists'] ?? null;
-        $names = ['item', 'empty', 'more', 'loading', 'error', 'search', 'searchInput'];
+        $names = ['item', 'empty', 'initial', 'more', 'loading', 'error', 'search', 'searchInput', 'filter', 'options', 'url'];
         if (!is_array($lists) || !is_array($lists['attributes'] ?? null) || !is_int($lists['maxLimit'] ?? null) || array_filter($names, fn (string $name): bool => !is_string($lists[$name] ?? null)) !== []) {
             throw new \RuntimeException('Las reglas de las marcas (' . self::RULES_FILE . ') no traen la sección «lists» con la forma esperada.');
         }
-        /** @var array{attributes:array<string,array<string,mixed>>,item:string,empty:string,more:string,loading:string,error:string,search:string,searchInput:string,maxLimit:int} $lists */
+        /** @var array{attributes:array<string,array<string,mixed>>,item:string,empty:string,initial:string,more:string,loading:string,error:string,search:string,searchInput:string,filter:string,options:string,url:string,maxLimit:int} $lists */
         return $lists;
     }
 
@@ -509,7 +543,7 @@ final class MarkRules
      * Cuántas filas pide una lista por atributo y cuántas salta, con sus límites ya aplicados.
      *
      * @param array<string,string> $attributes
-     * @return array{count:int,skip:int,excludeCurrent:bool}
+     * @return array{count:int,skip:int,excludeCurrent:bool,fromURL:bool}
      */
     public static function listSettings(array $attributes): array
     {
@@ -520,7 +554,145 @@ final class MarkRules
             'count' => ctype_digit($count) ? max(1, min($max, (int) $count)) : min($max, self::defaultListCount()),
             'skip' => ctype_digit($skip) ? max(0, min($max, (int) $skip)) : 0,
             'excludeCurrent' => array_key_exists('data-pcs-exclude-current', $attributes),
+            'fromURL' => array_key_exists(self::listRules()['url'], $attributes),
         ];
+    }
+
+    /**
+     * La sección `attributeMarks` de las reglas: dónde no llega una marca que vale en cualquier elemento (lo que no tiene
+     * contenido propio), qué atributos del elemento pone la marca en su lugar y los data-pcs-* que escribe el motor.
+     *
+     * @return array{notOn:string[],replaces:array<string,string[]>,engine:string[]}
+     * @throws \RuntimeException Si falta o no tiene la forma esperada
+     */
+    public static function attributeMarkRules(): array
+    {
+        $section = self::kitRules()['attributeMarks'] ?? null;
+        if (!is_array($section) || !is_array($section['notOn'] ?? null) || !is_array($section['replaces'] ?? null) || !is_array($section['engine'] ?? null)) {
+            throw new \RuntimeException('Las reglas de las marcas (' . self::RULES_FILE . ') no traen la sección «attributeMarks» con la forma esperada.');
+        }
+        /** @var array{notOn:string[],replaces:array<string,string[]>,engine:string[]} $section */
+        return $section;
+    }
+
+    /**
+     * Las marcas que pueden ir como atributo («attribute» en su regla), por el atributo que las pone, y en el orden de las
+     * reglas: el mismo en check.js y pcs.js, que decide qué marca va dentro de cuál si un elemento lleva dos.
+     *
+     * @return array<string,array{mark:string,on:string[]|null,value:string,keep:bool,others:array<string,string>}> on, null si
+     *         vale en cualquiera; others, data-pcs-<atributo> => atributo de la marca
+     */
+    public static function attributeMarks(): array
+    {
+        $marks = [];
+        //data-pcs-loading es la espera de una lista, no el loading de la imagen, que ya va en la <img>.
+        $reserved = self::reservedAttributes();
+        foreach (self::rules()['marks'] as $mark => $rule) {
+            $attribute = is_array($rule) ? ($rule['attribute'] ?? null) : null;
+            if (!is_array($attribute)) {
+                continue;
+            }
+            $value = (string) ($attribute['value'] ?? '');
+            $others = [];
+            foreach (array_keys((array) ($rule['attributes'] ?? [])) as $name) {
+                if ((string) $name !== $value && !in_array("data-pcs-{$name}", $reserved, true)) {
+                    $others["data-pcs-{$name}"] = (string) $name;
+                }
+            }
+            $on = is_array($attribute['on'] ?? null) ? array_values(array_filter($attribute['on'], 'is_string')) : null;
+            $marks["data-{$mark}"] = ['mark' => (string) $mark, 'on' => $on, 'value' => $value, 'keep' => ($attribute['keep'] ?? false) === true, 'others' => $others];
+        }
+        return $marks;
+    }
+
+    /**
+     * El problema de una marca por atributo en una etiqueta que no es de las suyas, o null; el mismo texto en check.js.
+     *
+     * @param string $attribute Una clave de attributeMarks()
+     * @param array{mark:string,on:string[]|null,value:string,keep:bool,others:array<string,string>} $mark
+     * @param string $tag En minúsculas
+     * @return array{message:string,fix:string}|null
+     */
+    public static function attributeMarkProblem(string $attribute, array $mark, string $tag): ?array
+    {
+        if ($mark['on'] !== null ? in_array($tag, $mark['on'], true) : !str_starts_with($tag, 'pcs-') && !in_array($tag, self::attributeMarkRules()['notOn'], true)) {
+            return null;
+        }
+        $where = $mark['on'] !== null ? 'Va en ' . implode(' o ', array_map(fn (string $on): string => "<{$on}>", $mark['on'])) : 'Va en un elemento con contenido propio';
+        return ['message' => "{$attribute} no puede ir en <{$tag}>.", 'fix' => "{$where}; donde no lo hay, usa <{$mark['mark']}>."];
+    }
+
+    /**
+     * Los atributos del elemento que no cuentan porque los pone la marca que lleva como atributo (el href de un enlace con
+     * data-pcs-link, por ejemplo); vacío si no lleva ninguna que lo sustituya.
+     *
+     * @param string $tag En minúsculas
+     * @param string[] $names Los atributos del elemento
+     * @param array<string,array{mark:string,on:string[]|null,value:string,keep:bool,others:array<string,string>}> $marks attributeMarks()
+     * @return string[]
+     */
+    public static function replacedAttributes(string $tag, array $names, array $marks): array
+    {
+        foreach ($marks as $attribute => $mark) {
+            if (!$mark['keep'] && in_array($attribute, $names, true) && self::attributeMarkProblem($attribute, $mark, $tag) === null) {
+                return array_values(array_diff(self::attributeMarkRules()['replaces'][$tag] ?? [], $mark['others']));
+            }
+        }
+        return [];
+    }
+
+    /**
+     * Los atributos data-pcs-* que no son de ninguna marca: los de las listas, el de la ficha y los del motor.
+     *
+     * @return string[]
+     */
+    public static function reservedAttributes(): array
+    {
+        $lists = self::listRules();
+        return array_merge(array_keys($lists['attributes']), [$lists['item'], $lists['empty'], $lists['initial'], $lists['more'], $lists['loading'], $lists['error'], $lists['search'], $lists['filter'], $lists['options'], $lists['url'], self::RECORD_ATTRIBUTE], self::attributeMarkRules()['engine']);
+    }
+
+    /**
+     * Los atributos data-pcs-* que existen: reservedAttributes(), los que una marca declara con ese nombre y los de las marcas
+     * que pueden ir como atributo.
+     *
+     * @return array<string,string[]> Nombre => los atributos junto a los que hace algo; vacío si vale por sí solo
+     */
+    public static function knownAttributes(): array
+    {
+        $companions = [];
+        foreach (self::attributeMarks() as $attribute => $mark) {
+            foreach (array_keys($mark['others']) as $written) {
+                $companions[$written][] = $attribute;
+            }
+        }
+        $alone = array_merge(self::reservedAttributes(), array_keys(self::attributeMarks()));
+        foreach (self::rules()['marks'] as $rule) {
+            foreach (array_keys(is_array($rule) ? (array) ($rule['attributes'] ?? []) : []) as $name) {
+                if (str_starts_with((string) $name, 'data-pcs-')) {
+                    $alone[] = (string) $name;
+                }
+            }
+        }
+        return array_fill_keys($alone, []) + $companions;
+    }
+
+    /**
+     * El problema de un elemento que es una lista o una ficha y además lleva una marca que lo sustituye, o null; el mismo
+     * texto en check.js y pcs.js.
+     *
+     * @param string $attribute El de la marca
+     * @param string[] $names Los atributos del elemento
+     * @return array{message:string,fix:string}|null
+     */
+    public static function attributeMarkClash(string $attribute, array $names): ?array
+    {
+        foreach ([self::LIST_ATTRIBUTE => 'la lista', self::RECORD_ATTRIBUTE => 'la ficha'] as $container => $what) {
+            if (in_array($container, $names, true)) {
+                return ['message' => "Un elemento no puede llevar {$attribute} y {$container} a la vez.", 'fix' => "Pon {$what} en un elemento de dentro o de fuera."];
+            }
+        }
+        return null;
     }
 
     /**

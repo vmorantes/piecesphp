@@ -3447,6 +3447,7 @@ class SettingsController extends AdminPanelController
                 $status('maintenance', __($statusLangGroup, 'Estado y cachés'), 'wrench'),
                 $status('health', __($statusLangGroup, 'Salud de la instalación'), 'heartbeat'),
                 $status('site-maintenance', __($statusLangGroup, 'Sitio en mantenimiento'), 'power off'),
+                ...\PiecesPHP\PublicSite\Panel\SiteDesignRoutes::menuItems(),
                 $own('integrations-mail', __($langGroup, 'Servidor de correo'), 'envelope outline'),
                 $permission('mail-catalog-list', (string) \PiecesPHP\MailCatalog\Controllers\MailCatalogController::routeName('list'), __(\PiecesPHP\MailCatalog\MailCatalogLang::LANG_GROUP, 'Catálogo de correos'), 'mail bulk'),
                 $permission('api-keys-admin-list', (string) \PiecesPHP\Mcp\Controllers\McpApiKeysAdminController::routeName('list', [], true), __(\PiecesPHP\Mcp\McpLang::LANG_GROUP, 'Claves de API'), 'key'),

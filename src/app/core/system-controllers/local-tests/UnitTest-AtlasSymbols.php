@@ -3,6 +3,7 @@
 //El mapa del código, R2a (ADR 0091): índice y grafo de un corpus difícil (esperado a mano), incrementalidad y canarios.
 //Escribe en su temporal propio, que borra al acabar, y en files/atlas/ (sin versionar).
 //@areas nucleo
+//@lane alone planta en src/app y exige que el índice no cambie por nada más
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasChecks;
@@ -10,6 +11,7 @@ use PiecesPHP\Core\Atlas\AtlasStore;
 use PiecesPHP\Core\Atlas\CallGraph;
 use PiecesPHP\Core\Atlas\SymbolCensus;
 use PiecesPHP\Core\Atlas\SymbolIndex;
+use PiecesPHP\Core\Atlas\TokenIndex;
 use PiecesPHP\Settings\Controllers\SettingsController;
 use PiecesPHP\Terminal\CliActions;
 
@@ -266,6 +268,15 @@ CORPUS_CONFIG,
         }
     };
 
+    $plantedSuffix = bin2hex(random_bytes(4));
+    $planted = [basepath("app/cache/zz-atlas-symbols-{$plantedSuffix}"), basepath("app/zz-prueba-atlas-symbols-{$plantedSuffix}")];
+    //Si el proceso muere a mitad (un fatal, un exit), lo plantado en src/app no se queda.
+    register_shutdown_function(static function () use ($planted, $remove): void {
+        foreach ($planted as $folder) {
+            $remove($folder);
+        }
+    });
+
     try {
         foreach ($corpus as $file => $code) {
             $write($file, $code);
@@ -368,12 +379,34 @@ CORPUS_CONFIG,
         $check(($search['total'] ?? 0) === 1 && ($search['results'][0]['id'] ?? null) === AtlasChecks::CANARY_STATIC, 'd6 search por nombre y tipo', $show($search));
         $check(Atlas::symbol('Zz\\No\\Existe') === null && Atlas::symbolUses('Zz\\No\\Existe::nada') === null, 'd7 lo que no existe: null');
 
+        //Lo que otra suite planta en src/app mientras corre: ni entra en los índices ni hace reescribir files/atlas/.
+        AtlasStore::app()->refresh();
+        $indexFile = dirname(rtrim(basepath(''), '/')) . '/files/atlas/' . AtlasStore::INDEX_FILE;
+        $indexBefore = sha1_file($indexFile);
+        //Con una constante: TokenIndex descarta un archivo sin `::`, `const ` ni `Route(`.
+        foreach ($planted as $number => $folder) {
+            if (!mkdir($folder) || file_put_contents("{$folder}/a.php", "<?php\nclass ZzPlanted{$plantedSuffix}N{$number} { const PLANTED = 1; }\n") === false) {
+                throw new \RuntimeException("no se pudo plantar en {$folder}");
+            }
+        }
+        $seenByStore = array_values(array_filter(array_keys(AtlasStore::app()->currentHashes()), fn(string $file): bool => str_contains($file, $plantedSuffix)));
+        $run = AtlasStore::app()->refresh();
+        $check($seenByStore === [] && $run['reindexed'] === 0 && $run['written'] === false && $indexBefore !== false && sha1_file($indexFile) === $indexBefore,
+            'd8 DISCRIMINANTE: un PHP en una carpeta de prueba de src/app/cache y otro en src/app/zz-prueba-…: AtlasStore no los ve y files/atlas/ no se reescribe', $show([$seenByStore, $run]));
+        TokenIndex::reset();
+        $seenByTokens = array_values(array_filter(array_keys($planted), fn(int $number): bool => TokenIndex::get()->declaresClass("ZzPlanted{$plantedSuffix}N{$number}")));
+        $check($seenByTokens === [], 'd9 DISCRIMINANTE: TokenIndex tampoco los ve', $show($seenByTokens));
+
     } catch (\Throwable $e) {
         $check(false, 'la suite corre entera', get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300) . ' @' . $e->getFile() . ':' . $e->getLine());
     } finally {
         $remove($root);
+        foreach ($planted as $folder) {
+            $remove($folder);
+        }
+        TokenIndex::reset();
     }
-    $check(!file_exists($root), 'el temporal de la suite queda borrado', $root);
+    $check(!file_exists($root) && array_filter($planted, 'file_exists') === [], 'los temporales de la suite quedan borrados', $show([$root, ...$planted]));
 
     echoTerminal(' ');
     $total = $passed + $failed;

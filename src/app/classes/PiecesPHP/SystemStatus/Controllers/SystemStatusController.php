@@ -9,6 +9,7 @@ namespace PiecesPHP\SystemStatus\Controllers;
 use EventsLog\LogsRoutes;
 use EventsLog\Mappers\LogsMapper;
 use PiecesPHP\AdminPanel\Controllers\AdminPanelController;
+use PiecesPHP\Core\Config;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\Email\MailDelivery;
@@ -30,6 +31,7 @@ use PiecesPHP\Settings\Controllers\SettingsController;
 use PiecesPHP\Settings\ORM\SettingsModel;
 use PiecesPHP\SystemStatus\CleanTargetRegistry;
 use PiecesPHP\SystemStatus\Mappers\MailLogMapper;
+use PiecesPHP\SystemStatus\PrivateFilesProbe;
 use PiecesPHP\SystemStatus\ServerDelegatedLinks;
 use PiecesPHP\SystemStatus\SystemAlert;
 use PiecesPHP\SystemStatus\SystemAlertRegistry;
@@ -37,6 +39,7 @@ use PiecesPHP\SystemStatus\SystemHealth;
 use PiecesPHP\SystemStatus\SystemStatusRoutes;
 use PiecesPHP\Terminal\CronJobTask;
 use PiecesPHP\Terminal\TaskRunMapper;
+use PiecesPHP\UserSystem\Authentication\UserSessions;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use PiecesPHP\UserSystem\UserTypesInUse;
 use Slim\Psr7\Factory\StreamFactory;
@@ -89,6 +92,11 @@ class SystemStatusController extends AdminPanelController
      * Rutas rotas que la página de mantenimiento enumera.
      */
     const BROKEN_LINKS_SHOWN = 50;
+
+    /**
+     * Para qué se deriva la clave del testigo de «Comprobar ahora».
+     */
+    const PROBE_TOKEN_PURPOSE = 'system-health-probe';
 
     public function __construct()
     {
@@ -255,6 +263,7 @@ class SystemStatusController extends AdminPanelController
     public function health(Request $request, Response $response)
     {
         set_custom_assets([
+            SystemStatusRoutes::staticRoute('js/private-files-probe.js'),
             SystemStatusRoutes::staticRoute('js/system-health.js'),
         ], 'js');
         set_custom_assets([
@@ -277,6 +286,9 @@ class SystemStatusController extends AdminPanelController
             'rows' => SystemHealth::rows(),
             'groupTitles' => $groupTitles,
             'exportURLs' => $exportURLs,
+            'probeStartURL' => self::routeName('health-probe-start'),
+            'probeFinishURL' => self::routeName('health-probe-finish'),
+            'probeToken' => self::probeToken(),
         ] + self::systemHeader($title, __(self::LANG_GROUP, 'Cómo está esta instalación: versiones, entorno, base de datos, tareas y carpetas.'), $this->helpController));
         $this->helpController->render('panel/layout/footer');
 
@@ -323,6 +335,95 @@ class SystemStatusController extends AdminPanelController
             ->withHeader('Content-Type', 'text/markdown; charset=utf-8')
             ->withHeader('Content-Disposition', 'attachment; filename="' . $fileName . '"')
             ->withHeader('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Abre la comprobación de los archivos privados: crea los de prueba y dice al navegador qué pedir. Cuerpo: formToken.
+     *
+     * @param Request $request
+     * @param Response $response
+     * @return Response
+     */
+    public function healthProbeStart(Request $request, Response $response)
+    {
+        $body = (array) $request->getParsedBody();
+        if (!self::isProbeToken($body['formToken'] ?? null)) {
+            return $response->withJson(['error' => __(self::LANG_GROUP, 'La página caducó. Vuelve a cargarla e inténtalo de nuevo.')], 403);
+        }
+        $probe = (new PrivateFilesProbe())->open();
+        if ($probe === null) {
+            return $response->withJson(['error' => __(self::LANG_GROUP, 'No se pudieron crear los archivos de prueba: el servidor web no puede escribir en app/cache, dumps ni tmp.')], 409);
+        }
+        return $response->withHeader('Cache-Control', 'no-store')->withJson([
+            'probe' => $probe['id'],
+            'text' => $probe['text'],
+            'canary' => ['url' => baseurl(PrivateFilesProbe::CANARY), 'text' => PrivateFilesProbe::canaryText()],
+            'files' => array_map(fn (array $paths): array => array_map(fn (string $path): string => baseurl($path), $paths), $probe['files']),
+        ]);
+    }
+
+    /**
+     * Guarda lo que vio el navegador y borra los archivos de prueba. Cuerpo: formToken, probe, canary=yes|no y verdicts (JSON).
+     *
+     * @param Request $request
+     * @param Response $response
+     * @return Response
+     */
+    public function healthProbeFinish(Request $request, Response $response)
+    {
+        $body = (array) $request->getParsedBody();
+        if (!self::isProbeToken($body['formToken'] ?? null)) {
+            return $response->withJson(['error' => __(self::LANG_GROUP, 'La página caducó. Vuelve a cargarla e inténtalo de nuevo.')], 403);
+        }
+        $files = new PrivateFilesProbe();
+        $probe = $body['probe'] ?? null;
+        if (!is_string($probe) || !$files->isOpen($probe)) {
+            return $response->withJson(['error' => __(self::LANG_GROUP, 'Esa comprobación ya no está abierta: vuelve a pulsar «Comprobar ahora».')], 409);
+        }
+        $skipped = $files->skipped($probe);
+        //Se cierra también si lo que llegó no vale: los archivos de prueba no esperan a la siguiente.
+        if (!$files->close($probe)) {
+            log_exception(new \RuntimeException('Salud: no se pudo borrar una carpeta de prueba (' . PrivateFilesProbe::DIRECTORY_NAME . ').'));
+        }
+        $verdicts = PrivateFilesProbe::parseVerdicts($body['verdicts'] ?? null, PrivateFilesProbe::openedFolders($probe));
+        $canary = $body['canary'] ?? null;
+        if ($verdicts === null || !in_array($canary, ['yes', 'no'], true)) {
+            return $response->withJson(['error' => __(self::LANG_GROUP, 'El resultado de la comprobación no es válido y no se guardó.')], 400);
+        }
+        $saved = PrivateFilesProbe::save($verdicts, $skipped, $canary === 'yes');
+        if (!$saved['saved']) {
+            return $response->withJson(['error' => __(self::LANG_GROUP, 'No se pudo guardar el cambio.')], 500);
+        }
+        //Quién dijo que ya no se descarga nada, y cuándo: el aviso se apaga con lo que manda un navegador.
+        if ($saved['cleared']) {
+            self::logAction(LogsMapper::MSG_SYSTEM_ALERT_TOGGLED, [
+                '%username%' => self::currentUsername(),
+                '%action%' => __(self::LANG_GROUP, 'apagó, con una comprobación,'),
+                '%alert%' => SystemHealth::PRIVATE_FILES_PROBE,
+            ]);
+        }
+        return $response->withJson(['success' => true]);
+    }
+
+    /**
+     * El testigo de «Comprobar ahora»: firmado con la clave de la aplicación, vale para esta sesión y este usuario.
+     *
+     * @return string '' sin usuario
+     */
+    public static function probeToken(): string
+    {
+        $user = getLoggedFrameworkUser();
+        return $user === null ? '' : hash_hmac('sha256', (string) UserSessions::currentHash() . '|' . (int) $user->id, (string) Config::app_key_derived(self::PROBE_TOKEN_PURPOSE));
+    }
+
+    /**
+     * @param mixed $token Lo que mandó el navegador
+     * @return bool
+     */
+    public static function isProbeToken(mixed $token): bool
+    {
+        $expected = self::probeToken();
+        return $expected !== '' && is_string($token) && hash_equals($expected, $token);
     }
 
     /**
@@ -1202,6 +1303,8 @@ class SystemStatusController extends AdminPanelController
         $group->register([
             new Route("{$startRoute}/health[/]", self::class . ':health', self::$baseRouteName . '-health', 'GET', true, null, $root),
             new Route("{$startRoute}/health/export[/]", self::class . ':healthExport', self::$baseRouteName . '-health-export', 'GET', true, null, $root),
+            new Route("{$startRoute}/health/probe/start[/]", self::class . ':healthProbeStart', self::$baseRouteName . '-health-probe-start', 'POST', true, null, $root),
+            new Route("{$startRoute}/health/probe/finish[/]", self::class . ':healthProbeFinish', self::$baseRouteName . '-health-probe-finish', 'POST', true, null, $root),
             new Route("{$startRoute}/alerts[/]", self::class . ':alerts', self::$baseRouteName . '-alerts', 'GET', true, null, [UsersModel::TYPE_USER_ROOT, UsersModel::TYPE_USER_ADMIN_GRAL]),
             new Route("{$startRoute}/alerts/toggle[/]", self::class . ':alertsToggle', self::$baseRouteName . '-alerts-toggle', 'POST', true, null, $root),
             new Route("{$startRoute}/maintenance[/]", self::class . ':maintenance', self::$baseRouteName . '-maintenance', 'GET', true, null, $root),

@@ -4,6 +4,7 @@
 //data-pcs-record, el campo html, records.json, PCS_RECORDS en parts.js y el formato 3 de rules.json.
 //@areas nucleo
 
+use PiecesPHP\PublicSite\CompiledView;
 use PiecesPHP\PublicSite\Compiler;
 use PiecesPHP\PublicSite\DesignerKit;
 use PiecesPHP\PublicSite\MarkRules;
@@ -39,7 +40,7 @@ CliActions::make('unit-tests:public-site/record-compile', function ($args) {
     $mold = '<article class="zz-ficha" data-pcs-record="zz-rec"><template><h1>{{title}}</h1><img src="{{image}}" alt=""><div class="zz-cuerpo">{{content}}</div></template></article>';
 
     //Un paquete: páginas (nombre => HTML entero), partes (nombre => HTML) y su pcs.json con el formato pedido.
-    $makePackage = function (string $name, array $pages, array $parts = [], int $format = 3) use ($root): string {
+    $makePackage = function (string $name, array $pages, array $parts = [], int $format = 4) use ($root): string {
         $folder = "{$root}/{$name}";
         foreach ($pages as $file => $html) {
             SiteImporter::write("{$folder}/site/{$file}.html", $html);
@@ -73,7 +74,7 @@ CliActions::make('unit-tests:public-site/record-compile', function ($args) {
         ResourceRegistry::register(new ResourceContract('zz-otro', $fields, fn (int $count): array => []));
         $index = $page('<p>ZZ portada</p>');
 
-        echoTerminal('[1/4] Una ficha buena: se importa y su molde se compila a la llamada del pintor');
+        echoTerminal('[1/4] Una ficha buena: se importa y su molde se compila a la operación que lo pinta');
         $good = $makePackage('buena', ['index' => $index, 'ficha' => $page($mold, $meta('zz-rec'))], [], 2);
         $import = $importer($good)->import();
         $check($import['ok'] && $errors($import['problems']) === [], 'a1 un paquete de formato 2 con una ficha se importa sin errores', $dump($import['problems']));
@@ -83,27 +84,27 @@ CliActions::make('unit-tests:public-site/record-compile', function ($args) {
         $check(preg_match('/\nwindow\.PCS_RESOURCES = [^\n]*\nwindow\.PCS_RECORDS = \{\n\t"zz-rec": "ficha"\n\}\n/', $partsJs) === 1, 'a3 parts.js lleva window.PCS_RECORDS justo después de PCS_RESOURCES', $partsJs);
         $check(str_contains(DesignerKit::partsScript([], ['index']), "\nwindow.PCS_RECORDS = {}\n") && DesignerKit::literal(['zz-rec' => 'ficha']) === "{\n\t\"zz-rec\": \"ficha\"\n}", 'a4 sin fichas, window.PCS_RECORDS = {}; con fichas, el literal() de siempre');
         $manifest = json_decode((string) @file_get_contents("{$root}/view/{$site}/pcs.json"), true);
-        $check(MarkRules::formatVersion() === 3 && is_array($manifest) && ($manifest['formatVersion'] ?? null) === 3, 'a5 rules.json está en el formato 3 y la importación lo escribe en pcs.json', $dump($manifest));
+        $check(MarkRules::formatVersion() === 4 && is_array($manifest) && ($manifest['formatVersion'] ?? null) === 4, 'a5 rules.json está en el formato 4 y la importación lo escribe en pcs.json', $dump($manifest));
         $empty = $makePackage('sin-fichas', ['index' => $index]);
         $emptyImport = $importer($empty, 'zz-record-vacio')->import();
         $check($emptyImport['ok'] && file_get_contents("{$root}/view/zz-record-vacio/" . PublicSite::RECORDS_FILE) === "{}\n", 'a6 sin fichas, records.json es {}');
 
         $compiled = (new Compiler($site, ['index', 'ficha'], ['vacia'], ['zz-rec' => 'ficha']))->compile($page($mold, $meta('zz-rec')), Compiler::KIND_PAGE, 'ficha');
-        $php = $compiled['php'];
-        $check($compiled['problems'] === [] && str_contains($php, "<?php echo \\PiecesPHP\\PublicSite\\MarkRegistry::renderRecord('zz-rec', ") && str_contains($php, '<div class="zz-cuerpo">{{!content}}</div>') && str_contains($php, '{{@image}}') && str_contains($php, '<h1>{{title}}</h1>'), 'a7 el molde pasa a renderRecord(), con {{!content}} (único contenido), {{@image}} y {{title}}', $dump([$compiled['problems'], $php]));
-        $check(!str_contains($php, '<template') && str_contains($php, '<article class="zz-ficha" data-pcs-record="zz-rec">') && !str_contains($php, 'name="pcs-record"'), 'a8 el contenedor se queda; la <template> y la meta no salen al servir');
+        $text = CompiledView::describe($compiled['pieces']);
+        $check($compiled['problems'] === [] && str_contains($text, "«record 'zz-rec', [") && str_contains($text, '<div class="zz-cuerpo">{{!content}}</div>') && str_contains($text, '{{@image}}') && str_contains($text, '<h1>{{title}}</h1>'), 'a7 el molde pasa a la operación record, con {{!content}} (único contenido), {{@image}} y {{title}}', $dump([$compiled['problems'], $text]));
+        $check(!str_contains($text, '<template') && str_contains($text, '<article class="zz-ficha" data-pcs-record="zz-rec">') && !str_contains($text, 'name="pcs-record"'), 'a8 el contenedor se queda; la <template> y la meta no salen al servir');
         $spaced = (new Compiler($site, ['ficha'], [], []))->compile($page('<div data-pcs-record="zz-rec"><template><section>' . "\n  {{ content }}\n" . '</section></template></div>', $meta('zz-rec')), Compiler::KIND_PAGE, 'ficha');
-        $check($spaced['problems'] === [] && str_contains($spaced['php'], "<section>\n  {{!content}}\n</section>"), 'a9 con espacios alrededor sigue siendo el único contenido', $dump($spaced));
+        $check($spaced['problems'] === [] && str_contains(CompiledView::describe($spaced['pieces']), "<section>\n  {{!content}}\n</section>"), 'a9 con espacios alrededor sigue siendo el único contenido', $dump($spaced));
         $inPart = (new Compiler($site, ['ficha'], ['zz'], []))->compile($meta('zz-rec') . '<p>ZZ</p>', Compiler::KIND_PART, 'zz');
-        $check(count($inPart['problems']) === 1 && ($inPart['problems'][0]['fix'] ?? '') === 'Llévala a la página de la ficha.' && !str_contains($inPart['php'], 'pcs-record'), 'a10 una meta pcs-record en una parte es error (T16) y no sale al servir', $dump($inPart));
+        $check(count($inPart['problems']) === 1 && ($inPart['problems'][0]['fix'] ?? '') === 'Llévala a la página de la ficha.' && !str_contains(CompiledView::describe($inPart['pieces']), 'pcs-record'), 'a10 una meta pcs-record en una parte es error (T16) y no sale al servir', $dump($inPart));
         $alone = (new Compiler($site, ['ficha'], [], []))->compile($page('<div class="zz-solo" data-pcs-record="zz-rec"><template>' . "\n  {{ content }}\n" . '</template></div>', $meta('zz-rec')), Compiler::KIND_PAGE, 'ficha');
-        $check($alone['problems'] === [] && str_contains($alone['php'], "\n  {{!content}}\n") && !str_contains($alone['php'], '<template'), 'a11 S6: <template>{{content}}</template> se admite y pasa a {{!content}}', $dump($alone));
+        $check($alone['problems'] === [] && str_contains(CompiledView::describe($alone['pieces']), "\n  {{!content}}\n") && !str_contains(CompiledView::describe($alone['pieces']), '<template'), 'a11 S6: <template>{{content}}</template> se admite y pasa a {{!content}}', $dump($alone));
         $anchors = (new Compiler($site, ['index', 'ficha'], [], []))->compile($page('<a href="#zz-page">ZZ</a><div data-pcs-record="zz-rec"><template><a href="#zz-mold">ZZ</a></template></div>', $meta('zz-rec')), Compiler::KIND_PAGE, 'ficha');
         $anchorPart = (new Compiler($site, ['index', 'ficha'], ['zz'], []))->compile('<a href="#zz-part">ZZ</a>', Compiler::KIND_PART, 'zz');
-        $check($anchors['problems'] === [] && $anchorPart['problems'] === [] && substr_count($anchors['php'], 'escape_html($pcs->pageURL() . ') === 2 && substr_count($anchorPart['php'], 'escape_html($pcs->pageURL() . ') === 1 && !str_contains($anchors['php'] . $anchorPart['php'], 'pageURL($pcs->page)'), 'a14 «#x» se compila a la dirección de lo que se pinta, escapada: en la página, en el molde y en una parte', $dump([$anchors, $anchorPart]));
+        $check($anchors['problems'] === [] && $anchorPart['problems'] === [] && substr_count(CompiledView::describe($anchors['pieces']), "«here '#zz-") === 2 && substr_count(CompiledView::describe($anchorPart['pieces']), "«here '#zz-") === 1 && !str_contains(CompiledView::describe($anchors['pieces']) . CompiledView::describe($anchorPart['pieces']), '«page '), 'a14 «#x» se compila a la dirección de lo que se pinta, escapada: en la página, en el molde y en una parte', $dump([$anchors, $anchorPart]));
         $bodyMeta = $page('<p>ZZ</p>' . $meta('zz-rec') . $mold);
         $inBody = (new Compiler($site, ['ficha'], [], []))->compile($bodyMeta, Compiler::KIND_PAGE, 'ficha');
-        $check($inBody['problems'] === [] && str_contains($inBody['php'], 'renderRecord(\'zz-rec\'') && !str_contains($inBody['php'], 'name="pcs-record"') && Compiler::declaredRecords($bodyMeta) === ['zz-rec'], 'a12 una meta pcs-record en el <body> cuenta como si estuviera en el <head> y no sale al servir', $dump($inBody));
+        $check($inBody['problems'] === [] && str_contains(CompiledView::describe($inBody['pieces']), "«record 'zz-rec'") && !str_contains(CompiledView::describe($inBody['pieces']), 'name="pcs-record"') && Compiler::declaredRecords($bodyMeta) === ['zz-rec'], 'a12 una meta pcs-record en el <body> cuenta como si estuviera en el <head> y no sale al servir', $dump($inBody));
         $bodyImport = $importer($makePackage('meta-en-body', ['index' => $index, 'ficha' => $bodyMeta]), 'zz-record-body')->import();
         $check($bodyImport['ok'] && file_get_contents("{$root}/view/zz-record-body/" . PublicSite::RECORDS_FILE) === "{\n    \"zz-rec\": \"ficha\"\n}\n", 'a13 y la importación la lleva a records.json', $dump($bodyImport['problems']));
         echoTerminal(' ');
@@ -186,7 +187,7 @@ CliActions::make('unit-tests:public-site/record-compile', function ($args) {
         $hiddenHtml = $errors($importer($makePackage('h1-html-en-ancla', ['index' => $index, 'ficha' => $page('<div data-pcs-record="zz-rec"><template><a href="#{{content}}">x</a></template></div>', $meta('zz-rec'))]))->check());
         $check($has($hiddenHtml, 'site/ficha.html | El campo «{{content}}» lleva HTML: solo puede ser el único contenido de un elemento. | Ponlo solo dentro de un elemento: <div>{{content}}</div>.'), 'b-H1-html: un campo html en una URL reescrita («#{{content}}») es T9', $dump($hiddenHtml));
         $emptyFirst = (new Compiler($site, ['ficha'], [], []))->compile($page('<article data-pcs-record="zz-rec"><template data-pcs-empty>ZZ vacío</template><template><h1>{{title}}</h1></template></article>', $meta('zz-rec')), Compiler::KIND_PAGE, 'ficha');
-        $check($emptyFirst['problems'] === [] && preg_match("/renderRecord\\('zz-rec', '<h1>\\{\\{title\\}\\}<\\/h1>'/", $emptyFirst['php']) === 1, 'b-M2: con una <template data-pcs-empty> delante, el molde es la otra, como en check.js y pcs.js', $dump($emptyFirst));
+        $check($emptyFirst['problems'] === [] && str_contains(CompiledView::describe($emptyFirst['pieces']), "«record 'zz-rec', [<h1>{{title}}</h1>]»"), 'b-M2: con una <template data-pcs-empty> delante, el molde es la otra, como en check.js y pcs.js', $dump($emptyFirst));
         echoTerminal(' ');
 
         echoTerminal('[3/4] El formato: un paquete 2 se importa; uno más nuevo que el lector falla diciendo por qué');

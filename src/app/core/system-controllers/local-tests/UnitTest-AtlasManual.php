@@ -4,6 +4,7 @@
 //y sus enlaces. No escribe en files/atlas/; su temporal lo borra.
 //@areas nucleo
 //@requires-module Publications\PublicationsRoutes
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasManual;

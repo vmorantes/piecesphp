@@ -6,6 +6,7 @@
 //@requires-module EventsLog\LogsRoutes
 //@requires-module Organizations\OrganizationsRoutes
 //@requires-module SystemApprovals\SystemApprovalsRoutes
+//@lane alone aprobaciones pendientes en el arranque
 
 use EventsLog\LogsRoutes;
 use EventsLog\Mappers\LogsMapper;

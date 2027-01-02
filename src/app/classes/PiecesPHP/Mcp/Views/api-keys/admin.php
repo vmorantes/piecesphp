@@ -9,6 +9,7 @@ defined("BASEPATH") or die("<h1>El script no puede ser accedido directamente</h1
  * @var string $description
  * @var \PiecesPHP\AdminPanel\Controllers\HelperController $helpController
  * @var bool $hasTable
+ * @var bool $seesAll Si quien mira ve las claves de todos
  * @var string $updateFile
  * @var string $processTableLink
  * @var string $policyURL Vacía: quien mira no puede cambiar la política
@@ -65,7 +66,7 @@ $policyReadOnly = !$canSave;
             <?php else: ?>
             <div class="ui info message">
                 <p><?= escape_html(__($langGroup, 'Hoy estas claves dan acceso a las herramientas del MCP de la plataforma.')); ?></p>
-                <p><?= escape_html(__($langGroup, 'Ves tus claves y las de los usuarios de rango inferior al tuyo.')); ?></p>
+                <p><?= escape_html($seesAll ? __($langGroup, 'Ves las claves de todos los usuarios.') : __($langGroup, 'Ves tus claves y las de los usuarios de rango inferior al tuyo.')); ?></p>
             </div>
 
             <div class="ui fluid card container-standard-table">

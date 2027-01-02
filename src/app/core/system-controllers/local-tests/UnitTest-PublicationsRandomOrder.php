@@ -6,6 +6,7 @@
 //@areas src/app/classes/Publications/
 //@areas src/app/classes/SystemApprovals/
 //@requires-module Publications\PublicationsRoutes
+//@lane alone aprobaciones pendientes en el arranque
 
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;

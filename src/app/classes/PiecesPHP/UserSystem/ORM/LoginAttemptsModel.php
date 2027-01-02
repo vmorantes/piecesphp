@@ -393,6 +393,7 @@ class LoginAttemptsModel extends BaseEntityMapper
             OTPRateLimiter::VIA_RECOVERY_CODE => __(LOGIN_REPORT_LANG_GROUP, 'Código de recuperación'),
             OTPRateLimiter::VIA_USER_PROBLEM_CODE => __(LOGIN_REPORT_LANG_GROUP, 'Código de un problema de acceso'),
             OTPRateLimiter::VIA_OTHER_PROBLEMS_SEND => __(LOGIN_REPORT_LANG_GROUP, 'Formulario de otros problemas'),
+            OTPRateLimiter::VIA_PUBLIC_SUBSCRIPTION => __(LOGIN_REPORT_LANG_GROUP, 'Suscripción desde el sitio'),
             OTPRateLimiter::VIA_LOGIN_PASSWORD => __(LOGIN_REPORT_LANG_GROUP, 'Formulario de acceso'),
             OTPRateLimiter::VIA_MCP_API_KEY => __(LOGIN_REPORT_LANG_GROUP, 'Clave de API del MCP'),
             OTPRateLimiter::VIA_API_KEY_REAUTH => __(LOGIN_REPORT_LANG_GROUP, 'Confirmar identidad al crear una clave de API'),
@@ -646,6 +647,10 @@ class LoginAttemptsModel extends BaseEntityMapper
         $model = self::model();
         $selectFields = self::fieldsToSelect();
         $model->select($selectFields);
+        $signIns = self::signInsGroup();
+        if ($signIns !== null) {
+            $model->where((new WhereSegment())->addGroup($signIns));
+        }
 
         $model->execute();
 
@@ -817,7 +822,31 @@ class LoginAttemptsModel extends BaseEntityMapper
             new WhereItem("{$table}.date", WhereItem::GREATER_OR_EQUAL_OPERATOR, $from->format('Y-m-d H:i:s'), WhereItem::AND_OPERATOR),
             new WhereItem("{$table}.date", WhereItem::LESS_THAN_OPERATOR, $to->format('Y-m-d H:i:s'), WhereItem::AND_OPERATOR),
         ]));
+        $signIns = self::signInsGroup();
+        if ($signIns !== null) {
+            $segment->addGroup($signIns);
+        }
         return $segment;
+    }
+
+    /**
+     * Deja fuera las suscripciones desde el sitio: se guardan aquí para su tope, y no son accesos. Las cifras y la exportación
+     * las quitan igual; la tabla las enseña, con su vía.
+     *
+     * @return WhereItemGroup|null null sin la columna de la vía: esa instalación no sabe cuáles son
+     */
+    protected static function signInsGroup(): ?WhereItemGroup
+    {
+        if (!array_key_exists('extraData', (new LoginAttemptsModel())->getFields())) {
+            return null;
+        }
+        $column = self::TABLE . '.extraData';
+        return new WhereItemGroup([
+            //Sin el IS NULL, NOT LIKE quitaría también las filas que no guardan ninguna vía.
+            new WhereItem($column, WhereItem::IS_NULL_OPERATOR, '', WhereItem::OR_OPERATOR),
+            //Con su clave: solo el valor lo podría escribir cualquiera en su agente de usuario, que también se guarda aquí.
+            new WhereItem($column, WhereItem::NOT_LIKE_OPERATOR, '%"' . OTPRateLimiter::EXTRA_DATA_VIA . '":"' . OTPRateLimiter::VIA_PUBLIC_SUBSCRIPTION . '"%', WhereItem::OR_OPERATOR),
+        ]);
     }
 
     /**
@@ -893,6 +922,8 @@ class LoginAttemptsModel extends BaseEntityMapper
         ]);
         if ($from !== null && $to !== null) {
             $model->where(self::rangeSegment($from, $to));
+        } elseif (($signIns = self::signInsGroup()) !== null) {
+            $model->where((new WhereSegment())->addGroup($signIns));
         }
         $model->groupBy(["{$table}.userID", "{$table}.success", 'organizationID', 'userType']);
         $model->execute();

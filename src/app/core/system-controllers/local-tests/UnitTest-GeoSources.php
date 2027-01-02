@@ -546,6 +546,23 @@ CliActions::make('unit-tests:core/geo-sources', function ($args) {
                 clearstatcache();
                 $check(!is_file($huerfana) && in_array('persons/2147483000-64-0123456789ab.png', $barrido['deleted'], true), 't9 el barrido borra la del punto que no existe, y lo dice', (string) json_encode($barrido['deleted']));
                 $check($unaEnDisco($patronP1) !== null && glob(basepath(GeoThumbnail::DIRECTORY . "/organizations/{$o1}-64-*.png")) !== [], 't10 CANARIO: las de los puntos visibles siguen');
+                //El nombre de antes de la huella se adivina: fuera, se vea o no el punto.
+                $adivinables = array_map(fn(string $nombre): string => basepath(GeoThumbnail::DIRECTORY . "/persons/{$nombre}.png"), ["{$p1}-64", "{$p1}-128", "{$p6}-64"]);
+                $vecina = basepath(GeoThumbnail::DIRECTORY . '/persons/2147483001-64.png');
+                array_push($generadas, $vecina, ...$adivinables);
+                $visible = (string) $unaEnDisco($patronP1);
+                $poner = fn(array $rutas): bool => array_filter($rutas, fn(string $ruta): bool => !copy($visible, $ruta)) === [];
+                $check($poner([...$adivinables, $vecina]), 't11a banco: cuatro miniaturas con el nombre antiguo, tres de dos personas y una de otra');
+                $r = $pedir($miniatura('persons', $p1, 64), $jwt);
+                clearstatcache();
+                $check($r['status'] === 200 && !is_file($adivinables[0]) && !is_file($adivinables[1]) && is_file($adivinables[2]) && is_file($vecina) && is_file($visible), 't11 GUARDA: pedir una de alguien visible borra las suyas antiguas de todos los tamaños, y no las de otros', (string) json_encode(array_map('is_file', [...$adivinables, $vecina])));
+                $r = $pedir($miniatura('persons', $p6, 64), $jwt);
+                clearstatcache();
+                $check($r['status'] === 404 && !is_file($adivinables[2]), 't12 GUARDA: y pedir la de quien ya no tiene imagen, también');
+                $check($poner($adivinables), 't13a banco: otra vez');
+                $barrido = GeoThumbnail::sweep();
+                clearstatcache();
+                $check(array_filter([...$adivinables, $vecina], 'is_file') === [] && in_array("persons/{$p1}-64.png", $barrido['deleted'], true) && is_file($visible), 't13 GUARDA: el barrido borra todas las antiguas, también la de alguien visible, y deja la que lleva huella', (string) json_encode($barrido['deleted']));
             }
         }
     } catch (\Throwable $e) {

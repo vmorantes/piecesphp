@@ -35,6 +35,7 @@ use Terminal\FormActionFields;
 use Terminal\InstallationCommands;
 use Terminal\InternalNames;
 use Terminal\JsRequestFields;
+use Terminal\ManualScreens;
 use Terminal\Shell;
 use Terminal\WalkthroughActions;
 
@@ -238,6 +239,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         //PHPStan, opcional en todo clon: sin nuestra línea base ni las extensiones de campaña (ADR 0085 §4).
         'bin/phpstan', 'bin/phpstan.neon', 'bin/tools/composer.json', 'bin/tools/composer.lock',
         //El recorrido simple del navegador viaja: el censo funcional de un clon lo pide (H708).
+        'bin/capturas-manual', 'bin/tools/navegador/capturas-manual.js', 'bin/tools/navegador/recetas.js',
         'bin/navegador', 'bin/tools/navegador/enmascarado.js', 'bin/tools/navegador/marca.js', 'bin/tools/navegador/recorrer.js',
     ];
 
@@ -710,6 +712,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
 
         //──── 61. El manual: sus rutas existen y la cobertura de las pantallas solo sube (ADR 0072) ──
         $manualFailures = self::checkManualCoverage();
+
+        //──── 91. Una pantalla del manual que cambió no se queda sin que nadie mire su capítulo ─
+        $manualFailures = array_merge($manualFailures, self::checkManualScreens());
 
         //──── 62. La fecha de versión es la del lanzamiento ──────────────────────────────
         $versionDateFailures = Distribution::applies('62', self::DISTRIBUTION_REQUIREMENTS[62]) ? self::withShell('62', fn(): array => self::checkVersionDate()) : [];
@@ -2594,8 +2599,8 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
                         if ($t === '' || str_starts_with($t, '<reference') || str_starts_with($t, '@ts-')) {
                             continue;
                         }
-                        //@areas, @requires-module y @requires-config solo en local-tests/: son declaraciones que leen la 53 y GatesTask.
-                        if ($isSuite && (str_starts_with($t, '@areas ') || str_starts_with($t, '@requires-module ') || str_starts_with($t, '@requires-config '))) {
+                        //@areas, @lane, @shares, @requires-module y @requires-config solo en local-tests/: son declaraciones que leen la 53 y GatesTask.
+                        if ($isSuite && (str_starts_with($t, '@areas ') || str_starts_with($t, '@lane ') || str_starts_with($t, '@shares ') || str_starts_with($t, '@requires-module ') || str_starts_with($t, '@requires-config '))) {
                             continue;
                         }
                         $prosa++;
@@ -3992,7 +3997,7 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
      * @param array<string,string>|null $routesByConstant Para las pruebas: en lugar de `OFF_ROUTES_BY_CONSTANT`
      * @return string|null
      */
-    protected static function offModuleOfRoute(string $routeName, ?string $classesRoot = null, ?array $routesByConstant = null): ?string
+    public static function offModuleOfRoute(string $routeName, ?string $classesRoot = null, ?array $routesByConstant = null): ?string
     {
         $constantName = ($routesByConstant ?? self::OFF_ROUTES_BY_CONSTANT)[$routeName] ?? null;
         if (is_string($constantName) && defined($constantName) && constant($constantName) === false) {
@@ -4177,6 +4182,60 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         echoTerminal("\e[94mINFO:\e[39m 61 manual: {$count} de " . count($screens) . " pantalla(s) del panel sin capítulo (línea base {$frozen})"
             . ($count < $frozen ? '; BAJA: actualiza ' . self::MANUAL_COVERAGE_BASELINE_RELATIVE_PATH : '') . ($first !== '' ? ". Las primeras: {$first}" : '.'));
         return $failures;
+    }
+
+    /**
+     * 91. Las pantallas del manual que cambiaron después de quedar al día (ManualScreens) y los capítulos tocados sin apuntar.
+     * En el repositorio del framework, falla; en un proyecto, avisa: allí el manual es de quien lo lleva. Las rutas que el
+     * mapa del código no resuelve se cuentan siempre: no están vigiladas; una que lo estaba y dejó de estarlo es un problema.
+     *
+     * @param array{screens:array<string,array<string,mixed>>,unwatched:array<string,string>}|null $measured Para las pruebas.
+     * @param array<string,array<string,string>>|null $state Para las pruebas.
+     * @param bool|null $distribution Para las pruebas.
+     * @return string[]
+     */
+    protected static function checkManualScreens(?array $measured = null, ?array $state = null, ?bool $distribution = null): array
+    {
+        $started = microtime(true);
+        $measured ??= ManualScreens::measure();
+        $broken = $state === null ? ManualScreens::broken() : null;
+        $state ??= $broken === null ? ManualScreens::state($measured['screens']) : [];
+        $distribution ??= Distribution::isDistribution();
+        $watched = count($measured['screens']);
+        $problems = [];
+        if ($broken !== null) {
+            $problems[] = $broken;
+        } elseif ($watched === 0) {
+            $problems[] = 'ninguna pantalla del manual vigilada: el índice del manual o el mapa del código no dieron nada';
+        } elseif ($state === []) {
+            $problems[] = 'no hay nada guardado en ' . ManualScreens::FRAMEWORK_FILE . ': la primera vez, bin/cli manual-screens first=yes';
+        } else {
+            $status = ManualScreens::compare($measured['screens'], $state);
+            if ($status['pending'] !== []) {
+                $problems[] = count($status['pending']) . ' pantalla(s) del manual cambiaron y nadie ha dicho si su capítulo sigue valiendo: '
+                    . implode(', ', array_map(fn(string $route): string => "{$route} ({$measured['screens'][$route]['chapter']})", $status['pending']))
+                    . '. Las tres salidas: ' . ManualScreens::WAYS_OUT . '.';
+            }
+            if ($status['unrecorded'] !== []) {
+                $problems[] = count($status['unrecorded']) . ' pantalla(s) sin apuntar, porque su capítulo cambió de texto o porque son nuevas: corre bin/manual (o bin/cli manual-screens chapters=yes): '
+                    . implode(', ', $status['unrecorded']) . '.';
+            }
+            $lost = ManualScreens::lost($measured['unwatched'], $state);
+            if ($lost !== []) {
+                $problems[] = count($lost) . ' pantalla(s) guardada(s) que han dejado de vigilarse: '
+                    . implode('; ', array_map(fn(string $route): string => "{$route}, {$measured['unwatched'][$route]}", $lost)) . '. Salida: ' . ManualScreens::LOST_WAY_OUT . '.';
+            }
+        }
+        $partial = count(array_filter($measured['screens'], fn(array $screen): bool => $screen['unresolved'] !== []));
+        echoTerminal("\e[94mINFO:\e[39m 91 manual: {$watched} pantalla(s) vigilada(s), {$partial} de ellas con alguna vista que el mapa no resuelve; "
+            . count($measured['unwatched']) . ' ruta(s) de capítulo sin vigilar (bin/cli manual-screens dice por qué); ' . number_format(microtime(true) - $started, 1, ',', '') . ' s.');
+        if ($distribution) {
+            foreach ($problems as $problem) {
+                echoTerminal("\e[33mAVISO:\e[39m 91 manual: {$problem}");
+            }
+            return [];
+        }
+        return $problems;
     }
 
     /**
@@ -10120,9 +10179,9 @@ class VerifyIntegrityTask extends TerminalTaskAbstract
         foreach ($declared as $entry) {
             $failures[] = self::WRITABLE_INCLUDES_RELATIVE_PATH . ": «{$entry['expression']}» en src/{$entry['file']} ya no existe: quita la entrada";
         }
-        //El canario (LEY 16): en el árbol, sin include que mirar o sin la excepción del sitio público, el instrumento no ve.
-        if ($fromTree && ($includes === 0 || $writable === [] || !isset($found["app/classes/PiecesPHP/PublicSite/SiteRenderer.php\0\$pcsViewFile"]))) {
-            $failures[] = "CANARIO: la comprobación 77 no vio ningún include, ni la lista de writable-dirs.txt, o no vio el de la caché del sitio público (SiteRenderer): el instrumento no mide";
+        //El canario (LEY 16): en el árbol, sin include que mirar o sin el de app/config/config.php, que siempre está, el instrumento no ve.
+        if ($fromTree && ($includes === 0 || $writable === [] || !isset($found["app/core/bootstrap.php\0\$directories['config']"]))) {
+            $failures[] = "CANARIO: la comprobación 77 no vio ningún include, ni la lista de writable-dirs.txt, o no vio el de app/config/config.php (bootstrap.php): el instrumento no mide";
         }
         if ($fromTree && $failures === []) {
             $exceptions = count(array_filter($reviewed, fn(array $entry): bool => ($entry['kind'] ?? '') === 'excepcion'));

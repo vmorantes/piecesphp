@@ -900,7 +900,7 @@ Autenticación: sin sesión.
 
 Envía un mensaje de soporte para los problemas de acceso que no cubren las otras rutas. Crea un ticket en osTicket si la instalación lo configura; si no, o si falla, lo manda por correo a other_problems_recipients (sin una lista válida no se envía nada y send_mail es false). No usa sesión. Requiere name, email y message: un nombre o un mensaje vacíos, o un correo no válido, se rechazan con MISSING_OR_UNEXPECTED_PARAMS antes de contar el envío.
 
-Por lectura del código: `extra` es opcional y es un arreglo de objetos `{display: texto, text: texto}` que la plantilla del correo (usuarios/mail/other-problems.php, líneas 11-16) muestra como pares; lo que no tenga esa forma se ignora. Si `extra` trae además la clave `subject` (un texto no vacío), sustituye al asunto del correo (OtherProblemsMail.php, línea 50). Admite un número limitado de mensajes por hora desde la misma dirección; pasado el tope responde 429 con Retry-After.
+Por lectura del código: `extra` es opcional y es un arreglo de objetos `{display: texto, text: texto}` que la plantilla del correo (usuarios/mail/other-problems.php) muestra como pares; lo que no tenga esa forma se ignora. Si `extra` trae además la clave `subject` (un texto no vacío), sustituye al asunto del correo (OtherProblemsMail.php). Admite un número limitado de mensajes por hora desde la misma dirección; pasado el tope responde 429 con Retry-After.
 
 > **Sin verificar:** La forma de `extra` y la sustitución del asunto se obtuvieron leyendo el código (la plantilla y OtherProblemsMail.php), no por una petición HTTP: la ruta envía un correo o abre un ticket real.
 

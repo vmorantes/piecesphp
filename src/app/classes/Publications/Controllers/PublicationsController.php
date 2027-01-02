@@ -1799,6 +1799,7 @@ class PublicationsController extends AdminPanelController
      * @param string[] $ignoreSlugs =[]
      * @param int|null $nonActiveOrganization =null Si viene, lo que no está activo solo sale de esa organización
      * @param bool $random =false Orden aleatorio en vez del de preferencia
+     * @param bool $withItemHTML =true Con false, parsedElements() trae cadenas vacías: no se pinta la vista de cada una. elements() no cambia
      * @return PaginationResult
      */
     public static function _all(
@@ -1812,7 +1813,8 @@ class PublicationsController extends AdminPanelController
         bool $ignoreDateLimit = false,
         array $ignoreSlugs = [],
         ?int $nonActiveOrganization = null,
-        bool $random = false
+        bool $random = false,
+        bool $withItemHTML = true
     ) {
         $page ??= 1;
         $perPage ??= 10;
@@ -1955,7 +1957,10 @@ class PublicationsController extends AdminPanelController
 
         $pageQuery = new PageQuery($sqlSelect, $sqlCount, $page, $perPage, 'total', $boundValues);
 
-        $parser = function ($element) {
+        $parser = function ($element) use ($withItemHTML) {
+            if (!$withItemHTML) {
+                return '';
+            }
             $element = PublicationMapper::objectToMapper($element);
             if ($element === null) {
                 return '';

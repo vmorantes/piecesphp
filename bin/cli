@@ -20,6 +20,14 @@ else
     PHP_BIN="php"
 fi
 
+# 2. Las suites y gates, con tope de memoria: el PHP de consola no trae ninguno, y una suite que se desboca ahogaría el
+# equipo entero. Se cambia con PCSPHP_CLI_MEMORY. Las demás acciones, sin tope: una migración puede necesitar más.
+# No cuenta lo que las bibliotecas reservan por su cuenta (libxml), ni llega a los PHP que una suite lance con PHP_BINARY.
+MEMORY=()
+case "$1" in
+    unit-tests:*|gates) MEMORY=(-d "memory_limit=${PCSPHP_CLI_MEMORY:-2G}") ;;
+esac
+
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$SCRIPT_DIR/../src"
-$PHP_BIN index.php cli --local "$@"
+$PHP_BIN "${MEMORY[@]}" index.php cli --local "$@"

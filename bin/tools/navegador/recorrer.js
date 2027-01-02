@@ -30,7 +30,7 @@
  * QUÉ NO HACE, y hay que decirlo:
  *   - no rellena formularios ni prueba flujos: eso es otra pieza;
  *   - no juzga el diseño: una pantalla fea con todo cargado sale en verde;
- *   - no ve lo que solo aparece tras un clic;
+ *   - no ve lo que solo aparece tras un clic, salvo el que pida una receta (`--recetas`);
  *   - no comprueba nada al ancho agrandado ni con lo oculto quitado: eso solo afecta a la captura;
  *   - una pantalla más alta que el tope (`--tope-alto`, por omisión 20000 px; en WebP, como mucho 16383) sale RECORTADA a él, y la línea lo dice;
  *   - no tapa un correo recortado ANTES de su @, ni uno pintado en una imagen, un canvas o un `content` de CSS, ni dentro
@@ -47,6 +47,7 @@ const path = require('path')
 const puppeteer = require('puppeteer-core')
 const { enmascaraCorreos, quitaPrefijosDePrueba, tapaLlavesEnLaSalida } = require('./enmascarado')
 const { CORRIDA, cabecerasDe } = require('./marca')
+const { FalloDeReceta, direccionDeReceta, pulsa, motivosDeRechazo } = require('./recetas')
 
 tapaLlavesEnLaSalida()
 const { execFileSync } = require('child_process')
@@ -127,7 +128,20 @@ function rutaPorNombre(nombre, que = 'La ruta') {
     return new URL(ruta.url).pathname.replace(/^\//, '') || './'
 }
 
+//--recetas <archivo>: las capturas de bin/capturas-manual, ya resueltas. {panel, login, captures: [{name, …}]}; cada una
+//deja <capturas>/<name>.<formato> y su veredicto en <capturas>/resultado.json. Sustituye a --pantallas y al inventario.
+const RECETAS = (() => {
+    const archivo = opcion('recetas', '')
+    if (archivo === '') return null
+    if (CAPTURAS === '' || hay('pantallas')) {
+        console.error('--recetas necesita --capturas y no va con --pantallas.')
+        process.exit(2)
+    }
+    return JSON.parse(fs.readFileSync(archivo, 'utf8'))
+})()
+
 const PANTALLAS = (() => {
+    if (RECETAS !== null) return RECETAS.captures.map((c) => c.name)
     const i = process.argv.indexOf('--pantallas')
     if (i !== -1) {
         const rutas = (process.argv[i + 1] ?? '').split(',').map((r) => r.trim())
@@ -200,28 +214,40 @@ async function entra(pagina, cred, { panel, acceso }) {
     return r !== null && r.status() === 200 && !enAcceso()
 }
 
-async function mira(pagina, ruta) {
+async function mira(pagina, ruta, receta = null) {
     const consola = []
     const fallidas = []
     const enConsola = (m) => { if (m.type() === 'error') consola.push(m.text().slice(0, 200)) }
-    const enFallo = (p) => fallidas.push({ url: p.url(), motivo: (p.failure() && p.failure().errorText) || 'desconocido' })
-    const enRespuesta = (r) => { if (r.status() >= 400) fallidas.push({ url: r.url(), motivo: 'HTTP ' + r.status() }) }
+    const enFallo = (p) => fallidas.push({ url: p.url(), motivo: (p.failure() && p.failure().errorText) || 'desconocido', tipo: p.resourceType() })
+    const enRespuesta = (r) => {
+        if (r.status() >= 400) fallidas.push({ url: r.url(), motivo: 'HTTP ' + r.status(), tipo: r.request().resourceType() })
+        //Un clic de la receta puede abrir otra página: su estado es el que cuenta.
+        if (receta !== null && r.request().isNavigationRequest() && r.frame() === pagina.mainFrame() && (r.status() < 300 || r.status() >= 400)) estado = r.status()
+    }
     //Una excepción no capturada no pasa por 'console': sin esto, «X is not defined» no salía nunca (H807).
     const enExcepcion = (e) => consola.push('EXCEPCIÓN: ' + String((e && e.message) || e).split('\n')[0].slice(0, 500))
+    let estado = 0
+    let fallo = ''
     pagina.on('console', enConsola)
     pagina.on('pageerror', enExcepcion)
     pagina.on('requestfailed', enFallo)
     pagina.on('response', enRespuesta)
 
-    let estado = 0
     try {
-        const r = await pagina.goto(new URL(ruta, BASE).href, { waitUntil: 'networkidle2', timeout: ESPERA })
+        const destino = receta === null ? new URL(ruta, BASE).href : await direccionDeReceta(pagina, receta, BASE, ESPERA)
+        //Lo que fallara en la lista de la que se viene no es de esta pantalla.
+        consola.length = 0
+        fallidas.length = 0
+        const r = await pagina.goto(destino, { waitUntil: 'networkidle2', timeout: ESPERA })
         estado = r ? r.status() : 0
+        if (receta !== null && estado === 200) await pulsa(pagina, receta, ESPERA)
         //Un margen para lo que pinta el JavaScript despues de que la red se calme.
         await new Promise((res) => setTimeout(res, 1200))
     } catch (e) {
-        consola.push('NAVEGACIÓN: ' + e.message)
+        if (e instanceof FalloDeReceta) fallo = e.message
+        else consola.push('NAVEGACIÓN: ' + e.message)
     }
+    const url = pagina.url()
 
     //Una perezosa oculta (la versión móvil a 1440) no se pide nunca y daría naturalWidth 0: se fuerza su carga antes de juzgar.
     await pagina.evaluate(async (tope) => {
@@ -262,6 +288,10 @@ async function mira(pagina, ruta) {
         }
     }
 
+    //La celda con la que DataTables dice que no hay filas: en el manual, una lista vacía no enseña nada.
+    const vacias = receta === null ? 0 : await pagina.evaluate(() => Array.from(document.querySelectorAll('td.dt-empty, td.dataTables_empty'))
+        .filter((td) => td.getClientRects().length > 0).length).catch(() => 0)
+
     pagina.off('console', enConsola)
     pagina.off('pageerror', enExcepcion)
     pagina.off('requestfailed', enFallo)
@@ -270,36 +300,44 @@ async function mira(pagina, ruta) {
     let captura = null
     let ocultos = []
     let rellenos = []
-    if (CAPTURAS) {
+    if (CAPTURAS && fallo === '') {
         fs.mkdirSync(CAPTURAS, { recursive: true })
         //La portada es './': sin este respaldo el archivo se llamaba «.png» y no se podía nombrar.
-        const nombre = ruta.replace(/[^\w]+/g, '_').replace(/^_|_$/g, '') || 'portada'
+        const nombre = receta !== null ? receta.name : ruta.replace(/[^\w]+/g, '_').replace(/^_|_$/g, '') || 'portada'
+        const tope = receta !== null && receta.maxHeight ? Math.min(receta.maxHeight, TOPE_EFECTIVO) : TOPE_EFECTIVO
         const archivo = path.join(CAPTURAS, nombre + '.' + FORMATO)
         //Un selector inválido no aborta el recorrido: se dice en su pantalla y se sigue.
-        ocultos = await pagina.evaluate((selectores) => selectores.map((selector) => {
+        //`opcional`: puede no estar sin que la captura deje de valer. Lo demás de una receta tiene que encontrarse.
+        const aOcultar = [...OCULTA, ...((receta && receta.hideIfPresent) || [])].map((selector) => ({ selector, opcional: true }))
+            .concat(((receta && receta.hide) || []).map((selector) => ({ selector, opcional: false })))
+        ocultos = await pagina.evaluate((selectores) => selectores.map(({ selector, opcional }) => {
             try {
                 const nodos = Array.from(document.querySelectorAll(selector))
                 nodos.forEach((n) => n.style.setProperty('display', 'none', 'important'))
-                return { selector, cuantos: nodos.length, error: null }
+                return { selector, opcional, cuantos: nodos.length, error: null }
             } catch (e) {
-                return { selector, cuantos: 0, error: e.message.split('\n')[0] }
+                return { selector, opcional, cuantos: 0, error: e.message.split('\n')[0] }
             }
-        }), OCULTA)
-        rellenos = await pagina.evaluate((pares) => pares.map(({ selector, texto }) => {
-            if (texto === null) return { selector, cuantos: 0, error: 'falta «=<texto>»' }
+        }), aOcultar)
+        const deReceta = (campos, opcional) => Object.entries(campos || {}).map(([selector, texto]) => ({ selector, texto, opcional }))
+        const aRellenar = receta === null ? RELLENA : RELLENA.concat(deReceta(receta.fill, false), deReceta(receta.fillIfPresent, true))
+        rellenos = await pagina.evaluate((pares) => pares.map(({ selector, texto, opcional }) => {
+            if (texto === null) return { selector, opcional, cuantos: 0, error: 'falta «=<texto>»' }
             try {
                 const nodos = Array.from(document.querySelectorAll(selector))
                 nodos.forEach((n) => { n.value = texto })
-                return { selector, cuantos: nodos.length, error: null }
+                return { selector, opcional, cuantos: nodos.length, error: null }
             } catch (e) {
-                return { selector, cuantos: 0, error: e.message.split('\n')[0] }
+                return { selector, opcional, cuantos: 0, error: e.message.split('\n')[0] }
             }
-        }), RELLENA)
+        }), aRellenar)
+        //La pantalla reacciona a lo que se oculta un instante después (el hueco de los avisos): medir ya daría un pie vacío.
+        if (ocultos.some((o) => o.cuantos > 0)) await new Promise((res) => setTimeout(res, 500))
         const medicion = await mideAlto(pagina)
         let recortada = false
         const acota = (medido) => {
-            if (medido > TOPE_EFECTIVO) recortada = true
-            return Math.min(TOPE_EFECTIVO, Math.max(ALTO, medido))
+            if (medido > tope) recortada = true
+            return Math.min(tope, Math.max(ALTO, medido))
         }
         const ventana = async (alto) => {
             await pagina.setViewport({ width: ANCHO, height: alto })
@@ -321,13 +359,13 @@ async function mira(pagina, ruta) {
         //Sin fullPage: la ventana YA es la pantalla entera.
         if (escrita) await pagina.screenshot(FORMATO === 'webp' ? { path: archivo, type: 'webp', quality: CALIDAD } : { path: archivo, type: 'png' })
         await pagina.setViewport({ width: ANCHO, height: ALTO })
-        captura = { archivo, alto, contenedor: medicion.contenedor, recortada, correos: mascara.correos, omitidos: mascara.omitidos, prefijos, escrita }
+        captura = { archivo, alto, tope, contenedor: medicion.contenedor, recortada, correos: mascara.correos, omitidos: mascara.omitidos, prefijos, escrita }
     }
 
     const rotas = imagenes.filter((i) => !i.cargada)
     //Sin la captura escrita es un hallazgo: la salida no puede ser 0.
     const zz = captura !== null && !captura.escrita ? captura.prefijos.restantes + captura.prefijos.llavesRestantes + captura.prefijos.internos : 0
-    return { ruta, estado, imagenes: imagenes.length, rotas, enVerde, consola, fallidas, captura, medida, ocultos, rellenos, zz }
+    return { ruta, url, fallo, vacias, estado, imagenes: imagenes.length, rotas, enVerde, consola, fallidas, captura, medida, ocultos, rellenos, zz }
 }
 
 //El mayor scrollHeight entre la página y lo que tenga barra propia, y quién lo dio.
@@ -505,7 +543,7 @@ process.on('SIGTERM', () => corta('SIGTERM'))
     //que reutilizarlo medía una visita con sesión llamándola sin sesión.
     const perfil = hay('sin-sesion') ? PERFIL + '-sin-sesion' : PERFIL
     //Antes de lanzar el navegador: si falta una de las dos, se para sin dejarlo abierto.
-    const rutasDeSesion = cred ? { panel: rutaPorNombre('admin'), acceso: rutaPorNombre('users-form-login') } : null
+    const rutasDeSesion = !cred ? null : RECETAS !== null ? { panel: RECETAS.panel, acceso: RECETAS.login } : { panel: rutaPorNombre('admin'), acceso: rutaPorNombre('users-form-login') }
     if (OSCURO) {
         //Escribe en la base local (la meta del usuario): con su respaldo antes, como cualquier escritura de una prueba.
         try {
@@ -573,25 +611,38 @@ process.on('SIGTERM', () => corta('SIGTERM'))
     let cerrando = false
     let cortado = false
     navegador.on('disconnected', () => { if (!cerrando) cortado = true })
-    for (const ruta of PANTALLAS) {
+    for (const [orden, ruta] of PANTALLAS.entries()) {
         if (cortado) break
         try {
-            informes.push(await mira(pagina, ruta))
+            informes.push(await mira(pagina, ruta, RECETAS === null ? null : RECETAS.captures[orden]))
         } catch (e) {
-            informes.push({ ruta, estado: 0, imagenes: 0, rotas: [], enVerde: [], consola: ['FALLÓ LA PANTALLA: ' + e.message.split('\n')[0]], fallidas: [], captura: null, medida: null, ocultos: [], rellenos: [], zz: 0 })
+            informes.push({ ruta, url: '', fallo: 'la captura falló: ' + e.message.split('\n')[0], estado: 0, imagenes: 0, rotas: [], enVerde: [], consola: ['FALLÓ LA PANTALLA: ' + e.message.split('\n')[0]], fallidas: [], captura: null, medida: null, ocultos: [], rellenos: [], zz: 0 })
         }
     }
     cerrando = true
     await devuelveModo()
     if (!cortado && conectado(navegador)) await navegador.close()
 
+    if (RECETAS !== null) {
+        //Una que no llegó a mirarse (Chromium se cerró) falta en el resultado, y quien lo lee la da por no hecha.
+        fs.writeFileSync(path.join(CAPTURAS, 'resultado.json'), JSON.stringify(informes.map((i, orden) => ({
+            name: i.ruta,
+            reasons: motivosDeRechazo(i, RECETAS.captures[orden], BASE),
+            file: i.captura !== null && i.captura.escrita ? i.captura.archivo : null,
+            height: i.captura !== null ? i.captura.alto : 0,
+            cropped: i.captura !== null && i.captura.recortada,
+            notSeeded: RECETAS.captures[orden].notSeeded === true,
+        })), null, 1))
+    }
+
     console.log('')
     let hallazgos = 0
     for (const i of informes) {
-        const problemas = i.rotas.length + i.enVerde.length + i.consola.length + i.fallidas.length + (i.zz > 0 ? 1 : 0)
+        const problemas = (i.fallo ? 1 : 0) + i.rotas.length + i.enVerde.length + i.consola.length + i.fallidas.length + (i.zz > 0 ? 1 : 0)
         hallazgos += problemas
         console.log((problemas === 0 ? 'LIMPIA  ' : 'HALLAZGO') + '  ' + i.ruta +
             '  HTTP ' + i.estado + ' · ' + i.imagenes + ' imagen(es)')
+        if (i.fallo) console.log('   RECETA: ' + i.fallo)
         for (const r of i.rotas) {
             console.log('   IMAGEN ROTA: src=' + JSON.stringify(r.src) + (r.src === '' || r.src === null ? '  (vacío: no da ningún 404)' : '') +
                 ' · visible=' + r.visible)
@@ -615,10 +666,10 @@ process.on('SIGTERM', () => corta('SIGTERM'))
         }
         if (i.captura && i.captura.escrita) {
             console.log('   captura: ' + i.captura.archivo + ' · ' + ANCHO + '×' + i.captura.alto + ' px · contenedor: ' +
-                i.captura.contenedor + (i.captura.recortada ? (TOPE_EFECTIVO < TOPE_ALTO ? ' · recortada a ' + WEBP_MAX_ALTO + ' px: el máximo de WebP' : ' · RECORTADA al tope de ' + TOPE_ALTO + ' px') : '') +
+                i.captura.contenedor + (i.captura.recortada ? (i.captura.tope < TOPE_EFECTIVO ? ' · cortada a los ' + i.captura.tope + ' px de su receta' : TOPE_EFECTIVO < TOPE_ALTO ? ' · recortada a ' + WEBP_MAX_ALTO + ' px: el máximo de WebP' : ' · RECORTADA al tope de ' + TOPE_ALTO + ' px') : '') +
                 ' · correos tapados: ' + i.captura.correos +
                 (i.captura.prefijos ? ' · prefijos quitados: ' + i.captura.prefijos.sustituidos + ' (quedan ' + i.captura.prefijos.restantes + ')' +
-                    ' · llaves tapadas: ' + i.captura.prefijos.llaves + ' (quedan ' + i.captura.prefijos.llavesRestantes + ')' : '') +
+                    ' · IP cambiadas: ' + i.captura.prefijos.ips + ' · llaves tapadas: ' + i.captura.prefijos.llaves + ' (quedan ' + i.captura.prefijos.llavesRestantes + ')' : '') +
                 (i.captura.omitidos ? ' · ' + i.captura.omitidos + ' iframe(s) sin enmascarar (otro origen)' : ''))
         }
     }

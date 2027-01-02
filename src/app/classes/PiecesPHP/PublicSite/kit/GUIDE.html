@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guía del sitio</title>
 <style>
-:root{--bg:#f7f8fc;--card:#fff;--ink:#14163a;--muted:#5b5f7d;--line:#e3e5f0;--accent:#00008b;--accent-2:#00aaee;--ok:#0b7a5a;--warn:#b54708;--code:#eef0f8}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1024;--card:#171a35;--ink:#eef0ff;--muted:#a9adc9;--line:#2a2e52;--accent:#8fb4ff;--accent-2:#4fd1ff;--ok:#4fd1a5;--warn:#ffb877;--code:#22264a}}
+:root{--bg:#f7f8fc;--card:#fff;--ink:#14163a;--muted:#5b5f7d;--line:#e3e5f0;--accent:#00008b;--fill:#00008b;--fill-2:#00aaee;--ok:#0b7a5a;--warn:#b54708;--code:#eef0f8}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1024;--card:#171a35;--ink:#eef0ff;--muted:#a9adc9;--line:#2a2e52;--accent:#8fb4ff;--fill:#2b3fae;--fill-2:#0b6aa3;--ok:#4fd1a5;--warn:#ffb877;--code:#22264a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:960px;margin:0 auto;padding:0 16px}
-header{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;padding:56px 0 48px}
+header{background:linear-gradient(135deg,var(--fill),var(--fill-2));color:#fff;padding:56px 0 48px}
 header h1{margin:0 0 8px;font-size:clamp(28px,5vw,44px);line-height:1.15}
 header p{margin:0;max-width:640px;opacity:.92;font-size:18px}
 .eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:12px;opacity:.85;margin-bottom:10px}
@@ -19,14 +19,17 @@ section{background:var(--card);border:1px solid var(--line);border-radius:16px;p
 h2{margin:0 0 6px;font-size:22px}
 .sub{color:var(--muted);margin:0 0 16px}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;counter-reset:s}
+.step,.box{min-width:0}
 .step{border:1px solid var(--line);border-radius:12px;padding:16px;position:relative}
-.step::before{counter-increment:s;content:counter(s);display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;margin-bottom:8px}
+.step::before{counter-increment:s;content:counter(s);display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--fill);color:#fff;font-weight:700;margin-bottom:8px}
 .step h3{margin:0 0 4px;font-size:17px}
 .step p{margin:0;color:var(--muted)}
-table{width:100%;border-collapse:collapse;font-size:15px}
+.scroll{overflow-x:auto;margin:16px 0}
+table{width:100%;min-width:560px;border-collapse:collapse;font-size:15px}
 th,td{text-align:left;padding:10px 8px;border-top:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-weight:600;border-top:0}
-code{background:var(--code);padding:1px 6px;border-radius:6px;font-size:.92em;white-space:nowrap}
+code{background:var(--code);padding:1px 6px;border-radius:6px;font-size:.92em;overflow-wrap:anywhere}
+td code{overflow-wrap:break-word}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
 .box{border-radius:12px;padding:16px;border:1px solid var(--line)}
 .box h3{margin:0 0 8px;font-size:17px}
@@ -34,7 +37,7 @@ code{background:var(--code);padding:1px 6px;border-radius:6px;font-size:.92em;wh
 .yes h3{color:var(--ok)}.no h3{color:var(--warn)}
 .tree{background:var(--code);border-radius:12px;padding:14px 16px;font:14px/1.7 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;white-space:pre}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
-.btn{display:inline-block;background:#fff;color:var(--accent);font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px}
+.btn{display:inline-block;background:#fff;color:var(--fill);font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px}
 details{border-top:1px solid var(--line);padding:12px 0}
 details:first-of-type{border-top:0}
 summary{cursor:pointer;font-weight:600}
@@ -65,14 +68,16 @@ footer{color:var(--muted);text-align:center;font-size:14px;padding:0 0 40px}
 <section>
   <h2>Qué hay en la carpeta</h2>
   <p class="sub">Los nombres van en inglés porque los lee el sistema.</p>
-  <div class="tree">site/              tu sitio, como cualquier web
+  <div class="tree" tabindex="0" role="region" aria-label="Los archivos de la carpeta">site/              tu sitio, como cualquier web
   index.html       la portada
   contact.html …   cada página, con enlaces normales entre ellas
+  pages/           las páginas que cuelgan de un tema: pages/about/workshop.html se verá en /about/workshop/
   parts/           lo que se repite: menú, cabecera, pie…
   assets/          tu CSS, tu JavaScript, imágenes y fuentes
   data/            los datos de ejemplo de la vista previa (los genera el proyecto: no se tocan)
   .pcs/            el motor de la vista previa, con las vistas previas del proyecto (oculto, no se toca)
 CHECK.html         comprueba la carpeta
+tools/             dos órdenes para medir el sitio, si tienes Node (no se tocan)
 GUIDE.html         esta guía
 DESIGN.md          tus reglas del diseño, si las escribes
 PROJECT.md         las reglas del proyecto y lo pendiente (se lee, no se toca)</div>
@@ -81,18 +86,29 @@ PROJECT.md         las reglas del proyecto y lo pendiente (se lee, no se toca)</
 <section>
   <h2>Las marcas</h2>
   <p class="sub">Son los únicos sitios donde el sistema pone algo suyo. Puedes moverlas y cambiar todo lo que las rodea.</p>
-  <table>
+  <p>Cuatro marcas tienen dos formas, y las dos dan lo mismo. <strong>Como atributo</strong>, cuando el elemento ya existe en tu diseño: se ve y se edita en cualquier herramienta, y el enlace funciona también sin el motor de la vista previa. <strong>Como etiqueta</strong> <code>&lt;pcs-…&gt;</code>, donde no hay ningún elemento.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Las dos formas de una marca"><table>
+    <tr><th>Como atributo</th><th>Es lo mismo que</th></tr>
+    <tr><td><code>&lt;a href="about.html" data-pcs-link="about"&gt;Nosotros&lt;/a&gt;</code></td><td><code>&lt;pcs-link page="about"&gt;Nosotros&lt;/pcs-link&gt;</code></td></tr>
+    <tr><td><code>&lt;form data-pcs-form="contact"&gt;…&lt;/form&gt;</code></td><td><code>&lt;pcs-form action="contact"&gt;…&lt;/pcs-form&gt;</code></td></tr>
+    <tr><td><code>&lt;img src="logo.svg" alt="" data-pcs-image="logo"&gt;</code></td><td><code>&lt;pcs-image brand="logo" alt=""&gt;&lt;/pcs-image&gt;</code></td></tr>
+    <tr><td><code>&lt;h1 data-pcs-text="saludo"&gt;Hola&lt;/h1&gt;</code></td><td><code>&lt;h1&gt;&lt;pcs-text key="saludo"&gt;Hola&lt;/pcs-text&gt;&lt;/h1&gt;</code></td></tr>
+  </table></div>
+  <p>Los demás atributos de la marca van con <code>data-pcs-</code> delante: <code>data-pcs-anchor="equipo"</code>, <code>data-pcs-current-class="activo"</code>. El <code>href</code>, el <code>src</code> y el <code>action</code> que escribas solo se ven sin el motor: en el sitio los pone el sistema. <code>data-pcs-text</code> va en un elemento que solo lleva texto, y se puede juntar con <code>data-pcs-link</code> en el mismo enlace. Si un formulario con <code>data-pcs-form</code> lleva un <code>&lt;script&gt;</code> dentro, ese script ve el formulario antes de que la vista previa lo cambie por el suyo: ponlo mejor fuera, detrás. Se ven funcionando en <code>contact.html</code>, la página de contacto del ejemplo.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Las marcas y qué hace cada una"><table>
     <tr><th>Marca</th><th>Qué hace</th></tr>
     <tr><td><code>&lt;pcs-part name="menu"&gt;</code></td><td>Pone aquí la pieza <code>site/parts/menu.html</code>. Cámbiala una vez y cambia en todas las páginas.</td></tr>
     <tr><td><code>&lt;pcs-link page="contact"&gt;</code></td><td>Un enlace a otra página del sitio. El sistema pone la dirección correcta y el idioma. Con <code>anchor="seccion"</code> va a una sección; con <code>current-class="…"</code> marca la página actual en el menú. Para que una página marque su sección (la ficha de una noticia, «Noticias»), pon en su <code>&lt;head&gt;</code> <code>&lt;meta name="pcs-parent" content="news"&gt;</code>: se marca el enlace que lleva <code>current-class</code>.</td></tr>
     <tr><td><code>&lt;pcs-meta&gt;</code></td><td>El título y la descripción para buscadores y redes. Va en el <code>&lt;head&gt;</code>.</td></tr>
     <tr><td><code>&lt;pcs-image brand="logo"&gt;</code></td><td>El logo o una imagen de la marca. El sistema pone la real, también en modo oscuro. Admite <code>width</code>, <code>height</code>, <code>loading</code>, <code>decoding</code> y <code>sizes</code>.</td></tr>
     <tr><td><code>&lt;pcs-text key="…"&gt;</code></td><td>Un texto que se traduce a otros idiomas.</td></tr>
-    <tr><td><code>data-pcs-list="…"</code></td><td>Una lista que llena el sistema (noticias, publicaciones…), sobre tu propio contenedor: lo pones en el elemento que envuelve la lista, con un <code>id</code>, y dentro diseñas UN elemento en una <code>&lt;template&gt;</code>, con <code>{{campo}}</code> donde va cada dato. <code>data-pcs-count</code> dice cuántos se ven de entrada (1-50) y <code>data-pcs-skip</code>, cuántos se salta; <code>&lt;template data-pcs-empty&gt;</code>, lo que se ve si no hay ninguno. En tu botón, <code>data-pcs-more="id-de-la-lista"</code> hace «Cargar más»; en tu formulario, <code>data-pcs-search="id-de-la-lista"</code> y un campo <code>name="q"</code> hacen la búsqueda. No se programan: ya funcionan, también en la vista previa. Tu JavaScript puede animar lo nuevo con el evento <code>pcs:items</code>. Un elemento tuyo con <code>data-pcs-loading="id-de-la-lista"</code> y <code>hidden</code> es el indicador de espera: se ve solo mientras la lista pide más o busca (dentro puede ir <code>&lt;pcs-image brand="loader-animation"&gt;</code>); y la lista recibe <code>pcs:loading</code> al empezar y <code>pcs:loaded</code> al terminar. Otro con <code>data-pcs-error="id-de-la-lista"</code> y <code>hidden</code> es el aviso de fallo: se ve si la lista no pudo cargar, hasta que se vuelve a intentar; ponle <code>role="alert"</code>. Una lista no va dentro de la <code>&lt;template&gt;</code> de otra: ponlas una junto a otra.</td></tr>
+    <tr><td><code>data-pcs-list="…"</code></td><td>Una lista que llena el sistema (noticias, publicaciones…), sobre tu propio contenedor: lo pones en el elemento que envuelve la lista, con un <code>id</code>, y dentro diseñas UN elemento en una <code>&lt;template&gt;</code>, con <code>{{campo}}</code> donde va cada dato. <code>data-pcs-count</code> dice cuántos se ven de entrada (1-50) y <code>data-pcs-skip</code>, cuántos se salta; <code>data-pcs-exclude-current</code>, en la ficha de un registro, quita de la lista el que se está viendo; <code>&lt;template data-pcs-empty&gt;</code>, lo que se ve si no hay ninguno. En tu botón, <code>data-pcs-more="id-de-la-lista"</code> hace «Cargar más»; en tu formulario, <code>data-pcs-search="id-de-la-lista"</code> y un campo <code>name="q"</code> hacen la búsqueda. No se programan: ya funcionan, también en la vista previa. Tu JavaScript puede animar lo nuevo con el evento <code>pcs:items</code>. Un elemento tuyo con <code>data-pcs-loading="id-de-la-lista"</code> y <code>hidden</code> es el indicador de espera: se ve solo mientras la lista pide más o busca (dentro puede ir <code>&lt;pcs-image brand="loader-animation"&gt;</code>); y la lista recibe <code>pcs:loading</code> al empezar y <code>pcs:loaded</code> al terminar. Otro con <code>data-pcs-error="id-de-la-lista"</code> y <code>hidden</code> es el aviso de fallo: se ve si la lista no pudo cargar, hasta que se vuelve a intentar; ponle <code>role="alert"</code>. Una lista no va dentro de la <code>&lt;template&gt;</code> de otra: ponlas una junto a otra.</td></tr>
+    <tr><td><code>data-pcs-filter="…"</code>, <code>data-pcs-options</code> y <code>data-pcs-url</code></td><td>Los filtros de una lista, por ejemplo la categoría: <code>&lt;select name="category" data-pcs-filter="id-de-la-lista" data-pcs-options&gt;&lt;option value=""&gt;Todas&lt;/option&gt;&lt;/select&gt;</code>. <code>data-pcs-filter</code> va en un <code>&lt;select&gt;</code>, un <code>&lt;input&gt;</code> o un <code>&lt;button type="button"&gt;</code>, y su <code>name</code> dice qué filtro es: los que hay están en <code>filters</code>, en <code>site/data/</code>. Al cambiarlo, la lista se vuelve a pedir, junto con lo que se haya buscado; el valor vacío no filtra. Con botones (<code>&lt;button type="button" name="year" value="2026" data-pcs-filter="id-de-la-lista"&gt;</code>), el elegido lleva <code>aria-pressed="true"</code>: dale su aspecto con esa condición. <code>data-pcs-options</code>, en el <code>&lt;select&gt;</code>, añade las opciones del sistema detrás de las tuyas. Un valor también lo puedes escribir tú, en una opción o en un botón (<code>value="Eventos"</code>, el nombre de la categoría en el idioma de la página), y funciona igual en los ejemplos y en el sitio; lo que hace que una categoría nueva aparezca sola es <code>data-pcs-options</code>. <code>data-pcs-url</code>, sin valor y en la lista, guarda la búsqueda y los filtros en la dirección de la página, para compartirla o volver atrás. Se ven funcionando en <code>news.html</code>, la página de noticias del ejemplo.</td></tr>
+    <tr><td><code>data-pcs-list="search"</code> y <code>&lt;template data-pcs-initial&gt;</code></td><td>El buscador de todo el sitio: una lista como las demás, que busca a la vez en tus páginas y en lo que publica el sistema. Cada resultado trae <code>{{title}}</code>, <code>{{excerpt}}</code>, <code>{{url}}</code>, <code>{{kind}}</code> (qué es: página, publicación…) y <code>{{date}}</code>, vacía en las páginas. <code>data-pcs-initial</code> es lo que se ve antes de escribir nada; <code>data-pcs-empty</code>, cuando no se encuentra. El filtro <code>name="kind"</code> deja elegir el tipo, y su valor es la clave, no el texto que se ve: <code>pages</code>, <code>publications</code> y las demás que haya en <code>site/data/search.js</code>. Con un <code>&lt;select data-pcs-options&gt;</code> sale sola; en pestañas o botones la escribes tú: <code>&lt;button type="button" name="kind" value="publications" data-pcs-filter="results"&gt;Noticias&lt;/button&gt;</code>. En la cabecera basta un formulario normal que lleve a esa página: <code>&lt;form action="search.html" method="get"&gt;</code> con un campo <code>name="q"</code>. Se ve funcionando en <code>search.html</code>, en el ejemplo; el paso a paso, en las preguntas frecuentes.</td></tr>
     <tr><td><code>&lt;meta name="pcs-record" content="…"&gt;</code> y <code>data-pcs-record="…"</code></td><td>La ficha de un registro (una noticia, una publicación…): la página que se ve al pulsarlo en una lista. Pon la meta en el <code>&lt;head&gt;</code> de una página tuya de <code>site/</code> (en el <code>&lt;body&gt;</code> también vale; no en la portada, ni en la de contacto, ni en una parte) y, donde van sus datos, un elemento con <code>data-pcs-record</code> y dentro una <code>&lt;template&gt;</code> con <code>{{campo}}</code>, como el molde de una lista: <code>&lt;article data-pcs-record="publications"&gt;&lt;template&gt;&lt;h1&gt;{{title}}&lt;/h1&gt;&lt;/template&gt;&lt;/article&gt;</code>. Una ficha por recurso. Dentro de su <code>&lt;template&gt;</code> no va ninguna lista, la ficha no va dentro de la <code>&lt;template&gt;</code> de una lista, y un mismo elemento no lleva <code>data-pcs-list</code> y <code>data-pcs-record</code> a la vez. No se enlaza con <code>&lt;pcs-link&gt;</code> ni con <code>&lt;a href&gt;</code>: se llega desde una lista, con <code>href="{{url}}"</code>. Su dirección, su título y sus metadatos los pone el sistema. Un campo que lleva HTML (el texto de una publicación) va solo dentro de un elemento, <code>&lt;div&gt;{{content}}&lt;/div&gt;</code>, y nunca en una lista ni en un atributo; también puede ser lo único de la <code>&lt;template&gt;</code> de la ficha, y entonces llena su elemento: <code>&lt;article data-pcs-record="publications"&gt;&lt;template&gt;{{content}}&lt;/template&gt;&lt;/article&gt;</code>. En la vista previa, la ficha pinta el primer ejemplo; <code>?pcs-item=2</code> al final de la dirección pinta el tercero (se cuenta desde 0), y los enlaces de las listas ya llevan el suyo.</td></tr>
-    <tr><td><code>&lt;pcs-list resource="…"&gt;</code></td><td>La forma anterior de una lista: sigue valiendo, pero sin «Cargar más» ni búsqueda.</td></tr>
+    <tr><td><code>&lt;pcs-list resource="…"&gt;</code></td><td>La forma anterior de una lista: sigue valiendo, pero sin «Cargar más», búsqueda ni filtros.</td></tr>
     <tr><td><code>&lt;pcs-form action="…"&gt;</code></td><td>Un formulario que recibe el sistema. Diséñalo libremente; no cambies los <code>name</code> de sus campos. En la vista previa no se envía a nadie, pero enseña sus avisos: el de éxito y, con <code>?pcs-form=error</code> al final de la dirección, el de error. Su aspecto se cambia en tu CSS con las variables <code>--contact-notice-…</code> (<code>background</code>, <code>color</code>, <code>border</code>, <code>error</code>, <code>success</code>, <code>radius</code>, <code>width</code>…).</td></tr>
-  </table>
+  </table></div>
 </section>
 
 <section>
@@ -102,7 +118,7 @@ PROJECT.md         las reglas del proyecto y lo pendiente (se lee, no se toca)</
       <li>Colores, tipografías, espacios, animaciones.</li>
       <li>La maquetación de cada página y de cada pieza.</li>
       <li>Tu CSS y tu JavaScript visual.</li>
-      <li>Páginas nuevas: copia una de <code>site/</code>.</li>
+      <li>Páginas nuevas: copia una de <code>site/</code>. Si cuelga de un tema, ponla en su carpeta de <code>site/pages/</code>.</li>
     </ul></div>
     <div class="box no"><h3>Mejor no</h3><ul>
       <li>Cambiar el nombre de una marca, de sus atributos o de los <code>data-pcs-…</code>.</li>
@@ -119,6 +135,7 @@ PROJECT.md         las reglas del proyecto y lo pendiente (se lee, no se toca)</
   <p class="sub">Comprueba, revisa y entrega tu <code>site/</code>.</p>
   <p>Son <strong>errores</strong> también, porque el servidor no los aceptaría: un archivo que no existe (también en el <code>url()</code> de tu CSS), un nombre escrito con otras mayúsculas que el archivo (en el servidor, <code>Logo.png</code> y <code>logo.png</code> son dos archivos distintos), un archivo de tu carpeta pedido con la dirección de otro dominio y un guion de sistema (<code>.sh</code>, <code>.bat</code>, <code>.ps1</code>). Las imágenes de más de 300 KB son un aviso: tardan en cargar. <code>.DS_Store</code>, <code>Thumbs.db</code> y <code>__MACOSX/</code> no cuentan.</p>
   <p><code>CHECK.html</code> también avisa de lo que parece funcionar y no funciona: un enlace que no lleva a ninguna parte, un botón o un campo que solo es un dibujo, una imagen sin texto alternativo, un formulario que no envía, un bloque copiado en varias páginas que debería ser una pieza repetida, y lo que la página carga desde otros dominios, salvo servicios conocidos como fuentes, vídeos y mapas (los enlaces a otras webs no avisan). Si una dirección apunta a un archivo que ya está en la carpeta, es un error: pon la ruta local que te indica.</p>
+  <p>Avisa además de un atributo <code>data-pcs-…</code> que no existe: casi siempre es uno mal escrito, que no haría nada.</p>
   <p><code>CHECK.html</code> da también como <strong>error</strong> lo que el proyecto exige a tus páginas (un elemento, un texto o un archivo que su sistema necesita): cada uno dice qué falta y termina con «Lo pide el proyecto, no el kit». Si crees que sobra, habla con su equipo.</p>
   <p>Pasa <code>CHECK.html</code> hasta que dé <strong>0 errores</strong> y no quede ningún aviso sin atender, repasa cada página en escritorio y en móvil, y entrega <code>site/</code> comprimida, con tu <code>DESIGN.md</code> si lo cambiaste. La carpeta entera también vale. El equipo la sube con una orden. Si algo no estuviera bien, el sitio real no se rompe: sigue sirviendo la versión anterior hasta que se corrija.</p>
 </section>
@@ -127,10 +144,14 @@ PROJECT.md         las reglas del proyecto y lo pendiente (se lee, no se toca)</
   <h2>Preguntas frecuentes</h2>
   <details><summary>Cambié una pieza de <code>site/parts/</code> y la vista previa no la muestra.</summary><p>Con doble clic el navegador no deja leer archivos sueltos, así que la vista previa lee las piezas de un paquete. Abre <code>CHECK.html</code> y pulsa «Actualizar el paquete»: rehace el paquete y la vista previa ya muestra tu cambio. <code>CHECK.html</code> te avisa siempre que una pieza cambió y el paquete no.</p></details>
   <details><summary>Uso un asistente de IA (Cursor u otro).</summary><p>Ábrelo en esta carpeta, la de arriba, no dentro de <code>site/</code>: así lee sus reglas y sus permisos. Trae instrucciones para no romper nada y, en las herramientas que lo admiten, tres ayudantes: uno que localiza dónde está cada cosa, uno que adapta un diseño nuevo y uno que revisa antes de terminar.</p></details>
+  <details><summary>¿Puedo medir el sitio sin mirarlo página a página?</summary><p>Con Node 22 instalado, desde esta carpeta. <code>node tools/site-census.mjs</code> lista cada enlace, botón, campo, formulario y lista, y dice cuáles no hacen nada. <code>node tools/site-compare.mjs --a=site --b=https://…</code> abre tu carpeta y otra versión del sitio (la publicada, por ejemplo) y dice qué se puede tocar solo en una de las dos. Son una ayuda: lo que decide si se puede entregar es <code>CHECK.html</code>. No se tocan.</p></details>
+  <details><summary>¿Cómo pongo una página dentro de otra, como «Quiénes somos / Taller»?</summary><p>Crea una carpeta con el nombre de la página de la que cuelga: <code>site/pages/about/workshop.html</code> cuelga de <code>site/about.html</code>, que sigue en la raíz (dentro de la carpeta no va ningún <code>index.html</code>). Se enlaza con su carpeta delante, <code>data-pcs-link="about/workshop"</code>, y el menú marca «Quiénes somos» sin que hagas nada. Desde ella, las rutas suben con <code>../../</code>: <code>../../assets/site.css</code>, <code>../../.pcs/pcs.js</code>. En las piezas de <code>site/parts/</code> no cambia nada: se escriben siempre como desde <code>site/</code>. Caben hasta cuatro niveles, contando la página, y la ficha de un registro va siempre en la raíz.</p></details>
+  <details><summary>¿Cómo pongo un buscador de todo el sitio?</summary><p>Crea una página de resultados, por ejemplo <code>site/search.html</code>, con <code>&lt;meta name="robots" content="noindex"&gt;</code> en su <code>&lt;head&gt;</code>: así no se encuentra a sí misma. En ella, una lista <code>&lt;ul id="results" data-pcs-list="search" data-pcs-url&gt;</code> con su <code>&lt;template&gt;</code>, y un formulario <code>data-pcs-search="results"</code> con un campo <code>name="q"</code>. En la cabecera, <code>&lt;form action="search.html" method="get"&gt;</code> con otro campo <code>name="q"</code> y su <code>&lt;label&gt;</code>. Si tu diseño ya trae su página de resultados, es esa: un resultado pasa a ser la <code>&lt;template&gt;</code> y los demás se borran. En el sitio real se busca en el texto de tus páginas, y también por el nombre que les dan tus enlaces, incluidos los del menú; en la vista previa, solo en el título y el resumen de los ejemplos. No se busca en el texto de las piezas de <code>site/parts/</code>, ni en los rótulos, las opciones y los botones de los formularios y las listas, ni en lo que hay dentro de una marca del proyecto. Y si ninguna página ni pieza lleva la lista <code>search</code>, el sitio no tiene buscador.</p></details>
   <details><summary>Necesito un dato que no está en <code>site/data/</code>.</summary><p>Es lo único que pide trabajo de programación. Pídeselo al equipo con la página y el campo; mientras, diseña con un dato de ejemplo parecido.</p></details>
   <details><summary>¿Puedo usar mi framework de CSS o mis librerías de JavaScript?</summary><p>Sí, en <code>site/assets/</code>. Lo que funcione en el navegador funciona en el sitio real.</p></details>
   <details><summary>¿Por qué los datos de la vista previa no son los reales?</summary><p>Son de ejemplo, para que puedas diseñar sin conexión. En el sitio real salen los de verdad, en el mismo lugar y con tu diseño.</p></details>
   <details><summary>¿Cómo veo la ficha de otro registro?</summary><p>Pulsa el registro en una lista de la vista previa, o abre la página de la ficha con <code>?pcs-item=1</code> al final de la dirección (el número del ejemplo en <code>site/data/</code>, desde 0; si no existe, se ve el primero).</p></details>
+  <details><summary>¿Cómo veo el tema oscuro?</summary><p>Pon <code>data-theme="dark"</code> en la etiqueta <code>&lt;html&gt;</code> de la página y recarga (con <code>data-theme="auto"</code> sigue el modo claro u oscuro de tu equipo): la vista previa no lo pone sola. En el sitio real lo pone el sistema, de fábrica <code>auto</code>, así que tu CSS tiene que responder a <code>html[data-theme="dark"]</code> y, con <code>html[data-theme="auto"]</code>, al modo del equipo del visitante, como hace <code>site/assets/site.css</code> en el ejemplo.</p></details>
   <details><summary>¿Cómo veo una lista vacía?</summary><p>Abre la página con <code>?pcs-vacio=publications</code> al final de la dirección (el nombre del recurso; varios, separados por comas; <code>?pcs-vacio</code> sola vacía todas). Así compruebas que tu diseño también se ve bien cuando no hay nada que mostrar.</p></details>
 </section>
 

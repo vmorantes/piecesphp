@@ -1,3 +1,97 @@
+# 10.88.0 (02-01-2027)
+
+## Al actualizar a esta versión
+
+- **Al actualizar**: si tu proyecto filtraba una lista del sitio público con JavaScript propio, ahora puede declararlo en su recurso y quitar ese código (ver «Los filtros de una lista» en la documentación del sitio público).
+- **Al actualizar**: los paquetes que ya tienen tus diseñadores se siguen importando. Para usar los filtros, expórtales uno nuevo: el formato del sitio pasa a la versión 4.
+- **Al actualizar**: si ya tienes `files/design/LEEME.md`, repite `bin/cli public-site-project-files` para ponerlo al día. Cambia solo la parte que escribe el framework; lo que añadió tu equipo se queda.
+- **Al actualizar**: si tu proyecto registra un comodín en la zona pública (`/{name}`) y usa un sitio por marcas, pásalo a un grupo de rutas suyo (ver «El orden importa» en la documentación de la configuración). Si va delante de las páginas del sitio, esas páginas no se sirven, y el registro de errores dice cuáles.
+- **Al actualizar**: dos enlaces del sitio público escritos en dos renglones se separan ahora con un espacio, como en la vista previa; antes salían pegados. Mira los menús y las filas de botones de tu diseño.
+- **Al actualizar**: en el panel, «Suscriptores» se llama ahora **«Contactos»**. La dirección, los permisos y los datos son los mismos. Si tu proyecto había traducido esos textos a otro idioma, tradúcelos otra vez.
+- **Al actualizar**: con el módulo de boletín encendido, todo el que escribe por el formulario de contacto sigue quedando en «Contactos», también quien no acepta comunicaciones. Lo nuevo: quien ya estaba en «No» pasa a «Sí» si marca la casilla, salvo que tu equipo lo haya dado de baja en el panel, o que su «No» sea de antes de esta versión: no se sabe quién lo puso, y solo lo cambia tu equipo. Antes de enviar un boletín, filtra por «Acepta comunicaciones».
+- **Al actualizar**: el sitio por marcas se coloca con los permisos de la carpeta que lo contiene: en un servidor, 755 y 644. Antes quedaba siempre con escritura de grupo. Si tu equipo comparte la carpeta por grupo, dale esa escritura a `app/view` y a `statics`.
+- **Al actualizar**: si tu proyecto tiene su propio `config/routes.php`, añade el grupo de «Diseño del sitio» para poder encenderlo (ver «Publicar el diseño desde el panel o por SFTP» en la documentación del sitio público).
+- **Al actualizar**: la importación rechaza dos cosas que antes aceptaba y no funcionaban: un formulario de búsqueda que va a una página que no existe, y un archivo de `site/pages/` enlazado desde una página de la raíz o desde una parte. También un botón con `formaction` hacia una página que no existe.
+- **Al actualizar**: compila el JavaScript del panel (`cd src && gulp js-vendor`). Sin eso, «Exportar listado actual» sigue como antes.
+- **Al actualizar**: si un programa tuyo lee los CSV de «Exportar listado actual», ten en cuenta que ahora empiezan con la marca de UTF-8 y que algunos datos llevan un apóstrofo delante.
+- **Al actualizar**: si tu sitio público está en un idioma que no es español ni inglés, traduce los cinco textos nuevos que oye un lector de pantalla en las listas (`lang/public/<idioma>.php`).
+
+## Sitio público por marcas
+
+- **El diseño se publica sin guiones**: root sube el zip en «Diseño del sitio», o el diseñador lo deja por SFTP en una carpeta suya. Una tarea del servidor lo comprueba y lo publica entero, o no toca nada y dice cómo arreglarlo. Guarda el historial, se puede volver a una versión anterior y descargar lo publicado. Viene apagado.
+- **Las listas se filtran**: el recurso declara sus filtros (una categoría, un año, un tipo) y el diseñador pone el control que quiera, un selector, unas casillas o unos botones, con `data-pcs-filter`. Funciona con la búsqueda y con «Cargar más», igual en la vista previa y en el sitio, sin programar nada.
+- **Las opciones de un filtro las pone el sistema** con `data-pcs-options`: una categoría nueva aparece sola, sin otra entrega del diseñador.
+- **La búsqueda y los filtros pueden quedar en la dirección de la página** con `data-pcs-url`: se comparte, se recarga y ya llega filtrada.
+- **Un buscador de todo el sitio**: una lista más, la del recurso `search`, que busca a la vez en las páginas del diseño y en las publicaciones, con su filtro por tipo y «Cargar más». Un proyecto añade sus módulos con una línea. El paquete del diseñador trae un ejemplo hecho, y un sitio que no lo pone no cambia en nada.
+- **Un formulario normal puede llevar a una página del sitio**: `<form action="search.html" method="get">` ya funciona servido, sin JavaScript.
+- **Las listas recuerdan lo buscado sin JavaScript** si llevan `data-pcs-url`: el campo y los filtros vuelven como estaban, y un «Cargar más» que no haría nada no se ve.
+- **Las listas de publicaciones del sitio público responden antes**: una de 50 filas, medida en local, pasó de 110 a 80 milésimas de segundo.
+- **La importación avisa de lo que no se vería**: una página guardada en UTF-16 o UTF-32, demasiadas marcas sin cerrar y una lista que necesita un texto y no tiene dónde escribirlo.
+- **Las publicaciones traen la fecha larga (`{{dateLong}}`), la fecha para `<time>` (`{{dateISO}}`) y el filtro por categoría.**
+- **Las marcas también van como atributo, sobre el elemento del diseño**: `<a href="about.html" data-pcs-link="about">`, `<form data-pcs-form="contact">`, `<img data-pcs-image="logo">` y `<h1 data-pcs-text="saludo">`. El diseñador no cambia sus etiquetas. Una marca del proyecto puede tener esta forma si su regla lo declara.
+- **Una página puede colgar de otra**: `site/pages/about/workshop.html` se sirve en `/about/workshop/`, hasta cuatro niveles, y el menú marca sola su sección.
+- **Un atributo `data-pcs-…` mal escrito se avisa** en `CHECK.html` y al importar, en vez de no hacer nada en silencio.
+- **Una página que choca con una dirección con marcadores** (`/noticias/{slug}`) se detecta al importar y se dice con qué ruta.
+- **Un proyecto puede exigir una lista en cualquiera de sus dos formas** con `SiteContract::requireList()`.
+- **Las páginas que el motor prepara y guarda son datos, no código**: el motor ya no ejecuta nada de lo que guarda. Se rehacen solas al actualizar.
+- **Una página que no se puede pintar ya no sale en blanco**: se prepara otra vez y, si tampoco se puede, la portada y Contacto muestran la del framework y las demás dan 404.
+- **Un texto traducible conserva el espacio de sus extremos**: `<span data-pcs-text="a">Hola </span>` ya no se pega a lo que sigue.
+- **La exportación avisa de los archivos que no viajan** porque son enlaces simbólicos, y la importación, de una página que en el servidor no se vería por su nombre.
+- **Lo que el proyecto exige con `SiteContract` cuenta también la forma por atributo de una marca** y las rutas de las páginas en carpetas. Si exiges un máximo (`max`), una página con las dos formas del mismo formulario cuenta dos.
+- **Volver atrás conserva lo cargado**: quien añadió filas con «Cargar más», abrió una y volvió, encuentra las mismas filas y a la misma altura, hasta 300.
+- **Un lector de pantalla oye cuántos resultados se muestran** tras buscar, filtrar o cargar más, y el foco no se pierde al retirarse «Cargar más». No hay que programar nada.
+- **Sin JavaScript, «Cargar más» no se ve**, aunque la hoja del diseño le dé `display`.
+- **La dirección canónica es siempre la que lleva la barra final**, aunque la página se pida sin ella.
+- **Los errores de una lista salen una vez y con su línea**, y un botón con `formaction` se convierte en la dirección de la página, igual en `CHECK.html` y al importar.
+- **La línea en blanco con que empieza un `<pre>` o un `<textarea>` se conserva.**
+- **Dos herramientas para medir un sitio**, en `tools/` del paquete del diseñador: el censo de lo que se puede tocar y la comparación de la vista previa con el sitio servido.
+
+## Contactos
+
+- **Cada contacto guarda su última decisión sobre las comunicaciones y el historial de sus cambios**: cuándo, si aceptó o no, y desde dónde (el formulario de contacto, el panel o la suscripción). Se ve en su ficha.
+- **Marcar la casilla del formulario de contacto apunta también a quien antes escribió sin marcarla.** Dejarla vacía no da de baja a nadie: eso se hace en el panel.
+- **Una baja hecha en el panel solo se cambia en el panel**: ni el formulario de contacto ni la suscripción la deshacen.
+- **Un correo con eñe o tildes en el dominio también se registra**, y el mismo correo escrito de otra forma no crea otro contacto.
+- **La suscripción desde el sitio tiene un límite por visitante**, de 20 intentos por hora. Se ven en «Accesos» con su nombre, y no cuentan en las cifras.
+- **El panel avisa si el correo ya es de otro contacto**, en vez de responder con un error interno.
+
+## Listados del panel
+
+- **«Exportar listado actual» conserva las tildes al abrirlo en Excel, y sus datos salen siempre como texto.** El archivo sigue separado por comas: un Excel que use otro separador puede pedir que se lo indiques al abrirlo.
+
+## Formulario de contacto
+
+- **La comprobación de reCAPTCHA ya no tapa la página al entrar**: solo espera quien envía antes de que termine.
+- **Los avisos de un intento fallido sustituyen a los del anterior**, en vez de amontonarse.
+
+## Publicaciones
+
+- **El resumen no corta una palabra por la mitad.**
+
+## Estado del sistema
+
+- **Se lee entera en un móvil**: cada fila de la tabla se apila, y las pestañas no se cortan.
+- **Avisa si la caché del sitio público no se puede escribir**: las páginas del diseño que falten por preparar no se ven, y en su lugar sale la del framework o un 404.
+- **Las miniaturas del mapa de contenidos con el nombre antiguo se borran** al limpiar la caché o al pedir otra de esa persona u organización: su dirección se podía adivinar.
+- **Comprueba si los archivos privados se pueden descargar desde fuera**: en «Seguridad», «Comprobar ahora» pide desde tu navegador unos archivos de prueba y dice cuáles llegan, de qué carpeta y cómo se arregla. Con un servidor que entrega archivos por su extensión, los `.htaccess` no bastan, y antes no se veía. Si algo se descarga, root recibe un aviso. **Púlsalo una vez en cada servidor.**
+
+## Manual de usuario
+
+- **Capítulo nuevo: «Programas externos y claves de API»**, en español e inglés.
+- **Las capturas del manual se hacen con una orden**, `bin/capturas-manual`, cada una con su receta escrita. En tu proyecto salen con tu panel y tu marca, y sustituyen a las del framework sin tocarlas.
+- **Si una pantalla cambia después de su capítulo, `bin/cli verify-integrity` lo dice.** En un proyecto es un aviso, no un fallo. Se resuelve rehaciendo la captura, tocando el capítulo o declarando que el cambio no se nota.
+- **La fecha de un capítulo cambia solo cuando cambia su texto.** En un proyecto recién clonado ya no salen todos como actualizados ese día.
+- **Un capítulo puede enlazar a otro** con el nombre de su archivo.
+- **Un capítulo largo ya no se queda en blanco** al estrechar la ventana.
+
+## Desarrollo
+
+- **Las suites tienen un tope de memoria de 2 GB** en `bin/cli unit-tests:…` y `bin/cli gates`: la consola de PHP no trae ninguno, y una prueba que se desboca podía bloquear el equipo. Se cambia con `PCSPHP_CLI_MEMORY`. Las demás órdenes siguen igual.
+
+## Mapa del código
+
+- **El mapa del código deja fuera la caché y las carpetas de prueba** (`app/cache/` y las que empiezan por `zz-prueba-`): sus respuestas ya no mezclan copias pasajeras con el código del proyecto.
+
 # 10.87.0 (28-12-2026)
 
 ## Al actualizar a esta versión

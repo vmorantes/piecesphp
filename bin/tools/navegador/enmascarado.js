@@ -9,7 +9,7 @@
  * de otro origen: esos marcos se cuentan como omitidos.
  *
  * quitaPrefijosDePrueba() (--sin-prefijos de recorrer.js) quita de lo que se ve el prefijo «zz» de los datos de prueba
- * y las llaves de MapBox, y cuenta lo que quede: con algo visible, la captura no se escribe.
+ * y las llaves de MapBox, cambia las direcciones IP por las de documentación, y cuenta lo que quede: con algo visible, la captura no se escribe.
  */
 'use strict'
 
@@ -60,28 +60,51 @@ async function enmascaraCorreos(pagina) {
     return { correos: total, omitidos }
 }
 
+/**
+ * Cambia las direcciones IP por las de documentación. Corre también DENTRO de la página, así que no puede usar nada de
+ * fuera. No toca las locales (127.x, ::1, 0.0.0.0), que no dicen nada de nadie, ni las de documentación, ni «120.0.0.0»
+ * (la versión de un navegador, o una red entera). Una versión de tres cifras, una hora o una fecha no casan.
+ */
+function tapaIPs(texto) {
+    const v6 = texto.replace(/(?<![\p{L}\p{N}_:.])(?:[0-9a-f]{0,4}:){2,7}(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]{0,4})(?![\p{L}\p{N}_:])/giu, (m) => {
+        const grupos = m.split(':').length + (m.includes('.') ? 1 : 0)
+        //Sin «::» tiene que estar entera: «10:20:30» es una hora. Sin una cifra, «::» es código.
+        if (!/\d/.test(m) || m.split('::').length > 2 || (!m.includes('::') && grupos !== 8)) return m
+        return m === '::1' || /^2001:0?db8:/i.test(m) ? m : '2001:db8::10'
+    })
+    return v6.replace(/(?<![\p{L}\p{N}_.])(?:\d{1,3}\.){3}\d{1,3}(?![\p{L}\p{N}_]|\.\d)/gu, (m) => {
+        if (m.split('.').some((n) => Number(n) > 255)) return m
+        return /^(?:127\.|\d+\.0\.0\.0$|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.)/.test(m) ? m : '203.0.113.10'
+    })
+}
+
 //Lo que se ve, y solo eso: los nodos de texto que se pintan, el value de los campos (menos contraseñas) y los atributos
 //que el navegador enseña (title, alt, placeholder, aria-*). Un data-* no se ve: ni se toca ni se cuenta.
 //
 //Los datos de prueba llevan «zz» delante (ADR 0010): «zz-<palabra>-<resto>» pasa a «<Resto>», con los guiones como
 //espacios; cualquier otro «zz» con guion o espacio al principio de palabra se quita («Zz Agente Principal», el nombre
 //de los usuarios de prueba, pasa a «Agente Principal»), y «Zz» como palabra entera pasa a «Ana». Las llaves de MapBox
-//(«pk.»/«sk.») quedan «pk.…». Después se cuenta lo que quede de las dos cosas: quien captura NO dispara si queda algo.
+//(«pk.»/«sk.») quedan «pk.…», y las direcciones IP, las de documentación. Después se cuenta lo que quede de las dos cosas: quien captura NO dispara si queda algo.
 //
 //Y lo que no se tapa, porque no hay con qué sustituirlo: rutas internas (la raíz del repositorio, «/var/www/», «/home/»)
 //y citas de código («<archivo>.php:<línea>»). Se cuentan en «internos»; con alguna, quien captura NO dispara.
-//Devuelve { sustituidos, restantes, llaves, llavesRestantes, internos, omitidos }.
+//Devuelve { sustituidos, restantes, llaves, llavesRestantes, ips, internos, omitidos }.
 async function quitaPrefijosDePrueba(pagina) {
     let sustituidos = 0
     let restantes = 0
     let llaves = 0
     let llavesRestantes = 0
+    let ips = 0
     let internos = 0
     let omitidos = 0
     for (const marco of pagina.frames()) {
         try {
+            //Como texto: así corre aunque la página prohíba eval.
+            await marco.evaluate('window.pcsTapaIPs = ' + tapaIPs.toString() + '; true')
             const r = await marco.evaluate((llaveFuente, raiz) => {
                 let n = 0
+                let direcciones = 0
+                const sinIPs = (t) => { const v = window.pcsTapaIPs(t); if (v !== t) direcciones++; return v }
                 let rutas = 0
                 const CITA = /[\w.\/-]+\.php:\d+/g
                 const veces = (t, aguja) => (aguja === '' ? 0 : t.split(aguja).length - 1)
@@ -98,7 +121,7 @@ async function quitaPrefijosDePrueba(pagina) {
                 const RESTO = /(?<![\p{L}\p{N}])zz(?:[-\s]|(?![\p{L}\p{N}]))/giu
                 const LLAVE = new RegExp(llaveFuente, 'g')
                 const mayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1)
-                const cambia = (t) => t
+                const cambia = (t) => sinIPs(t)
                     .replace(LLAVE, (m, tipo) => { k++; return tipo + '.…' })
                     .replace(GUION, (m, resto) => { n++; return mayuscula(resto.replace(/[-_]+/g, ' ').trim()) })
                     .replace(SUELTO, (m, letra) => { n++; return letra.toUpperCase() })
@@ -108,7 +131,7 @@ async function quitaPrefijosDePrueba(pagina) {
                     quedanLlaves += (t.match(LLAVE) || []).length
                     rutas += veces(t, raiz) + veces(t, '/var/www/') + veces(t, '/home/') + (t.match(CITA) || []).length
                 }
-                if (!document.body) return { n: 0, k: 0, quedan: 0, quedanLlaves: 0, rutas: 0 }
+                if (!document.body) return { n: 0, k: 0, direcciones: 0, quedan: 0, quedanLlaves: 0, rutas: 0 }
                 const mudo = (el) => el.closest('script, style, noscript, template') !== null
                 const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
                 for (let t = w.nextNode(); t; t = w.nextNode()) {
@@ -133,10 +156,11 @@ async function quitaPrefijosDePrueba(pagina) {
                         cuenta(v)
                     }
                 }
-                return { n, k, quedan, quedanLlaves, rutas }
+                return { n, k, direcciones, quedan, quedanLlaves, rutas }
             }, LLAVE.source, RAIZ)
             sustituidos += r.n
             llaves += r.k
+            ips += r.direcciones
             restantes += r.quedan
             llavesRestantes += r.quedanLlaves
             internos += r.rutas
@@ -144,7 +168,7 @@ async function quitaPrefijosDePrueba(pagina) {
             omitidos++ //otro origen o marco desprendido
         }
     }
-    return { sustituidos, restantes, llaves, llavesRestantes, internos, omitidos }
+    return { sustituidos, restantes, llaves, llavesRestantes, ips, internos, omitidos }
 }
 
 const tapaLlaves = (texto) => (typeof texto === 'string' ? texto.replace(LLAVE, '$1.…') : texto)
@@ -157,4 +181,4 @@ function tapaLlavesEnLaSalida() {
     }
 }
 
-module.exports = { SUSTITUTO, enmascaraCorreos, quitaPrefijosDePrueba, tapaLlaves, tapaLlavesEnLaSalida }
+module.exports = { SUSTITUTO, tapaIPs, enmascaraCorreos, quitaPrefijosDePrueba, tapaLlaves, tapaLlavesEnLaSalida }

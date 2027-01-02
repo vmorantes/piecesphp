@@ -198,7 +198,8 @@ class PublicAreaController extends BaseController
     }
 
     /**
-     * Una página del sitio público hecho con marcas (ADR 0084): la de la ruta public-site-<página>.
+     * Una página del sitio público hecho con marcas (ADR 0084): la de la ruta public-site-<página>; en una anidada, «--» separa
+     * los tramos.
      *
      * @param Request $req
      * @param Response $res
@@ -216,8 +217,9 @@ class PublicAreaController extends BaseController
     }
 
     /**
-     * Los datos de una lista del sitio (data-pcs-list) para su «Cargar más» y su búsqueda: {items, isFinal}. 404 si el
-     * recurso no existe o no se puede paginar (SiteLists::data()).
+     * Los datos de una lista del sitio (data-pcs-list) para su «Cargar más», su búsqueda y sus filtros:
+     * {items, isFinal, initial?, next}; `initial`, solo si el recurso necesita un texto y no lo trae. 404 si el recurso no existe
+     * o no se puede paginar (SiteLists::data()).
      *
      * @param Request $req
      * @param Response $res
@@ -231,7 +233,7 @@ class PublicAreaController extends BaseController
     }
 
     /**
-     * El JavaScript de las listas del kit (kit/pcs/pcs-lists.js): lo pide la página que lleva «Cargar más» o búsqueda.
+     * El JavaScript de las listas del kit (kit/pcs/pcs-lists.js): lo pide la página que lleva «Cargar más», búsqueda o filtros.
      *
      * @param Request $req
      * @param Response $res
@@ -503,6 +505,8 @@ class PublicAreaController extends BaseController
     public static function routes(RouteGroup $group)
     {
 
+        //Antes de registrar nada: con esto se sabe qué rutas van delante de las páginas del sitio, también al importar uno.
+        PublicSite::markPagesPosition($group);
         $groupSegmentURL = $group->getGroupSegment();
 
         $lastIsBar = last_char($groupSegmentURL) == '/';
@@ -547,8 +551,8 @@ class PublicAreaController extends BaseController
         $site = PublicSite::activeSite();
         //Sin las fichas: una ficha solo la pinta su módulo, con el registro, en la dirección del módulo.
         $sitePages = PublicSite::registrablePages($site !== null ? PublicSite::servablePages($site) : [], $groupSegmentURL, $site !== null ? PublicSite::takenPaths() : []);
-        foreach ($sitePages['skipped'] as $page => $routeName) {
-            PublicSite::logUnique(new \RuntimeException("Sitio público «{$site}»: la página «{$page}» no se sirve porque su dirección ya es de la ruta {$routeName}."));
+        foreach (PublicSite::skippedNotices((string) $site, $sitePages) as $notice) {
+            PublicSite::logUnique(new \RuntimeException($notice));
         }
         foreach ($sitePages['pages'] as $page) {
             $siteRoutes[] = new Route(

@@ -81,7 +81,7 @@ define('FORMS_MODULE_DOCUMENTS_TYPES_ENABLE', true);
 //Registro de eventos
 define('EVENTS_LOG_MODULE', true);
 
-//Listado de suscriptores
+//Contactos: quien escribe por el formulario de contacto o se suscribe
 define('NEWSLETTER_MODULE', true);
 
 //Traducciones por API

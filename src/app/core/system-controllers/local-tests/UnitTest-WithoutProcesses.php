@@ -3,6 +3,7 @@
 //H508: con exec(), shell_exec() y proc_open() desactivadas (como Hestia en producción), verify-integrity y clone-compare
 //llegan a su resumen: lo que lanza procesos sale «[NO APLICA]» con su motivo, sin error fatal. En subprocesos. No escribe.
 //@areas nucleo
+//@lane alone corre un verify-integrity, que mira el árbol entero
 
 use PiecesPHP\Terminal\CliActions;
 use Terminal\Shell;

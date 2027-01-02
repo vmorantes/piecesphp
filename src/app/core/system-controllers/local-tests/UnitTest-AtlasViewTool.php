@@ -4,6 +4,7 @@
 //la huella del JS por contenido y atlas_status con una pasada. Escribe solo en su temporal, que borra.
 //@areas nucleo
 //@requires-module Publications\PublicationsRoutes
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\Atlas;
 use PiecesPHP\Core\Atlas\AtlasMarkdown;

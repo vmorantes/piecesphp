@@ -5,6 +5,7 @@
 //@areas src/app/classes/EventsLog/
 //@areas src/app/classes/Organizations/
 //@areas src/app/classes/SystemApprovals/
+//@lane alone aprobaciones pendientes en el arranque
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;

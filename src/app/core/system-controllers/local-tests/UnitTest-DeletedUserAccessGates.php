@@ -4,6 +4,7 @@
 //cuerpo y tiempo parecido, sin crearle ni enviarle códigos. Por HTTP, con usuarios zz- que crea y retira.
 //@areas nucleo
 //@requires-config type:2
+//@lane alone mide tiempos: cae con el equipo cargado
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;

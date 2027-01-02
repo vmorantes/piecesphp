@@ -7,8 +7,10 @@
 namespace PiecesPHP\PublicSite;
 
 use App\Controller\PublicAreaController;
+use FastRoute\RouteParser\Std;
 use PiecesPHP\Core\Config;
 use PiecesPHP\Core\CustomErrorsHandlers\GenericHandler;
+use PiecesPHP\Core\ProjectStart;
 use PiecesPHP\Core\Route;
 use PiecesPHP\Core\Routing\ResponseRoute;
 use PiecesPHP\Core\Routing\RouteGroupAdapter;
@@ -30,7 +32,7 @@ final class PublicSite
     const CONFIG_KEY = 'public_site';
 
     /** Sube cuando cambia lo que escribe el compilador: invalida todas las vistas compiladas. */
-    const ENGINE_VERSION = '13';
+    const ENGINE_VERSION = '18';
 
     const MANIFEST = 'pcs.json';
 
@@ -59,6 +61,15 @@ final class PublicSite
     /** Carpetas del proyecto que no se sirven (o no deben): un prefijo servido no empieza por ellas. */
     const SERVED_RESERVED = ['app', 'vendor', 'tmp', 'dumps'];
 
+    /** Además, el primer tramo de una página anidada no puede ser uno de estos: taparía los datos de las listas o se confundiría con una parte. */
+    const NESTED_RESERVED = ['site-lists', self::PARTS_DIRECTORY];
+
+    /** El nombre entero de una anidada: más largo, el archivo de su caché pasaría de los 255 bytes y nunca se serviría. */
+    const NESTED_NAME_LENGTH = 150;
+
+    /** El controlador de las páginas del sitio, como lo escribe PublicAreaController::routes(). */
+    const PAGE_CONTROLLER = PublicAreaController::class . ':publicSiteView';
+
     /** Lo global del framework que llega a cada página por defecto; excludeGlobals() quita lo nombrado. */
     const GLOBALS = ['seo', 'favicon', 'theme', 'loader', 'scripts', 'fonts'];
 
@@ -69,6 +80,13 @@ final class PublicSite
      * @var bool
      */
     private static $misconfigurationLogged = false;
+
+    /**
+     * markPagesPosition()
+     *
+     * @var array{group:RouteGroupAdapter,before:int}|null
+     */
+    private static $pagesPosition = null;
 
     /**
      * @var array<string,true>
@@ -206,28 +224,63 @@ final class PublicSite
     }
 
     /**
-     * Las direcciones ya registradas en los grupos de rutas (grupo + patrón, sin «[/]» ni barra final), leídas sin tocar
-     * el registro: una página del sitio con la misma dirección haría que FastRoute tumbara todas las peticiones.
+     * Dónde van las páginas del sitio entre las rutas: el grupo de la zona pública y cuántas rutas tenía ya. Lo dice
+     * PublicAreaController::routes() antes de registrar nada; sin decirlo, takenPaths() las supone detrás de todas.
      *
-     * @return array<string,string> Dirección => nombre de la ruta
+     * @param RouteGroupAdapter $group
+     * @return void
+     */
+    public static function markPagesPosition(RouteGroupAdapter $group): void
+    {
+        $routes = (new \ReflectionProperty(RouteGroupAdapter::class, 'routes'))->getValue($group);
+        self::$pagesPosition = ['group' => $group, 'before' => is_array($routes) ? count($routes) : 0];
+    }
+
+    /**
+     * Las rutas ya registradas en los grupos (grupo + patrón), leídas sin tocar el registro: una página del sitio con la
+     * dirección de una de ellas haría que FastRoute tumbara todas las peticiones. Las compara routeTaking().
+     *
+     * Dos literales iguales chocan en cualquier orden; una con marcadores, solo si va antes que la página, y ese orden es el
+     * de RouteGroupAdapter::initRoutes(): el de los grupos y, dentro de cada uno, el de registro. Lo que decide es dónde está
+     * la ruta y no cómo se llama: un proyecto puede registrar la suya con el nombre de una del framework.
+     *
+     * @return array{literal:array<string,string>,variable:array<int,array{path:string,name:string,head:string,isBehind:bool}>} literal,
+     *         dirección normalizada => nombre; variable, las que admiten GET y tienen marcadores o tramos opcionales
      */
     public static function takenPaths(): array
     {
-        $taken = [];
+        $taken = ['literal' => [], 'variable' => []];
         $groups = (new \ReflectionProperty(RouteGroupAdapter::class, 'groups'))->getValue();
         $routesProperty = new \ReflectionProperty(RouteGroupAdapter::class, 'routes');
+        $isBehind = false;
         foreach (is_array($groups) ? $groups : [] as $group) {
             if (!$group instanceof RouteGroupAdapter) {
                 continue;
             }
+            $before = self::$pagesPosition !== null && self::$pagesPosition['group'] === $group ? self::$pagesPosition['before'] : null;
+            $prefix = rtrim($group->getGroupSegment(), '/');
+            $position = 0;
             $routes = $routesProperty->getValue($group);
             foreach (is_array($routes) ? $routes : [] as $route) {
+                $isBehind = $isBehind || ($before !== null && $position >= $before);
+                $position++;
                 $segment = $route instanceof Route ? $route->routeSegment() : null;
-                $name = $route instanceof Route ? $route->name() : null;
-                if (is_string($segment)) {
-                    $taken[self::normalizePath(rtrim($group->getGroupSegment(), '/') . $segment)] = is_string($name) ? $name : '';
+                //Las del propio sitio, si ya está activo: sus páginas no chocan consigo mismas.
+                if (!is_string($segment) || $route->controller() === self::PAGE_CONTROLLER) {
+                    continue;
+                }
+                $path = $prefix . $segment;
+                $name = $route->name();
+                $name = is_string($name) ? $name : '';
+                $fixed = str_ends_with($path, '[/]') ? substr($path, 0, -3) : $path;
+                if (strpbrk($fixed, '[{') === false) {
+                    $taken['literal'][self::normalizePath($path)] ??= $name;
+                } elseif (in_array('GET', array_map(fn (mixed $method): string => strtoupper(trim((string) $method)), (array) $route->method(null, true)), true)) {
+                    //head, lo fijo del principio: descarta casi todas sin analizar el patrón, y esto corre en cada petición.
+                    $taken['variable'][] = ['path' => $path, 'name' => $name, 'head' => substr($path, 0, strcspn($path, '[{')), 'isBehind' => $isBehind];
                 }
             }
+            $isBehind = $isBehind || $before !== null;
         }
         return $taken;
     }
@@ -242,30 +295,153 @@ final class PublicSite
     }
 
     /**
+     * El nombre de la ruta que ya tiene una dirección, o null. Se prueba con y sin barra final: la página registra las dos.
+     *
+     * @param string $path Con el prefijo de su grupo
+     * @param array{literal?:array<string,string>,variable?:array<int,array{path:string,name:string,head:string,isBehind:bool}>} $taken takenPaths()
+     * @return string|null
+     */
+    public static function routeTaking(string $path, array $taken): ?string
+    {
+        $path = self::normalizePath($path);
+        if (isset($taken['literal'][$path])) {
+            return $taken['literal'][$path];
+        }
+        $withBar = "{$path}/";
+        foreach ($taken['variable'] ?? [] as $route) {
+            if (!str_starts_with($withBar, $route['head'])) {
+                continue;
+            }
+            foreach (self::routeExpressions($route['path'], $route['isBehind']) as $expression) {
+                if (preg_match($expression, $path) === 1 || preg_match($expression, $withBar) === 1) {
+                    return $route['name'];
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Las expresiones con las que FastRoute compara un patrón, una por tramo opcional; vacío si no lo puede analizar (esa
+     * ruta tampoco se registra).
+     *
+     * @param string $pattern
+     * @param bool $onlyLiteral Solo las variantes sin marcadores: las únicas que chocan si la ruta va detrás de la página
+     * @return string[]
+     */
+    private static function routeExpressions(string $pattern, bool $onlyLiteral): array
+    {
+        try {
+            $variants = (new Std())->parse($pattern);
+        } catch (\FastRoute\BadRouteException) {
+            return [];
+        }
+        $expressions = [];
+        foreach ($variants as $parts) {
+            $parts = is_array($parts) ? $parts : [];
+            if ($onlyLiteral && array_filter($parts, is_array(...)) !== []) {
+                continue;
+            }
+            $expression = '';
+            foreach ($parts as $part) {
+                $expression .= is_array($part) ? "({$part[1]})" : preg_quote((string) $part, '~');
+            }
+            $expressions[] = "~^{$expression}$~";
+        }
+        return $expressions;
+    }
+
+    /**
+     * Por qué el primer tramo de una página anidada no puede ser ese, o null si puede. En una página de la raíz, siempre null.
+     *
+     * @param string $page
+     * @param string[] $served servedPrefixes() del sitio
+     * @return string|null
+     */
+    public static function reservedTheme(string $page, array $served = []): ?string
+    {
+        if (!str_contains($page, '/')) {
+            return null;
+        }
+        $first = explode('/', $page)[0];
+        foreach ($served as $prefix) {
+            if (explode('/', $prefix)[0] === $first) {
+                return "ahí empieza «{$prefix}», que sirve el proyecto (pcs.json)";
+            }
+        }
+        return match (true) {
+            $first === ProjectStart::adminPath() => 'ahí está el panel de administración',
+            in_array($first, self::RESERVED_PAGES, true) => 'es una dirección del framework',
+            $first === self::PARTS_DIRECTORY => 'es la carpeta de las partes',
+            in_array($first, self::NESTED_RESERVED, true) => 'de ahí salen los datos de las listas',
+            in_array($first, self::SERVED_RESERVED, true) => 'es una carpeta de la aplicación',
+            in_array($first, Config::get_allowed_langs(), true) => 'es un idioma del sitio',
+            default => null,
+        };
+    }
+
+    /**
      * Las páginas del sitio que reciben ruta propia: sin las del framework (index, contact), sin las reservadas y sin las
      * que ya tienen la dirección tomada por otra ruta (se anotan y se saltan).
      *
      * @param string[] $pages
      * @param string $groupSegment El segmento del grupo de la zona pública
-     * @param array<string,string> $taken takenPaths()
-     * @return array{pages:string[],skipped:array<string,string>} Página => la ruta que tenía su dirección
+     * @param array{literal?:array<string,string>,variable?:array<int,array{path:string,name:string,head:string,isBehind:bool}>} $taken takenPaths()
+     * @return array{pages:string[],skipped:array<string,string>,reserved:array<string,string>} Página => la ruta que tenía su
+     *         dirección (skipped) o por qué no puede usar su primer tramo (reserved)
      */
     public static function registrablePages(array $pages, string $groupSegment, array $taken): array
     {
         $registrable = [];
         $skipped = [];
+        $reserved = [];
         foreach ($pages as $page) {
             if (array_key_exists($page, self::FRAMEWORK_PAGES) || in_array($page, self::RESERVED_PAGES, true)) {
                 continue;
             }
-            $path = self::normalizePath(rtrim($groupSegment, '/') . "/{$page}");
-            if (isset($taken[$path])) {
-                $skipped[$page] = $taken[$path];
+            $why = self::reservedTheme($page);
+            if ($why !== null) {
+                $reserved[$page] = $why;
+                continue;
+            }
+            $route = self::routeTaking(rtrim($groupSegment, '/') . "/{$page}", $taken);
+            if ($route !== null) {
+                $skipped[$page] = $route;
                 continue;
             }
             $registrable[] = $page;
         }
-        return ['pages' => $registrable, 'skipped' => $skipped];
+        return ['pages' => $registrable, 'skipped' => $skipped, 'reserved' => $reserved];
+    }
+
+    /**
+     * Lo que se anota de las páginas que no reciben ruta: un aviso por motivo y no uno por página, porque cada uno relee el
+     * registro en cada petición. En orden, para que el texto sea el mismo entre peticiones y no se repita.
+     *
+     * @param string $site
+     * @param array{skipped:array<string,string>,reserved:array<string,string>} $split registrablePages()
+     * @return string[]
+     */
+    public static function skippedNotices(string $site, array $split): array
+    {
+        $notices = [];
+        if ($split['skipped'] !== []) {
+            $notices[] = "Sitio público «{$site}»: páginas que no se sirven porque su dirección ya es de otra ruta: " . self::pagesWithReason($split['skipped']) . ". Cámbiales el nombre o, si esa ruta es un comodín del proyecto, regístrala en un grupo suyo: va detrás del público y ganan las páginas.";
+        }
+        if ($split['reserved'] !== []) {
+            $notices[] = "Sitio público «{$site}»: páginas que no se sirven porque su primer tramo lo usa el sistema: " . self::pagesWithReason($split['reserved']) . '.';
+        }
+        return $notices;
+    }
+
+    /**
+     * @param array<string,string> $pages Página => su motivo
+     * @return string «a» (motivo), «b» (motivo), por orden de nombre
+     */
+    private static function pagesWithReason(array $pages): string
+    {
+        ksort($pages, \SORT_STRING);
+        return implode(', ', array_map(fn (int|string $page, string $why): string => "«{$page}» ({$why})", array_keys($pages), $pages));
     }
 
     /**
@@ -275,6 +451,106 @@ final class PublicSite
     public static function isValidName(string $name): bool
     {
         return preg_match('/' . MarkRules::namePattern() . '/D', $name) === 1;
+    }
+
+    /**
+     * El nombre de una página: de uno a cuatro tramos con forma de nombre («noticias/2026»), y hasta NESTED_NAME_LENGTH si son
+     * varios. Partes, recursos y sitios, isValidName().
+     *
+     * @param string $name
+     * @return bool
+     */
+    public static function isValidPageName(string $name): bool
+    {
+        return MarkRules::matchesPattern('page', $name) && (!str_contains($name, '/') || strlen($name) <= self::NESTED_NAME_LENGTH);
+    }
+
+    /**
+     * El archivo de una página dentro de site/: las de un tramo, en la raíz; las demás, en pages/.
+     *
+     * @param string $page
+     * @return string
+     */
+    public static function pagePath(string $page): string
+    {
+        return (str_contains($page, '/') ? self::PAGES_DIRECTORY . '/' : '') . "{$page}.html";
+    }
+
+    /**
+     * La carpeta de una página dentro de site/, con barra final: desde ahí escribe el diseñador sus rutas. Vacía en la raíz.
+     *
+     * @param string $page
+     * @return string
+     */
+    public static function pageDirectory(string $page): string
+    {
+        return str_contains($page, '/') ? dirname(self::pagePath($page)) . '/' : '';
+    }
+
+    /**
+     * Si una referencia del diseño es una ruta relativa a la carpeta de su página: ni con esquema, ni desde la raíz («/»), ni
+     * «#x», ni «?x», ni la que empieza por un {{campo}}, que la escribe el dato. Como isRelative() de pcs.js.
+     *
+     * @param string $value Sin blancos alrededor
+     * @return bool
+     */
+    public static function isRelativeReference(string $value): bool
+    {
+        return $value !== '' && preg_match('~^(?:[a-z][a-z0-9+.-]*:|[/\\\\#?]|\{\{)~i', $value) !== 1;
+    }
+
+    /**
+     * Las páginas de una carpeta. En un paquete (site/) las anidadas cuelgan de pages/; en un sitio importado, de la misma
+     * carpeta que las demás. Hay que decir cuál es: un tema puede llamarse «pages».
+     *
+     * @param string $directory
+     * @param bool $packaged
+     * @return array<int,array{name:string,file:string}> Ordenadas por nombre; file, relativo a la carpeta
+     */
+    public static function pageFiles(string $directory, bool $packaged): array
+    {
+        $prefix = $packaged ? self::PAGES_DIRECTORY . '/' : '';
+        $names = array_merge(self::namesIn($directory), self::nestedNamesIn($directory . ($packaged ? '/' . self::PAGES_DIRECTORY : ''), ''));
+        sort($names);
+        return array_map(fn (string $name): array => ['name' => $name, 'file' => (str_contains($name, '/') ? $prefix : '') . "{$name}.html"], $names);
+    }
+
+    /**
+     * Solo los nombres de pageFiles().
+     *
+     * @param string $directory
+     * @param bool $packaged
+     * @return string[]
+     */
+    public static function pageNames(string $directory, bool $packaged): array
+    {
+        return array_column(self::pageFiles($directory, $packaged), 'name');
+    }
+
+    /**
+     * Los nombres de las páginas de las carpetas de $directory; sin enlaces simbólicos y sin un index.html, que no es una
+     * página en una carpeta.
+     *
+     * @param string $directory
+     * @param string $theme Los tramos ya recorridos, con barra final
+     * @return string[]
+     */
+    private static function nestedNamesIn(string $directory, string $theme): array
+    {
+        $names = [];
+        foreach (is_dir($directory) && !is_link($directory) ? (scandir($directory) ?: []) : [] as $entry) {
+            $path = "{$directory}/{$entry}";
+            if (is_link($path)) {
+                continue;
+            }
+            //Una carpeta que ya no cabe como tramo no se abre: así tampoco se baja sin fin.
+            if (is_dir($path) && self::isValidPageName("{$theme}{$entry}/x")) {
+                $names = array_merge($names, self::nestedNamesIn($path, "{$theme}{$entry}/"));
+            } elseif ($theme !== '' && $entry !== 'index.html' && str_ends_with($entry, '.html') && is_file($path) && self::isValidPageName($theme . substr($entry, 0, -5))) {
+                $names[] = $theme . substr($entry, 0, -5);
+            }
+        }
+        return $names;
     }
 
     /**
@@ -332,7 +608,7 @@ final class PublicSite
      */
     public static function pages(string $site): array
     {
-        return self::namesIn(self::viewDirectory($site) . '/' . self::PAGES_DIRECTORY);
+        return self::pageNames(self::viewDirectory($site) . '/' . self::PAGES_DIRECTORY, false);
     }
 
     /**
@@ -389,7 +665,7 @@ final class PublicSite
             if (!is_string($resource) || !self::isValidName($resource) || !is_array($pages)) {
                 continue;
             }
-            $lists[$resource] = array_values(array_filter($pages, fn (mixed $page): bool => is_string($page) && self::isValidName($page)));
+            $lists[$resource] = array_values(array_filter($pages, fn (mixed $page): bool => is_string($page) && self::isValidPageName($page)));
         }
         return $lists;
     }
@@ -428,7 +704,7 @@ final class PublicSite
     }
 
     /**
-     * Una página del sitio activo, o null si no hay sitio, no tiene esa página o es una ficha. Solo carga los estáticos
+     * Una página del sitio activo, o null si no hay sitio, no tiene esa página, es una ficha o no se puede pintar. Solo carga los estáticos
      * del diseñador: los CSS del framework no van, y su JavaScript solo con pcs-form o useShared('framework-js').
      *
      * @param string $page
@@ -495,8 +771,8 @@ final class PublicSite
     }
 
     /**
-     * Lo común de servePage() y renderRecord(). Con registro, el SEO es el del módulo aunque se excluyera con
-     * excludeGlobals('seo') (solo mientras se pinta), y si falla deja los estáticos como estaban.
+     * Lo común de servePage() y renderRecord(). Si la vista guardada de la página o de una parte no se puede pintar se
+     * compila otra vez, una sola; si la página tampoco, null, con el título, las metas y los estáticos como estaban, y quien llama hace lo que haría sin esa página.
      *
      * @param string $site
      * @param string $page
@@ -507,6 +783,70 @@ final class PublicSite
     private static function respond(string $site, string $page, ResponseRoute $res, ?array $record): ?ResponseRoute
     {
         $renderer = new SiteRenderer($site);
+        $state = self::pageState();
+        $html = self::paintWithAssets($renderer, $site, $page, $record);
+        //Dos veces como mucho: la página rehecha y, si al pintarla se rehace una parte con otros estáticos, otra con ellos.
+        for ($repaints = 0; $repaints < 2 && $renderer->refresh($page); $repaints++) {
+            self::restorePageState($state);
+            $html = self::paintWithAssets($renderer, $site, $page, $record);
+        }
+        if ($html === null) {
+            self::restorePageState($state);
+            return null;
+        }
+        return $res->write($html);
+    }
+
+    /**
+     * El título, los estáticos y las metas de la petición, para reponerlos. MetaTags no da cómo volver atrás, y sus propiedades no
+     * son públicas.
+     *
+     * @return array{configs:array<string,mixed>,metas:array<string,mixed>}
+     */
+    private static function pageState(): array
+    {
+        return [
+            'configs' => [
+                'title' => get_config('title'),
+                'alternatives_url' => get_config('alternatives_url'),
+                'global_assets' => get_config('global_assets'),
+                'custom_assets' => get_config('custom_assets'),
+                //Lo que cambia un import_*() al pintar: si quedara puesto, la vista del framework creería que ya está importado.
+                'global_requireds_assets' => get_config('global_requireds_assets'),
+                'imported_assets' => get_config('imported_assets'),
+                'as_modules_assets' => get_config('as_modules_assets'),
+            ],
+            'metas' => (new \ReflectionClass(MetaTags::class))->getStaticProperties(),
+        ];
+    }
+
+    /**
+     * @param array{configs:array<string,mixed>,metas:array<string,mixed>} $state Lo de pageState()
+     * @return void
+     */
+    private static function restorePageState(array $state): void
+    {
+        foreach ($state['configs'] as $name => $value) {
+            set_config($name, $value);
+        }
+        $metaTags = new \ReflectionClass(MetaTags::class);
+        foreach ($state['metas'] as $name => $value) {
+            $metaTags->setStaticPropertyValue($name, $value);
+        }
+    }
+
+    /**
+     * La página pintada con su título, sus metas y sus estáticos puestos; null si no se puede. Con registro, el SEO es el del
+     * módulo aunque se excluyera con excludeGlobals('seo') (solo mientras se pinta).
+     *
+     * @param SiteRenderer $renderer
+     * @param string $site
+     * @param string $page
+     * @param array{resource:string,row:array<string,string>}|null $record
+     * @return string|null
+     */
+    private static function paintWithAssets(SiteRenderer $renderer, string $site, string $page, ?array $record): ?string
+    {
         $info = $renderer->pageInfo($page);
         if ($info === null) {
             return null;
@@ -523,9 +863,11 @@ final class PublicSite
             if ($page === 'index') {
                 self::applyShareTitle();
             }
+            self::declareURL(self::pageURL($page), true);
+        } else {
+            //Los otros idiomas de un registro los pone su módulo: pueden tener otra dirección.
+            self::declareURL($record['row']['url'] ?? '', false);
         }
-        $globalAssets = get_config('global_assets');
-        $customAssets = get_config('custom_assets');
         set_global_assets([], 'css');
         if (!self::keepsFrameworkJs($info['usesForm'])) {
             set_global_assets([], 'js');
@@ -537,18 +879,38 @@ final class PublicSite
             unset(self::$excludedGlobals['seo']);
         }
         try {
-            $html = $renderer->paintPage($page, $record);
+            return $renderer->paintPage($page, $record);
         } finally {
             if ($seoExcluded) {
                 self::$excludedGlobals['seo'] = true;
             }
         }
-        if ($html === null && $record !== null) {
-            set_config('global_assets', $globalAssets);
-            set_config('custom_assets', $customAssets);
-            return null;
+    }
+
+    /**
+     * La canónica de lo que se sirve, como la anuncia el sitemap: su dirección, con la barra final aunque se haya pedido sin ella.
+     * Solo cambia eso: con otra dirección, o si alguien ya puso la suya con MetaTags::setURL(), se queda la que había.
+     *
+     * @param string $url
+     * @param bool $withLanguages Si también las de sus otros idiomas
+     * @return void
+     */
+    private static function declareURL(string $url, bool $withLanguages): void
+    {
+        $current = MetaTags::getURL();
+        //La de un registro es un dato: la de otro sitio, o con un esquema raro, no es la de esta página aunque el camino coincida.
+        $url = MarkContext::ownURL($url);
+        if ($url === '' || MarkContext::pathOf($url) !== MarkContext::pathOf($current) || $current !== MetaTags::canonicalURL()) {
+            return;
         }
-        return $res->write($html ?? '');
+        MetaTags::setURL(MetaTags::canonicalFor($url, Config::get_lang()));
+        $alternatives = $withLanguages ? get_config('alternatives_url') : null;
+        if (is_array($alternatives)) {
+            foreach (array_keys($alternatives) as $lang) {
+                $alternatives[$lang] = MetaTags::canonicalFor($url, (string) $lang);
+            }
+            set_config('alternatives_url', $alternatives);
+        }
     }
 
     /**
@@ -594,7 +956,7 @@ final class PublicSite
         if (!is_array($served) || !is_string($pattern)) {
             return [];
         }
-        $prefixes = array_values(array_unique(array_filter($served, fn ($prefix): bool => is_string($prefix) && preg_match('#' . str_replace('#', '\\#', $pattern) . '#', $prefix) === 1)));
+        $prefixes = array_values(array_unique(array_filter($served, fn ($prefix): bool => is_string($prefix) && preg_match('#' . str_replace('#', '\\#', $pattern) . '#D', $prefix) === 1)));
         sort($prefixes, \SORT_STRING);
         return $prefixes;
     }
@@ -675,14 +1037,15 @@ final class PublicSite
     }
 
     /**
-     * El sufijo de la ruta de una página en PublicAreaController: index y contact, los del framework; las demás, site-<página>.
+     * El sufijo de la ruta de una página en PublicAreaController: index y contact, los del framework; las demás, site-<página>,
+     * con «--» entre tramos (un nombre no lleva dos guiones seguidos).
      *
      * @param string $page
      * @return string
      */
     public static function routeSuffix(string $page): string
     {
-        return self::FRAMEWORK_PAGES[$page] ?? "site-{$page}";
+        return self::FRAMEWORK_PAGES[$page] ?? 'site-' . str_replace('/', '--', $page);
     }
 
     /**
@@ -697,7 +1060,7 @@ final class PublicSite
         if (is_string($page)) {
             return $page;
         }
-        return str_starts_with($suffix, 'site-') ? substr($suffix, 5) : null;
+        return str_starts_with($suffix, 'site-') ? str_replace('--', '/', substr($suffix, 5)) : null;
     }
 
     /**
@@ -713,8 +1076,8 @@ final class PublicSite
     }
 
     /**
-     * La dirección de los datos de las listas de un recurso (ruta <prefijo>-pcs-lists): la página siguiente y la
-     * búsqueda. Vacía si el recurso no existe, no tiene paginador o la ruta no está registrada.
+     * La dirección de los datos de las listas de un recurso (ruta <prefijo>-pcs-lists): la página siguiente, la
+     * búsqueda y los filtros. Vacía si el recurso no existe, no tiene paginador o la ruta no está registrada.
      *
      * @param string $resource
      * @return string

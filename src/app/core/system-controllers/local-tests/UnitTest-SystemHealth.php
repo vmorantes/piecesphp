@@ -3,21 +3,25 @@
 //La Salud de la instalación enseña hechos con su origen y nunca un secreto: si una fila pierde el origen o el HTML
 //deja ver una llave o una contraseña, la pantalla miente o filtra (P179).
 //@areas src/app/classes/PiecesPHP/SystemStatus/
+//@lane alone planta un sitio de mentira en src/app/view mientras mira la pantalla
 
 use EventsLog\LogsRoutes;
 use EventsLog\Mappers\LogsMapper;
 use PiecesPHP\Core\AppEnvironment;
 use PiecesPHP\Core\AppVersion;
+use PiecesPHP\Core\Config;
 use PiecesPHP\Core\ConfigHelpers\MailConfig;
 use PiecesPHP\Core\Database\ORM\Statements\Critery\WhereItem;
 use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\Roles;
 use PiecesPHP\Core\Routing\RequestRoute;
 use PiecesPHP\Core\Routing\ResponseRoute;
+use PiecesPHP\PublicSite\PublicSite;
 use PiecesPHP\SystemStatus\Controllers\SystemStatusController;
 use PiecesPHP\SystemStatus\SystemHealth;
 use PiecesPHP\SystemStatus\SystemStatusRoutes;
 use PiecesPHP\Terminal\CliActions;
+use PiecesPHP\Terminal\CronJobTask;
 use PiecesPHP\UserSystem\ORM\UsersModel;
 use Slim\Psr7\Factory\StreamFactory;
 use Slim\Psr7\Factory\UriFactory;
@@ -182,6 +186,13 @@ CliActions::make('unit-tests:core/system-health', function ($args) {
         $allOk = $render([$okRow]);
         $check(str_contains($allOk, 'data-system-health-all-ok') && str_contains($allOk, __($langGroup, 'Todo en orden.')) && !str_contains($allOk, 'data-system-health-summary-row'), 'r2 sin ninguna, el mensaje «Todo en orden.»');
         $check(substr_count($html, 'data-system-health-tabs') === 1 && substr_count($html, 'class="ui tab"') + substr_count($html, 'class="ui active tab"') === count($groupTitles) + 1, 'r3 una pestaña por grupo, más el Resumen');
+        //En un móvil cada fila se apila con el nombre de cada dato: sin `content-table`, o con `unstackable`, se cortaría.
+        $tables = preg_match_all('/<table class="([^"]*)"/', $withWarning, $classes) !== false ? $classes[1] : [];
+        $cells = preg_match('/<tr data-system-health-summary-row>(.*?)<\/tr>/s', $withWarning, $summaryRow) === 1 ? preg_match_all('/<td data-label="[^"]+">/', $summaryRow[1]) : 0;
+        $cells += preg_match('/<tr data-system-health-row>(.*?)<\/tr>/s', $withWarning, $groupRow) === 1 ? preg_match_all('/<td data-label="[^"]+">/', $groupRow[1]) : 0;
+        $check(count($tables) === count($groupTitles) + 1 && count(array_filter($tables, fn(string $class): bool => str_contains($class, 'content-table') && !str_contains($class, 'unstackable'))) === count($tables) && $cells === 5 && str_contains($withWarning, 'menu content-tabs"'), 'r4 las tablas se apilan en un móvil con el nombre de cada dato, y las pestañas se deslizan hasta la activa', json_encode([$tables, $cells]) ?: '');
+        $hash = str_repeat('0123456789', 4);
+        $check(str_contains($render([['value' => $hash] + $okRow]), substr($hash, 0, 20) . '<wbr>' . substr($hash, 20)) && !str_contains($render([['value' => '<b>' . $hash] + $okRow]), '<b>'), 'r5 un hash de commit se puede partir por la mitad, y lo demás sigue escapado');
         $check(count($leaked) === 0, 'b1 el HTML no contiene la app_key, ni la contraseña de la base, ni la del correo', count($present) . ' secreto(s) buscados (' . implode(', ', $present) . '); aparecen: ' . implode(', ', $leaked));
         echoTerminal(' ');
 
@@ -221,6 +232,52 @@ CliActions::make('unit-tests:core/system-health', function ($args) {
         $check(SystemHealth::keysLabel('C:\\inst\\secure-keys', 'C:/inst') === '../secure-keys' && SystemHealth::keysLabel('C:\\inst/private\\secure-keys', 'C:/inst') === '../private/secure-keys', 'k1 DISCRIMINANTE: con \\ (Windows), la carpeta de claves bajo la raíz sale relativa', SystemHealth::keysLabel('C:\\inst\\secure-keys', 'C:/inst'));
         $outside = [SystemHealth::keysLabel('D:\\otro\\private\\secure-keys', 'C:/inst'), SystemHealth::keysLabel('/srv/fuera/secure-keys', '/var/www/inst'), SystemHealth::keysLabel(null, '/var/www/inst')];
         $check($outside === ['private/secure-keys', 'secure-keys', 'secure-keys'], 'k2 fuera de la raíz, o sin carpeta, solo su nombre: nunca una ruta absoluta', (string) json_encode($outside));
+        //La caché del sitio por marcas, en una carpeta de juguete: la suya, y donde se crearía si falta.
+        $cacheBench = sys_get_temp_dir() . '/zz-salud-sitio-' . getmypid();
+        $cacheReady = mkdir("{$cacheBench}/zz-sitio", 0755, true);
+        $cacheRow = fn(string $site): array => array_intersect_key(SystemHealth::publicSiteCacheRow($site, $cacheBench) ?? [], ['state' => 1, 'value' => 1]);
+        $cacheOk = [$cacheRow('zz-sitio')['state'] ?? '', $cacheRow('zz-sin-crear')['state'] ?? ''];
+        $cacheReady = $cacheReady && chmod("{$cacheBench}/zz-sitio", 0555);
+        $cacheShut = $cacheRow('zz-sitio');
+        $cacheReady = $cacheReady && chmod("{$cacheBench}/zz-sitio", 0755) && chmod($cacheBench, 0555);
+        $cacheShutParent = $cacheRow('zz-sin-crear');
+        $cacheReady = $cacheReady && chmod($cacheBench, 0755) && symlink("{$cacheBench}/zz-sitio", "{$cacheBench}/zz-enlace");
+        $cacheLink = $cacheRow('zz-enlace')['state'] ?? '';
+        $cacheReady = $cacheReady && unlink("{$cacheBench}/zz-enlace") && rmdir("{$cacheBench}/zz-sitio") && rmdir($cacheBench);
+        $check($cacheReady && $cacheOk === [SystemHealth::STATE_OK, SystemHealth::STATE_OK] && ($cacheShut['state'] ?? '') === SystemHealth::STATE_MISSING && str_contains($cacheShut['value'] ?? '', 'sale la del framework o un 404') && $cacheLink === SystemHealth::STATE_MISSING && ($cacheShutParent['state'] ?? '') === SystemHealth::STATE_MISSING, 'y1 DISCRIMINANTE: avisa si la caché del sitio, o donde se crearía, no se puede escribir', (string) json_encode([$cacheOk, $cacheShut, $cacheShutParent, $cacheLink]));
+        $check(SystemHealth::publicSiteCacheRow(null, $cacheBench) === null, 'y2 sin sitio por marcas, la fila no sale');
+        //En la pantalla, con un sitio en uso de verdad: basta su manifiesto.
+        $siteName = 'zz-salud-' . getmypid();
+        $siteView = PublicSite::viewDirectory($siteName);
+        $previousSite = get_config(PublicSite::CONFIG_KEY);
+        $siteReady = mkdir($siteView) && file_put_contents("{$siteView}/" . PublicSite::MANIFEST, '{}') !== false;
+        try {
+            set_config(PublicSite::CONFIG_KEY, $siteName);
+            $withSite = array_column(SystemHealth::rows(), 'key');
+            set_config(PublicSite::CONFIG_KEY, '');
+            $withoutSite = array_column(SystemHealth::rows(), 'key');
+        } finally {
+            set_config(PublicSite::CONFIG_KEY, $previousSite);
+            $siteReady = $siteReady && unlink("{$siteView}/" . PublicSite::MANIFEST) && rmdir($siteView);
+        }
+        $check($siteReady && in_array('folder-public-site-cache', $withSite, true) && !in_array('folder-public-site-cache', $withoutSite, true), 'y2b la fila está en la pantalla con un sitio en uso, y solo entonces');
+        //Las tareas, en el idioma del panel: su nombre y cómo acabaron. El de una tarea de un proyecto, sin traducción, como viene.
+        $taskRows = function (string $lang): array {
+            [$configLang, $appLang] = [Config::get_lang(), get_config('app_lang')];
+            try {
+                Config::set_lang($lang);
+                set_config('app_lang', $lang);
+                return array_map(fn(array $row): string => "{$row['label']} · {$row['value']}", array_values(array_filter(SystemHealth::rows(), fn(array $row): bool => $row['key'] === 'task-run')));
+            } finally {
+                Config::set_lang($configLang);
+                set_config('app_lang', $appLang);
+            }
+        };
+        $inEnglish = implode("\n", $taskRows('en'));
+        $inSpanish = implode("\n", $taskRows('es'));
+        $check(str_contains($inEnglish, 'Back up the database · ') && !str_contains($inEnglish, 'Respaldar') && str_contains($inSpanish, 'Respaldar base de datos · ') && preg_match('/ · (?:executed|failed|locked|already-done|no-state)\b/', $inEnglish . $inSpanish) === 0 && SystemStatusController::taskDisplayName('zz-tarea-de-proyecto') === 'zz-tarea-de-proyecto', 'y3 las tareas y su resultado, en el idioma del panel', "{$inEnglish}\n{$inSpanish}");
+        $check(SystemHealth::taskRunText(CronJobTask::STATUS_EXECUTED, '2026-12-23 18:43:00') === __(SystemStatusController::LANG_GROUP, 'Ejecutada') . ' · 23-12-2026 18:43' && SystemHealth::taskRunText('zz-otro', 'zz') === 'zz-otro', 'y3b el resultado de una ejecución, traducido; uno que no se conoce, como viene', SystemHealth::taskRunText(CronJobTask::STATUS_EXECUTED, '2026-12-23 18:43:00'));
+        $check(lang('usersModule', 'Usuario general', 'en') === 'General user', 'y4 y el tipo «Usuario general», también');
         //Lo privado (ADR 0106 §4), en una instalación falsa: abierto avisa, cerrado no, y sin nada que mirar no hay fila.
         $privateBench = sys_get_temp_dir() . '/zz-salud-privado-' . getmypid();
         $made = mkdir("{$privateBench}/app/config", 0755, true) && mkdir("{$privateBench}/dumps", 0750) && file_put_contents("{$privateBench}/clave.php", 'zz') !== false && chmod("{$privateBench}/clave.php", 0644);
@@ -332,4 +389,4 @@ CliActions::make('unit-tests:core/system-health', function ($args) {
 
     return ['success' => $failed === 0, 'message' => "{$passed}/{$total}"];
 
-})->setDescription('La Salud de la instalación: cada fila con su origen, ninguna llave ni contraseña en el HTML y solo root (P179); la carpeta de claves de verdad y las vistas que cuentan como tablas (H511).')->setEffects([CliActions::EFFECT_DATABASE])->register();
+})->setDescription('La Salud de la instalación: cada fila con su origen, ninguna llave ni contraseña en el HTML y solo root (P179); la carpeta de claves de verdad y las vistas que cuentan como tablas (H511).')->setEffects([CliActions::EFFECT_DATABASE, CliActions::EFFECT_FILES])->register();

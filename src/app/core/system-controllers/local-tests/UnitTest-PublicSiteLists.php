@@ -4,6 +4,7 @@
 //servidor y la ruta de datos.
 //@areas nucleo
 
+use PiecesPHP\PublicSite\CompiledView;
 use PiecesPHP\PublicSite\Compiler;
 use PiecesPHP\PublicSite\DesignerKit;
 use PiecesPHP\PublicSite\MarkContext;
@@ -151,7 +152,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $html = $import['ok'] ? (new SiteRenderer($site, "{$root}/view/{$site}", "{$root}/cache"))->renderPage('index') : '';
         $items = preg_match_all('/<a class="zz-card" href="[^"]*" data-pcs-item="">ZZ fila (\d+)<\/a>/', $html, $matches);
         $check($import['ok'] && $items === 3 && $matches[1] === ['1', '2', '3'], 'b1 tres filas, saltando la primera (data-pcs-skip="1"), con data-pcs-item', (string) json_encode([$import['problems'], $matches[1] ?? []], JSON_UNESCAPED_UNICODE));
-        $check(str_contains($html, 'class="zz-grid" id="zz-l" data-pcs-list="zz-paged"') && str_contains($html, '<h2>ZZ cabecera</h2>') && preg_match('/ZZ fila 3<\/a><template data-pcs-next="4" data-pcs-final="0" data-pcs-source="[^"]*"><a class="zz-card" href="\{\{@url\}\}" data-pcs-item="">\{\{title\}\}<\/a><\/template>/', $html) === 1, 'b2 el contenedor se queda con lo suyo; las filas, justo antes del molde, que dice dónde sigue (4) y que no es la última', substr($html, (int) strpos($html, 'zz-grid'), 600));
+        $check(str_contains($html, 'class="zz-grid" id="zz-l" data-pcs-list="zz-paged"') && str_contains($html, '<h2>ZZ cabecera</h2>') && preg_match('/ZZ fila 3<\/a><template data-pcs-next="4" data-pcs-final="0" data-pcs-source="[^"]*" data-pcs-texts="[^"]*"><a class="zz-card" href="\{\{@url\}\}" data-pcs-item="">\{\{title\}\}<\/a><\/template>/', $html) === 1, 'b2 el contenedor se queda con lo suyo; las filas, justo antes del molde, que dice dónde sigue (4) y que no es la última', substr($html, (int) strpos($html, 'zz-grid'), 600));
         //Un molde de filas de tabla: se lee en su contexto (<tbody>), no en un <body>, que le quitaría <tr> y <td>.
         $tableSite = 'zz-lists-tabla';
         $tableImport = (new SiteImporter($folder('tabla'), $tableSite, "{$root}/view", "{$root}/statics", "{$root}/backups"))->import();
@@ -244,7 +245,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $pcsJs = (string) @file_get_contents(basepath('app/classes/PiecesPHP/PublicSite/kit/pcs/pcs.js'));
         $previewFunctions = function (string $source): string {
             $functions = '';
-            foreach (['emptyRequested', 'exampleItems', 'valueOf', 'normalized', 'searchField', 'recordPageOf', 'withRecordUrls', 'listRows'] as $name) {
+            foreach (['emptyRequested', 'exampleItems', 'valueOf', 'normalized', 'searchField', 'recordPageOf', 'withRecordUrls', 'needsText', 'searchWords', 'searchTest', 'activeFilters', 'listRows'] as $name) {
                 $functions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $source, $match) === 1 ? $match[0] : '';
             }
             return $functions;
@@ -328,7 +329,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
             . 'for(const e of [true,false]){Object.assign(new List(),{resource:"zz-r",container:{hasAttribute:n=>e&&n==="data-pcs-exclude-current"}}).fetch(3,2,"zz")}process.stdout.write(JSON.stringify(got))';
         $moreFetch = preg_match('/\tList\.prototype\.fetch = function \([a-z, ]*\) \{.*?\n\t\}\n/s', (string) @file_get_contents(basepath('app/classes/PiecesPHP/PublicSite/kit/pcs/pcs-lists.js')), $match) === 1 ? $match[0] : '';
         $moreAsked = json_decode((string) shell_exec('node -e ' . escapeshellarg($moreScript) . ' ' . escapeshellarg((string) json_encode(['fetch' => $moreFetch], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
-        $check($moreAsked === [['zz-r', 3, 2, 'zz', true], ['zz-r', 3, 2, 'zz', false]], 'b18 al pedir más, pcs-lists.js le dice a la vista previa si la lista lleva data-pcs-exclude-current', (string) json_encode($moreAsked));
+        $check($moreAsked === [['zz-r', 3, 2, 'zz', true, []], ['zz-r', 3, 2, 'zz', false, []]], 'b18 al pedir más, pcs-lists.js le dice a la vista previa si la lista lleva data-pcs-exclude-current', (string) json_encode($moreAsked));
         //El contrato con el servidor: con 8 filas, la misma primera página y el mismo desplazamiento siguiente.
         $serverFirst = SiteLists::data('zz-paged', ['offset' => '0', 'limit' => '3', 'exclude' => '/zz/fila-1'], $context);
         $check(array_map(fn (string $t): int => (int) substr($t, 8), array_column($serverFirst['body']['items'], 'title')) === ($openOne[0][0] ?? null) && ($serverFirst['body']['next'] ?? null) === 4, 'b16 excluyendo la 1, la vista previa y la ruta de datos dan las mismas tres filas', (string) json_encode($serverFirst['body']));
@@ -350,7 +351,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $first = function (int $total, string $here, bool $exclude) use ($sized, $site): array {
             $attributes = ['data-pcs-count' => '3'] + ($exclude ? ['data-pcs-exclude-current' => ''] : []);
             $key = "zz-h771-{$total}-" . md5($here . (int) $exclude);
-            $html = MarkRegistry::renderAttributeList($sized($total), $attributes, '<b>{{title}}</b>', '<i>ZZ vacía</i>', $key, new MarkContext($site, 'zz', null, "https://zz.invalid{$here}"));
+            $html = MarkRegistry::renderAttributeList($sized($total), $attributes, '<b>{{title}}</b>', '<i>ZZ vacía</i>', '', $key, new MarkContext($site, 'zz', null, "https://zz.invalid{$here}"));
             //RETORNO-IGNORADO: lo que cuenta son las filas en $shown, que comprueban e1-e6.
             preg_match_all('/<b>ZZ fila (\d+)<\/b>/', $html, $shown);
             $state = MarkRegistry::listState($key);
@@ -410,16 +411,18 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $check(($g4['body']['next'] ?? null) === 3 && $g4['body']['isFinal'] === true, 'g4 la fila de más que se pide para saber si hay siguiente no se consume, aunque sea la excluida: next 3', (string) json_encode($g4['body']));
         //El load() de pcs-lists.js con node, sin DOM: lo que importa es el desplazamiento que deja.
         $listsJs = (string) @file_get_contents(basepath('app/classes/PiecesPHP/PublicSite/kit/pcs/pcs-lists.js'));
-        $jsOffset = function (string $source, int $offset, array $page): ?int {
-            if (preg_match('/\tList\.prototype\.load = function \(reset, query\) \{.*?\n\t\}\n/s', $source, $match) !== 1) {
+        //Las funciones sueltas que usa load().
+        $loadHelpers = implode('', array_map(fn (string $name): string => preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $listsJs, $match) === 1 ? $match[0] : '', ['filled', 'keyOf']));
+        $jsOffset = function (string $source, int $offset, array $page) use ($loadHelpers): ?int {
+            if (preg_match('/\tList\.prototype\.load = function \(reset, query, filters, limit\) \{.*?\n\t\}\n/s', $source, $match) !== 1) {
                 return null;
             }
             $script = 'const a=JSON.parse(process.argv[1]);function List(){}'
-                . 'new Function("List","document","fillNode","CustomEvent",a.load)(List,{importNode:()=>({})},()=>{},function(){});'
+                . 'new Function("List","document","fillNode","CustomEvent","visit",a.load)(List,{importNode:()=>({})},()=>{},function(){},{save(){}});'
                 . 'const l=Object.assign(new List(),{template:{content:{}},final:false,offset:a.offset,count:9,request:0,skip:0,container:{dispatchEvent(){}},'
-                . 'insert:()=>[],clear(){},update(){},waiting(){},failed(){},hideEmpty(){},fetch:()=>Promise.resolve(a.page)});'
+                . 'insert:()=>[],clear(){},update(){},waiting(){},failed(){},hideEmpty(){},announce(){},restore(){},controls:[],shown:0,fetch:()=>Promise.resolve(a.page)});'
                 . 'l.load(false).then(()=>process.stdout.write(JSON.stringify(l.offset)))';
-            $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['load' => $match[0], 'offset' => $offset, 'page' => $page], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
+            $decoded = json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode(['load' => $loadHelpers . $match[0], 'offset' => $offset, 'page' => $page], JSON_UNESCAPED_UNICODE)) . ' 2>/dev/null'), true);
             return is_int($decoded) ? $decoded : null;
         };
         $legacy = $g1['body'];
@@ -437,7 +440,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
             function CustomEvent(type, init) { this.type = type; this.detail = init.detail }
             let pending = [];
             const fetchStub = (url) => a.fetchMode === 'reject' ? Promise.reject(new Error('zz')) : Promise.resolve({ ok: a.fetchMode === 'ok', json: () => Promise.resolve({ items: [{}], isFinal: true }) });
-            new Function('List', 'document', 'fillNode', 'CustomEvent', 'window', 'fetch', 'location', 'URL', a.source)(List, { importNode: () => ({}), baseURI: 'https://zz.invalid/' }, () => {}, CustomEvent, {}, fetchStub, { pathname: '/zz' }, URL);
+            new Function('List', 'document', 'fillNode', 'CustomEvent', 'window', 'fetch', 'location', 'URL', 'visit', a.source)(List, { importNode: () => ({}), baseURI: 'https://zz.invalid/' }, () => {}, CustomEvent, {}, fetchStub, { pathname: '/zz' }, URL, { save() {} });
             const make = (pages) => {
                 const log = [];
                 const indicator = { hidden: true };
@@ -447,7 +450,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
                         setAttribute: (n, v) => log.push('set ' + n + '=' + v), removeAttribute: (n) => log.push('remove ' + n), hasAttribute: () => false,
                         dispatchEvent: (e) => log.push(e.type + ' ' + JSON.stringify(Object.assign({}, e.detail, e.detail.nodes ? { nodes: e.detail.nodes.length } : {})) + ' hidden=' + indicator.hidden),
                     },
-                    insert: () => [{}], clear() {}, update() {},
+                    insert: () => [{}], clear() {}, update() {}, share() {}, announce() {}, restore() {}, shown: 0,
                     fetch: () => new Promise((resolve) => pending.push(() => resolve(pages.shift()))),
                 });
                 return { l, log };
@@ -483,7 +486,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
                 process.stdout.write(JSON.stringify(out));
             })();
             JS;
-        $waitSource = $method('waiting') . $method('failed') . $method('hideEmpty') . $method('load') . $method('fetch');
+        $waitSource = $loadHelpers . $method('waiting') . $method('failed') . $method('hideEmpty') . $method('load') . $method('fetch');
         $waited = $waitSource !== '' ? json_decode((string) shell_exec('node -e ' . escapeshellarg($waitScript) . ' ' . escapeshellarg((string) json_encode(['source' => $waitSource, 'fetchMode' => 'ok'], JSON_UNESCAPED_UNICODE)) . ' 2>&1'), true) : null;
         $waited = is_array($waited) ? $waited : [];
         $check(($waited['rows'] ?? null) === ['set aria-busy=true', 'pcs:loading {"reset":false} hidden=false', 'busy-during hidden=false', 'pcs:items {"nodes":2} hidden=false', 'remove aria-busy', 'pcs:loaded {"nodes":2,"count":2,"final":false,"error":false} hidden=true'], 'h1 con filas: aria-busy y el indicador mientras espera; pcs:items antes de pcs:loaded, que dice cuántas y que no es la última', (string) json_encode($waited['rows'] ?? $waited));
@@ -516,7 +519,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
                 list.events = [];
                 list.dispatchEvent = (e) => list.events.push(e);
                 list.insertBefore = (fragment, before) => { fragment.children.forEach((c) => { c.parent = list }); list.children.splice(list.children.indexOf(before), 0, ...fragment.children) };
-                const more = el({ 'data-pcs-more': 'l' }), loading = el({ 'data-pcs-loading': 'l' }), failure = el({ 'data-pcs-error': 'l' });
+                const more = el({ 'data-pcs-more': 'l', 'data-pcs-hidden': '' }), loading = el({ 'data-pcs-loading': 'l' }), failure = el({ 'data-pcs-error': 'l' });
                 const input = Object.assign(el({}), { value: '' });
                 const form = Object.assign(el({ 'data-pcs-search': 'l' }), { querySelector: () => input });
                 const document = {
@@ -529,7 +532,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
                 let broken = false;
                 const fetchStub = (url) => { const u = new URL(url); asked.push((u.searchParams.get('q') || '') + '@' + u.searchParams.get('offset')); return new Promise((resolve, reject) => waiting.push({ resolve, reject })) };
                 class CustomEvent { constructor(type, init) { this.type = type; this.detail = init.detail } }
-                const window = {};
+                const window = { addEventListener() {} };
                 new Function('window', 'document', 'NodeFilter', 'CustomEvent', 'fetch', 'location', 'URL', a.source)(window, document, {}, CustomEvent, fetchStub, { pathname: '/zz' }, URL);
                 const settle = () => new Promise((r) => setTimeout(r, 0));
                 const reply = async (kind, index) => {
@@ -545,7 +548,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
                 const texts = () => list.children.filter((c) => c.hasAttribute('data-pcs-item')).map((c) => c.text);
                 return {
                     more: () => more.listeners.click({ preventDefault() {} }), type: (t) => { input.value = t }, submit: () => form.listeners.submit({ preventDefault() {} }), breakMold: (b) => { broken = b }, reply, asked,
-                    state: () => { const last = list.events[list.events.length - 1]; return [texts().join(' '), more.style.display === 'none' ? 'sin botón' : 'con botón', failure.hidden ? 'sin aviso' : 'con aviso', list.hasAttribute('aria-busy') ? 'espera' : 'quieta', last ? last.type + (last.type === 'pcs:loaded' ? ' final=' + last.detail.final + ' error=' + last.detail.error : '') : ''].join(' | ') },
+                    state: () => { const last = list.events[list.events.length - 1]; return [texts().join(' '), more.style.display === 'none' ? 'sin botón' : more.hidden ? 'oculto' : 'con botón', failure.hidden ? 'sin aviso' : 'con aviso', list.hasAttribute('aria-busy') ? 'espera' : 'quieta', last ? last.type + (last.type === 'pcs:loaded' ? ' final=' + last.detail.final + ' error=' + last.detail.error : '') : ''].join(' | ') },
                 };
             };
             (async () => {
@@ -648,6 +651,88 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $check(($failures['missingSuperseded'] ?? null) === [['A0 A1 | con botón | sin aviso | espera | pcs:loading', 'fila fila | con botón | sin aviso | quieta | pcs:loaded final=false error=false'], ['x@0', 'y@0']], 'i12 el 404 de una búsqueda sustituida no toca nada: manda la última', (string) json_encode($failures['missingSuperseded'] ?? null, JSON_UNESCAPED_UNICODE));
         echoTerminal(' ');
 
+        echoTerminal('[4d2/5] «Cargar más», oculto hasta que su JavaScript lo enseña');
+        //Cómo queda el botón al arrancar y tras tres búsquedas: con más filas, sin más y otra vez con más.
+        $hiddenScript = <<<'JS'
+            const a = JSON.parse(process.argv[1]);
+            const el = (attrs) => ({
+                attrs: Object.assign({}, attrs), listeners: {}, style: {}, children: [], hidden: false, localName: 'div',
+                getAttribute(n) { return n in this.attrs ? this.attrs[n] : null }, setAttribute(n, v) { this.attrs[n] = String(v) },
+                removeAttribute(n) { delete this.attrs[n] }, hasAttribute(n) { return n in this.attrs }, addEventListener(n, f) { this.listeners[n] = f },
+            });
+            const run = async (o) => {
+                const mold = Object.assign(el({ 'data-pcs-next': '2', 'data-pcs-final': o.final, 'data-pcs-source': '/zz' }), { localName: 'template', content: {} });
+                const list = Object.assign(el({ 'data-pcs-list': 'zz', 'data-pcs-count': '2' }), { children: [mold], dispatchEvent() {}, insertBefore() {} });
+                const more = Object.assign(el(Object.assign({ 'data-pcs-more': 'l' }, o.attrs)), { hidden: o.hidden }), input = Object.assign(el({}), { value: '' });
+                const form = Object.assign(el({ 'data-pcs-search': 'l' }), { querySelector: () => input });
+                const found = { '[data-pcs-more]': [more], 'form[data-pcs-search]': [form] };
+                let isFinal = false, ready = () => {};
+                const document = {
+                    readyState: o.loading ? 'loading' : 'complete', baseURI: 'https://zz.invalid/', getElementById: (id) => id === 'l' ? list : null, querySelectorAll: (s) => found[s] || [],
+                    importNode: () => ({ children: [] }), createTreeWalker: (root) => ({ currentNode: root, nextNode: () => null }), addEventListener(n, f) { ready = f },
+                };
+                const answer = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [{}], isFinal }) });
+                new Function('window', 'document', 'NodeFilter', 'CustomEvent', 'fetch', 'location', 'URL', a.source)({ addEventListener() {} }, document, {}, class {}, answer, { pathname: '/zz' }, URL);
+                const state = () => [more.hidden ? 'oculto' : 'visible', more.style.display === 'none' ? 'sin display' : '', 'data-pcs-hidden' in more.attrs ? 'marcado' : ''].filter(Boolean).join(' ');
+                const log = [state()];
+                ready();
+                for (const final of [false, true, false]) {
+                    isFinal = final; input.value += 'x'; form.listeners.submit({ preventDefault() {} });
+                    await new Promise((r) => setTimeout(r, 5)); log.push(state());
+                }
+                return log;
+            };
+            (async () => { const out = {}; for (const name in a.cases) out[name] = await run(a.cases[name]); process.stdout.write(JSON.stringify(out)) })();
+            JS;
+        $runMore = fn (string $script, array $input): mixed => json_decode((string) shell_exec('node -e ' . escapeshellarg($script) . ' ' . escapeshellarg((string) json_encode($input, JSON_UNESCAPED_UNICODE)) . ' 2>&1'), true);
+        $marked = ['data-pcs-hidden' => ''];
+        $moreStates = $runMore($hiddenScript, ['source' => $listsJs, 'cases' => [
+            'con más' => ['final' => '0', 'hidden' => true, 'attrs' => $marked],
+            'sin más' => ['final' => '1', 'hidden' => true, 'attrs' => $marked],
+            'un enlace' => ['final' => '0', 'hidden' => false, 'attrs' => []],
+            'oculto por el diseño' => ['final' => '0', 'hidden' => true, 'attrs' => []],
+            'leyéndose, con más' => ['final' => '0', 'hidden' => true, 'attrs' => $marked, 'loading' => true],
+            'leyéndose, sin más' => ['final' => '1', 'hidden' => true, 'attrs' => $marked, 'loading' => true],
+            'leyéndose, oculto por el diseño' => ['final' => '0', 'hidden' => true, 'attrs' => [], 'loading' => true],
+        ]]);
+        $check(($moreStates['con más'] ?? null) === ['visible', 'visible', 'visible sin display', 'visible'] && ($moreStates['un enlace'] ?? null) === $moreStates['con más'], 'm1 con más filas se enseña, se retira al acabarse y vuelve con otra búsqueda; un enlace con destino, igual, sin haber estado oculto', (string) json_encode($moreStates, JSON_UNESCAPED_UNICODE));
+        $check(($moreStates['sin más'] ?? null) === ['oculto sin display marcado', 'visible', 'visible sin display', 'visible'], 'm2 si no hay más sigue oculto, y otra búsqueda que sí tiene lo enseña', (string) json_encode($moreStates, JSON_UNESCAPED_UNICODE));
+        $check(($moreStates['oculto por el diseño'] ?? null) === ['oculto', 'oculto', 'oculto sin display', 'oculto'], 'm3 el que ya traía hidden del diseño no se enseña nunca', (string) json_encode($moreStates, JSON_UNESCAPED_UNICODE));
+        $check(($moreStates['leyéndose, con más'] ?? null) === ['visible', 'visible', 'visible sin display', 'visible'] && ($moreStates['leyéndose, sin más'] ?? null) === ['oculto marcado', 'visible', 'visible sin display', 'visible'], 'm3b mientras la página se lee, el de una lista con más filas ya se enseña, sin esperar al resto; el de una sin más, no', (string) json_encode($moreStates, JSON_UNESCAPED_UNICODE));
+        $check(($moreStates['leyéndose, oculto por el diseño'] ?? null) === ['oculto', 'oculto', 'oculto sin display', 'oculto'], 'm3c ni entonces ni después se enseña el que ya traía hidden del diseño', (string) json_encode($moreStates, JSON_UNESCAPED_UNICODE));
+        //La vista previa oculta los mismos que el servidor.
+        $previewSource = (string) file_get_contents(DesignerKit::KIT_DIRECTORY . '/pcs/pcs.js');
+        $hiddenFunctions = '';
+        foreach (['hidesMore', 'paintLists'] as $name) {
+            $hiddenFunctions .= preg_match('/\tfunction ' . $name . '\([^)]*\) \{.*?\n\t\}\n/s', $previewSource, $match) === 1 ? $match[0] : '';
+        }
+        $forms = [
+            'botón' => ['button', null, true], 'enlace sin href' => ['a', null, true], 'enlace vacío' => ['a', ' ', true], 'enlace a #' => ['a', '#mas', true], 'enlace a javascript' => ['a', "java\nScript:void(0)", true],
+            'enlace a una página' => ['a', 'about.html', false], 'enlace con parámetros' => ['a', '?pagina=2', false],
+        ];
+        $paintScript = 'const a=JSON.parse(process.argv[1]),c={localName:a.tag,attrs:a.attrs,getAttribute(n){return n in this.attrs?this.attrs[n]:null},hasAttribute(n){return n in this.attrs},setAttribute(n,v){this.attrs[n]=v}};'
+            . 'const f=new Function("window","document","paintList",a.functions+";return paintLists")({},{readyState:"complete",querySelectorAll:(s)=>s==="[data-pcs-more]"?[c]:[]});f();f();process.stdout.write(JSON.stringify(["hidden" in c.attrs,"data-pcs-hidden" in c.attrs]))';
+        $formCompiler = new Compiler('zz-lists', ['index', 'about'], []);
+        $wrongForms = [];
+        foreach ($forms as $name => [$tag, $href, $isHidden]) {
+            foreach ([false, true] as $byDesigner) {
+                $body = '<div id="zz-l" data-pcs-list="zz-paged"><template><b>{{title}}</b></template></div><' . $tag . ($href !== null ? ' href="' . $href . '"' : '') . ' data-pcs-more="zz-l"' . ($byDesigner ? ' hidden' : '') . ">Más</{$tag}>";
+                $text = CompiledView::describe($formCompiler->compile("<!DOCTYPE html><html><head><title>ZZ</title></head><body>{$body}</body></html>", Compiler::KIND_PAGE, 'index')['pieces']);
+                $server = [str_contains($text, ' data-pcs-more="zz-l" hidden=""'), str_contains($text, ' data-pcs-hidden=""')];
+                $browser = $runMore($paintScript,
+                    ['functions' => $hiddenFunctions, 'tag' => $tag, 'attrs' => (object) (['data-pcs-more' => 'zz-l'] + ($href !== null ? ['href' => $href] : []) + ($byDesigner ? ['hidden' => ''] : []))]);
+                $wanted = $byDesigner ? [true, false] : [$isHidden, $isHidden];
+                if ($server !== $wanted || $browser !== $wanted) {
+                    $wrongForms[$name . ($byDesigner ? ', con hidden' : '')] = [$server, $browser];
+                }
+            }
+        }
+        $check($wrongForms === [], 'm4 el servidor y la vista previa ocultan un botón o un enlace sin destino, y lo marcan; no un enlace que lleva a algún sitio, ni marcan el que ya ocultó el diseño', (string) json_encode($wrongForms, JSON_UNESCAPED_UNICODE));
+        //Antes de que pcs.js les ponga su href, un enlace a una página del sitio todavía no dice a dónde va.
+        $links = array_map(fn (array $link): mixed => $runMore($paintScript, ['functions' => $hiddenFunctions, 'tag' => $link[0], 'attrs' => ['data-pcs-more' => 'zz-l'] + $link[1]]), [['a', ['data-pcs-link' => 'about']], ['pcs-link', ['page' => 'about']], ['a', []]]);
+        $check($links === [[false, false], [false, false], [true, true]], 'm4b la vista previa tampoco oculta <a data-pcs-link> ni <pcs-link> cuando aún no tienen href; un <a> sin destino, sí', (string) json_encode($links));
+        echoTerminal(' ');
+
         echoTerminal('[4e/5] Borrar la búsqueda, y el estado vacío junto al aviso');
         //El guion entero sobre una lista ya pintada. Lo que pide se contesta con lo que dan de verdad la ruta de datos o la vista
         //previa: node dice qué le falta, se le contesta y se repite, hasta que no falte nada.
@@ -661,8 +746,9 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
             const list = node('');
             const mold = Object.assign(node(''), { localName: 'template', content: 'fila', attrs: { 'data-pcs-next': String(a.first.next), 'data-pcs-final': a.first.final ? '1' : '0', 'data-pcs-source': '/zz/datos' } });
             const empty = Object.assign(node(''), { localName: 'template', content: { children: [{ textContent: 'vacío' }] }, attrs: { 'data-pcs-empty': '' } });
+            const initial = Object.assign(node(''), { localName: 'template', content: { children: [{ textContent: 'antes' }] }, attrs: { 'data-pcs-initial': '' } });
             list.attrs = Object.assign({ 'data-pcs-list': 'zz' }, a.attributes);
-            list.children = a.first.shown.map((text) => node(text, true)).concat(mold, empty);
+            list.children = a.first.shown.map((text) => node(text, true)).concat(a.initial ? [initial] : [], mold, a.initial === 'solo' ? [] : [empty]);
             list.dispatchEvent = () => {};
             list.insertBefore = (fragment, before) => list.children.splice(list.children.indexOf(before), 0, ...fragment.children);
             const more = Object.assign(node(''), { attrs: { 'data-pcs-more': 'l' } }), failure = Object.assign(node(''), { attrs: { 'data-pcs-error': 'l' } });
@@ -670,13 +756,14 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
             const found = { '[data-pcs-more]': [more], '[data-pcs-error]': a.notice ? [failure] : [], 'form[data-pcs-search]': [form] };
             const document = {
                 readyState: 'complete', baseURI: 'https://zz.invalid/', getElementById: (id) => id === 'l' ? list : null, querySelectorAll: (s) => found[s] || [],
-                importNode: (content) => ({ children: [node(content === 'fila' ? '{{title}}' : 'vacío')] }),
+                importNode: (content) => ({ children: [node(content === 'fila' ? '{{title}}' : content.children[0].textContent)] }),
                 createTreeWalker: (root) => { const own = root.children[0]; const all = [root, { nodeType: 3, nodeValue: own.textContent, set textContent(v) { own.textContent = v } }]; return { currentNode: all[0], nextNode() { return all[1] ? all.splice(1, 1)[0] : null } } },
             };
             const asked = [];
             let broken = '';
             const answer = (offset, limit, query) => { const key = offset + ',' + limit + ',' + query; asked.push(key); if (!(key in a.answers)) { process.stdout.write(JSON.stringify({ need: [offset, limit, query] })); process.exit(0) } return a.answers[key] };
             const window = a.preview ? { PCSPreview: { listRows: (resource, offset, limit, query) => { if (broken) throw new Error('zz'); return answer(offset, limit, query) } } } : {};
+            window.addEventListener = () => {};
             const fetchStub = (url) => { const u = new URL(url).searchParams; if (broken) return Promise.resolve({ ok: false, status: Number(broken) }); const page = answer(Number(u.get('offset')), Number(u.get('limit')), u.get('q') || ''); return Promise.resolve({ ok: true, json: () => Promise.resolve(page) }) };
             new Function('window', 'document', 'NodeFilter', 'CustomEvent', 'fetch', 'location', 'URL', a.source)(window, document, {}, class {}, fetchStub, { pathname: a.here }, URL);
             const settle = () => new Promise((r) => setTimeout(r, 5));
@@ -709,7 +796,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
             $attributes = ['data-pcs-count' => (string) $count, 'data-pcs-skip' => (string) $skip] + ($open !== null ? ['data-pcs-exclude-current' => ''] : []);
             $here = "/zz/fila-{$open}";
             $key = "zz-clear-{$total}-{$skip}-{$count}-{$open}";
-            $html = MarkRegistry::renderAttributeList($sized($total), $attributes, '<b>{{title}}</b>', '<b>vacío</b>', $key, new MarkContext($site, 'zz', null, "https://zz.invalid{$here}"));
+            $html = MarkRegistry::renderAttributeList($sized($total), $attributes, '<b>{{title}}</b>', '<b>vacío</b>', '', $key, new MarkContext($site, 'zz', null, "https://zz.invalid{$here}"));
             //RETORNO-IGNORADO: sin filas, la lista sale vacía y el caso cae.
             preg_match_all('/<b>([^<]*)<\/b>/', $html, $shown);
             return $runList($source, ['first' => ['shown' => $shown[1]] + MarkRegistry::listState($key), 'attributes' => $attributes, 'notice' => true, 'preview' => false, 'here' => $here, 'steps' => $steps], function (int $offset, int $limit, string $query) use ($sized, $total, $here, $open, $context, $next): array {
@@ -778,8 +865,23 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $check([$previewMore[1] ?? null, $previewMore[3] ?? null, $previewMore[4] ?? null] === [['Fila 1', 'Fila 2', 'Fila 3'], ['Fila 1', 'Fila 2', 'Fila 3', 'Fila 4', 'Fila 5', 'Fila 6', 'Fila 7'], $previewShown], 'j6b y en la vista previa', (string) json_encode($previewMore, JSON_UNESCAPED_UNICODE));
         $nothingFound = array_column($served($listsJs, 9, 2, 3, 0, [['zz-nada'], ['']])['out'] ?? [], 0);
         $check($nothingFound === [['ZZ fila 3', 'ZZ fila 4', 'ZZ fila 5'], ['vacío'], ['ZZ fila 3', 'ZZ fila 4', 'ZZ fila 5']], 'j7 el vacío sale solo si no hay ningún resultado', (string) json_encode($nothingFound, JSON_UNESCAPED_UNICODE));
-        $alwaysSkips = str_replace('text ? 0 : self.skip', 'self.skip', $listsJs);
+        $alwaysSkips = str_replace('text || Object.keys(chosen).length > 0 ? 0 : self.skip', 'self.skip', $listsJs);
         $check($alwaysSkips !== $listsJs && $clearProblems($alwaysSkips) !== [] && $searchProblems($alwaysSkips) !== [] && (array_column($previewCleared($alwaysSkips), 0)[1] ?? null) === ['vacío'], 'j8 CANARIO: si la búsqueda también salta, j1, j4 y j6 caen');
+
+        //Un recurso que sin texto no da filas: lo de antes de buscar, con lo que da de verdad la ruta de datos.
+        ResourceRegistry::register(new ResourceContract('zz-needs', $fields, fn (int $count): array => [], [], fn (int $offset, int $limit, string $query): array => array_slice(array_values(array_filter($all, fn (array $r): bool => str_contains($r['title'], $query))), $offset, $limit), [], ['required' => true]));
+        $beforeSearch = fn (string $source, array $steps, array $input = []): mixed => $runList($source, $input + ['initial' => true, 'first' => ['shown' => ['antes'], 'next' => 0, 'final' => true], 'attributes' => ['data-pcs-count' => '2'], 'notice' => true, 'preview' => false, 'here' => '/zz', 'steps' => $steps], fn (int $offset, int $limit, string $query): array => SiteLists::data('zz-needs', ['offset' => (string) $offset, 'limit' => (string) $limit, 'q' => $query], $context)['body'])['out'] ?? null;
+        $before = [['antes'], false, false];
+        $twoRows = fn (bool $more): array => [['ZZ fila 11', 'ZZ fila 110'], false, $more];
+        $searched = $beforeSearch($listsJs, [['fila 11'], ['zz-nada'], [''], ['fila 119'], ['']]);
+        $check($searched === [$before, $twoRows(true), [['vacío'], false, false], $before, [['ZZ fila 119'], false, false], $before], 'l1 antes de buscar, su molde y sin «Cargar más»; sin resultados, el vacío; y al borrar el texto, otra vez lo de antes', (string) json_encode($searched, JSON_UNESCAPED_UNICODE));
+        $failedFirst = $beforeSearch($listsJs, [['x', '500', true], ['fila 11'], ['x', '500'], ['']]);
+        $check($failedFirst === [$before, [['antes'], false, false], [[], true, false], $twoRows(true), [['ZZ fila 11', 'ZZ fila 110'], true, true], $before], 'l2 un fallo lo oculta y deja el aviso, como al vacío; y vuelve al borrar', (string) json_encode($failedFirst, JSON_UNESCAPED_UNICODE));
+        $skipping = ['attributes' => ['data-pcs-count' => '2', 'data-pcs-skip' => '1', 'data-pcs-exclude-current' => '']];
+        $without = [$beforeSearch($listsJs, [['fila 11'], ['']], ['initial' => 'solo']), $beforeSearch($listsJs, [['fila 11'], ['']], ['initial' => false, 'first' => ['shown' => [], 'next' => 0, 'final' => true]]), $beforeSearch($listsJs, [['fila 11'], ['']], $skipping), $beforeSearch($listsJs, [['x', '500']], ['initial' => 'solo'])];
+        $check($without === [[$before, $twoRows(true), $before], [[[], false, false], $twoRows(true), [[], false, false]], [$before, $twoRows(true), $before], [$before, [[], true, false]]], 'l3 sin molde del vacío; sin ninguno de los dos, nada, nunca «sin resultados»; y con salto y sin la ficha abierta', (string) json_encode($without, JSON_UNESCAPED_UNICODE));
+        $ignoring = str_replace('page.initial === true ? self.initial : self.empty', 'self.empty', $listsJs);
+        $check($ignoring !== $listsJs && ($beforeSearch($ignoring, [['fila 11'], ['']])[2][0] ?? null) === ['vacío'], 'l4 CANARIO: sin mirar `initial`, al borrar saldría «sin resultados»');
 
         //El estado vacío y el aviso: qué se ve en cada paso, [textos visibles, aviso, botón].
         $blankRun = fn (string $source, array $steps, array $input = []): array => $runList($source, $input + ['first' => ['shown' => ['vacío'], 'next' => 0, 'final' => true], 'attributes' => ['data-pcs-count' => '3'], 'notice' => true, 'preview' => false, 'here' => '/zz', 'steps' => $steps], fn (int $offset, int $limit, string $query): array => ['items' => $query === 'nada' ? [] : [['title' => 'Fila']], 'isFinal' => true, 'next' => 1]);
@@ -810,9 +912,9 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $withoutTemplate = str_replace("if (templates.length === 0) {", 'if (false) {', $checkJs);
         $check($withoutTemplate !== $checkJs && $verdict($jsProblems($folder('sin-molde'), $withoutTemplate)) !== 'error', 'd2 CANARIO: check.js sin la comprobación del molde no ve la lista sin <template>, y a-sin-molde caería');
         $withoutNested = str_replace('} else if (inTemplate && isList) {', '} else if (false) {', $checkJs);
-        $allFields = str_replace("return !wanted || field === null || normalized(valueOf(item, source.fields, field)).indexOf(wanted) !== -1", "return !wanted || Object.keys(source.fields).some(function (f) { return normalized(valueOf(item, source.fields, f)).indexOf(wanted) !== -1 })", $pcsJs);
+        $allFields = str_replace("field === null || normalized(valueOf(item, fields, field)).indexOf(wanted) !== -1", "Object.keys(fields).some(function (f) { return normalized(valueOf(item, fields, f)).indexOf(wanted) !== -1 })", $pcsJs);
         $check($allFields !== $pcsJs && ($previewSearch($allFields, $searchData, [['zz-con-titulo', 'trimestre']]) ?? [[]])[0] !== [], 'd4 CANARIO: una vista previa que busque en todos los campos encuentra «trimestre» en el resumen, y b6 caería');
-        $repeated = str_replace('var total = wanted ? own : Math.max(', 'var total = Math.max(', $pcsJs);
+        $repeated = str_replace('var total = narrowed ? own : Math.max(', 'var total = Math.max(', $pcsJs);
         $check($repeated !== $pcsJs && count($previewPages($repeated, 'taller') ?? []) > 2, 'd7 CANARIO: una vista previa que repite los ejemplos antes de buscar da más de dos páginas, y b10 caería');
         $check($withoutNested !== $checkJs && array_filter($jsProblems($folder('anidada'), $withoutNested) ?? [], fn (array $p): bool => str_contains($p['message'], 'dentro del molde')) === [], 'd3 CANARIO: check.js sin la comprobación de la lista anidada no la ve, y a-anidada perdería su error en CHECK.html');
         $withoutLoading = str_replace(';[lists.more, lists.search, lists.loading, lists.error].forEach(', ';[lists.more, lists.search, lists.error].forEach(', $checkJs);
@@ -845,7 +947,7 @@ CliActions::make('unit-tests:public-site/lists', function ($args) {
         $check($keepsOpen !== $pcsJs && in_array(1, $flat($previewExcluded($keepsOpen, 8, '?pcs-item=1', 'zz-r', 3)), true), 'd10 CANARIO: una vista previa que no salta la ficha abierta la repite, y b13 caería');
         //Sin waiting(false) tras la respuesta, aria-busy se queda puesto: h1 lo ve.
         $loadWithoutWait = str_replace("\t\t\t\tself.waiting(false)\n", '', $method('load'));
-        $broken = $loadWithoutWait !== $method('load') ? json_decode((string) shell_exec('node -e ' . escapeshellarg($waitScript) . ' ' . escapeshellarg((string) json_encode(['source' => $method('waiting') . $method('failed') . $method('hideEmpty') . $loadWithoutWait . $method('fetch'), 'fetchMode' => 'ok'], JSON_UNESCAPED_UNICODE)) . ' 2>&1'), true) : null;
+        $broken = $loadWithoutWait !== $method('load') ? json_decode((string) shell_exec('node -e ' . escapeshellarg($waitScript) . ' ' . escapeshellarg((string) json_encode(['source' => $loadHelpers . $method('waiting') . $method('failed') . $method('hideEmpty') . $loadWithoutWait . $method('fetch'), 'fetchMode' => 'ok'], JSON_UNESCAPED_UNICODE)) . ' 2>&1'), true) : null;
         $check(is_array($broken) && !in_array('remove aria-busy', $broken['rows'] ?? ['remove aria-busy'], true), 'd6 CANARIO: un load() sin waiting(false) deja aria-busy puesto, y h1 caería', (string) json_encode($broken['rows'] ?? $broken));
         echoTerminal(' ');
     } catch (\Throwable $e) {

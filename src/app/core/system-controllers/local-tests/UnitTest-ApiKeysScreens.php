@@ -356,6 +356,12 @@ CliActions::make('unit-tests:core/api-keys-screens', function ($args) {
         $check(count(array_intersect([$k['propia'], $k['org'], $k['general']], $deAdmin)) === 3, 'A1 CANARIO: el administrador ve en la tabla las suyas y las de organización y general', (string) json_encode(array_values(array_intersect($k, $deAdmin))));
         $check(!in_array($k['root'], $deAdmin, true) && !in_array($k['admin2'], $deAdmin, true), 'A2 DISCRIMINANTE: el administrador NO ve la de root ni la de otro administrador general', (string) json_encode(array_values(array_intersect($k, $deAdmin))));
         $check(count(array_intersect(array_values($k), $deRoot)) === count($k), 'A3 root ve todas', (string) json_encode(array_values(array_intersect($k, $deRoot))));
+        //La frase de la pantalla dice lo mismo que enseña la tabla (A1 a A3).
+        $frases = [escape_html(__(McpLang::LANG_GROUP, 'Ves las claves de todos los usuarios.')), escape_html(__(McpLang::LANG_GROUP, 'Ves tus claves y las de los usuarios de rango inferior al tuyo.'))];
+        $dice = fn(string $quien): array => array_map(fn(string $frase): bool => str_contains($pedir('GET', $ruta('api-keys-admin-list'), $jwt[$quien])['body'], $frase), $frases);
+        [$diceRoot, $diceAdmin] = [$dice('root'), $dice('admin')];
+        $check($diceRoot === [true, false] && $diceAdmin === [false, true], 'A3b DISCRIMINANTE: a root se le dice que ve las de todos; al administrador, las suyas y las de rango inferior', (string) json_encode([$diceRoot, $diceAdmin]));
+        $check(lang(McpLang::LANG_GROUP, 'Ves las claves de todos los usuarios.', 'en') === 'You see the keys of all users.', 'A3c la frase de root, también en inglés');
 
         $actividad = fn(string $quien, int $id): array => $pedir('GET', $ruta('api-keys-admin-ajax-activity', ['id' => $id]), $jwt[$quien]);
         $aRoot = $actividad('admin', $k['root']);
@@ -606,7 +612,7 @@ CliActions::make('unit-tests:core/api-keys-screens', function ($args) {
                 }
                 return $html;
             };
-            $vistaAnadido = $pintar(['langGroup' => McpLang::LANG_GROUP, 'title' => 'zz', 'description' => 'zz', 'helpController' => new \PiecesPHP\AdminPanel\Controllers\HelperController(), 'hasTable' => false, 'updateFile' => 'zz', 'processTableLink' => '', 'policyURL' => '/zz-guardar', 'policyResetURL' => '/zz-restablecer', 'policy' => $matrizAnadido, 'readOnly' => false, 'uncovered' => [], 'uploadLimits' => ['maxUploadMegabytes' => 1, 'ticketTtlMinutes' => 5, 'ceilingMegabytes' => 2, 'minMegabytes' => 1, 'minMinutes' => 5, 'maxMinutes' => 10]]);
+            $vistaAnadido = $pintar(['langGroup' => McpLang::LANG_GROUP, 'title' => 'zz', 'description' => 'zz', 'helpController' => new \PiecesPHP\AdminPanel\Controllers\HelperController(), 'hasTable' => false, 'seesAll' => false, 'updateFile' => 'zz', 'processTableLink' => '', 'policyURL' => '/zz-guardar', 'policyResetURL' => '/zz-restablecer', 'policy' => $matrizAnadido, 'readOnly' => false, 'uncovered' => [], 'uploadLimits' => ['maxUploadMegabytes' => 1, 'ticketTtlMinutes' => 5, 'ceilingMegabytes' => 2, 'minMegabytes' => 1, 'minMinutes' => 5, 'maxMinutes' => 10]]);
             $filaDe = fn(int $tipo): string => preg_match('/<input type="checkbox" id="api-keys-creator-' . $tipo . '"[^>]*>/', $vistaAnadido, $m) === 1 ? $m[0] : '';
             $check(substr_count($vistaAnadido, escape_html($nota)) === 2 && str_contains($filaDe(UsersModel::TYPE_USER_ROOT), 'disabled') && str_contains($filaDe(UsersModel::TYPE_USER_ADMIN_GRAL), 'disabled') && $filaDe(UsersModel::TYPE_USER_COMUNICACIONES) !== '' && !str_contains($filaDe(UsersModel::TYPE_USER_COMUNICACIONES), 'disabled') && str_contains($vistaAnadido, 'data-api-keys-policy-reset') && str_contains($vistaAnadido, 'type="submit"'), 'D1j a un tipo añadido se le pinta el formulario con sus dos acciones, y su fila y la de root, de solo lectura con su nota', $filaDe(UsersModel::TYPE_USER_ROOT));
             $bloqueadas = (new \ReflectionMethod(McpApiKeysAdminController::class, 'lockedTypes'))->invoke(null, new UserDataPackage($ids['admin']));

@@ -18,10 +18,41 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 	let recaptchaReplace = () => { }
 	let recaptchaWhenReplaced = (/** @type {Function} */ callback) => callback()
 
+	//Quien envía antes de que haya token espera al token, con pantalla de carga; con él, su envío sale solo. Si no llega, el adaptador
+	//avisa con failed a los 10 s y el envío se repite para dar su aviso: la espera acaba siempre.
+	const WAITING_LOADER = 'contact-form-captcha'
+	//Puede haber varios formularios en la página (uno en el pie): solo se reanudan los que alguien envió.
+	/** @type {HTMLFormElement|null} */ let submitted = null
+	/** @type {Set<HTMLFormElement>} */ const waiting = new Set()
+	document.addEventListener('submit', (event) => { submitted = event.target }, true)
+	const waitForCaptcha = function (/** @type {HTMLFormElement} */ sender) {
+		if (waiting.size === 0) {
+			showGenericLoader(WAITING_LOADER)
+		}
+		waiting.add(sender)
+	}
+	const resumeWaiting = function () {
+		//Después: un resultado que no vale llega al callback y justo detrás sale failed, que es quien sabe el motivo.
+		setTimeout(function () {
+			if (waiting.size > 0) {
+				const senders = Array.from(waiting)
+				waiting.clear()
+				removeGenericLoader(WAITING_LOADER)
+				senders.forEach((sender) => {
+					//trigger() no pasa por el evento del navegador.
+					submitted = sender
+					$(sender).trigger('submit')
+				})
+			}
+		}, 0)
+	}
+
 	if (captchaAdapterDefined && captchaSiteKey.length > 0) {
 		let captchaAdapter = new GoogleCaptchaV3Adapter({
 			key: captchaSiteKey,
 		})
+		//El adaptador tapa la página mientras carga su script: aquí solo espera quien envía.
+		removeGenericLoader('PREPARE-GoogleCaptchaV3Adapter')
 		let captchaRunning = false
 		let startedAt = 0
 		let insistUntil = 0
@@ -33,8 +64,6 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 			replacing = false
 			whenReplaced.splice(0).forEach((callback) => callback())
 		}
-		//El último token no pasó la prueba: el adaptador dio su mensaje y ningún token vale.
-		const isRejected = () => !captchaResult && captchaMessage.length > 0
 		recaptchaEval = function () {
 			if (captchaRunning) {
 				return
@@ -43,8 +72,8 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 			restorePrevious = null
 			startedAt = Date.now()
 			clearTimeout(insistTimer)
-			//Desde un fallo o un rechazo y hasta que algo salga bien, sin pantalla de carga: quien ya está escribiendo no se queda sin página.
-			captchaAdapter[captchaFailure === null && !replacing && !isRejected() ? 'execute' : 'renew'](function (response, success, message, token) {
+			//Sin pantalla de carga: quien lee o escribe no se queda sin página.
+			captchaAdapter.renew(function (response, success, message, token) {
 				captchaRunning = false
 				captchaFailure = null
 				const previous = [captchaResult, captchaToken, captchaTokenTime, insistUntil]
@@ -62,6 +91,7 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 					restorePrevious()
 				}
 				replaced()
+				resumeWaiting()
 			})
 		}
 		recaptchaRestart = function () {
@@ -69,6 +99,8 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 			captchaResult = false
 			captchaMessage = ''
 			captchaToken = ''
+			//Un fallo de antes, que no impidió este envío, no es el motivo de que ahora no haya token: se está pidiendo.
+			captchaFailure = null
 			recaptchaEval()
 		}
 		//Tras un envío parado, reintenta de fondo cada 5 s durante 2 minutos: al volver el servicio, el primer reenvío sale.
@@ -110,6 +142,7 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 				insistTimer = setTimeout(recaptchaEval, Math.max(1000, 5000 - (Date.now() - startedAt)))
 			}
 			replaced()
+			resumeWaiting()
 		})
 	} else {
 		captchaResult = true
@@ -129,6 +162,7 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 	//Un `invalid` por campo, en su orden: el foco es del primero que lo acepte. Se rearma con setTimeout y no con una
 	//microtarea, que con un clic de verdad corre entre un `invalid` y el siguiente.
 	let invalidFocused = false
+	/** @type {Boolean} Ya ha salido un `invalid` de este intento: los de los demás campos se quedan con él */ let sameAttempt = false
 	let focusFirstInvalid = function (/** @type {HTMLElement} */ element) {
 		if (invalidFocused) {
 			return
@@ -151,6 +185,25 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 		return probe.validity.valid
 	}
 
+	//Los avisos de error del intento en curso: al empezar otro se quitan, y solo ellos. Los demás de la página no son de este formulario.
+	/** @type {WeakMap<HTMLFormElement, HTMLElement[]>} */ let notices = new WeakMap()
+	let noticesOf = function (/** @type {HTMLFormElement} */ sender) {
+		if (!notices.has(sender)) {
+			notices.set(sender, [])
+		}
+		return notices.get(sender)
+	}
+	let closeNotices = (/** @type {HTMLFormElement} */ sender) => noticesOf(sender).splice(0).forEach((box) => $(box).find('.ui.toast').toast('destroy'))
+	let showNotice = function (/** @type {HTMLFormElement} */ sender, /** @type {String} */ title, /** @type {String} */ message, /** @type {{displayTime?: Number, onShow?: Function}} */ options = {}) {
+		errorMessage(title, message, null, {
+			...options,
+			onShow: function () {
+				noticesOf(sender).push(this[0])
+				options.onShow?.(this[0])
+			},
+		})
+	}
+
 	let form = genericFormHandler(formSelector, {
 		onSetFormData: function (formData, form) {
 			return new Promise(function (resolve) {
@@ -163,6 +216,13 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 		},
 		validate: function (form) {
 			let valid = true
+			//genericFormHandler da aquí todos los formularios de la página, no el que se envía.
+			const sender = submitted || form[0]
+			closeNotices(sender)
+			if (!captchaResult && captchaFailure === null && captchaMessage.length === 0) {
+				waitForCaptcha(sender)
+				return false
+			}
 			if (!captchaResult) {
 				valid = false
 				if (captchaFailure !== null) {
@@ -175,10 +235,9 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 					]
 					//12 s para leerlo entero. Con contact-notices.css no manda displayTime sino su variable: se pone solo en este aviso,
 					//y solo si el diseño no ha dado la suya.
-					errorMessage(_i18n('GoogleCaptchaV3Adapter', texts[0]), _i18n('GoogleCaptchaV3Adapter', texts[1]), null, {
+					showNotice(sender, _i18n('GoogleCaptchaV3Adapter', texts[0]), _i18n('GoogleCaptchaV3Adapter', texts[1]), {
 						displayTime: 12000,
-						onShow: function () {
-							let box = this[0]
+						onShow: function (/** @type {HTMLElement} */ box) {
 							if (getComputedStyle(box).getPropertyValue('--contact-notice-duration').trim() === '') {
 								box.style.setProperty('--contact-notice-duration', '12s')
 							}
@@ -186,21 +245,20 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 					})
 					recaptchaInsist()
 				} else {
-					//Sin respuesta todavía no hay mensaje: un aviso vacío no dice nada.
-					errorMessage(`${captchaMessage || _i18n('errors', 'unknown_error_try_later')}`, '')
+					showNotice(sender, captchaMessage, '')
 					//El aviso dice que se vuelva a enviar: con el token rechazado no saldría nunca.
-					if (captchaMessage.length > 0) {
-						recaptchaInsist()
-					}
+					recaptchaInsist()
 				}
 			}
 			return valid
 		},
-		onSuccess: function () {
+		onSuccess: function (formProcess) {
 			recaptchaRestart()
-			form[0].reset()
+			formProcess[0].reset()
 		},
 		onError: function (formProcess) {
+			//El aviso de un envío que falla lo pone genericFormHandler justo antes: es el último.
+			noticesOf(formProcess[0]).push(...$('.ui.toast-container .toast-box').last().get())
 			recaptchaReplace()
 			//El navegador da por bueno un campo con solo espacios y el servidor no: el foco va al que rechaza.
 			let elements = Array.from(formProcess[0].elements)
@@ -213,7 +271,12 @@ window.addEventListener(pcsphpGlobals.events.configurationsAndWindowLoad, functi
 		onInvalidEvent: function (event) {
 			/** @type {HTMLElement} */ let element = event.target
 			let validationMessage = element.validationMessage
-			errorMessage([labelName(element), validationMessage].filter((text) => text.length > 0).join(': '))
+			if (!sameAttempt) {
+				closeNotices(element.form)
+				sameAttempt = true
+				setTimeout(() => { sameAttempt = false }, 0)
+			}
+			showNotice(element.form, [labelName(element), validationMessage].filter((text) => text.length > 0).join(': '), '')
 			event.preventDefault()
 			focusFirstInvalid(element)
 		}

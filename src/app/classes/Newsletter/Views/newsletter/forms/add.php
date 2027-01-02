@@ -27,19 +27,19 @@ use Newsletter\Mappers\NewsletterSuscriberMapper;
             <div class="container-standard-form">
 
                 <div class="field required">
-                    <label><?= __($langGroup, 'Nombre'); ?></label>
-                    <input required type="text" name="name" maxlength="200">
+                    <label for="contact-name"><?= __($langGroup, 'Nombre'); ?></label>
+                    <input required type="text" id="contact-name" name="name" maxlength="200">
                 </div>
 
                 <div class="field required">
-                    <label><?= __($langGroup, 'Email'); ?></label>
-                    <input required type="email" name="email" maxlength="200">
+                    <label for="contact-email"><?= __($langGroup, 'Email'); ?></label>
+                    <input required type="email" id="contact-email" name="email" maxlength="200">
                 </div>
 
                 <div class="field">
                     <div class="ui toggle checkbox">
-                        <input type="checkbox" name="acceptUpdates" value="<?= NewsletterSuscriberMapper::ACCEPT_UPDATES_YES; ?>" checked>
-                        <label><?= __($langGroup, 'Acepta recibir correos'); ?></label>
+                        <input type="checkbox" id="contact-accept" name="acceptUpdates" value="<?= NewsletterSuscriberMapper::ACCEPT_UPDATES_YES; ?>" checked>
+                        <label for="contact-accept"><?= __($langGroup, 'Acepta comunicaciones'); ?></label>
                     </div>
                 </div>
 

@@ -7,6 +7,7 @@
 //@areas src/app/classes/SystemApprovals/
 //@requires-module Organizations\OrganizationsRoutes
 //@requires-module SystemApprovals\SystemApprovalsRoutes
+//@lane alone aprobaciones pendientes en el arranque
 
 use Organizations\Mappers\OrganizationMapper;
 use PiecesPHP\Core\BaseModel;
@@ -15,6 +16,7 @@ use PiecesPHP\Core\Database\ORM\Statements\WhereSegment;
 use PiecesPHP\Core\SessionToken;
 use PiecesPHP\Logs\Controllers\LogsController;
 use PiecesPHP\Terminal\CliActions;
+use PiecesPHP\UserSystem\Authentication\OTPRateLimiter;
 use PiecesPHP\UserSystem\Authentication\UserSessions;
 use PiecesPHP\UserSystem\Controllers\LoginAttemptsController;
 use PiecesPHP\UserSystem\ORM\LoginAttemptsModel;
@@ -148,18 +150,23 @@ CliActions::make('unit-tests:core/login-attempts-organization', function ($args)
             $database->prepare("INSERT INTO `{$tablaIntentos}` (userID, usernameAttempt, success, ip, message, date) VALUES (?, ?, ?, ?, ?, ?)")
                 ->execute([$conAcceso, "{$prefijo}-{$cual}-entro", LoginAttemptsModel::SUCCESS_ATTEMPT, '0.0.0.0', 'zz-', $ahora]);
         }
+        //Y una suscripción desde el sitio, que no es un acceso: ninguna cifra de abajo la cuenta.
+        $database->prepare("INSERT INTO `{$tablaIntentos}` (userID, usernameAttempt, success, ip, message, date, extraData) VALUES (NULL, ?, ?, ?, ?, ?, ?)")
+            ->execute(["{$prefijo}-suscripcion", LoginAttemptsModel::FAIL_ATTEMPT, '0.0.0.0', 'zz-', $ahora, (string) json_encode([OTPRateLimiter::EXTRA_DATA_VIA => OTPRateLimiter::VIA_PUBLIC_SUBSCRIPTION])]);
 
         //Lo que el administrador de la propia debe contar: lo de su organización y los intentos sin usuario (P101), en el
         //periodo por omisión de la pestaña (JGB: las cifras y la exportación de intentos son del periodo).
         $desde = $database->quote(LoginAttemptsModel::periodRange(LoginAttemptsModel::DEFAULT_PERIOD, new \DateTimeImmutable())[0]->format('Y-m-d H:i:s'));
+        //Una suscripción desde el sitio se guarda aquí para su tope y no es un acceso: ni las cifras ni la exportación la cuentan.
+        $soloAccesos = ' AND (la.extraData IS NULL OR la.extraData NOT LIKE ' . $database->quote('%"' . OTPRateLimiter::EXTRA_DATA_VIA . '":"' . OTPRateLimiter::VIA_PUBLIC_SUBSCRIPTION . '"%') . ')';
         $esperadoIntentos = (int) $database->query("SELECT COUNT(*) FROM `{$tablaIntentos}` la LEFT JOIN `{$tablaUsuarios}` u ON u.id = la.userID"
-            . " WHERE la.date >= {$desde} AND ((la.userID IS NULL AND u.organization IS NULL) OR u.organization = {$organizaciones['propia']})")->fetchColumn();
+            . " WHERE la.date >= {$desde} AND ((la.userID IS NULL AND u.organization IS NULL) OR u.organization = {$organizaciones['propia']}){$soloAccesos}")->fetchColumn();
         $esperadoUsuarios = (int) $database->query("SELECT COUNT(*) FROM `{$tablaUsuarios}` WHERE organization = {$organizaciones['propia']}")->fetchColumn();
         //Con ingreso EN EL PERIODO por omisión (JGD): las exportaciones de con y sin ingreso son del periodo.
         $conIngreso = "SELECT la.userID FROM `{$tablaIntentos}` la WHERE la.userID IS NOT NULL AND la.date >= {$desde} AND la.success = " . LoginAttemptsModel::SUCCESS_ATTEMPT;
         $esperadoIngreso = (int) $database->query("SELECT COUNT(*) FROM `{$tablaUsuarios}` WHERE organization = {$organizaciones['propia']} AND id IN ({$conIngreso})")->fetchColumn();
         $esperadoSinIngreso = $esperadoUsuarios - $esperadoIngreso;
-        $todosIntentos = (int) $database->query("SELECT COUNT(*) FROM `{$tablaIntentos}` WHERE date >= {$desde}")->fetchColumn();
+        $todosIntentos = (int) $database->query("SELECT COUNT(*) FROM `{$tablaIntentos}` la WHERE date >= {$desde}{$soloAccesos}")->fetchColumn();
         $todosIngreso = (int) $database->query("SELECT COUNT(*) FROM `{$tablaUsuarios}` WHERE id IN ({$conIngreso})")->fetchColumn();
         //Sin el usuario de sistema (B14) y sin los Eliminados: la exportación de sin ingreso cuenta solo las cuentas vivas.
         $todosSinIngreso = (int) $database->query("SELECT COUNT(*) FROM `{$tablaUsuarios}` WHERE " . \PiecesPHP\UserSystem\ORM\UsersModel::excludeSystemUserSQL() . ' AND status != ' . (int) \PiecesPHP\UserSystem\ORM\UsersModel::STATUS_USER_DELETED . " AND id NOT IN ({$conIngreso})")->fetchColumn();
@@ -270,8 +277,8 @@ CliActions::make('unit-tests:core/login-attempts-organization', function ($args)
         $soloError = $tabla('error');
         $soloExito = $tabla('success');
         $marcas = fn(array $filas): array => array_values(array_unique(array_map(fn($f) => preg_match('/data-attempt-result="(\w+)"/', (string) ($f[0] ?? ''), $m) === 1 ? $m[1] : '?', $filas)));
-        //Con el prefijo también salen los dos exitosos de hoy que la suite planta arriba (…-propia-entro, …-ajena-entro).
-        $check(count($todas) === 6 && count($soloError) === 2 && $marcas($soloError) === ['error'] && count($soloExito) === 4 && $marcas($soloExito) === ['success'], 'e8 DISCRIMINANTE: result=error y result=success filtran la tabla en el servidor (6, 2 y 4, sin el de hace 20 días)', count($todas) . '/' . count($soloError) . '/' . count($soloExito));
+        //Con el prefijo también salen los dos exitosos de hoy que la suite planta arriba (…-propia-entro, …-ajena-entro), y su suscripción, que la tabla sí enseña.
+        $check(count($todas) === 7 && count($soloError) === 3 && $marcas($soloError) === ['error'] && count($soloExito) === 4 && $marcas($soloExito) === ['success'], 'e8 DISCRIMINANTE: result=error y result=success filtran la tabla en el servidor (7, 3 y 4, sin el de hace 20 días)', count($todas) . '/' . count($soloError) . '/' . count($soloExito));
         $exito = $soloExito[0] ?? [];
         $check(str_contains((string) ($exito[2] ?? ''), __(LOGIN_REPORT_LANG_GROUP, 'Ingreso exitoso')) && preg_match('/^<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}" title="\d{2}-\d{2}-\d{4} \d{2}:\d{2}">[^<]+<\/time>$/', (string) ($exito[5] ?? '')) === 1, 'e9 DISCRIMINANTE: un exitoso sin mensaje dice «Ingreso exitoso», y la fecha es relativa en <time> con la exacta en title', (string) ($exito[5] ?? ''));
         $check(str_contains((string) (($soloError[0] ?? [])[2] ?? ''), 'zz-fallo'), 'e10 un fallido conserva su mensaje');

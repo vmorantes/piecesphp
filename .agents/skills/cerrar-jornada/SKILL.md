@@ -202,7 +202,8 @@ instrucción de empuje»; «tampoco me diste el empuje de la doc pública»). An
 - **Cada repositorio que va por delante de su remoto**: el framework, la distribución, el sitio de la documentación,
   los cuatro paquetes y el tema. Se mide sin tocar los remotos, contra las copias locales
   (`git rev-list --left-right --count <remoto>/<rama>...<rama>`), y se dice que esa copia puede estar rancia. Un
-  repositorio sin nada por subir se nombra igual, con su «nada».
+  repositorio sin nada por subir se nombra igual, con su «nada». **Antes de repetirle un empuje ya pedido se mira el
+  `reflog` de `origin/<rama>` de esa copia**: el 2026-12-28 se le pidió toda la tarde algo que había subido por la mañana.
 - **En `PO.md` §3 y en el chat, solo las órdenes de empuje**, exactas, pegables y con la ruta literal
   (`bin/push-all …`, `git -C <ruta> push …`). Nunca «sube lo de hoy», y nunca una orden que no sea el empuje.
 

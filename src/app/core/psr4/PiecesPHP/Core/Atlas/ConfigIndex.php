@@ -20,7 +20,7 @@ use PiecesPHP\Core\ConfigHelpers\ConfigOptions;
  *
  * API:
  *  - new ConfigIndex(CallGraph $graph, string $root, ?TokenIndex $tokens = null): `$root` es la carpeta respecto de la
- *    que se nombran los archivos (src/ en la app); se leen los .php de `$root/app` sin vendor ni local-tests. El grafo da
+ *    que se nombran los archivos (src/ en la app); se leen los .php de `$root/app` sin vendor, pruebas ni caché. El grafo da
  *    las constantes de clase (dónde se declaran) y el método que contiene cada sitio. Con `$tokens`, lo que el índice no
  *    resuelve se prueba con Expression::evaluate() (solo vale si `$root` es la src/ de ese TokenIndex).
  *  - options(): nombre => {declared, defaults, reads, writes, secret}, por nombre.
@@ -1687,7 +1687,7 @@ final class ConfigIndex
     }
 
     /**
-     * Los .php de `$root/app`, sin vendor ni local-tests, relativos a $root y en orden.
+     * Los .php de `$root/app`, sin vendor, pruebas ni caché, relativos a $root y en orden.
      *
      * @return string[]
      */

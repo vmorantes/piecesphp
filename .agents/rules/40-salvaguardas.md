@@ -50,6 +50,10 @@ autoriza: la regla es esta, la guarda es una red.
   direcciones `zz-prueba-…@mailinator.com`, que son buzones públicos. El reporte lista cada
   dirección, qué lo envió y cuándo, para que el PO lo revise. Ningún otro destinatario; nada
   sensible en el correo; sin tocar la configuración SMTP; sin envíos en masa.
+- **Ninguna prueba cambia el entorno de una copia a producción, tampoco en un temporal**: la configuración de la base trae los accesos de cada
+  entorno, y PHP intenta entrar con los de producción. Lo que solo pasa fuera del entorno local se prueba sustituyendo la pregunta, no el entorno.
+  Nace del 2027-01-02: un agente lo hizo para medir una pantalla, y la base local rechazó la conexión.
+- **Nadie quita a mano entradas del registro de errores**, ni las propias: se podan con su marca (`bin/con-marca`) o se quedan y se dicen.
 - La base **local de desarrollo** la usan las tareas de `bin/cli` que la instrucción nombre.
   Las que escriben o destruyen datos (`db-restore`, `scheme-drop`, `scheme-create`,
   `clean-all`) solo con orden explícita en la instrucción, y la instrucción solo las ordena con
@@ -68,8 +72,10 @@ autoriza: la regla es esta, la guarda es una red.
   - Antes se enumeran las fuentes que arrastra el compilado.
   - Si faltan `node_modules`, se para: instalarlos sigue siendo del PO.
 - **Toda prueba de PHP en consola lleva tope de memoria y de tiempo** (`php -d memory_limit=512M`, `timeout`), también la que lanza un guion o un
-  subagente: la consola no trae ninguno. El 2026-12-24 una sin él ocupó 11,6 GB y el sistema cerró todos los editores del PO. Las suites del
-  proyecto (`bin/cli`, `bin/phpstan`) van con su propio ajuste. Agentes con pruebas pesadas, de dos en dos como mucho.
+  subagente: la consola no trae ninguno. El 2026-12-24 una sin él ocupó 11,6 GB y el sistema cerró todos los editores del PO. Las suites
+  (`bin/cli unit-tests:…` y `gates`) llevan 2 GB desde `a039112bc`; hasta entonces no llevaban nada, y el 2026-12-30 una se llevó 21 GB y colgó su
+  equipo. **Una provocación va de una en una, con tope por fuera que alcance a los hijos (`systemd-run --user --scope`), y un TOPE se prueba quitándolo
+  con una entrada pequeña** (contexto 21, «Provocar un tope»). Solo un agente EJECUTA pruebas a la vez.
 - Dependencias (`composer install|update|require`, `npm install`, `pip install`): el PO, con
   la propuesta y sus alternativas delante. **Única excepción (ADR 0007)**: `composer update` de
   las herramientas de análisis (`phpstan/phpstan`, `phpstan/phpstan-deprecation-rules`,

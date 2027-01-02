@@ -468,7 +468,7 @@ aquí; lo que falte, se añade aquí antes que a la pantalla.
 - **Antes de tocar una vista, busca las suites que leen sus ganchos** (`git grep` del selector y del `data-type` en `local-tests/`): `core/logs-trace-purged` y `core/login-attempts-organization` cayeron en JCX por un `$pieces` fuera del controlador y un `data-type` quitado; su lista previa no las tenía.
 - **Una tabla nunca desplaza en vertical** (PO, 2026-10-31): desplaza la vista y la tabla crece; la horizontal, solo si no cabe. Una rejilla `ui grid` dentro de `.container-standard-table` desborda por sus márgenes negativos, enciende `overflow-x: auto` y `configMirrorScrollX()` enseña la barra espejo: no se usa `dom` propio con rejilla (H145).
 - **Una tabla ancha a 390**: `ui basic fitted horizontal scrolling mirrored segment` con `ui unstackable table`
-  (Importar, `import-form.php:105-106`; Salud, `health.php:68-69`). `mirrored` es gancho del tema: su JS pone la barra
+  (Importar, `import-form.php:105-106`). La de Salud se apila desde `77e6f230c`: sus filas se leen enteras sin desplazar. `mirrored` es gancho del tema: su JS pone la barra
   también arriba (`fff434f99`).
 - **`.ui.grid > .tinted.column` pisa `background-size`**: un fondo con imagen pide más especificidad (`import/_access.scss`, JCY).
 - **Los colores de `ui <color> text` solo casan sobre `span`** (`plugins/fomantic-piecesphp/components/text.css:16` y
@@ -634,6 +634,15 @@ panel implementado**, y el tema se compara contra él:
     rehace `files/design/adaptado/`; ese orden no se invierte), `public-site-export` con `committed=yes` entrega y
     `public-site-project-files` escribe `bin/public-site-compile`, `bin/public-site-package` y `files/design/LEEME.md`. El
     framework NO trae esos dos guiones: chocarían con los de cada clon al actualizar;
+  - **Publicar sin guiones** (ADR 0110, JWN): `SitePublisher` (la pasada), `PublishInbox` (una carpeta de entrada), `PublishState` (la de
+    estado), `PublishSettings` y `ServerPaths` (quita las rutas del servidor de los textos); el panel, en `PublicSite/Panel/`. **Invariantes**:
+    toda operación en una carpeta de otros va dentro de `enter()`/`leave()` y con rutas relativas; nada se abre sin comparar lo abierto con lo
+    mirado; lo recibido se copia, nunca se mueve; la web no toca `sftp`; una ficha o una petición solo valen en `inbox`. Un texto que la tarea deja para el panel es un
+    `PublishNotice` (un código y sus datos, que se traduce al enseñarlo), nunca una frase; `signature`, en `history.json`, es la huella del sitio
+    publicado, y con ella se sabe cuál es «Publicada ahora». `current.json` se escribe
+    ANTES de abrir: si una pasada lo encuentra en `checking`, la anterior murió comprobando y ese elemento se rechaza. Lo que no sea de la cola se
+    dice en `notes`: con la línea del programador, nadie lee la salida. Una carpeta «no servida» solo por un `.htaccess` no vale para lo que sube
+    un tercero.
   - `public-site-export` sale de una carpeta (`from=`), de un sitio importado o, si `site=` nombra uno no importado, del ejemplo del kit; hacia
     `files/design/` escribe solo el sitio, y fuera del proyecto falla sin `files/design/PROJECT.md` (o el de
     `project-file=`) con «## Pendientes conocidos» (JOB, `a5c26f08`, `ac03c74a`).
@@ -685,6 +694,40 @@ panel implementado**, y el tema se compara contra él:
   `public-site/kit`); (5) una ficha con problemas de compilación se sirve con la vista del módulo y lo avisa UNA vez en el
   registro único de errores (`PublicSite::logUnique()`, JTM `400c3e1e8`; la firma lleva la traza: cuenta una por cada
   línea que llama a `renderRecord()`).
+
+- **Las marcas por atributo** (JWJ, 2026-12-30, `eceec1796`, `d61363915`): `data-pcs-link|form|image|text` se traducen a su `<pcs-…>`
+  ANTES de compilar (`Compiler::translateAttributeMarks()`, y su gemela en `check.js` y `pcs.js`): una sola implementación. Las
+  reglas, en la clave `attribute` de cada marca y la sección `attributeMarks` de `rules.json`. Trampas: (1) lo que se comprueba solo
+  en la forma nueva (`$written`) no puede cambiar un sitio ya importado; (2) un `data-pcs-*` nuevo del motor se añade a
+  `attributeMarks.engine`, o el diseño recibirá «no conozco el atributo»; (3) el analizador de PHP quita un `<form>` dentro de otro
+  sin decirlo: se mira en el texto (`SiteLint::nestedForms()`).
+- **Las páginas en carpetas** (JWJ, `44d3fc4c5`, `e07bdd7e8`): el nombre de la página lleva `/`; en la ruta y en la caché, `--`. En un
+  paquete cuelgan de `site/pages/` y en el sitio instalado de `pages/`: por eso `PublicSite::pageFiles($carpeta, $packaged)` pide
+  cuál es. Las rutas relativas se llevan a `site/` antes de todo (`Compiler::fromSite()`), y lo demás solo conoce esa forma.
+  `takenPaths()` se llama en CADA petición con el sitio activo: `head` descarta casi todas las rutas sin analizar el patrón (100
+  páginas contra 430 rutas, 0,81 ms). Una ruta con marcadores solo cuenta si va DELANTE de las páginas, que es cuando FastRoute
+  lanza; el orden sale de `PublicSite::markPagesPosition()`, que tiene que ser lo primero de `PublicAreaController::routes()`.
+- **El buscador de todo el sitio** (JWL, 2026-12-30, `48a5db44b`, `fc2aa7617`; ADR 0109): `SiteSearch` (fuentes y orden) y
+  `SiteSearchIndex` (el índice de las páginas, datos en la caché del sitio). Trampas: (1) nada de lo que va dentro de una marca del
+  proyecto entra en el índice, tampoco si es una del kit que el proyecto sustituyó (`MarkRegistry::changed()`); (2) las páginas
+  ocultas se quitan ANTES de calcular títulos y nombres, o el tiempo y la coletilla las delatan; (3) a cada fuente se le piden siempre
+  `WINDOW` filas: con una ventana que crece, «Cargar más» repite o salta; (4) `isListed()` corre solo en la ruta de datos; (5) el
+  fallo de una fuente se anota SIN su texto, que puede llevar lo que buscó el visitante; (6) `MAX_TITLE_ENDINGS` es un tope de
+  memoria: quitarlo para probarlo colgó un equipo (contexto 21, «Provocar un tope»).
+- **Lo que la dirección pide a una lista, pintado por el servidor** (`fa44ae6c8`, `317416ba1`): operaciones `list-value`, `list-choice` y
+  `filter-options-chosen` de `CompiledView`; `LISTING` lleva seis argumentos (el quinto, el molde de `data-pcs-initial`). Atributos
+  del motor: `data-pcs-default` (lo que traía el diseño, para que el JavaScript lo reponga) y `data-pcs-hidden` («Cargar más» que
+  ocultó el servidor: solo esos los enseña `pcs-lists.js`). Sin parámetros en la dirección, el HTML no cambia.
+- **Lo que una lista dice y recuerda** (`1d3e315b2`, motor 18): la operación `list-texts` escribe en el molde `data-pcs-texts`, los textos de
+  `SiteLists::announcements()` en el idioma de la página; `pcs-lists.js` los dice en `[data-pcs-status]`, una región viva que crea él. Las filas
+  cargadas van en `history.state.pcsLists` y solo se reponen con una navegación `back_forward`. **`HIDDEN_STYLE` (`;display:none!important`) vive
+  en tres sitios que tienen que coincidir**: `MarkRules`, `pcs.js` y `pcs-lists.js`, que lo quita comparando el final del `style`.
+- **La canónica de una página del sitio la pone `PublicSite::declareURL()`** con `MetaTags::setURL()`, y cede si alguien puso ya la suya.
+- **Quién más puede escribir en las carpetas de publicar, lo mira solo la tarea** (`PublishSettings::otherWriters()`): el resultado depende del
+  grupo del proceso, y la web corre con otro. La bandeja admite el grupo que ya puede escribir en ella (`tmp` es 2770 de la web, de fábrica).
+- **`contact-form.js` lo usan el kit y la página de contacto del framework**: el token se pide sin pantalla de carga, y quien envía antes de
+  tenerlo espera (`waitForCaptcha()`); con dos formularios en la página, solo se reanuda el que se envió.
+- **`PublicationsController::_all(…, withItemHTML: false)`** no pinta la vista de cada fila: para quien solo lee `elements()`.
 
 ## Un formulario con mapa (`MapBoxAdapter`)
 

@@ -5,6 +5,7 @@
 //@areas nucleo
 
 use PiecesPHP\PublicSite\MarkRules;
+use PiecesPHP\PublicSite\PublicSite;
 use PiecesPHP\PublicSite\SiteImporter;
 use PiecesPHP\PublicSite\SiteLint;
 use PiecesPHP\Terminal\CliActions;
@@ -191,6 +192,11 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
         $exampleData = $dataOf((string) file_get_contents("{$kit}/example/site/data/publications.js"));
         $registryData = $dataOf($generated);
         $check($exampleData !== null && $exampleData === $registryData, 'k1 el data/publications.js del ejemplo del kit dice lo mismo que genera el registro (si cambian los ejemplos, se regenera)', (string) json_encode([$exampleData, $registryData], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        //El del buscador lleva las páginas del ejemplo: cambia también con ellas.
+        $exampleSite = "{$kit}/example/site";
+        $searchData = $dataOf((string) @file_get_contents("{$exampleSite}/data/search.js"));
+        $searchNow = $dataOf(SiteImporter::generated("{$exampleSite}/parts", $exampleSite, true)['data/search.js'] ?? '');
+        $check($searchData !== null && $searchData === $searchNow, 'k1b y su data/search.js, lo que sale hoy de sus páginas (si cambia una, se regenera)', (string) json_encode([$searchData, $searchNow], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
     \PiecesPHP\SystemStatus\SystemStatusRoutes::registerCoreAlerts();
     $estimatedAlert = \PiecesPHP\SystemStatus\SystemAlertRegistry::get('public-site-estimated-resources');
@@ -371,7 +377,7 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
         $check(array_filter($recordLines, fn (array $pair): bool => $pair[0] === [] || $pair[0] !== $pair[1]) === [], 'l-ficha-linea el aviso de la lista sin ficha sale en el mismo archivo y la misma línea en las dos', (string) json_encode($recordLines));
         $withoutRecordWarning = str_replace("\t\t\t\t\tcheckListWithoutRecord(path, node)\n", '', $checkJs6);
         $check($withoutRecordWarning !== $checkJs6 && $lintOf($js6($first('lista-sin-ficha'), $withoutRecordWarning), 'no trae la ficha') === [], 'l9d CANARIO: check.js sin checkListWithoutRecord() no da el aviso, y l-lista-sin-ficha caería');
-        $withoutHandled = str_replace('var handledHere = isHandled(node, handled || [])', 'var handledHere = false', $checkJs6);
+        $withoutHandled = str_replace('var handledHere = isHandled(node, handled || [], keeping || [])', 'var handledHere = false', $checkJs6);
         $check($withoutHandled !== $checkJs6 && $lintOf($js6($first('enlace-manejado-proyecto'), $withoutHandled), 'finge') !== [], 'l9b CANARIO: sin lo manejado, lo que lleva data-zz- fingiría, y l-enlace-manejado-proyecto caería');
     } catch (\Throwable $e) {
         $check(false, 'l9x la sección terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
@@ -501,6 +507,96 @@ CliActions::make('unit-tests:public-site/lint', function ($args) {
         $left8 = is_dir($root8) ? SiteImporter::removeTree($root8) : 0;
         $check($left8 === 0 && !is_dir($root8), 'z4 el temporal de [8] se borró', "{$left8} sin borrar");
     }
+
+    //─── [8 bis] Un archivo de site/pages/ no se publica, y una página de la raíz que no se vería ──────────────────
+    echoTerminal('[8 bis] Un archivo de site/pages/ fuera de src: el mismo error en las dos puertas; y los nombres de página que no se verían, al importar');
+    $rootP = rtrim(sys_get_temp_dir(), '/') . '/zz-site-lintp-' . getmypid() . '-' . bin2hex(random_bytes(3));
+    $previousContractP = \PiecesPHP\PublicSite\SiteContract::swapForTesting(null);
+    $previousHandledP = \PiecesPHP\PublicSite\SiteContract::swapHandledForTesting(null);
+    $langByUrl = get_config('lang_by_url');
+    try {
+        $phpP = fn (): array => (new SiteImporter("{$rootP}/p", 'zz-lintp', "{$rootP}/view", "{$rootP}/statics", "{$rootP}/backups"))->check();
+        SiteImporter::write("{$rootP}/p/pcs.json", '{"name":"zz-lintp","formatVersion":' . MarkRules::formatVersion() . ',"files":{}}');
+        SiteImporter::write("{$rootP}/p/site/assets/s.css", "/* url(../pages/temas/f0.jpg) */\nbody{background:url(../pages/temas/f1.jpg)}\np{background:url('b.png')}\n");
+        SiteImporter::write("{$rootP}/p/site/assets/b.png", $png);
+        for ($i = 0; $i <= 9; $i++) {
+            SiteImporter::write("{$rootP}/p/site/pages/temas/f{$i}.jpg", 'zz');
+        }
+        $htmlP = fn (string $body): string => "<!DOCTYPE html>\n<html lang=\"es\">\n<head><meta charset=\"utf-8\"><title>ZZ</title></head>\n<body>\n{$body}\n</body>\n</html>\n";
+        //Desde la raíz, lo mismo con su ruta; un <iframe> a otra página no cuenta.
+        SiteImporter::write("{$rootP}/p/site/index.html", $htmlP('<img srcset="pages/temas/f2.jpg 2x" src="assets/b.png" alt=""><video poster="pages/temas/f3.jpg"></video><p style="background:url(pages/temas/f4.jpg)">x</p><iframe data-src="pages/temas/otra.html" title="ZZ"></iframe><img src="pages/temas/f8.jpg" alt="">'));
+        SiteImporter::write("{$rootP}/p/site/pages/temas/otra.html", $htmlP('<p>ZZ</p>'));
+        SiteImporter::write("{$rootP}/p/site/pages/temas/riego.html", $htmlP(implode("\n", [
+            '<img srcset="../../assets/b.png 1x, f2.jpg 2x" src="../../assets/b.png" alt="">',
+            '<video poster="./f3.jpg"></video>',
+            '<p style="background:url(\'../temas/f4.jpg\')">x</p>',
+            '<style>/* url(f0.jpg) */ p{background:url(f5.jpg)} i{background:url(../../assets/b.png)}</style>',
+            '<img data-src="f6.jpg" data-srcset="f7.jpg 1x" src="../../assets/b.png" alt="">',
+            '<img src="f8.jpg" srcset="f8.jpg 1x, f8.jpg 2x" alt="">',
+            '<iframe data-src="otra.html" title="ZZ"></iframe>',
+            '<img srcset="no-esta.jpg 1x, {{foto}} 2x" src="../../assets/b.png" alt="">',
+            '<img data-pcs-image="logo" srcset="f9.jpg 2x" src="f9.jpg" alt="">',
+        ])));
+        $inPages = function (?array $problems): array {
+            $found = [];
+            foreach ($problems ?? [] as $p) {
+                if ($p['level'] === 'error' && str_contains($p['message'], 'está en site/pages/, y de ahí solo') && $p['fix'] === 'Muévelo a site/assets/ y cambia la ruta.') {
+                    $found[] = "{$p['file']}:{$p['line']} " . explode('»', explode('«', $p['message'])[1])[0];
+                }
+            }
+            sort($found);
+            return $found;
+        };
+        $riego = 'site/pages/temas/riego.html';
+        $wanted = ['site/assets/s.css:2 ../pages/temas/f1.jpg', 'site/index.html:5 pages/temas/f2.jpg', 'site/index.html:5 pages/temas/f3.jpg', 'site/index.html:5 pages/temas/f4.jpg', 'site/index.html:5 pages/temas/f8.jpg', "{$riego}:10 f8.jpg", "{$riego}:5 f2.jpg", "{$riego}:6 ./f3.jpg", "{$riego}:7 ../temas/f4.jpg", "{$riego}:8 f5.jpg", "{$riego}:9 f6.jpg", "{$riego}:9 f7.jpg"];
+        $gotPhp = $inPages($phpP());
+        $gotJs = $inPages($js6("{$rootP}/p", $checkJs6));
+        $check($gotPhp === $wanted && $gotJs === $wanted, 'p1 srcset, poster, data-src, y las url() de style, de <style> y de una hoja de assets/: el error de src, en las dos puertas; también desde la raíz; no lo comentado, una página ni lo que pone una marca', (string) json_encode(['php' => $gotPhp, 'js' => $gotJs], JSON_UNESCAPED_SLASHES));
+        $withoutInPages = str_replace("\t\t\t\t\t\tinPages(SITE + path, node, base)\n", '', $checkJs6);
+        $check($withoutInPages !== $checkJs6 && count($inPages($js6("{$rootP}/p", $withoutInPages))) === 3, 'p1b CANARIO: check.js sin inPages() solo ve el src y la hoja, y p1 caería');
+
+        //60.000 direcciones en un srcset: se cuentan las búsquedas con indexOf en la lista, que la recorren entera.
+        $many = implode(',', array_map(fn (int $n): string => "g{$n}.jpg", range(1, 60000)));
+        $input = "{$rootP}/muchas.json";
+        SiteImporter::write($input, (string) json_encode(['check' => $checkJs6, 'files' => ['site/index.html' => ['text' => $htmlP('')], 'site/pages/temas/riego.html' => ['text' => $htmlP("<img src=\"../../assets/b.png\" srcset=\"{$many}\" alt=\"\">")]], 'rules' => MarkRules::rules()], JSON_UNESCAPED_UNICODE));
+        $scans = trim((string) shell_exec('node -e ' . escapeshellarg('const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")),m={exports:{}},i=Array.prototype.indexOf;let n=0;Array.prototype.indexOf=function(){if(this.length>1000)n++;return i.apply(this,arguments)};new Function("module",a.check)(m);m.exports.run(a.files,a.rules);process.stdout.write("n="+n)') . ' ' . escapeshellarg($input) . ' 2>&1'));
+        $check($scans === 'n=0', 'p1c un srcset con 60.000 direcciones no se busca a sí mismo por cada una en CHECK.html', mb_substr($scans, 0, 300));
+
+        \PiecesPHP\Core\Config::set_config('lang_by_url', true);
+        $default = \PiecesPHP\Core\Config::get_default_lang();
+        $others = array_values(array_diff(\PiecesPHP\Core\Config::get_allowed_langs(), [$default]));
+        foreach (array_merge([$default], $others, PublicSite::SERVED_RESERVED, ['zz-normal']) as $name) {
+            SiteImporter::write("{$rootP}/p/site/{$name}.html", $htmlP("<p>{$name}</p>"));
+        }
+        $hiddenPages = function (?array $problems, string $level): array {
+            $found = [];
+            foreach ($problems ?? [] as $p) {
+                if ($p['level'] === $level && str_contains($p['message'], 'no se verá en ')) {
+                    $found[] = basename($p['file'], '.html');
+                }
+            }
+            sort($found);
+            return $found;
+        };
+        $wantedHidden = array_merge($others, PublicSite::SERVED_RESERVED);
+        sort($wantedHidden);
+        $problemsP = $phpP();
+        $check($hiddenPages($problemsP, 'aviso') === $wantedHidden && $hiddenPages($problemsP, 'error') === [] && $hiddenPages($js6("{$rootP}/p", $checkJs6), 'aviso') === [], 'p2 una página de la raíz con el nombre de otro idioma del sitio o de una carpeta de la aplicación: aviso al importar, y nada en CHECK.html; la del idioma principal, sin aviso', (string) json_encode([$hiddenPages($problemsP, 'aviso'), $wantedHidden]));
+        SiteImporter::write("{$rootP}/p/site/app.html", str_replace('</title>', '</title><meta name="pcs-record" content="zz-items">', $htmlP('<p>ficha</p>')));
+        $check($hiddenPages($phpP(), 'aviso') === array_values(array_diff($wantedHidden, ['app'])), 'p2b una ficha no se sirve en la dirección de su nombre: sin aviso');
+        SiteImporter::write("{$rootP}/p/site/app.html", $htmlP('<p>app</p>'));
+        \PiecesPHP\Core\Config::set_config('lang_by_url', false);
+        $check($hiddenPages($phpP(), 'aviso') === array_values(array_diff($wantedHidden, $others)), 'p3 sin el idioma en la dirección, la que se llama como un idioma se ve: sin aviso');
+    } catch (\Throwable $e) {
+        $check(false, 'p9x la sección terminó sin excepciones', get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+    } finally {
+        \PiecesPHP\Core\Config::set_config('lang_by_url', $langByUrl);
+        \PiecesPHP\PublicSite\SiteContract::swapForTesting($previousContractP);
+        \PiecesPHP\PublicSite\SiteContract::swapHandledForTesting($previousHandledP);
+        $leftP = is_dir($rootP) ? SiteImporter::removeTree($rootP) : 0;
+        $check($leftP === 0 && !is_dir($rootP), 'z5 el temporal de [8 bis] se borró', "{$leftP} sin borrar");
+    }
+    $check(PublicSite::servedPrefixes(["documentos/\n", 'documentos/']) === ['documentos/'], 's10 un prefijo servido con un salto de línea al final no vale');
 
     //─── [9] Lo que statics/.htaccess niega no se importa ────────────────────────────────────────────────────────────
     echoTerminal('[9] Todo lo que niega statics/.htaccess, MarkRules lo rechaza');

@@ -8,6 +8,7 @@
 //@requires-module EventsLog\LogsRoutes
 //@requires-module Organizations\OrganizationsRoutes
 //@requires-module SystemApprovals\SystemApprovalsRoutes
+//@lane alone mide tiempos: cae con el equipo cargado
 
 use API\Controllers\APIController;
 use EventsLog\Mappers\LogsMapper;

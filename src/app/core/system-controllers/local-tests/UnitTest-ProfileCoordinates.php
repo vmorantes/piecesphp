@@ -5,6 +5,7 @@
 //@areas src/app/classes/MySpace/
 //@areas src/app/classes/Organizations/
 //@requires-module Organizations\OrganizationsRoutes
+//@lane alone aprobaciones pendientes en el arranque
 
 use MySpace\Controllers\MyProfileController;
 use Organizations\Controllers\MyOrganizationProfileController;

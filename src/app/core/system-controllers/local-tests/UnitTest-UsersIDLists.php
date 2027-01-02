@@ -3,6 +3,7 @@
 //Las listas de ids y tipos que UsersModel escribe en el SQL (G1-b): pasan como enteros, así que un valor hostil no
 //añade condiciones. Solo lee la base.
 //@areas nucleo
+//@lane base lee tablas enteras, que las de la base cambian
 
 use PiecesPHP\Core\BaseModel;
 use PiecesPHP\Terminal\CliActions;

@@ -11,6 +11,8 @@ use Newsletter\Mappers\NewsletterSuscriberMapper;
  * @var string $backLink
  * @var string $action
  */
+
+$consentHistory = $element->consentHistoryDisplay();
 ?>
 
 <section class="module-view-container">
@@ -34,20 +36,33 @@ use Newsletter\Mappers\NewsletterSuscriberMapper;
                 <input type="hidden" name="id" value="<?= $element->id; ?>">
 
                 <div class="field required">
-                    <label><?= __($langGroup, 'Nombre'); ?></label>
-                    <input required type="text" name="name" maxlength="200" value="<?= htmlspecialchars((string) $element->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+                    <label for="contact-name"><?= __($langGroup, 'Nombre'); ?></label>
+                    <input required type="text" id="contact-name" name="name" maxlength="200" value="<?= htmlspecialchars((string) $element->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
                 </div>
 
                 <div class="field required">
-                    <label><?= __($langGroup, 'Email'); ?></label>
-                    <input required type="email" name="email" maxlength="200" value="<?= htmlspecialchars((string) $element->email, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+                    <label for="contact-email"><?= __($langGroup, 'Email'); ?></label>
+                    <input required type="email" id="contact-email" name="email" maxlength="200" value="<?= htmlspecialchars((string) $element->email, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
                 </div>
 
                 <div class="field">
                     <div class="ui toggle checkbox">
-                        <input type="checkbox" name="acceptUpdates" value="<?= NewsletterSuscriberMapper::ACCEPT_UPDATES_YES; ?>" <?= $element->acceptUpdates() ? 'checked' : ''; ?>>
-                        <label><?= __($langGroup, 'Acepta recibir correos'); ?></label>
+                        <input type="checkbox" id="contact-accept" name="acceptUpdates" value="<?= NewsletterSuscriberMapper::ACCEPT_UPDATES_YES; ?>" <?= $element->acceptUpdates() ? 'checked' : ''; ?>>
+                        <label for="contact-accept"><?= __($langGroup, 'Acepta comunicaciones'); ?></label>
                     </div>
+                </div>
+
+                <div class="field">
+                    <label id="consent-history-label"><?= __($langGroup, 'Historial del consentimiento'); ?></label>
+                    <?php if (count($consentHistory) > 0): ?>
+                    <ul class="ui list" aria-labelledby="consent-history-label">
+                        <?php foreach ($consentHistory as $change): ?>
+                        <li><?= escape_html($change['date']); ?> · <strong><?= escape_html($change['accepts']); ?></strong> · <?= escape_html($change['origin']); ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                    <?php else: ?>
+                    <p><?= __($langGroup, 'Todavía no hay cambios registrados.'); ?></p>
+                    <?php endif; ?>
                 </div>
 
             </div>

@@ -28,6 +28,16 @@ environment, database, tasks and folders. Each group is a table with the columns
 
 ![Installation health](img/system-status-health.webp)
 
+In **“Security”**, the row **“Private files from the web”** says whether the server gives anyone the files that only the application should
+read: the logs, the backups and the temporary files. Press **“Check now”**: it takes a few seconds and does not touch your files, it uses test ones that it deletes
+when it finishes. Do it again when you change server or domain.
+
+- **“Protected”**, with the date: they are not delivered.
+- **“Can be downloaded”**, in red: the ones with those extensions, in those folders, are delivered. The row says how to fix it; pass it on to
+  whoever manages the server. An alert is a reminder until another check goes entirely well.
+- **“Could not be fully checked”**: nothing was downloaded, but for some it is not known. The row says which ones. Try again.
+- **“Could not be checked”**: not even a public file arrived, so nothing is known. Try again.
+
 ## Status and caches
 <!-- ve: system-status-maintenance -->
 

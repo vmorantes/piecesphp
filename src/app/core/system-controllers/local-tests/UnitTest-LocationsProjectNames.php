@@ -3,6 +3,7 @@
 //Los nombres de lugares, traducibles desde el proyecto (app/lang/locationBackend/names): lo que traduce pisa al módulo,
 //lo demás sale igual, y sin la carpeta no cambia nada. Escribe sus archivos de prueba y los retira.
 //@areas nucleo
+//@lane alone planta o borra carpetas en src/app mientras otras la recorren
 
 use PiecesPHP\App\Locations\LocationsLang;
 use PiecesPHP\Core\Config;

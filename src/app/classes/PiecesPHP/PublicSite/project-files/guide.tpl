@@ -137,7 +137,9 @@ Primero, aparta lo que haya sin commitear con la orden de 5.1. Después, cambia 
 ```bash
 RESPALDO="src/app/backups/public-site/NOMBRE"
 VUELTA=$(mktemp -d)
-cp -r "$RESPALDO/view/pages" "$VUELTA/site"
+mkdir "$VUELTA/site"
+cp -r "$RESPALDO/view/pages" "$VUELTA/site/pages"
+mv "$VUELTA"/site/pages/*.html "$VUELTA/site/"
 cp -r "$RESPALDO/view/parts" "$VUELTA/site/parts"
 cp -r "$RESPALDO/statics" "$VUELTA/site/assets"
 bin/public-site-compile "$VUELTA"

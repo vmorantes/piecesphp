@@ -3,6 +3,7 @@
 //El mapa del código, R6a (ADR 0091): las vistas, quién las pinta y con qué variables, sobre un corpus propio y sobre el
 //árbol, con canarios fijados por símbolo y el cotejo con bin/censo-plantillas. Escribe solo en su temporal, que borra.
 //@areas nucleo
+//@shares atlas
 
 use PiecesPHP\Core\Atlas\AtlasStore;
 use PiecesPHP\Core\Atlas\TokenIndex;

@@ -3,6 +3,7 @@
 //H727: el sello de los estáticos se reescribe aunque sea de otro dueño, y si su carpeta no lo admite la limpieza avisa y
 //sigue. Borra la caché regenerable como clean-cache (sin los enlaces de server-delegated); el sello real no se toca.
 //@areas nucleo
+//@lane alone borra cachés compartidas y exige que el sello de los estáticos no cambie
 
 use PiecesPHP\Core\Routing\RequestRouteFactory;
 use PiecesPHP\Core\Routing\ResponseRoute;

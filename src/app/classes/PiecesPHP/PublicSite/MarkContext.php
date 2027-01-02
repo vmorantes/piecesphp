@@ -10,7 +10,8 @@ namespace PiecesPHP\PublicSite;
  * MarkContext - Lo que recibe cada marca al pintarse: el sitio, la página, quién pinta las partes y la dirección que se
  * está sirviendo (la usa una lista con data-pcs-exclude-current para no repetir la página abierta) y, en la ficha de un
  * registro, ese registro (MarkRegistry::renderRecord()): viaja aquí, nunca en un estático. La sección de la página la pone
- * su propia vista compilada con withParent(), y así llega también a sus partes.
+ * CompiledView::paint() con withParent(), y así llega también a sus partes. Los parámetros de la dirección los lee una
+ * lista con data-pcs-url (urlParameters()): son del visitante y nunca se pintan sin escapar.
  *
  * @package     PiecesPHP\PublicSite
  * @author      Vicsen Morantes <sir.vamb@gmail.com>
@@ -27,6 +28,7 @@ final class MarkContext
      * @param array{resource:string,row:array<string,string>}|null $record La ficha: el recurso y su fila, ya limpia por
      *                                                                     su contrato (ResourceContract::cleanRow())
      * @param string $parent La página que es la sección de esta (<meta name="pcs-parent">); vacía si no la dice
+     * @param array<mixed>|null $query Los parámetros de la dirección que se sirve; null, los de la petición ($_GET)
      */
     public function __construct(
         public readonly string $site,
@@ -35,6 +37,7 @@ final class MarkContext
         private readonly ?string $url = null,
         public readonly ?array $record = null,
         public readonly string $parent = '',
+        private readonly ?array $query = null,
     ) {
     }
 
@@ -46,7 +49,17 @@ final class MarkContext
      */
     public function withParent(string $parent): self
     {
-        return new self($this->site, $this->page, $this->renderer, $this->url, $this->record, $parent);
+        return new self($this->site, $this->page, $this->renderer, $this->url, $this->record, $parent, $this->query);
+    }
+
+    /**
+     * Los parámetros de la dirección que se sirve, tal como llegaron.
+     *
+     * @return array<mixed>
+     */
+    public function urlParameters(): array
+    {
+        return $this->query ?? $_GET;
     }
 
     /**
@@ -92,7 +105,7 @@ final class MarkContext
      * @param string $url
      * @return string
      */
-    private static function ownURL(string $url): string
+    public static function ownURL(string $url): string
     {
         $base = parse_url(baseurl());
         $parts = parse_url(trim($url));

@@ -58,6 +58,7 @@ CliActions::make('unit-tests:core/gates-arguments', function ($args) {
         'a12 leftovers=rebase motivo=' => ['leftovers' => 'rebase', 'motivo' => 'zz'],
         'a13 leftovers=rebase sin motivo: lo pide la propia reescritura' => ['leftovers' => 'rebase'],
         'a14 areas sin commit: lo pide areas' => ['areas' => true],
+        'a22 lanes=yes, solo y con lo demás' => ['lanes' => 'yes', 'only' => 'core/zz', 'with' => 'external'],
     ] as $name => $arguments) {
         $problems = GatesTask::invalidValues($arguments);
         $check($problems === [], "{$name}: valores buenos", $show($problems));
@@ -68,6 +69,7 @@ CliActions::make('unit-tests:core/gates-arguments', function ($args) {
         'a21 unchanged con areas' => ['unchanged', [['areas' => true, 'changed-since' => 'abc', 'unchanged' => ''], ['areas' => true, 'changed-since' => 'abc', 'unchanged' => true]]],
         'a17 with' => ['with', [['with' => ''], ['with' => true], ['with' => 'extrenal'], ['with' => 'External']]],
         'a18 leftovers' => ['leftovers', [['leftovers' => ''], ['leftovers' => true], ['leftovers' => 'yes', 'motivo' => 'zz']]],
+        'a23 lanes' => ['lanes', [['lanes' => ''], ['lanes' => true], ['lanes' => 'no'], ['lanes' => '3'], ['lanes' => 'YES']]],
         'a19 unchanged sin areas' => ['unchanged', [['unchanged' => '/zz.json'], ['unchanged' => '/zz.json', 'changed-since' => 'abc']]],
         'a20 motivo sin leftovers' => ['motivo', [['motivo' => 'zz'], ['motivo' => true, 'only' => 'zz']]],
     ] as $name => [$argument, $cases]) {
@@ -126,7 +128,7 @@ CliActions::make('unit-tests:core/gates-arguments', function ($args) {
     }
     //Con only o changed-since vacíos el freno es «areas»: sin la guarda pide su commit y sale con 1, sin correr nada.
     foreach ([
-        'c6 with=extrenal' => ['with=extrenal', null], 'c7 leftovers=si' => ['leftovers=si', null], 'c8 motivo sin leftovers' => ['motivo=zz', null],
+        'c6 with=extrenal' => ['with=extrenal', null], 'c7 leftovers=si' => ['leftovers=si', null], 'c14 lanes=si' => ['lanes=si', null], 'c8 motivo sin leftovers' => ['motivo=zz', null],
         'c9 unchanged sin areas' => ['unchanged=/zz.json', null], 'c10 changed-since sin valor' => ['changed-since', null],
         'c11 changed-since vacío' => ['changed-since=', 'areas'], 'c12 only vacío' => ['only=', 'areas'], 'c13 only sin valor' => ['only', 'areas'],
     ] as $name => [$argument, $brake]) {

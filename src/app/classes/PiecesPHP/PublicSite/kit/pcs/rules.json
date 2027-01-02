@@ -1,6 +1,7 @@
 {
-    "formatVersion": 3,
+    "formatVersion": 4,
     "namePattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+    "pagePattern": "^[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*){0,3}$",
     "fieldPattern": "^[a-zA-Z][a-zA-Z0-9_]*$",
     "fragmentPattern": "^[A-Za-z][-A-Za-z0-9_:.]*$",
     "classListPattern": "^-?[_a-zA-Z][-_a-zA-Z0-9]*( +-?[_a-zA-Z][-_a-zA-Z0-9]*)*$",
@@ -21,16 +22,26 @@
             "data-pcs-list": { "required": true, "pattern": "name" },
             "data-pcs-count": { "required": false, "integer": { "min": 1, "max": 50 } },
             "data-pcs-skip": { "required": false, "integer": { "min": 0, "max": 50 } },
-            "data-pcs-exclude-current": { "required": false, "values": [""] }
+            "data-pcs-exclude-current": { "required": false, "values": [""] },
+            "data-pcs-url": { "required": false, "values": [""] }
         },
         "item": "data-pcs-item",
         "empty": "data-pcs-empty",
+        "initial": "data-pcs-initial",
         "more": "data-pcs-more",
         "loading": "data-pcs-loading",
         "error": "data-pcs-error",
         "search": "data-pcs-search",
         "searchInput": "q",
+        "filter": "data-pcs-filter",
+        "options": "data-pcs-options",
+        "url": "data-pcs-url",
         "maxLimit": 50
+    },
+    "attributeMarks": {
+        "notOn": ["html", "head", "body", "title", "script", "style", "textarea", "template", "noscript", "xmp", "iframe", "noembed", "noframes", "plaintext", "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"],
+        "replaces": { "a": ["href"], "img": ["src", "srcset"], "form": ["action", "method"] },
+        "engine": ["data-pcs-next", "data-pcs-final", "data-pcs-source", "data-pcs-params", "data-pcs-texts", "data-pcs-status", "data-pcs-done", "data-pcs-default", "data-pcs-hidden", "data-pcs-item", "data-pcs-mark", "data-pcs-action", "data-pcs-preview"]
     },
     "marks": {
         "pcs-part": {
@@ -41,10 +52,11 @@
         },
         "pcs-link": {
             "attributes": {
-                "page": { "required": true, "pattern": "name" },
+                "page": { "required": true, "pattern": "page" },
                 "anchor": { "required": false, "pattern": "fragment" },
                 "current-class": { "required": false, "pattern": "classList" }
             },
+            "attribute": { "on": ["a"], "value": "page" },
             "content": "inline"
         },
         "pcs-meta": {
@@ -64,6 +76,7 @@
                 "decoding": { "required": false, "values": ["async", "sync", "auto"] },
                 "sizes": { "required": false, "pattern": "sizes" }
             },
+            "attribute": { "on": ["img"], "value": "brand" },
             "passesGlobalAttributes": false,
             "content": "empty"
         },
@@ -71,6 +84,7 @@
             "attributes": {
                 "key": { "required": true }
             },
+            "attribute": { "on": "*", "value": "key", "keep": true },
             "content": "text"
         },
         "pcs-list": {
@@ -84,6 +98,7 @@
             "attributes": {
                 "action": { "required": true, "pattern": "name" }
             },
+            "attribute": { "on": ["form"], "value": "action" },
             "content": "any"
         }
     }

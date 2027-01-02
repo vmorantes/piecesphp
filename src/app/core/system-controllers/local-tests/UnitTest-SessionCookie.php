@@ -3,6 +3,7 @@
 //La cookie de sesión la pone y la borra el servidor (H188), por HTTP, y ningún JS propio guarda el token.
 //Crea un usuario zz-agente-cookie-* con sus sesiones y sus intentos de acceso; borra todo.
 //@areas nucleo
+//@lane alone aprobaciones pendientes en el arranque
 
 use EventsLog\Mappers\LogsMapper;
 use Organizations\Mappers\OrganizationMapper;

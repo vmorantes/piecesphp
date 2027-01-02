@@ -8,7 +8,7 @@ namespace PiecesPHP\Core\Atlas;
 
 /**
  * TextIndex - Las peticiones de texto de interfaz en PHP del mapa del código (ADR 0091, R5), leídas por tokens sin
- * ejecutar nada: cada `__(`, `lang(` y `Config::i18n(` de src/app (sin vendor ni local-tests), cada
+ * ejecutar nada: cada `__(`, `lang(` y `Config::i18n(` de src/app (sin vendor, pruebas ni caché), cada
  * `new NotificationMessage(` con argumentos con nombre (`langGroup:`, `titleKey:`, `bodyKey:`) y cada llamada a un
  * envoltorio (un método o una función que recibe la clave y llama a `__()` con un grupo fijo).
  *
@@ -168,7 +168,7 @@ final class TextIndex
     }
 
     /**
-     * Las peticiones de texto de los .php de `$root/app` (sin vendor ni local-tests), con su cobertura.
+     * Las peticiones de texto de los .php de `$root/app` (sin vendor, pruebas ni caché), con su cobertura.
      *
      * @param CallGraph $graph El grafo de los mismos archivos (AtlasStore), nombrados respecto de $root.
      * @param string $root La carpeta respecto de la que se nombran los archivos (src/ en la app).
@@ -1229,7 +1229,7 @@ final class TextIndex
     }
 
     /**
-     * Los .php de `$root/app`, sin vendor ni local-tests ni enlaces, relativos a $root y en orden (el universo de R4).
+     * Los .php de `$root/app`, sin vendor, pruebas, caché ni enlaces, relativos a $root y en orden (el universo de R4).
      *
      * @return string[]
      */
